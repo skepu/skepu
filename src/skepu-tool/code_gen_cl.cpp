@@ -157,6 +157,41 @@ typedef struct {
 	return retval;
 }*/
 
+std::string generateOpenCLSliceProxy(int rank, UserFunction::RandomAccessParam const& param)
+{
+	static const std::string OpenCLSlice1DTemplate = R"~~~(
+typedef struct {
+	__global {{TYPE_CL}} *data;
+	size_t size;
+} skepu_slice1d_proxy_{{CONTAINED_TYPE_CL}};
+static {{TYPE_CL}} skepu_slice1d_proxy_access_{{CONTAINED_TYPE_CL}}(skepu_slice1d_proxy_{{CONTAINED_TYPE_CL}} s, size_t i)
+{ return s.data[i]; }
+)~~~";
+	static const std::string OpenCLSlice2DTemplate = R"~~~(
+typedef struct {
+	__global {{TYPE_CL}} *data;
+	size_t size_i;
+	size_t size_j;
+} skepu_slice2d_proxy_{{CONTAINED_TYPE_CL}};
+static {{TYPE_CL}} skepu_slice2d_proxy_access_{{CONTAINED_TYPE_CL}}(skepu_slice2d_proxy_{{CONTAINED_TYPE_CL}} s, size_t i, size_t j)
+{ return s.data[i * s.size_j + j]; }
+)~~~";
+	static const std::string OpenCLSlice3DTemplate = R"~~~(
+typedef struct {
+	__global {{TYPE_CL}} *data;
+	size_t size_i;
+	size_t size_j;
+	size_t size_k;
+} skepu_slice3d_proxy_{{CONTAINED_TYPE_CL}};
+static {{TYPE_CL}} skepu_slice3d_proxy_access_{{CONTAINED_TYPE_CL}}(skepu_slice3d_proxy_{{CONTAINED_TYPE_CL}} s, size_t i, size_t j, size_t k)
+{ return s.data[(i * s.size_j + j) * s.size_k + k]; }
+)~~~";
+	std::string retval = rank == 1 ? OpenCLSlice1DTemplate : rank == 2 ? OpenCLSlice2DTemplate : OpenCLSlice3DTemplate;
+	replaceTextInString(retval, "{{TYPE_CL}}", param.typeNameOpenCL());
+	replaceTextInString(retval, "{{CONTAINED_TYPE_CL}}", param.innerTypeNameOpenCL());
+	return retval;
+}
+
 std::string generateOpenCLTensor3Proxy(UserFunction::RandomAccessParam const& param)
 {
   static const std::string OpenCLTensor3Template = R"~~~(
@@ -436,11 +471,11 @@ static const std::string OpenCLRandomTemplate = R"~~~(
 #define RND_STATE_T ulong
 #define RND_NORMALIZED_T @RND_NORMALIZED_TYPE@
 	
-#define RND_MOD ((1LL << 48)-1)
-#define RND_EXP 1
-#define RND_BASE 0x5deece66d
-#define RND_INC 11
-#define RND_NORMAL_DIV 2147483648.0f // 1LL << 31 as an exact float literal: Apple's OpenCL compiler crashes on the shift expression and cannot create a pipeline from an integer literal here
+#define SKEPU_RND_MOD ((1LL << 48)-1)
+#define SKEPU_RND_EXP 1
+#define SKEPU_RND_BASE 0x5deece66d
+#define SKEPU_RND_INC 11
+#define SKEPU_RND_NORMAL_DIV 2147483648.0f // 1LL << 31 as an exact float literal: Apple's OpenCL compiler crashes on the shift expression and cannot create a pipeline from an integer literal here
 
 typedef struct {
 	RND_STATE_T m_state;
@@ -448,8 +483,8 @@ typedef struct {
 
 RND_STATE_T skepu_random_get(__global skepu_random *prng)
 {
-	for (size_t i = 0; i < RND_EXP; ++i)
-		prng->m_state = (prng->m_state * RND_BASE + RND_INC) & RND_MOD;
+	for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
+		prng->m_state = (prng->m_state * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD;
 	return prng->m_state >> 17;
 }
 
@@ -458,7 +493,7 @@ RND_NORMALIZED_T skepu_random_get_normalized(__global skepu_random *prng)
 	// Two statements: Apple's OpenCL compiler fails to create a pipeline for
 	// 'return (float)ulong_expression / constant;' in a helper function
 	RND_NORMALIZED_T r = (RND_NORMALIZED_T)skepu_random_get(prng);
-	r = r / RND_NORMAL_DIV;
+	r = r / SKEPU_RND_NORMAL_DIV;
 	return r;
 }
 )~~~";
@@ -548,6 +583,18 @@ void proxyCodeGenHelper_CL(std::map<ContainerType, std::unordered_set<UserFuncti
 		}
 	}
 	
+	for (auto kind : {ContainerType::Slice1D, ContainerType::Slice2D, ContainerType::Slice3D})
+	{
+		handledTypes.clear();
+		const int rank = kind == ContainerType::Slice1D ? 1 : kind == ContainerType::Slice2D ? 2 : 3;
+		for (auto *type : containerProxyTypes[kind])
+			if (std::find(handledTypes.begin(), handledTypes.end(), type->innerTypeNameOpenCL()) == handledTypes.end())
+			{
+				sourceStream << generateOpenCLSliceProxy(rank, *type);
+				handledTypes.insert(type->innerTypeNameOpenCL());
+			}
+	}
+
 	handledTypes.clear();
 	for (auto *type : containerProxyTypes[ContainerType::Tensor3])
 	{
@@ -578,11 +625,13 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 	std::stringstream& SSHostKernelParamList,
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
-	bool &first
+	bool &first,
+	bool sliceByIndex
 )
 {
 	RandomAccessAndScalarsResult res;
 	std::stringstream SSProxyInitializer, SSProxyInitializerInner;
+	bool sliceRDeclared = false;
 	
 	// Random-access data
 	for (UserFunction::RandomAccessParam& param : func.anyContainerParams)
@@ -623,6 +672,54 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 				SSProxyInitializerInner << param.TypeNameOpenCL() << " " << param.name << " = { .data = (" << name << " + ((skepu_base + skepu_i) % skepu_cols_" << param.name << ")), .rows = skepu_rows_" << param.name << ", .cols = skepu_cols_" << param.name << " };\n";
 				break;
 			
+			case ContainerType::Slice1D:
+			case ContainerType::Slice2D:
+			case ContainerType::Slice3D:
+			{
+				// The slice is the one at the number of the element (a Map), or of the slice (a MapReduce): skepu_slice_r. The container's data and the
+				// dimensions of a slice are arguments; the slice is at skepu_slice_r times their product.
+				const int rank = param.containerType == ContainerType::Slice1D ? 1 : param.containerType == ContainerType::Slice2D ? 2 : 3;
+				static const char *dimNames[3] = {"d0", "d1", "d2"};
+				static const char *fieldNames1[1] = {"size"};
+				static const char *fieldNames[3] = {"size_i", "size_j", "size_k"};
+				std::string product;
+				SSKernelParamList << "__global " << param.typeNameOpenCL() << " *" << name;
+				SSKernelArgs << "std::get<1>(" << name << ")->getDeviceDataPointer(), ";
+				std::string fields;
+				for (int d = 0; d < rank; ++d)
+				{
+					SSKernelParamList << ", size_t skepu_" << dimNames[d] << "_" << param.name;
+					SSKernelArgs << "std::get<0>(" << name << ")." << dimNames[d] << ", ";
+					product += std::string(d ? " * " : "") + "skepu_" + dimNames[d] + "_" + param.name;
+					fields += std::string(", .") + (rank == 1 ? fieldNames1[0] : fieldNames[d]) + " = skepu_" + dimNames[d] + "_" + param.name;
+				}
+				// The selection of the slice by the leading axes: their number and the extents of the second and third, which the first does not need
+				SSKernelParamList << ", size_t skepu_org_" << param.name << ", size_t skepu_div_" << param.name << ", size_t skepu_nl_" << param.name << ", size_t skepu_e1_" << param.name << ", size_t skepu_e2_" << param.name << ", ";
+				SSKernelArgs << "std::get<0>(" << name << ").org, std::get<0>(" << name << ").div, std::get<0>(" << name << ").nl, std::get<0>(" << name << ").e1, std::get<0>(" << name << ").e2, ";
+				std::string position = "skepu_slice_r";
+				if (sliceByIndex)
+				{
+					const int dim = func.indexed1D ? 1 : func.indexed2D ? 2 : func.indexed3D ? 3 : func.indexed4D ? 4 : 0;
+					static const char *components[4][4] = {{"i"}, {"row", "col"}, {"i", "j", "k"}, {"i", "j", "k", "l"}};
+					position = "skepu_slice_" + param.name;
+					// Without an index the position of the slice is the element number divided by the elements of the output for each slice
+					SSProxyInitializerInner << "size_t " << position << " = " << (dim == 0 ? "(skepu_base + skepu_i) / skepu_div_" + param.name : "0") << ";\n";
+					for (int c = 0; c < std::min(dim, 3); ++c)
+					{
+						const std::string comp = std::string("skepu_index.") + components[dim - 1][c];
+						SSProxyInitializerInner << "if (skepu_nl_" << param.name << " > " << c << ") " << position << " = "
+							<< (c == 0 ? comp : position + " * skepu_e" + std::to_string(c) + "_" + param.name + " + " + comp) << ";\n";
+					}
+				}
+				else if (!sliceRDeclared)
+				{
+					SSProxyInitializerInner << "size_t skepu_slice_r = skepu_i;\n";
+					sliceRDeclared = true;
+				}
+				SSProxyInitializerInner << param.TypeNameOpenCL() << " " << param.name << " = { .data = " << name << " + " << (sliceByIndex ? "(" + position + " - skepu_org_" + param.name + ")" : position) << " * (" << product << ")" << fields << " };\n";
+				break;
+			}
+
 			case ContainerType::Tensor3:
 				SSKernelParamList << "__global " << param.typeNameOpenCL() << " *" << name << ", "
 					<< "size_t skepu_size_i_" << param.name << ", size_t skepu_size_j_" << param.name << ", size_t skepu_size_k_" << param.name << ", ";

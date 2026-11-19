@@ -247,12 +247,20 @@ namespace skepu
 				Other        // not by element: needed in its entirety (or not distributed)
 			};
 
+			// A row of a matrix and a slice along the leading axes are the same relation: the position along the first dimension (and the
+			// next ones that select the slice) is that of the element
+			template<typename Tag>
+			struct is_rows_tag : std::integral_constant<bool, std::is_same<Tag, skepu::ProxyTag::MatRow>::value
+				|| std::is_same<Tag, skepu::ProxyTag::Slice1D>::value
+				|| std::is_same<Tag, skepu::ProxyTag::Slice2D>::value
+				|| std::is_same<Tag, skepu::ProxyTag::Slice3D>::value> {};
+
 			// The role of the random access argument I (they start at first_any) with the proxy tags of the user function
 			template<size_t I, size_t first_any, typename Tags>
 			constexpr Role any_role()
 			{
 				if constexpr (I >= first_any && (I - first_any) < std::tuple_size<Tags>::value)
-					return std::is_same<std::tuple_element_t<I - first_any, Tags>, skepu::ProxyTag::MatRow>::value ? Role::MatRow : Role::Other;
+					return is_rows_tag<std::tuple_element_t<I - first_any, Tags>>::value ? Role::MatRow : Role::Other;
 				else
 					return Role::Other;
 			}

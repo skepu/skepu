@@ -42,6 +42,9 @@ float chw_to_hwc(skepu::Index4D o, skepu::Slice3D<float> src) { return src(o.l, 
 float row_scale(skepu::Index2D o, skepu::Slice1D<float> row, float s) { return row(o.col) * s; }
 
 // skeleton instances are named and global: the precompiler does not take an anonymous instance
+// elementwise, without an index: the slice of each element is the one at the element's leading axis
+float minus_sample_max(float x, skepu::Slice3D<float> m) { return x - m(0, 0, 0); }
+auto minus_map = skepu::Map<1>(minus_sample_max);
 auto dense_map = skepu::Map<0>(dense);
 auto sample_max_map = skepu::Map<0>(sample_max);
 auto pick_map = skepu::Map<0>(pick);
@@ -66,6 +69,7 @@ TEST_CASE("Map with a slice of a tensor")
 	fill(w, 2);
 	fill(bias, 3);
 	dense_map(out, x, bias, w);
+	out.flush();
 	for (size_t b = 0; b < B; ++b)
 		for (size_t o = 0; o < O; ++o)
 		{
@@ -82,6 +86,7 @@ TEST_CASE("Map with a slice into a vector")
 	fill(y, 4);
 	skepu::Vector<float> m(6);
 	sample_max_map(m, y);
+	m.flush();
 	for (size_t b = 0; b < 6; ++b)
 	{
 		float expected = y(b, 0, 0, 0);
@@ -99,6 +104,7 @@ TEST_CASE("Map with slices of different types and shapes")
 	for (size_t i = 0; i < flags.size(); ++i)
 		flags.getAddress()[i] = (char)(i % 3 != 0);
 	pick_map(out, values, flags);
+	out.flush();
 	for (size_t b = 0; b < 4; ++b)
 		for (size_t j = 0; j < 3; ++j)
 			for (size_t k = 0; k < 3; ++k)
@@ -115,7 +121,9 @@ TEST_CASE("Map with a slice that consumes three axes, and a permutation inside t
 	fill(image, 6);
 	fill(chw, 7);
 	channel_map(out, image);
+	out.flush();
 	chw_map(hwc, chw);
+	hwc.flush();
 	for (size_t n = 0; n < 3; ++n)
 		for (size_t j = 0; j < 2; ++j)
 			for (size_t k = 0; k < 2; ++k)
@@ -131,7 +139,21 @@ TEST_CASE("Map with a row of a matrix as a slice")
 	skepu::Matrix<float> a(4, 5), out(4, 5);
 	fill(a, 8);
 	row_scale_map(out, a, 3.f);
+	out.flush();
 	for (size_t i = 0; i < 4; ++i)
 		for (size_t j = 0; j < 5; ++j)
 			CHECK(out(i, j) == a(i, j) * 3.f);
+}
+
+TEST_CASE("Map over the elements with a slice of each sample, without an index")
+{
+	const size_t B = 5, O = 7;
+	skepu::Tensor4<float> scores(B, 1, 1, O), out(B, 1, 1, O), maxes(B, 1, 1, 1);
+	fill(scores, 9);
+	fill(maxes, 10);
+	minus_map(out, scores, maxes);
+	out.flush();
+	for (size_t b = 0; b < B; ++b)
+		for (size_t o = 0; o < O; ++o)
+			CHECK(out(b, 0, 0, o) == scores(b, 0, 0, o) - maxes(b, 0, 0, 0));
 }

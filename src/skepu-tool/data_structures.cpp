@@ -537,9 +537,9 @@ UserFunction::RandomAccessParam::RandomAccessParam(const ParmVarDecl *p)
 	}
 	else if (templateName == "Slice1D" || templateName == "Slice2D" || templateName == "Slice3D")
 	{
-		// slices along the leading axes of a container: the CPU and OpenMP backends have them, the others do not
-		if (GenCL || GenCUDA || GenMPI)
-			SkePUAbort("ERROR: " + templateName + ": slice proxies are not supported by the OpenCL, CUDA and MPI backends yet");
+		// slices along the leading axes of a container: the CUDA backend does not have them
+		if (GenCUDA)
+			SkePUAbort("ERROR: " + templateName + ": slice proxies are not supported by the CUDA backend yet");
 		this->containerType = templateName == "Slice1D" ? ContainerType::Slice1D : templateName == "Slice2D" ? ContainerType::Slice2D : ContainerType::Slice3D;
 		SkePULog() << templateName << " of " << this->resolvedTypeName << "\n";
 	}
@@ -707,6 +707,12 @@ std::string UserFunction::RandomAccessParam::TypeNameOpenCL() const
 			return "skepu_matrow_proxy_" + this->innerTypeNameOpenCL();
 		case ContainerType::MatCol:
 				return "skepu_matcol_proxy_" + this->innerTypeNameOpenCL();
+		case ContainerType::Slice1D:
+			return "skepu_slice1d_proxy_" + this->innerTypeNameOpenCL();
+		case ContainerType::Slice2D:
+			return "skepu_slice2d_proxy_" + this->innerTypeNameOpenCL();
+		case ContainerType::Slice3D:
+			return "skepu_slice3d_proxy_" + this->innerTypeNameOpenCL();
 		case ContainerType::Tensor3:
 			return "skepu_ten3_proxy_" + this->innerTypeNameOpenCL();
 		case ContainerType::Tensor4:
@@ -765,6 +771,11 @@ std::string UserFunction::RandomAccessParam::TypeNameHost() const
 		case ContainerType::MatRow:
 		case ContainerType::MatCol:
 			return "std::tuple<" + ns + "::Matrix<" + this->resolvedTypeName + "> *, skepu::backend::DeviceMemPointer_CL<" + this->resolvedTypeName + "> *>";
+		case ContainerType::Slice1D:
+		case ContainerType::Slice2D:
+		case ContainerType::Slice3D:
+			// the shape of a slice, and the memory of the container that it is a slice of (a slice argument is for any container of a larger rank)
+			return "std::tuple<skepu::backend::cl_helpers::SliceShape_CL, skepu::backend::DeviceMemPointer_CL<" + this->resolvedTypeName + "> *>";
 		case ContainerType::Tensor3:
 			return "std::tuple<" + ns + "::Tensor3<" + this->resolvedTypeName + "> *, skepu::backend::DeviceMemPointer_CL<" + this->resolvedTypeName + "> *>";
 		case ContainerType::Tensor4:
@@ -788,6 +799,12 @@ size_t UserFunction::RandomAccessParam::numKernelArgsCL() const
 		case ContainerType::MatCol: // data, rows, cols
 		case ContainerType::Matrix:
 			return 3;
+		case ContainerType::Slice1D: // data, the length, the selection of a slice
+			return 7;
+		case ContainerType::Slice2D:
+			return 8;
+		case ContainerType::Slice3D:
+			return 9;
 		case ContainerType::Tensor3:
 			return 4;
 		case ContainerType::Tensor4:

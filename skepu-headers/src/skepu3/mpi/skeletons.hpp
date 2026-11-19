@@ -575,6 +575,20 @@ namespace skepu
 					else
 						return Base::operator()(std::forward<CallArgs>(args)...);
 				}
+				else if constexpr (sliceArity > 0)
+				{
+					// The reduction runs over the slices of the slice arguments
+					if constexpr (any_distributed_args<CallArgs...>())
+					{
+						mpi::detail::use_blocks(args...);
+						if constexpr (sizeof...(CallArgs) == numArgs + MapFunc::outArity)
+							return this->distributed_partial(typename make_pack_indices<numArgs + MapFunc::outArity, 0>::type{}, std::forward<CallArgs>(args)...);
+						else
+							return this->distributed_slices(typename make_pack_indices<numArgs, 0>::type{}, std::forward<CallArgs>(args)...);
+					}
+					else
+						return Base::operator()(std::forward<CallArgs>(args)...);
+				}
 				else
 				{
 					// There are no containers that give the elements: the indices of the default size are distributed
@@ -587,6 +601,199 @@ namespace skepu
 		private:
 			bool m_strided = false;
 			std::array<size_t, 4> m_default_size{{0, 0, 0, 0}};
+
+			using Self = MapReduce;
+			static constexpr size_t sliceArity = ::skepu_node::count_slice_tags<typename MapFunc::ProxyTags>::value;
+
+			template<typename... Args>
+			static constexpr bool any_distributed_args() { return mpi_detail::any_distributed<Args...>::value; }
+
+			// The user's combine function as the operation of a reduction (the data of a lower rank is the first operand)
+			template<typename V>
+			static void combine_op(void *in, void *inout, int *len, MPI_Datatype *)
+			{
+				const V *a = static_cast<const V *>(in);
+				V *b = static_cast<V *>(inout);
+				for (int i = 0; i < *len; ++i)
+					b[i] = ReduceFunc::CPU(a[i], b[i]);
+			}
+
+			// The elements of the output that this process owns, from the arrays that the processes with slices made (all of the elements, from their slices
+			// only): combined in the order of the processes, with the start value first. 'data' is the array of this process (the first dimension of the output is
+			// in blocks, so each process gets its block: a reduce-scatter).
+			template<size_t K, typename Out, typename Node>
+			void combine_output(Out &out, Node &partial, const mpi_detail::RowLayout &layout)
+			{
+				using V = typename std::decay_t<Out>::value_type;
+				const mpi::BlockDistribution &d = out.distribution();
+				const size_t total = d.total();
+				const int p = mpi::size();
+				std::vector<int> counts(p);
+				size_t with_slices = 0;
+				for (int r = 0; r < p; ++r)
+				{
+					counts[r] = mpi::checked_count(d.elements(r), "reduce-scatter");
+					with_slices += layout.count(r) > 0 ? 1 : 0;
+				}
+				std::vector<V> mine(d.elements(mpi::rank()) > 0 ? d.elements(mpi::rank()) : 1);
+				const V *data = nullptr;
+				if (layout.my_count() > 0)
+				{
+					partial.updateHost();
+					data = partial.getAddress();
+				}
+				if (with_slices == (size_t)p && total > 0)
+				{
+					MPI_Op op;
+					MPI_Op_create(&Self::template combine_op<V>, 0, &op); // not commutative: the order of the processes is kept
+					{
+						mpi::trace::CommScope comm("reduce_scatter", "the partial results of the processes are combined", {out.getObjectID()});
+						const size_t own = d.elements(mpi::rank());
+						comm.bytes((total - own) * sizeof(V), (size_t)(p - 1) * own * sizeof(V));
+						MPI_Reduce_scatter(data, mine.data(), counts.data(), mpi::datatype<V>(), op, mpi::comm());
+					}
+					MPI_Op_free(&op);
+				}
+				else if (total > 0)
+				{
+					// Processes without slices have nothing to give (there is no neutral value): all the arrays go everywhere, and each process combines its block
+					std::vector<V> all((size_t)p * total);
+					{
+						mpi::trace::CommScope comm("allgather", "the partial results of the processes are combined", {out.getObjectID()});
+						comm.bytes((size_t)(p - 1) * total * sizeof(V), (size_t)(p - 1) * total * sizeof(V));
+						std::vector<V> none(total);
+						MPI_Allgather(data ? data : none.data(), mpi::checked_count(total, "allgather"), mpi::datatype<V>(), all.data(), mpi::checked_count(total, "allgather"), mpi::datatype<V>(), mpi::comm());
+					}
+					const size_t offset = d.element_offset(mpi::rank());
+					for (size_t i = 0; i < d.elements(mpi::rank()); ++i)
+					{
+						bool seeded = false;
+						for (int r = 0; r < p; ++r)
+							if (layout.count(r) > 0)
+							{
+								const V v = all[(size_t)r * total + offset + i];
+								mine[i] = seeded ? ReduceFunc::CPU(mine[i], v) : v;
+								seeded = true;
+							}
+					}
+				}
+				// The start value is the first operand of the whole reduction
+				const bool any = with_slices > 0;
+				if (d.elements(mpi::rank()) > 0)
+				{
+					auto &tile = out.tile_for_write();
+					V *to = tile.getAddress();
+					for (size_t i = 0; i < d.elements(mpi::rank()); ++i)
+						to[i] = any ? ReduceFunc::CPU(get_or_return<K>(this->startValue()), mine[i]) : get_or_return<K>(this->startValue());
+					tile.invalidateDeviceData();
+				}
+				out.tile_written();
+			}
+
+			// The slices are distributed like the elements of an output (the layout of the rows). Each process reduces its slices into an array with all the elements of the
+			// outputs, and the arrays are combined and given to the owners of the elements.
+			template<size_t... I, typename... CallArgs>
+			auto &distributed_partial(pack_indices<I...>, CallArgs&&... args)
+			{
+				static_assert(!MapFunc::usesPRNG, "A MapReduce into containers cannot use random numbers");
+				mpi::trace::CallScope trace_scope("MapReduce");
+				auto &first = get<0>(std::forward<CallArgs>(args)...);
+				const size_t n = first.size();
+				auto mismatch = [&](auto index, auto &&arg)
+				{
+					if constexpr (decltype(index)::value < MapFunc::outArity && is_distributed_container<std::decay_t<decltype(arg)>>::value)
+						return arg.size() != n || arg.first_dimension() != first.first_dimension();
+					else
+						return false;
+				};
+				if ((mismatch(std::integral_constant<size_t, I>{}, get<I>(std::forward<CallArgs>(args)...)) || ...))
+					SKEPU_ERROR("MapReduce: the output containers have different sizes");
+
+				std::vector<mpi_detail::PartInfo> parts;
+				(mpi_detail::add_part(parts, mpi_detail::any_role<I, MapFunc::outArity, typename MapFunc::ProxyTags>(), get<I>(std::forward<CallArgs>(args)...)), ...);
+				if (parts.empty())
+					SKEPU_ERROR("MapReduce over slices: no slice argument is a container");
+				const size_t extent = parts[0].distribution->n;
+				for (const mpi_detail::PartInfo &part : parts)
+					if (part.distribution->n != extent)
+						SKEPU_ERROR("MapReduce: the slice arguments have different numbers of slices");
+				const mpi_detail::RowLayout layout = mpi_detail::choose_layout(extent, parts, true);
+
+				std::tuple<mpi_detail::RowHolder<std::decay_t<CallArgs>>...> holders;
+				std::tuple<decltype(partial_argument<I>(layout, std::get<I>(holders), get<I>(std::forward<CallArgs>(args)...)))...> local{
+					partial_argument<I>(layout, std::get<I>(holders), get<I>(std::forward<CallArgs>(args)...))...};
+
+				if (layout.my_count() > 0)
+				{
+					trace_scope.work_begin();
+					Base::setApplyStartValue(false);
+					std::apply([this](auto &... a) { Base::operator()(a...); }, local);
+					Base::setApplyStartValue(true);
+					trace_scope.work_finish();
+				}
+				trace_scope.work_finished();
+
+				(combine_output_if<I>(get<I>(std::forward<CallArgs>(args)...), std::get<I>(holders), layout), ...);
+				mpi_detail::trace_call<MapFunc::outArity, 0, anyArity>(trace_scope, this, {extent * first.size()}, layout.my_count() * first.size(), {}, 0, pack_indices<I...>{}, std::forward<CallArgs>(args)...);
+				return first;
+			}
+
+			// An output: a container with all of its elements (it is combined afterwards); the others as for the layout of the rows
+			template<size_t I, typename Hold, typename Arg>
+			decltype(auto) partial_argument(const mpi_detail::RowLayout &layout, Hold &hold, Arg &&arg)
+			{
+				if constexpr (I < MapFunc::outArity)
+				{
+					using C = std::decay_t<Arg>;
+					hold.temp.reset(new typename C::tile_type(mpi_detail::container_traits<C>::make(mpi_detail::shape_of(arg))));
+					return (*hold.temp);
+				}
+				else
+					return mpi_detail::exec_argument<mpi_detail::any_role<I, MapFunc::outArity, typename MapFunc::ProxyTags>()>(layout, hold, std::forward<Arg>(arg));
+			}
+
+			template<size_t I, typename Arg, typename Hold>
+			void combine_output_if(Arg &&arg, Hold &hold, const mpi_detail::RowLayout &layout)
+			{
+				if constexpr (I < MapFunc::outArity)
+					this->template combine_output<I>(arg, *hold.temp, layout);
+			}
+
+			// A scalar over the slices: the slices are those at the positions of the first dimension, distributed in blocks. Each process reduces its slices
+			// (the first process with the start value), and the partial results are combined in the order of the processes.
+			template<size_t... I, typename... CallArgs>
+			scalar_wrapper_t<Ret> distributed_slices(pack_indices<I...>, CallArgs&&... args)
+			{
+				mpi::trace::CallScope trace_scope("MapReduce");
+				std::vector<mpi_detail::PartInfo> parts;
+				(mpi_detail::add_part(parts, mpi_detail::any_role<I, 0, typename MapFunc::ProxyTags>(), get<I>(std::forward<CallArgs>(args)...)), ...);
+				if (parts.empty())
+					SKEPU_ERROR("MapReduce over slices: no slice argument is a container");
+				const size_t extent = parts[0].distribution->n;
+				for (const mpi_detail::PartInfo &part : parts)
+					if (part.distribution->n != extent)
+						SKEPU_ERROR("MapReduce: the slice arguments have different numbers of slices");
+				const mpi_detail::RowLayout layout = mpi_detail::choose_layout(extent, parts, true);
+
+				std::tuple<mpi_detail::RowHolder<std::decay_t<CallArgs>>...> holders;
+				std::tuple<decltype(mpi_detail::exec_argument<mpi_detail::any_role<I, 0, typename MapFunc::ProxyTags>()>(layout, std::get<I>(holders), get<I>(std::forward<CallArgs>(args)...)))...> local{
+					mpi_detail::exec_argument<mpi_detail::any_role<I, 0, typename MapFunc::ProxyTags>()>(layout, std::get<I>(holders), get<I>(std::forward<CallArgs>(args)...))...};
+
+				const bool has_slices = layout.my_count() > 0;
+				Ret partial{};
+				if (has_slices)
+				{
+					trace_scope.work_begin();
+					Base::setApplyStartValue(mpi::rank() == 0);
+					partial = std::apply([this](auto &... a) -> Ret { return Base::operator()(a...); }, local);
+					Base::setApplyStartValue(true);
+					trace_scope.work_finish();
+				}
+				trace_scope.work_finished();
+				auto result = this->combine(has_slices, partial);
+				mpi_detail::trace_call<0, 0, anyArity>(trace_scope, this, {extent}, layout.my_count(), mpi::trace::scalar_ids(result), 0, pack_indices<I...>{}, std::forward<CallArgs>(args)...);
+				return result;
+			}
 
 			// What an argument is: an element-wise container, a row of a matrix for each element (MatRow), or needed in its entirety
 			template<size_t I>

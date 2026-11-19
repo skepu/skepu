@@ -54,7 +54,7 @@ namespace skepu
 
 				// Copies the elements to the device
 				auto elwiseMemP = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[EI]), device, true)...);
-				auto anyMemP    = std::make_tuple(cl_helpers::randomAccessArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), device, hasReadAccess(MapFunc::anyAccessMode[AI-arity-outArity]))...);
+				auto anyMemP    = std::make_tuple(cl_helpers::proxyArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), device, hasReadAccess(MapFunc::anyAccessMode[AI-arity-outArity]), std::tuple_element_t<AI-arity-outArity, typename MapFunc::ProxyTags>{}, size, std::get<0>(get<0>(std::forward<CallArgs>(args)...).getParent().size_info()))...);
 				auto outMemP    = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[OI]), device, abs(this->m_strides[OI]) != 1 /* upload if not unit stride */)...);
 
 				size_t threads = std::min<size_t>(size, numBlocks * numThreads);
@@ -100,7 +100,8 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: label = '" << this->getLabel() << "'  size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 
-			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
+			// a device needs at least one element: no more devices than there are elements to split
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, size)});
 
 			// Same method is invoked no matter how many GPUs we use
 			this->mapNumDevices_CL(startIdx, numDevices, size, oi, ei, ai, ci, std::forward<CallArgs>(args)...);

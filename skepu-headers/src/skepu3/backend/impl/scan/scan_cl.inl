@@ -184,7 +184,8 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Scan: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
-			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
+			// a device needs at least one element: no more devices than there are elements to split
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, size)});
 			
 #ifndef SKEPU_DEBUG_FORCE_MULTI_GPU_IMPL
 			

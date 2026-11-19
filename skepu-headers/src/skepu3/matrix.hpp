@@ -478,8 +478,8 @@ namespace skepu
 #endif
 
 #ifdef SKEPU_OPENCL
-		mutable std::map<std::pair<cl_device_id, std::pair<const T*, size_type>>, device_pointer_type_cl > m_deviceMemPointers_CL;
-		mutable std::map<std::pair<cl_device_id, std::pair<const T*, size_type>>, device_const_pointer_type_cl > m_deviceConstMemPointers_CL;
+		mutable std::map<std::pair<const void *, std::pair<const T*, size_type>>, device_pointer_type_cl > m_deviceMemPointers_CL;
+		mutable std::map<std::pair<const void *, std::pair<const T*, size_type>>, device_const_pointer_type_cl > m_deviceConstMemPointers_CL;
 #endif
 
 		size_type m_rows, m_cols;

@@ -263,6 +263,80 @@ namespace skepu
 				return std::make_tuple(&c, memP);
 			}
 			
+			// What a kernel needs of a slice argument besides its data: the dimensions of a slice (the data of slice r is at r times their product)
+			struct SliceShape_CL
+			{
+				size_t d0 = 1, d1 = 1, d2 = 1;
+				size_t org = 0; // the position of the first slice of a part of a distributed container
+				size_t div = 1; // a Map without an index: the elements of the output for each slice
+				size_t nl = 1, e1 = 1, e2 = 1; // the leading axes of the container that select the slice (a Map): their number, and the extents of the second and third
+			};
+
+			template<typename Container, typename Tag>
+			inline SliceShape_CL sliceShape(const Container &c, Tag tag)
+			{
+				const auto shape = c.sliceShape(tag);
+				const auto lead = c.sliceLead(tag);
+				return SliceShape_CL{shape[0], shape[1], shape[2], c.indexOrigin() * (lead[0] > 1 ? lead[1] : 1) * (lead[0] > 2 ? lead[2] : 1), 1, lead[0], lead[1], lead[2]};
+			}
+
+			// The memory of a proxy argument on the device, with the container for a proxy as it is, with the shape of a slice for a slice
+			template<typename Container, typename MemP, typename Tag>
+			inline auto kernelProxyArg(Container &c, MemP memp, Tag)
+			{
+				return std::make_tuple(&c, memp);
+			}
+
+			template<typename Container, typename MemP>
+			inline auto kernelProxyArg(Container &c, MemP memp, ProxyTag::Slice1D tag)
+			{
+				return std::make_tuple(sliceShape(c, tag), memp);
+			}
+
+			template<typename Container, typename MemP>
+			inline auto kernelProxyArg(Container &c, MemP memp, ProxyTag::Slice2D tag)
+			{
+				return std::make_tuple(sliceShape(c, tag), memp);
+			}
+
+			template<typename Container, typename MemP>
+			inline auto kernelProxyArg(Container &c, MemP memp, ProxyTag::Slice3D tag)
+			{
+				return std::make_tuple(sliceShape(c, tag), memp);
+			}
+
+			// The memory of a random-access argument of a Map: a slice also has its shape. Without an index a slice is chosen by the element number: the
+			// elements of the output for each slice are those of the part of the output (its rows and its elements) over the slices that the rows select
+			template<typename Container, typename Tag>
+			inline auto proxyArg(Container &c, Device_CL *device, bool read, Tag, size_t, size_t)
+			{
+				return randomAccessArg(c, device, read);
+			}
+
+			template<typename Container>
+			inline auto proxyArg(Container &c, Device_CL *device, bool read, ProxyTag::Slice1D tag, size_t outputElements, size_t outputRows)
+			{
+				SliceShape_CL shape = sliceShape(c, tag);
+				shape.div = std::max<size_t>(1, outputElements / std::max<size_t>(1, outputRows * (shape.nl > 1 ? shape.e1 : 1) * (shape.nl > 2 ? shape.e2 : 1)));
+				return std::make_tuple(shape, std::get<1>(randomAccessArg(c, device, read)));
+			}
+
+			template<typename Container>
+			inline auto proxyArg(Container &c, Device_CL *device, bool read, ProxyTag::Slice2D tag, size_t outputElements, size_t outputRows)
+			{
+				SliceShape_CL shape = sliceShape(c, tag);
+				shape.div = std::max<size_t>(1, outputElements / std::max<size_t>(1, outputRows * (shape.nl > 1 ? shape.e1 : 1) * (shape.nl > 2 ? shape.e2 : 1)));
+				return std::make_tuple(shape, std::get<1>(randomAccessArg(c, device, read)));
+			}
+
+			template<typename Container>
+			inline auto proxyArg(Container &c, Device_CL *device, bool read, ProxyTag::Slice3D tag, size_t outputElements, size_t outputRows)
+			{
+				SliceShape_CL shape = sliceShape(c, tag);
+				shape.div = std::max<size_t>(1, outputElements / std::max<size_t>(1, outputRows * (shape.nl > 1 ? shape.e1 : 1) * (shape.nl > 2 ? shape.e2 : 1)));
+				return std::make_tuple(shape, std::get<1>(randomAccessArg(c, device, read)));
+			}
+
 			template <typename T>
 			inline void copyDeviceToHost(T *hostPtr, cl_mem devPtr, size_t numElements, Device_CL* device, size_t offset)
 			{

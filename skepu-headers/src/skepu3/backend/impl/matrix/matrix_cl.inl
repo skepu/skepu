@@ -29,7 +29,7 @@ namespace skepu
 #endif
 		SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating device OpenCL\n")
 		
-		std::pair<cl_device_id, std::pair<const T*, size_type>> key(device->getDeviceID(), std::pair<const T*, size_type>(start, rows * cols));
+		std::pair<const void *, std::pair<const T*, size_type>> key(device->getKey(), std::pair<const T*, size_type>(start, rows * cols));
 		auto result = m_deviceMemPointers_CL.find(key);
 		
 		if (result == m_deviceMemPointers_CL.end()) //insert new, alloc mem and copy
@@ -71,7 +71,7 @@ namespace skepu
 #endif
 		SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating device OpenCL\n")
 			
-		std::pair<cl_device_id, std::pair<const T*, size_type>> key(device->getDeviceID(), std::pair<const T*, size_type>(start, rows * cols));
+		std::pair<const void *, std::pair<const T*, size_type>> key(device->getKey(), std::pair<const T*, size_type>(start, rows * cols));
 		auto result = m_deviceMemPointers_CL.find(key);
 		
 		if (result == this->m_deviceConstMemPointers_CL.end()) //insert new, alloc mem and copy

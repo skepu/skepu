@@ -454,12 +454,27 @@ template <typename T>
 				cl_context context = clCreateContext(0, numDevices, deviceList, NULL, NULL, &err);
 				SKEPU_CL_CHECK_ERROR(err, "Error creating OpenCL context");
 				
-				for (cl_uint i = 0; i < numDevices; ++i)
+				// SKEPU_OPENCL_VIRTUAL_DEVICES=N: N devices, the real ones in turn. A device that is used again has a queue and memory of its own in the one
+				// context, so the skeletons see several devices (for testing the use of several on a machine that has one).
+				const cl_uint realDevices = numDevices;
+				cl_uint wanted = realDevices;
+				if (const char *virtualDevices = std::getenv("SKEPU_OPENCL_VIRTUAL_DEVICES"))
+				{
+					const long n = std::strtol(virtualDevices, nullptr, 10);
+					if (n < 1 || n > SKEPU_MAX_GPU_DEVICES)
+						SKEPU_ERROR("SKEPU_OPENCL_VIRTUAL_DEVICES must be from 1 to " << SKEPU_MAX_GPU_DEVICES << " (SKEPU_MAX_GPU_DEVICES)");
+					wanted = (cl_uint)n;
+					std::cerr << "[SkePU] OpenCL: " << wanted << " devices on " << realDevices << " real\n";
+				}
+				
+				for (cl_uint i = 0; i < wanted; ++i)
 				{
 					cl_device_type temptype;
-					clGetDeviceInfo(deviceList[i], CL_DEVICE_TYPE, sizeof(temptype), &temptype, NULL); // get device type
+					clGetDeviceInfo(deviceList[i % realDevices], CL_DEVICE_TYPE, sizeof(temptype), &temptype, NULL); // get device type
 					
-					m_devices_CL.push_back(new Device_CL(deviceList[i], temptype, context));
+					if (i >= realDevices)
+						clRetainContext(context); // each device releases it
+					m_devices_CL.push_back(new Device_CL(deviceList[i % realDevices], temptype, context));
 					
 #if SKEPU_DEBUG > 0
 					Device_CL* d = m_devices_CL.back();
@@ -473,7 +488,7 @@ template <typename T>
 						<< "getType: "<< d->getType() << "\n\n";
 #endif
 				}
-				m_num_devices = numDevices;
+				m_num_devices = wanted;
 			}
 			else // Just copy it from Environment<int>::getInstance() to ensure not to invoke it multiple times.
 			{

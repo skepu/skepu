@@ -60,7 +60,8 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 	std::stringstream& SSHostKernelParamList,
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
-	bool &first
+	bool &first,
+	bool sliceByIndex = false
 );
 
 void handleRandomParam_CL(

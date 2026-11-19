@@ -29,6 +29,7 @@ int stencil4d(skepu::Region4D<int> r) { return r(-1, 0, 0, 0) + r(0, 0, 0, 1) + 
 int pool_sum(skepu::Pool2D<int> p) { return p(0, 0) + p(1, 1); }
 int pool_sum3d(skepu::Pool3D<int> p) { return p(0, 0, 0) + p(1, 1, 1); }
 int pool_sum4d(skepu::Pool4D<int> p) { return p(0, 0, 0, 0) + p(1, 1, 1, 1); }
+int column_value(skepu::Index1D col, skepu::Slice1D<int> row) { return row(col.i); }
 
 int main()
 {
@@ -158,5 +159,20 @@ int main()
 	mo.flush(); pooled.flush(); t3out.flush(); t4out.flush(); t3pooled.flush(); t4pooled.flush();
 	std::cout << "windows: " << smoothed[7] << " " << mo(5, 5) << " " << pooled(2, 2) << " " << t3out(3, 2, 1) << " " << t4out(3, 1, 2, 1)
 		<< " " << t3pooled(1, 1, 1) << " " << t4pooled(1, 0, 1, 0) << "\n";
+
+	// partial reductions: with slices on every process, and with fewer slices than processes
+	auto column_totals = skepu::MapReduce(column_value, plus);
+	skepu::Matrix<int> two_rows(2, 40, "two_rows", 1);
+	column_totals(col_totals, m);
+	std::cout << "partial: " << col_totals[5];
+	column_totals(col_totals, two_rows);
+	std::cout << " " << col_totals[5] << "\n";
+
+	// small containers, which every process has all of: given out, gathered by a host read and gathered for an external call
+	skepu::Vector<int> small(40, "small");
+	skepu::external([&] { for (size_t i = 0; i < 40; ++i) small(i) = (int)i; }, skepu::write(small));
+	skepu::Vector<int> small_copy(small), second_copy(small_copy);
+	std::cout << "small: " << small_copy[3];
+	skepu::external(skepu::read(second_copy), [&] { std::cout << " " << second_copy(5) << "\n"; });
 	return 0;
 }

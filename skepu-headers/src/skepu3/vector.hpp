@@ -364,8 +364,8 @@ namespace skepu
 		UniqueIdentifier::ID m_object_id;
 
 #ifdef SKEPU_OPENCL
-		mutable std::map<std::pair<cl_device_id, const T* >, device_pointer_type_cl > m_deviceMemPointers_CL;
-		mutable std::map<std::pair<cl_device_id, const T* >, device_const_pointer_type_cl > m_deviceConstMemPointers_CL;
+		mutable std::map<std::pair<const void *, const T* >, device_pointer_type_cl > m_deviceMemPointers_CL;
+		mutable std::map<std::pair<const void *, const T* >, device_const_pointer_type_cl > m_deviceConstMemPointers_CL;
 #endif
 
 #ifdef SKEPU_CUDA

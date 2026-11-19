@@ -115,6 +115,135 @@ __kernel void {{KERNEL_NAME}}_ReduceOnly(
 )~~~";
 
 
+// The reduction over the slices into the elements of the output containers: a work item for each (element, chunk of the slices) adds up its chunk, and a second
+// kernel adds up the chunks of each element (and the start value). The slice that a work item has is selected by the number of the slice (skepu_i).
+// Each returned value has its own partial results and its own output.
+struct PartialSources_CL { std::string kernels, hostFunctions; };
+
+static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &reduceFunc)
+{
+	const bool multi = !mapFunc.multipleReturnTypes.empty();
+	std::vector<std::string> clTypes, cpuTypes;
+	if (multi)
+		for (const std::string &type : mapFunc.multipleReturnTypes)
+		{
+			clTypes.push_back(multipleMemberTypeCL(type));
+			cpuTypes.push_back(type);
+		}
+	else
+	{
+		clTypes.push_back(reduceFunc.returnTypeNameOpenCL());
+		cpuTypes.push_back(reduceFunc.resolvedReturnTypeName);
+	}
+	const size_t n = clTypes.size();
+	auto each = [&](const std::function<std::string(size_t)> &text, const std::string &separator = "")
+	{
+		std::string all;
+		for (size_t k = 0; k < n; ++k)
+			all += (k ? separator : "") + text(k);
+		return all;
+	};
+	auto id = [](const char *base, size_t k) { return std::string(base) + std::to_string(k); };
+	const std::string value = multi ? "skepu_temp.e" : "skepu_temp";
+
+	PartialSources_CL out;
+	out.kernels = "\n__kernel void {{KERNEL_NAME}}_Partial(\n"
+		+ each([&](size_t k) { return "\t__global " + clTypes[k] + " *" + id("skepu_partials_", k) + ",\n"; })
+		+ R"~~~(	{{KERNEL_PARAMS_PARTIAL}}
+	{{SIZE_PARAMS}}
+	size_t skepu_total,
+	size_t skepu_extent,
+	size_t skepu_chunks,
+	size_t skepu_base
+)
+{
+	size_t skepu_o = get_global_id(0);
+	size_t skepu_c = get_global_id(1);
+	if (skepu_o >= skepu_total || skepu_c >= skepu_extent || skepu_c >= skepu_chunks)
+		return;
+	size_t skepu_i = skepu_o;
+	{{INDEX_INITIALIZER}}
+	{{CONTAINER_PROXIES_PARTIAL}}
+)~~~"
+		+ each([&](size_t k) { return "\t" + clTypes[k] + " " + id("skepu_result_", k) + ";\n"; })
+		+ R"~~~(	bool skepu_first = true;
+	for (skepu_i = skepu_c; skepu_i < skepu_extent; skepu_i += skepu_chunks)
+	{
+		{{CONTAINER_PROXIE_INNER_PARTIAL}}
+		)~~~" + (multi ? "{{MULTI_TYPE}}" : "{{MAP_RESULT_TYPE}}") + R"~~~( skepu_temp = {{FUNCTION_NAME_MAP}}({{MAP_ARGS_PARTIAL}});
+		if (skepu_first) { )~~~"
+		+ each([&](size_t k) { return id("skepu_result_", k) + " = " + value + (multi ? std::to_string(k) : "") + "; "; })
+		+ "skepu_first = false; }\n\t\telse { "
+		+ each([&](size_t k) { return id("skepu_result_", k) + " = {{FUNCTION_NAME_REDUCE}}(" + id("skepu_result_", k) + ", " + value + (multi ? std::to_string(k) : "") + "); "; })
+		+ "}\n\t}\n"
+		+ each([&](size_t k) { return "\t" + id("skepu_partials_", k) + "[skepu_c * skepu_total + skepu_o] = " + id("skepu_result_", k) + ";\n"; })
+		+ "}\n\n__kernel void {{KERNEL_NAME}}_PartialCombine(\n"
+		+ each([&](size_t k) { return "\t__global " + clTypes[k] + " *" + id("skepu_partials_", k) + ",\n"; })
+		+ each([&](size_t k) { return "\t__global " + clTypes[k] + " *" + id("skepu_out_", k) + ",\n"; })
+		+ "\tsize_t skepu_total,\n\tsize_t skepu_chunks,\n\tint skepu_use_start"
+		+ each([&](size_t k) { return ",\n\t" + clTypes[k] + " " + id("skepu_start_", k); })
+		+ R"~~~(
+)
+{
+	size_t skepu_o = get_global_id(0);
+	if (skepu_o >= skepu_total)
+		return;
+)~~~"
+		+ "\tsize_t skepu_c0 = skepu_use_start ? 0 : 1;\n"
+		+ each([&](size_t k) { return "\t" + clTypes[k] + " " + id("skepu_result_", k) + " = skepu_use_start ? " + id("skepu_start_", k) + " : " + id("skepu_partials_", k) + "[skepu_o];\n"; })
+		+ "\tfor (size_t skepu_c = skepu_c0; skepu_c < skepu_chunks; ++skepu_c)\n\t{\n"
+		+ each([&](size_t k) { return "\t\t" + id("skepu_result_", k) + " = {{FUNCTION_NAME_REDUCE}}(" + id("skepu_result_", k) + ", " + id("skepu_partials_", k) + "[skepu_c * skepu_total + skepu_o]);\n"; })
+		+ "\t}\n"
+		+ each([&](size_t k) { return "\t" + id("skepu_out_", k) + "[skepu_o] = " + id("skepu_result_", k) + ";\n"; })
+		+ "}\n";
+
+	auto devicePointers = [&](const char *base) { return each([&](size_t k) { return "skepu::backend::DeviceMemPointer_CL<" + cpuTypes[k] + "> *" + id(base, k) + ", "; }); };
+	out.hostFunctions = "\n\t{{TEMPLATE_HEADER}}\n\tstatic void partial\n\t(\n\t\tsize_t skepu_deviceID, size_t skepu_globalO, size_t skepu_globalC,\n\t\t"
+		+ devicePointers("skepu_partials_") + R"~~~(
+		{{HOST_KERNEL_PARAMS_PARTIAL}}
+		{{SIZES_TUPLE_PARAM}} size_t skepu_total, size_t skepu_extent, size_t skepu_chunks, size_t skepu_base
+	)
+	{
+		cl_kernel skepu_kernel = kernels(skepu_deviceID, KERNEL_PARTIAL);
+		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, )~~~"
+		+ each([&](size_t k) { return id("skepu_partials_", k) + "->getDeviceDataPointer()"; }, ", ")
+		+ R"~~~(, {{KERNEL_ARGS_PARTIAL}} {{SIZE_ARGS}} skepu_total, skepu_extent, skepu_chunks, skepu_base);
+		size_t skepu_global[2] = {skepu_globalO, skepu_globalC};
+		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 2, NULL, skepu_global, NULL, 0, NULL, NULL);
+		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching the MapReduce kernel over slices");
+	}
+
+	static void partialCombine
+	(
+		size_t skepu_deviceID, size_t skepu_total,
+		)~~~" + devicePointers("skepu_partials_") + "\n\t\t" + devicePointers("skepu_out_") + "\n\t\tsize_t skepu_chunks, bool skepu_use_start"
+		+ each([&](size_t k) { return ", " + cpuTypes[k] + " " + id("skepu_start_", k); })
+		+ R"~~~(
+	)
+	{
+		cl_kernel skepu_kernel = kernels(skepu_deviceID, KERNEL_COMBINE);
+		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, )~~~"
+		+ each([&](size_t k) { return id("skepu_partials_", k) + "->getDeviceDataPointer()"; }, ", ") + ", "
+		+ each([&](size_t k) { return id("skepu_out_", k) + "->getDeviceDataPointer()"; }, ", ")
+		+ ", skepu_total, skepu_chunks, (int)skepu_use_start"
+		+ each([&](size_t k) { return ", " + id("skepu_start_", k); })
+		+ R"~~~();
+		size_t skepu_global = skepu_total;
+		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_global, NULL, 0, NULL, NULL);
+		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching the MapReduce combine kernel");
+	}
+)~~~";
+	return out;
+}
+
+static const char *PartialKernelCreate = R"~~~(
+			cl_kernel kernel_partial = clCreateKernel(program, "{{KERNEL_NAME}}_Partial", &err);
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapReduce kernel '{{KERNEL_NAME}}_Partial'");
+			cl_kernel kernel_combine = clCreateKernel(program, "{{KERNEL_NAME}}_PartialCombine", &err);
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapReduce kernel '{{KERNEL_NAME}}_PartialCombine'");
+			kernels(counter, KERNEL_PARTIAL, &kernel_partial);
+			kernels(counter, KERNEL_COMBINE, &kernel_combine);)~~~";
+
 const std::string Constructor = R"~~~(
 class {{KERNEL_CLASS}}
 {
@@ -124,6 +253,8 @@ public:
 	{
 		KERNEL_MAPREDUCE = 0,
 		KERNEL_REDUCE,
+		KERNEL_PARTIAL,
+		KERNEL_COMBINE,
 		KERNEL_COUNT
 	};
 
@@ -160,6 +291,7 @@ public:
 
 			kernels(counter, KERNEL_MAPREDUCE, &kernel_mapreduce);
 			kernels(counter, KERNEL_REDUCE,    &kernel_reduce);
+			{{PARTIAL_KERNEL_CREATE}}
 			counter++;
 		}
 
@@ -198,6 +330,8 @@ public:
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapReduce reduce-only kernel");
 	}
+
+	{{PARTIAL_HOST_FUNCTIONS}}
 };
 )~~~";
 
@@ -337,6 +471,18 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 	handleOutputs_reduceOnly_CL(mapFunc, SSHostKernelParamListRO, SSKernelParamListRO, SSKernelArgsRO, true);
 	handleRandomParam_CL(mapFunc, sourceStream, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
 	
+	// A function with slice arguments and an index reduces into containers: the work items go over the elements of the output and the chunks of the slices
+	bool hasSlices = false;
+	for (UserFunction::RandomAccessParam& param : mapFunc.anyContainerParams)
+		hasSlices |= param.containerType == ContainerType::Slice1D || param.containerType == ContainerType::Slice2D || param.containerType == ContainerType::Slice3D;
+	const bool partial = hasSlices && indexInfo.hasIndex;
+	if (partial)
+	{
+		for (UserFunction::RandomAccessParam& param : mapFunc.anyContainerParams)
+			if (param.containerType == ContainerType::MatRow || param.containerType == ContainerType::MatCol)
+				SkePUAbort("ERROR: MapReduce into containers over slices on OpenCL: no MatRow or MatCol arguments");
+	}
+
 	size_t stride_counter = 0;
 	for (UserFunction::Param& param : mapFunc.elwiseParams)
 	{
@@ -368,6 +514,19 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 		sourceStream << multiValueKernels_CL(mapFunc);
 	else
 		sourceStream << MapReduceKernelTemplate_CL << ReduceKernelTemplate_CL;
+
+	// The arguments of the kernels over slices: the same user function arguments as for the other kernels, in a list of their own
+	std::stringstream SSMapFuncArgsP, SSHostKernelParamListP, SSKernelParamListP, SSKernelArgsP;
+	RandomAccessAndScalarsResult argsInfoP;
+	PartialSources_CL partialSources;
+	if (partial)
+	{
+		SSMapFuncArgsP << indexInfo.mapFuncParam;
+		bool firstP = !indexInfo.hasIndex;
+		argsInfoP = handleRandomAccessAndUniforms_CL(mapFunc, SSMapFuncArgsP, SSHostKernelParamListP, SSKernelParamListP, SSKernelArgsP, firstP);
+		partialSources = partialSources_CL(mapFunc, reduceFunc);
+		sourceStream << partialSources.kernels;
+	}
 	
 	std::stringstream SSKernelName;
 	SSKernelName << instance << "_" << transformToCXXIdentifier(ResultName) << "_MapReduceKernel_" << mapFunc.uniqueName << "_" << reduceFunc.uniqueName << "_arity_" << mapFunc.Varity << "uid_" << GlobalSkeletonIndex++;
@@ -383,6 +542,14 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 	FSOutFile << templateString(Constructor,
 	{
 		{"{{OPENCL_KERNEL}}",          sourceStream.str()},
+		{"{{PARTIAL_KERNEL_CREATE}}",  partial ? PartialKernelCreate : ""},
+		{"{{PARTIAL_HOST_FUNCTIONS}}", partial ? partialSources.hostFunctions : ""},
+		{"{{HOST_KERNEL_PARAMS_PARTIAL}}",     SSHostKernelParamListP.str()},
+		{"{{KERNEL_PARAMS_PARTIAL}}",          SSKernelParamListP.str()},
+		{"{{KERNEL_ARGS_PARTIAL}}",            SSKernelArgsP.str()},
+		{"{{MAP_ARGS_PARTIAL}}",               SSMapFuncArgsP.str()},
+		{"{{CONTAINER_PROXIES_PARTIAL}}",      argsInfoP.proxyInitializer},
+		{"{{CONTAINER_PROXIE_INNER_PARTIAL}}", argsInfoP.proxyInitializerInner},
 		{"{{KERNEL_CLASS}}",           "CLWrapperClass_" + kernelName},
 		{"{{KERNEL_ARGS}}",            SSKernelArgs.str()},
 		{"{{KERNEL_ARG_COUNT}}",       SSKernelArgCount.str()},

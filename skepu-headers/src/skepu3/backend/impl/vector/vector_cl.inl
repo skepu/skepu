@@ -22,7 +22,7 @@ namespace skepu
 		syncCUDAbeforeOpenCL(true); // the use may write: OpenCL says it only in the copy flag
 #endif
 		T* root = &m_data[0];
-		std::pair<cl_device_id, const T*> key(device->getDeviceID(), root);
+		std::pair<const void *, const T*> key(device->getKey(), root);
 		auto result = m_deviceMemPointers_CL.find(key);
 
 		if (result == m_deviceMemPointers_CL.end()) //insert new, alloc mem and copy
@@ -83,7 +83,7 @@ namespace skepu
 		syncCUDAbeforeOpenCL(false);
 #endif
 		const T* root = &m_data[0];
-		std::pair< cl_device_id, const T* > key(device->getDeviceID(), root);
+		std::pair< const void *, const T* > key(device->getKey(), root);
 		auto result = m_deviceConstMemPointers_CL.find(key);
 
 		if (result == m_deviceConstMemPointers_CL.end()) //insert new, alloc mem and copy
@@ -119,8 +119,8 @@ namespace skepu
 	{
 		if(!multi)
 		{
-			typename std::map<std::pair< cl_device_id, std::pair< T*, size_type > >, device_pointer_type_cl >::iterator result;
-			std::pair< cl_device_id, std::pair< T*, size_type > > key(device->getDeviceID(), std::pair< T*, size_type >(&m_data[0], size()));
+			typename std::map<std::pair< const void *, std::pair< T*, size_type > >, device_pointer_type_cl >::iterator result;
+			std::pair< const void *, std::pair< T*, size_type > > key(device->getKey(), std::pair< T*, size_type >(&m_data[0], size()));
 			result = m_deviceMemPointers_CL.find(key);
 			return !(result == m_deviceMemPointers_CL.end());
 		}

@@ -111,9 +111,9 @@ namespace skepu
 			{
 				// not destroyed: the trace is written when the program exits, after the statics of this function
 				static std::mutex &mutex = *new std::mutex;
-				static std::map<cl_device_id, Anchor> &anchors = *new std::map<cl_device_id, Anchor>;
+				static std::map<const void *, Anchor> &anchors = *new std::map<const void *, Anchor>;
 				std::lock_guard<std::mutex> lock(mutex);
-				Anchor &a = anchors[device->getDeviceID()];
+				Anchor &a = anchors[device->getKey()];
 				if (!a.valid)
 				{
 					if (cl_event event = marker(device))

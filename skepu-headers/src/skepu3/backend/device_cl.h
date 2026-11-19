@@ -300,10 +300,16 @@ namespace skepu
 				return m_type;
 			}
 			
-			//! \return OpenCL device id.
+			//! \return OpenCL device id. Devices that are simulated on one device (SKEPU_OPENCL_VIRTUAL_DEVICES) have the same one.
 			cl_device_id getDeviceID() const
 			{
 				return m_device;
+			}
+			
+			//! \return What tells this device from all others, also from one that it shares the OpenCL device with (the memory of a container is kept by it).
+			const void *getKey() const
+			{
+				return this;
 			}
 			
 		};

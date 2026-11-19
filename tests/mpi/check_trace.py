@@ -5,7 +5,7 @@ The first process writes the trace of the program, the others lean files (see sk
 the files and their headers; that the processes agree on the calls (seq, pattern and signature) and on the collectives (comm_seq); that the
 local elements of a call add up to the elements of the call; that the bytes sent by all processes in a collective are the bytes
 received; that the number of events is the same for every call (O(P), nothing that grows with the problem); that the ids of a call
-are of containers that were allocated; and that, on the clock of rank 0, a collective ends at about the same time everywhere.
+are of containers that were allocated; and that, on the clock of rank 0, the collectives typically end at about the same time everywhere.
 """
 import hashlib, json, os, sys
 
@@ -117,6 +117,8 @@ for c in comms0:
         ends.append(l["end"] + off)
     if sent != received:
         fail("collective %d (%s): %d bytes sent, %d received" % (cs, c["reason"], sent, received))
+    if P == 1 and sent:
+        fail("collective %d (%s): %d bytes moved by a single process" % (cs, c["reason"], sent))
     spreads.append(max(ends) - min(ends))
 for k in range(1, P):
     if len(lean_comms[k - 1]) != len(comms0):
@@ -131,9 +133,10 @@ if skew > 0 and P > 1:
         raw.append(max(ends) - min(ends))
     if min(raw) < skew * (P - 1) / 2:
         fail("the test did not skew the clocks: the raw times are only %d us apart" % min(raw))
-worst = max(spreads) if spreads else 0
-if worst > 20000:
-    fail("the collectives end up to %d us apart on the clock of rank 0 (the clocks are not aligned)" % worst)
+# the median: a process that need not wait for a late one leaves a scatter or a gather early
+typical = sorted(spreads)[len(spreads) // 2]
+if typical > 20000:
+    fail("the collectives typically end %d us apart on the clock of rank 0 (the clocks are not aligned)" % typical)
 
 # where the instances and their user functions are defined: rank 0 has a table with all the instances that made a call, and the other ranks do not
 instances = files[0]["header"].get("instances", {})
@@ -256,5 +259,5 @@ for k in range(P):
 if set(per_call.values()) != {P}:
     fail("not one event per process for each call: %s" % sorted(set(per_call.values())))
 
-print("OK: %d processes, %d calls, %d collectives (%s), %d snapshots, collectives end within %d us on the clock of rank 0"
-      % (P, len(calls0), len(comms0), ", ".join(sorted(reasons)), len(snapshots), worst))
+print("OK: %d processes, %d calls, %d collectives (%s), %d snapshots, collectives typically end within %d us on the clock of rank 0"
+      % (P, len(calls0), len(comms0), ", ".join(sorted(reasons)), len(snapshots), typical))

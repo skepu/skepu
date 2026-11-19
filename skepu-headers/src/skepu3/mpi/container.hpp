@@ -194,6 +194,9 @@ namespace skepu
 						this->tile_written();
 				}
 
+				// A hint (skepu::Distribution): not used yet, and never changes a result
+				Distributed &setDistribution(const skepu::Distribution &) { return *this; }
+
 			protected:
 				typedef std::array<size_t, 4> Extents;
 
@@ -219,8 +222,6 @@ namespace skepu
 
 				// The next init makes the container replicated (the data of an initializer list: it is the same on every process)
 				void request_replicated() { this->m_replicate_request = true; }
-				// A hint (skepu::Distribution): not used yet, and never changes a result
-				Distributed &setDistribution(const skepu::Distribution &) { return *this; }
 
 				// The layout of a container changes only where every process changes it (use_blocks). A skeleton that gets here with a container
 				// that is still replicated would make the processes disagree and wait for each other: stop all of them instead.
@@ -499,7 +500,8 @@ namespace skepu
 							mine = this->m_tile->getAddress();
 						}
 						mpi::trace::CommScope comm("allgather", reason, {this->m_identity.id});
-						comm.bytes((unsigned long long)this->held_size() * sizeof(T) * (unsigned long long)(mpi::size() - 1),
+						// nothing moves if every process has all of it
+						comm.bytes(this->m_dist.replicated ? 0 : (unsigned long long)this->held_size() * sizeof(T) * (unsigned long long)(mpi::size() - 1),
 							(unsigned long long)(this->size() - this->held_size()) * sizeof(T));
 						mpi::allgather(mine, this->m_mirror.get(), this->m_dist);
 					}
@@ -529,7 +531,7 @@ namespace skepu
 					}
 					mpi::trace::CommScope comm("gather", "skepu::external: the container is gathered to the process that runs the code", {this->m_identity.id});
 					const unsigned long long total = (unsigned long long)this->size() * sizeof(T), mine_bytes = (unsigned long long)this->held_size() * sizeof(T);
-					comm.bytes(mpi::rank() == 0 ? 0 : mine_bytes, mpi::rank() == 0 ? total - mine_bytes : 0);
+					comm.bytes(mpi::rank() == 0 || this->m_dist.replicated ? 0 : mine_bytes, mpi::rank() == 0 ? total - mine_bytes : 0);
 					mpi::gather_to_root(mine, this->m_mirror.get(), this->m_dist);
 					this->m_mirror_at_root = true;
 					this->m_mirror_valid = (mpi::rank() == 0);
@@ -545,7 +547,9 @@ namespace skepu
 							this->m_tile->invalidateDeviceData();
 						mpi::trace::CommScope comm("scatter", "the container is given to its owners", {this->m_identity.id});
 						const unsigned long long total = (unsigned long long)this->size() * sizeof(T), mine = (unsigned long long)this->held_size() * sizeof(T);
-						comm.bytes(mpi::rank() == 0 ? total - mine : 0, mpi::rank() == 0 ? 0 : mine);
+						// a replicated container is broadcast: all of it to each other process
+						const unsigned long long sent = this->m_dist.replicated ? total * (unsigned long long)(mpi::size() - 1) : total - mine;
+						comm.bytes(mpi::rank() == 0 ? sent : 0, mpi::rank() == 0 ? 0 : mine);
 						mpi::scatter_from_root(this->m_mirror.get(), this->held_size() > 0 ? this->m_tile->getAddress() : nullptr, this->m_dist);
 						this->m_root_only = false;
 						this->m_tile_valid = true;

@@ -223,7 +223,8 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapOverlap 3D: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
-			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
+			// a device needs at least one row: no more devices than there are rows to split
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, get<0>(std::forward<CallArgs>(args)...).size_i())});
 			
 			if (numDevices > 1 && this->m_mirror_mode)
 				SKEPU_ERROR("MapOverlap 3D with the edge mode None and an input of the size of the output (mirror mode) does not work on multiple OpenCL devices; use one device");

@@ -55,7 +55,7 @@ namespace skepu
 				std::get<OI>(outMemP)...,
 				randomMemP,
 				device_mem_pointer_const_cast(std::get<EI>(elwiseMemP))...,
-				std::make_tuple(&get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-arity>(anyMemP))...,
+				cl_helpers::kernelProxyArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-arity>(anyMemP), std::tuple_element_t<AI-arity, typename MapFunc::ProxyTags>{})...,
 				get<CI>(std::forward<CallArgs>(args)...)...,
 				size_info(defaultDim{}, this->default_size_i, this->default_size_j, this->default_size_k, this->default_size_l, get<EI>(std::forward<CallArgs>(args)...)...),
 				// the base of the indices that the kernel computes; the data is at startIdx
@@ -103,7 +103,8 @@ namespace skepu
 			const size_t rest = size % numDevices;
 			
 			Ret result[numDevices];//[sizeof...(OI)];
-			std::vector<decltype(std::make_tuple(makeTempReduceMemPointer(&get_or_return<OI>(res), 0, nullptr)...))> outMemP;
+			// (by pointer: a DeviceMemPointer_CL that is copied would release its memory more than once)
+			std::vector<std::tuple<std::unique_ptr<DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>>...>> outMemP;
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 
@@ -124,7 +125,7 @@ namespace skepu
 			
 				// Create the output memory
 		//		outMemP.emplace_back(&result[i], numBlocks, device);
-				outMemP.push_back(std::make_tuple(makeTempReduceMemPointer(&get_or_return<OI>(result[i]), numBlocks, device)...));
+				outMemP.emplace_back(std::make_unique<DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>>(&get_or_return<OI>(result[i]), numBlocks, device)...);
 
 				size_t threads = std::min<size_t>(size, numBlocks * numThreads);
 				auto random = this->template prepareRandom_CL<MapFunc::randomCount>(size, threads);
@@ -132,10 +133,10 @@ namespace skepu
 				
 				CLKernel::mapReduce (
 					i, numThreads, numBlocks * numThreads,
-					&std::get<OI>(outMemP[i])...,
+					std::get<OI>(outMemP[i]).get()...,
 					randomMemP,
 					device_mem_pointer_const_cast(std::get<EI>(elwiseMemP))...,
-					std::make_tuple(&get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-arity>(anyMemP))...,
+					cl_helpers::kernelProxyArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-arity>(anyMemP), std::tuple_element_t<AI-arity, typename MapFunc::ProxyTags>{})...,
 					get<CI>(std::forward<CallArgs>(args)...)...,
 					size_info(defaultDim{}, this->default_size_i, this->default_size_j, this->default_size_k, this->default_size_l, get<EI>(std::forward<CallArgs>(args)...)...),
 					numElem, baseIndex + index_base_of_first_elwise<sizeof...(EI)>(std::forward<CallArgs>(args)...) + this->m_default_origin, this->m_strides,
@@ -144,22 +145,21 @@ namespace skepu
 				
 				CLKernel::reduceOnly (
 					i, numThreads, numThreads,
-					&std::get<OI>(outMemP[i])...,
-				//	&std::get<OI>(outMemP[i])...,
+					std::get<OI>(outMemP[i]).get()...,
 					numBlocks,
 					sizeof(Ret) * numThreads
 				);
 				
 				// Copy back result
 				SKEPU_EXPAND(std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
-				SKEPU_EXPAND(std::get<OI>(outMemP[i]).changeDeviceData());
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 			}
 			
 			// Reduces results from each device on the CPU to yield the total result.
 			bool seeded = this->m_apply_start;
 			for (size_t i = 0; i < numDevices; ++i)
 			{
-				SKEPU_EXPAND(std::get<OI>(outMemP[i]).copyDeviceToHost(1));
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->copyDeviceToHost(1));
 			//	res = ReduceFunc::CPU(res, result[i]);
 				if (!seeded)
 				{
@@ -189,7 +189,11 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapReduce: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
-			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
+			// a device needs at least one element: no more devices than there are elements to split
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, size)});
+			if constexpr (sliceArity > 0)
+				if (numDevices > 1)
+					SKEPU_ERROR("MapReduce over slices does not work on multiple OpenCL devices yet; use one device");
 			
 #ifndef SKEPU_DEBUG_FORCE_MULTI_GPU_IMPL
 			
@@ -201,6 +205,57 @@ namespace skepu
 			return mapReduceNumDevices_CL(numDevices, startIdx, size, oi, ei, ai, ci, res, std::forward<CallArgs>(args)...);
 		}
 		
+		// The reduction over the slices into the output (a partial reduction): a work item for each (element of the output, chunk of the slices) adds up its chunk,
+		// and a second kernel adds up the chunks of each element, with the start value
+		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CLKernel>
+		template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+		void MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>
+		::PartialCL(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+		{
+			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
+			if (numDevices > 1)
+				SKEPU_ERROR("MapReduce over slices does not work on multiple OpenCL devices yet; use one device");
+			Device_CL *device = this->m_environment->m_devices_CL[0];
+
+			// Many work items for few elements: about 65536 work items, at least 256 and at most 4096 chunks
+			const size_t chunks = std::max<size_t>(1, std::min(extent, std::clamp<size_t>(65536 / std::max<size_t>(total, 1), 256, 4096)));
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapReduce into containers: " << total << " elements, " << extent << " slices each, " << chunks << " chunks");
+
+			auto anyMemP = std::make_tuple(get<AI + outArity>(std::forward<CallArgs>(args)...).updateDevice_CL(get<AI + outArity>(std::forward<CallArgs>(args)...).getAddress(),
+				get<AI + outArity>(std::forward<CallArgs>(args)...).size(), device, hasReadAccess(MapFunc::anyAccessMode[AI-arity]))...);
+			auto outMemP = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress(), total, device, false)...);
+
+			// The partial results of each returned value, in host memory of their own
+			std::tuple<std::vector<PartialValue<OI>>...> backing{std::vector<PartialValue<OI>>(chunks * total)...};
+			std::tuple<std::unique_ptr<DeviceMemPointer_CL<PartialValue<OI>>>...> partials{
+				std::make_unique<DeviceMemPointer_CL<PartialValue<OI>>>(std::get<OI>(backing).data(), chunks * total, device)...};
+#ifdef SKEPU_TRACING
+			SKEPU_EXPAND(std::get<OI>(partials)->m_label = "Internal (reduce-temp)", std::get<OI>(partials)->m_container_id = UniqueIdentifier::generate());
+#endif
+
+			SKEPU_TRACE_START_EVENT(trace_handle);
+			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
+			CLKernel::partial(
+				0, total, chunks,
+				std::get<OI>(partials).get()...,
+				cl_helpers::kernelProxyArg(get<AI + outArity>(std::forward<CallArgs>(args)...), std::get<AI-arity>(anyMemP), std::tuple_element_t<AI-arity, typename MapFunc::ProxyTags>{})...,
+				get<CI + outArity>(std::forward<CallArgs>(args)...)...,
+				dims, total, extent, chunks, this->m_partial_origin
+			);
+			CLKernel::partialCombine(0, total, std::get<OI>(partials).get()..., std::get<OI>(outMemP)..., chunks, this->m_apply_start, get_or_return<OI>(this->m_start)...);
+
+			SKEPU_EXPAND(std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
+			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
+			SKEPU_TRACE_CALL(trace_handle, "MapReduce", this, {total * extent},
+				{get<OI>(std::forward<CallArgs>(args)...).getObjectID()...},
+				{},
+				{get<AI + outArity>(std::forward<CallArgs>(args)...).getObjectID()...},
+				tracing::scalar_labels(get<CI + outArity>(std::forward<CallArgs>(args)...)...),
+				this->template randomID<MapFunc::randomCount>()
+			);
+		}
+
 	} // end namespace backend
 } // end namespace skepu
 
