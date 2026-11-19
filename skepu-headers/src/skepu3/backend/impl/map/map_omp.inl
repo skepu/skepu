@@ -18,10 +18,10 @@ namespace skepu
 			DEBUG_TEXT_LEVEL1("OpenMP Map: label = '" << this->getLabel() << "' size = " << size << " threads = " << omp_get_max_threads());
 
 			// Sync with device data
-			pack_expand((get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity-outArity])), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])), 0)...);
-			pack_expand((get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(), 0)...);
+			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
+			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
 
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			size_t threads = std::min<size_t>(size, omp_get_max_threads());

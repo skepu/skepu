@@ -118,7 +118,7 @@ namespace skepu
 			);
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			
 #ifdef TUNER_MODE
 			cudaDeviceSynchronize();
@@ -263,7 +263,7 @@ namespace skepu
 					);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<OI>(out_mem_p[i])->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<OI>(out_mem_p[i])->changeDeviceData());
 			}
 			
 			// to properly de-allocate the memory
@@ -434,7 +434,7 @@ namespace skepu
 			);
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<OI>(out_mem_p)->changeDeviceData(), 0)...);
+			SKEPU_EXPAND(std::get<OI>(out_mem_p)->changeDeviceData());
 		}
 		
 		
@@ -604,7 +604,7 @@ namespace skepu
 				);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<OI>(out_mem_p[i])->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<OI>(out_mem_p[i])->changeDeviceData());
 			}
 			
 			// to properly de-allocate the memory
@@ -719,7 +719,7 @@ namespace skepu
 			);
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<OI>(out_mem_p)->changeDeviceData(), 0)...);
+			SKEPU_EXPAND(std::get<OI>(out_mem_p)->changeDeviceData());
 		}
 		
 		
@@ -849,7 +849,7 @@ namespace skepu
 				);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<OI>(out_mem_p[i])->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<OI>(out_mem_p[i])->changeDeviceData());
 			}
 			
 			// to properly de-allocate the memory

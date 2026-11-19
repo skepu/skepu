@@ -19,9 +19,9 @@ namespace skepu
 		{
 			DEBUG_TEXT_LEVEL1("OpenMP MapReduce (mode A): size = " << size);
 			// Sync with device data
-			pack_expand((get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
+			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 
 			SKEPU_TRACE_START_EVENT(trace_handle);
 
@@ -59,7 +59,7 @@ namespace skepu
 					first = false;
 				}
 				else
-					pack_expand((get_or_return<OI>(parsums[myid]) = ReduceFunc::OMP(get_or_return<OI>(parsums[myid]), get_or_return<OI>(tempMap)), 0)...);
+					SKEPU_EXPAND(get_or_return<OI>(parsums[myid]) = ReduceFunc::OMP(get_or_return<OI>(parsums[myid]), get_or_return<OI>(tempMap)));
 			}
 			
 			// Final Reduce sequentially
@@ -72,7 +72,7 @@ namespace skepu
 					seeded = true;
 				}
 				else
-					pack_expand((get_or_return<OI>(res) = ReduceFunc::OMP(get_or_return<OI>(res), get_or_return<OI>(parsum)), 0)...);
+					SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::OMP(get_or_return<OI>(res), get_or_return<OI>(parsum)));
 			}
 
 			auto result = scalar_wrapper_t<typename MapFunc::Ret>(res);

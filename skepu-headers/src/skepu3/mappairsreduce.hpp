@@ -55,14 +55,14 @@ namespace skepu
 			size_t Vsize = get<0>(get<VEI>(std::forward<CallArgs>(args)...).size()..., this->default_size_y);
 			size_t Hsize = get<0>(get<HEI>(std::forward<CallArgs>(args)...).size()..., this->default_size_x);
 			
-			if (disjunction((get<VEI>(std::forward<CallArgs>(args)...).size() < Vsize)...))
+			if (((get<VEI>(std::forward<CallArgs>(args)...).size() < Vsize) || ...))
 				SKEPU_ERROR("Non-matching input container sizes");
 			
-			if (disjunction((get<HEI>(std::forward<CallArgs>(args)...).size() < Hsize)...))
+			if (((get<HEI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...))
 				SKEPU_ERROR("Non-matching input container sizes");
 				
-			if  ((this->m_mode == ReduceMode::RowWise && disjunction((get<OI>(std::forward<CallArgs>(args)...).size() < Vsize)...))
-				|| (this->m_mode == ReduceMode::ColWise && disjunction((get<OI>(std::forward<CallArgs>(args)...).size() < Hsize)...)))
+			if  ((this->m_mode == ReduceMode::RowWise && ((get<OI>(std::forward<CallArgs>(args)...).size() < Vsize) || ...))
+				|| (this->m_mode == ReduceMode::ColWise && ((get<OI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...)))
 				SKEPU_ERROR("Non-matching output container size");
 			
 			auto VelwiseIterators = std::make_tuple(get<VEI>(std::forward<CallArgs>(args)...).begin()...);
@@ -73,7 +73,7 @@ namespace skepu
 			if (this->m_mode == ReduceMode::RowWise)
 				for (size_t i = 0; i < Vsize; ++i)
 				{
-					pack_expand((get<OI>(std::forward<CallArgs>(args)...)(i) = get_or_return<OI>(this->m_start), 0)...);
+					SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(i) = get_or_return<OI>(this->m_start));
 					for (size_t j = 0; j < Hsize; ++j)
 					{
 						Index2D index{ i, j };
@@ -83,13 +83,13 @@ namespace skepu
 							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
-						pack_expand((get<OI>(std::forward<CallArgs>(args)...)(i) = redFunc(get<OI>(std::forward<CallArgs>(args)...)(i), get_or_return<OI>(temp)), 0)...);
+						SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(i) = redFunc(get<OI>(std::forward<CallArgs>(args)...)(i), get_or_return<OI>(temp)));
 					}
 				}
 			else if (this->m_mode == ReduceMode::ColWise)
 				for (size_t j = 0; j < Hsize; ++j)
 				{
-					pack_expand((get<OI>(std::forward<CallArgs>(args)...)(j) = get_or_return<OI>(this->m_start), 0)...);
+					SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(j) = get_or_return<OI>(this->m_start));
 					for (size_t i = 0; i < Vsize; ++i)
 					{
 						Index2D index{ i, j };
@@ -99,7 +99,7 @@ namespace skepu
 							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
-						pack_expand((get<OI>(std::forward<CallArgs>(args)...)(j) = redFunc(get<OI>(std::forward<CallArgs>(args)...)(j), get_or_return<OI>(temp)), 0)...);
+						SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(j) = redFunc(get<OI>(std::forward<CallArgs>(args)...)(j), get_or_return<OI>(temp)));
 					}
 				}
 			

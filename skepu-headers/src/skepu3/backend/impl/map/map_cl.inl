@@ -32,9 +32,9 @@ namespace skepu
 				const size_t numElem = numElemPerSlice + ((i == numDevices-1) ? rest : 0);
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 
-				pack_expand((get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[EI]), device, false), 0)...);
-				pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(), get<AI>(std::forward<CallArgs>(args)...).size(), device, false), 0)...);
-				pack_expand((get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[OI]), device, false), 0)...);
+				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[EI]), device, false));
+				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(), get<AI>(std::forward<CallArgs>(args)...).size(), device, false));
+				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[OI]), device, false));
 			}
 
 			DEBUG_TEXT_LEVEL1("OpenCL Map: numDevices " << numDevices);
@@ -75,8 +75,8 @@ namespace skepu
 				);
 
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<1>(std::get<AI-arity-outArity>(anyMemP))->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])), 0)...);
-				pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<1>(std::get<AI-arity-outArity>(anyMemP))->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			}
 
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);

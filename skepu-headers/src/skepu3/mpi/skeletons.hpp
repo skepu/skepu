@@ -264,7 +264,7 @@ namespace skepu
 			{
 				auto &first = get<0>(std::forward<CallArgs>(args)...);
 				const size_t n = first.size();
-				if (disjunction(size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())...))
+				if (((size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
 				mpi::trace::CallScope trace_scope("Map");
@@ -319,7 +319,7 @@ namespace skepu
 				mpi::trace::CallScope trace_scope("Map");
 				auto &first = get<0>(std::forward<CallArgs>(args)...);
 				const size_t n = first.size();
-				if (disjunction(size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())...))
+				if (((size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
 				// The arguments of the node-level skeleton (this brings the data that is needed to the processes)
@@ -345,7 +345,7 @@ namespace skepu
 				trace_scope.work_finished();
 
 				// The results are the tiles now
-				pack_expand((mark_written<I>(get<I>(std::forward<CallArgs>(args)...)), 0)...);
+				SKEPU_EXPAND(mark_written<I>(get<I>(std::forward<CallArgs>(args)...)));
 				this->trace_call(trace_scope, first.size(), first.local_size(), pack_indices<I...>{}, std::forward<CallArgs>(args)...);
 				return first;
 			}
@@ -604,7 +604,7 @@ namespace skepu
 
 				auto &first = get<0>(std::forward<CallArgs>(args)...);
 				const size_t n = first.size();
-				if (disjunction(size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())...))
+				if (((size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
 				mpi::trace::CallScope trace_scope("MapReduce");
@@ -668,7 +668,7 @@ namespace skepu
 				mpi::trace::CallScope trace_scope("MapReduce");
 				auto &first = get<0>(std::forward<CallArgs>(args)...);
 				const size_t n = first.size();
-				if (disjunction(size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())...))
+				if (((size_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), n, first.first_dimension())) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
 				std::tuple<decltype(mpi_detail::local_argument<I, 0, arity, anyArity>(get<I>(std::forward<CallArgs>(args)...)))...> local(
@@ -887,7 +887,7 @@ namespace skepu
 			{
 				auto &first = get<0>(std::forward<CallArgs>(args)...);
 				const size_t rows = first.total_rows();
-				if (disjunction(is_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), rows, first.total_cols())...))
+				if (((is_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), rows, first.total_cols())) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
 				mpi::trace::CallScope trace_scope("MapPairs");
@@ -971,7 +971,7 @@ namespace skepu
 				mpi::trace::CallScope trace_scope("MapPairs");
 				auto &first = get<0>(std::forward<CallArgs>(args)...);
 				const size_t rows = first.total_rows();
-				if (disjunction(is_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), rows, first.total_cols())...))
+				if (((is_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), rows, first.total_cols())) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
 				std::tuple<decltype(this->template local_argument<I>(get<I>(std::forward<CallArgs>(args)...)))...> local(
@@ -996,7 +996,7 @@ namespace skepu
 					run();
 
 				trace_scope.work_finished();
-				pack_expand((mark_written<I>(get<I>(std::forward<CallArgs>(args)...)), 0)...);
+				SKEPU_EXPAND(mark_written<I>(get<I>(std::forward<CallArgs>(args)...)));
 				this->trace_call(trace_scope, rows, first.total_cols(), first.local_size(), pack_indices<I...>{}, std::forward<CallArgs>(args)...);
 				return first;
 			}
@@ -1120,7 +1120,7 @@ namespace skepu
 				auto &out = get<0>(std::forward<CallArgs>(args)...);
 				const size_t Vsize = vertical_size(std::forward<CallArgs>(args)...);
 				const size_t Hsize = horizontal_size(std::forward<CallArgs>(args)...);
-				if (disjunction(is_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), Vsize, Hsize)...)
+				if (((is_mismatch<I>(get<I>(std::forward<CallArgs>(args)...), Vsize, Hsize)) || ...)
 					|| out.size() != (this->m_mode == ReduceMode::RowWise ? Vsize : Hsize))
 					SKEPU_ERROR("Non-matching container sizes");
 

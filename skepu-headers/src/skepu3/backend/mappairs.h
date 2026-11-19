@@ -163,14 +163,14 @@ namespace skepu
 			{
 			//	assert(this->m_execPlan != nullptr && this->m_execPlan->isCalibrated());
 
-				if (  disjunction((get<OI>(std::forward<CallArgs>(args)...).total_rows() < Vsize)...)
-					|| disjunction((get<OI>(std::forward<CallArgs>(args)...).total_cols() < Hsize)...))
+				if (  ((get<OI>(std::forward<CallArgs>(args)...).total_rows() < Vsize) || ...)
+					|| ((get<OI>(std::forward<CallArgs>(args)...).total_cols() < Hsize) || ...))
 					SKEPU_ERROR("Non-matching output container sizes");
 
-				if (disjunction((get<VEI>(std::forward<CallArgs>(args)...).size() < Vsize)...))
+				if (((get<VEI>(std::forward<CallArgs>(args)...).size() < Vsize) || ...))
 					SKEPU_ERROR("Non-matching vertical container sizes");
 
-				if (disjunction((get<HEI>(std::forward<CallArgs>(args)...).size() < Hsize)...))
+				if (((get<HEI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...))
 					SKEPU_ERROR("Non-matching horizontal container sizes");
 
 				this->selectBackend(Vsize + Hsize);

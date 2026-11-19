@@ -7,10 +7,12 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <type_traits>
 
 #include "skepu3/backend/environment.h"
 #include "skepu3/impl/chain.hpp"
+#include "skepu3/backend/skeleton_common.h"
 
 namespace skepu
 {
@@ -38,7 +40,7 @@ namespace skepu
 #endif
 		}
 
-		class SkeletonBase
+		class SkeletonBase: public SkeletonCommon
 		{
 		public:
 			void finishAll()
@@ -49,23 +51,17 @@ namespace skepu
 			// Transfers ownership of ´plan´
 			void setExecPlan(ExecPlan *plan)
 			{
-				// Clean up old plan
-				if (this->m_execPlan != nullptr)
-					delete this->m_execPlan;
-
-				this->m_execPlan = plan;
+				this->m_execPlan.reset(plan);
 			}
 
 			void setBackend(BackendSpec const& spec)
 			{
-				this->m_user_spec = new BackendSpec(spec);
+				this->m_user_spec = std::make_shared<const BackendSpec>(spec);
 			}
 
 			void resetBackend()
 			{
-				if (this->m_user_spec)
-					delete this->m_user_spec;
-				this->m_user_spec = nullptr;
+				this->m_user_spec.reset();
 			}
 
 			void setLabel([[maybe_unused]] std::string&& label)
@@ -121,26 +117,10 @@ namespace skepu
 				return this->m_selected_spec ? std::min(this->m_selected_spec->devices(), available) : available;
 			}
 
-			void setSourceLoc([[maybe_unused]] std::string&& file_name, [[maybe_unused]] std::string&& file_content_hash, [[maybe_unused]] int line_nr)
-			{
-#ifdef SKEPU_TRACING
-				this->m_file_name = file_name;
-				this->m_file_content_hash = file_content_hash;
-				this->m_line_nr = line_nr;
-#endif
-			}
-
-#ifdef SKEPU_TRACING
-			std::tuple<std::string&, std::string&, int> getSourceLoc()
-			{
-				return { this->m_file_name, this->m_file_content_hash, this->m_line_nr };
-			}
-#endif
-
 			const BackendSpec& selectBackend(size_t size = 0)
 			{
 				if (this->m_user_spec)
-					this->m_selected_spec = this->m_user_spec;
+					this->m_selected_spec = this->m_user_spec.get();
 				else if (this->m_execPlan)
 					this->m_selected_spec = &this->m_execPlan->find(size);
 				else
@@ -160,12 +140,6 @@ namespace skepu
 				}
 #endif
 				return *this->m_selected_spec;
-			}
-
-			void setPRNG(PRNG &prng, size_t iterations = 1)
-			{
-				this->m_prng = &prng;
-				this->m_prng->registerInstance(this, iterations);
 			}
 
 		protected:
@@ -216,40 +190,11 @@ namespace skepu
 			}
 
 
-			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
-			Random<randomCount> prepareRandom(size_t size)
-			{
-				PRNG* use_prng = this->m_prng;
-				if (this->m_prng == nullptr)
-					use_prng = &getGlobalPRNG();
-					//SKEPU_ERROR("No random stream set in skeleton instance");
-				return use_prng->template asRandom<randomCount>(size);
-			}
-
-			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
-			skepu::Vector<Random<randomCount>> prepareRandom(size_t size, size_t copies, size_t atomic_size = 1)
-			{
-				PRNG* use_prng = this->m_prng;
-				if (this->m_prng == nullptr)
-					use_prng = &getGlobalPRNG();
-				//SKEPU_ERROR("No random stream set in skeleton instance");
-				return use_prng->template asRandom<randomCount>(size, copies, atomic_size);
-			}
-
-			template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
-			PRNG::Placeholder prepareRandom([[maybe_unused]] size_t size = 0, [[maybe_unused]] size_t copies = 0, [[maybe_unused]] size_t atomic_size = 0)
-			{
-				return {};
-			}
-			
 #ifdef SKEPU_TRACING
 			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
 			UniqueIdentifier::ID randomID()
 			{
-				PRNG* use_prng = this->m_prng;
-				if (this->m_prng == nullptr)
-					use_prng = &getGlobalPRNG();
-				return use_prng->getObjectID();
+				return this->prng().getObjectID();
 			}
 
 			template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
@@ -264,11 +209,7 @@ namespace skepu
 			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
 			skepu::Vector<RandomForCL> prepareRandom_CL(size_t size, size_t copies, size_t atomic_size = 1)
 			{
-				PRNG* use_prng = this->m_prng;
-				if (this->m_prng == nullptr)
-					use_prng = &getGlobalPRNG();
-				//SKEPU_ERROR("No random stream set in skeleton instance");
-				return use_prng->template asRandom_CL<randomCount>(size, copies, atomic_size);
+				return this->prng().template asRandom_CL<randomCount>(size, copies, atomic_size);
 			}
 
 			template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
@@ -283,14 +224,12 @@ namespace skepu
 			Environment<int>* m_environment;
 
 			/*! this is the pointer to execution plan that is active and should be used by implementations to check numOmpThreads and cudaBlocks etc. */
-			ExecPlan *m_execPlan = nullptr;
+			std::shared_ptr<ExecPlan> m_execPlan;   // shared by the copies of the skeleton: m_selected_spec points into it
 
-			const BackendSpec *m_user_spec = nullptr;
+			std::shared_ptr<const BackendSpec> m_user_spec;
 
 public: // friend the tracer?
 			const BackendSpec *m_selected_spec = nullptr;
-
-			PRNG *m_prng = nullptr;
 
 			// The skeleton needs double precision, which the OpenCL devices may not have (see selectBackend); and what it uses instead of the OpenCL backend, then
 			bool m_needs_double = false;
@@ -336,11 +275,6 @@ public: // friend the tracer?
 
 			std::string m_label;
 			InstanceID m_object_id;
-#ifdef SKEPU_TRACING
-			std::string m_file_name;
-			std::string m_file_content_hash;
-			int m_line_nr = -1;
-#endif
 
 		}; // class SkeletonBase
 

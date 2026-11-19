@@ -107,7 +107,7 @@ namespace skepu
 				T res = this->m_start;
 				for (size_t i = 0; i < size; i++)
 				//	res = redFunc(res, std::forward_as_tuple(*(args.begin() + i)...));
-					pack_expand((get<OI>(res) = redFunc(get<OI>(res), get_or_return<OI>(*(args.begin() + i))), 0)...);
+					SKEPU_EXPAND(get<OI>(res) = redFunc(get<OI>(res), get_or_return<OI>(*(args.begin() + i))));
 
 				return res;
 			}

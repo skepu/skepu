@@ -31,7 +31,7 @@ namespace skepu
 			}
 			
 			template<class Tuple, size_t...Is>
-			void update_host_invalidate_all_in_tuple(Tuple&& tuple, future_std::index_sequence<Is...>)
+			void update_host_invalidate_all_in_tuple(Tuple&& tuple, std::index_sequence<Is...>)
 			{
 				int hej[] = { 0, (container_update_host_invalidate(std::get<Is>(std::forward<Tuple>(tuple))), 0)... };
 			}
@@ -40,25 +40,25 @@ namespace skepu
 			void update_host_invalidate_all_in_tuple(Tuple&& tuple)
 			{
 				update_host_invalidate_all_in_tuple(std::forward<Tuple>(tuple),
-					typename future_std::make_index_sequence<std::tuple_size<typename std::decay<Tuple>::type>::value>::type());
+					std::make_index_sequence<std::tuple_size<typename std::decay<Tuple>::type>::value>{});
 			}
 			
 #ifdef SKEPU_PRECOMPILED
 			
 			template<typename Skeleton, size_t... ResultIdx, size_t... ElwiseIdx, size_t... ContainerIdx, size_t... UniformIdx>
 			void tune_impl(Skeleton& instance, const size_t min, const size_t max, const size_t factor, [[maybe_unused]] const size_t repeats,
-				future_std::index_sequence<ResultIdx...>,    future_std::index_sequence<ElwiseIdx...>,
-				future_std::index_sequence<ContainerIdx...>, future_std::index_sequence<UniformIdx...>)
+				std::index_sequence<ResultIdx...>,    std::index_sequence<ElwiseIdx...>,
+				std::index_sequence<ContainerIdx...>, std::index_sequence<UniformIdx...>)
 			{
 				// Tuple with container for the output container (can be empty)
-				typename select_if<Skeleton::prefers_matrix,
+				std::conditional_t<Skeleton::prefers_matrix,
 					typename add_container_layer<Matrix, typename Skeleton::ResultArg>::type,
-					typename add_container_layer<Vector, typename Skeleton::ResultArg>::type>::type resultArg;
+					typename add_container_layer<Vector, typename Skeleton::ResultArg>::type> resultArg;
 				
 				// Tuple with containers for the element-wise arguments (can be empty)
-				typename select_if<Skeleton::prefers_matrix,
+				std::conditional_t<Skeleton::prefers_matrix,
 					typename add_container_layer<Matrix, typename Skeleton::ElwiseArgs>::type,
-					typename add_container_layer<Vector, typename Skeleton::ElwiseArgs>::type>::type elwiseArgs;
+					typename add_container_layer<Vector, typename Skeleton::ElwiseArgs>::type> elwiseArgs;
 				
 				// Tuple with containers for the random-access container arguments (can be different container types, can be empty)
 				typename container_args_tuple_transformer<typename Skeleton::ContainerArgs>::type containerArgs;
@@ -119,10 +119,10 @@ namespace skepu
 			void tune(Skeleton& instance, size_t maxSize = ARG_SIZE_MAX)
 			{
 				tune_impl(instance, ARG_SIZE_MIN, maxSize, ARG_SIZE_STEP_FACTOR, MEASURE_REPEATS,
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::ResultArg>::value>::type(),
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::ElwiseArgs>::value>::type(),
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::ContainerArgs>::value>::type(),
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::UniformArgs>::value>::type());
+					std::make_index_sequence<std::tuple_size<typename Skeleton::ResultArg>::value>{},
+					std::make_index_sequence<std::tuple_size<typename Skeleton::ElwiseArgs>::value>{},
+					std::make_index_sequence<std::tuple_size<typename Skeleton::ContainerArgs>::value>{},
+					std::make_index_sequence<std::tuple_size<typename Skeleton::UniformArgs>::value>{});
 			}
 			
 #else

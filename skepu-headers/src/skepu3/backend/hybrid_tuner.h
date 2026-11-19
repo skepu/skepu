@@ -19,19 +19,19 @@ namespace skepu
 			
 			template<typename Skeleton, size_t... ResultIdx, size_t... ElwiseIdx, size_t... ContainerIdx, size_t... UniformIdx>
 			void hybrid_tune_impl(Skeleton& instance, const int numThreads, const size_t numDevices, const size_t min, const size_t max, const size_t steps, const size_t repeats,
-				future_std::index_sequence<ResultIdx...>,    future_std::index_sequence<ElwiseIdx...>,
-				future_std::index_sequence<ContainerIdx...>, future_std::index_sequence<UniformIdx...>)
+				std::index_sequence<ResultIdx...>,    std::index_sequence<ElwiseIdx...>,
+				std::index_sequence<ContainerIdx...>, std::index_sequence<UniformIdx...>)
 			{
 				std::cout << "Start hybrid tuning." << std::endl;
 				// Tuple with container for the output container (can be empty)
-				typename select_if<Skeleton::prefers_matrix,
+				std::conditional_t<Skeleton::prefers_matrix,
 					typename add_container_layer<Matrix, typename Skeleton::ResultArg>::type,
-					typename add_container_layer<Vector, typename Skeleton::ResultArg>::type>::type resultArg;
+					typename add_container_layer<Vector, typename Skeleton::ResultArg>::type> resultArg;
 				
 				// Tuple with containers for the element-wise arguments (can be empty)
-				typename select_if<Skeleton::prefers_matrix,
+				std::conditional_t<Skeleton::prefers_matrix,
 					typename add_container_layer<Matrix, typename Skeleton::ElwiseArgs>::type,
-					typename add_container_layer<Vector, typename Skeleton::ElwiseArgs>::type>::type elwiseArgs;
+					typename add_container_layer<Vector, typename Skeleton::ElwiseArgs>::type> elwiseArgs;
 				
 				// Tuple with containers for the random-access container arguments (can be different container types, can be empty)
 				typename container_args_tuple_transformer<typename Skeleton::ContainerArgs>::type containerArgs;
@@ -127,10 +127,10 @@ namespace skepu
 			void hybridTune(Skeleton& instance, size_t numThreads = HYBRID_TUNE_CPU_THREADS, size_t numDevices = 1, size_t minSize = HYBRID_ARG_SIZE_MIN, size_t maxSize = HYBRID_ARG_SIZE_MAX, size_t numSteps = HYBRID_ARG_NUM_STEPS)
 			{
 				hybrid_tune_impl(instance, numThreads, numDevices, minSize, maxSize, numSteps, HYBRID_MEASURE_REPEATS,
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::ResultArg>::value>::type(),
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::ElwiseArgs>::value>::type(),
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::ContainerArgs>::value>::type(),
-					typename future_std::make_index_sequence<std::tuple_size<typename Skeleton::UniformArgs>::value>::type());
+					std::make_index_sequence<std::tuple_size<typename Skeleton::ResultArg>::value>{},
+					std::make_index_sequence<std::tuple_size<typename Skeleton::ElwiseArgs>::value>{},
+					std::make_index_sequence<std::tuple_size<typename Skeleton::ContainerArgs>::value>{},
+					std::make_index_sequence<std::tuple_size<typename Skeleton::UniformArgs>::value>{});
 			}
 			
 #else

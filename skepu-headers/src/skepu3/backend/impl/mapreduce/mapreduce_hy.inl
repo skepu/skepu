@@ -41,9 +41,9 @@ namespace skepu
 			}
 
 			// Sync with device data
-			pack_expand((get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
+			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 
 			nthr = std::max<size_t>(2, std::min<size_t>(nthr, cpuSize+1));
 			omp_set_num_threads(nthr);
@@ -109,7 +109,7 @@ namespace skepu
 							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
-						pack_expand((get_or_return<OI>(psum) = ReduceFunc::OMP(get_or_return<OI>(psum), get_or_return<OI>(tempMap)), 0)...);
+						SKEPU_EXPAND(get_or_return<OI>(psum) = ReduceFunc::OMP(get_or_return<OI>(psum), get_or_return<OI>(tempMap)));
 					}
 					parsums[myId] = psum;
 				}
@@ -117,7 +117,7 @@ namespace skepu
 
 			// Final Reduce sequentially
 			for (Ret const& parsum : parsums)
-				pack_expand((get_or_return<OI>(res) = ReduceFunc::OMP(get_or_return<OI>(res), get_or_return<OI>(parsum)), 0)...);
+				SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::OMP(get_or_return<OI>(res), get_or_return<OI>(parsum)));
 
 			return res;
 		}

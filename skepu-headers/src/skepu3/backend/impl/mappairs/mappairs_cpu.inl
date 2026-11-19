@@ -14,11 +14,11 @@ namespace skepu
 			DEBUG_TEXT_LEVEL1("CPU MapPairs: hsize = " << Hsize << ", vsize = " << Vsize);
 			
 			// Sync with device data
-			pack_expand((get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(), 0)...);
-			pack_expand((get<HEI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<VEI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
+			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
+			SKEPU_EXPAND(get<HEI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<VEI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			auto random = this->template prepareRandom<MapPairsFunc::randomCount>(Vsize * Hsize);

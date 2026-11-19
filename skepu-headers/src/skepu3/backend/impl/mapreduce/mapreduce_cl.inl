@@ -71,14 +71,14 @@ namespace skepu
 			);
 			
 			// Copy back result
-			pack_expand((std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
-			pack_expand((std::get<OI>(outMemP)->copyDeviceToHost(1), 0)...);
-			pack_expand((delete std::get<OI>(outMemP), 0)...);
+			SKEPU_EXPAND(std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
+			SKEPU_EXPAND(std::get<OI>(outMemP)->copyDeviceToHost(1));
+			SKEPU_EXPAND(delete std::get<OI>(outMemP));
 
 		//	return ReduceFunc::CPU(res, startValue);
 			if (this->m_apply_start)
-				pack_expand((get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(startValue)), 0)...);
+				SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(startValue)));
 			
 			auto result = scalar_wrapper_t<typename MapFunc::Ret>(res);
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
@@ -124,7 +124,7 @@ namespace skepu
 			
 				// Create the output memory
 		//		outMemP.emplace_back(&result[i], numBlocks, device);
-				pack_expand((outMemP.push_back(std::make_tuple(makeTempReduceMemPointer(&get_or_return<OI>(result[i]), numBlocks, device)...)), 0));
+				outMemP.push_back(std::make_tuple(makeTempReduceMemPointer(&get_or_return<OI>(result[i]), numBlocks, device)...));
 
 				size_t threads = std::min<size_t>(size, numBlocks * numThreads);
 				auto random = this->template prepareRandom_CL<MapFunc::randomCount>(size, threads);
@@ -151,15 +151,15 @@ namespace skepu
 				);
 				
 				// Copy back result
-				pack_expand((std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
-				pack_expand((std::get<OI>(outMemP[i]).changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP[i]).changeDeviceData());
 			}
 			
 			// Reduces results from each device on the CPU to yield the total result.
 			bool seeded = this->m_apply_start;
 			for (size_t i = 0; i < numDevices; ++i)
 			{
-				pack_expand((std::get<OI>(outMemP[i]).copyDeviceToHost(1), 0)...);
+				SKEPU_EXPAND(std::get<OI>(outMemP[i]).copyDeviceToHost(1));
 			//	res = ReduceFunc::CPU(res, result[i]);
 				if (!seeded)
 				{
@@ -167,7 +167,7 @@ namespace skepu
 					seeded = true;
 				}
 				else
-					pack_expand((get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(result[i])), 0)...);
+					SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(result[i])));
 			}
 
 			auto result_w = scalar_wrapper_t<typename MapFunc::Ret>(res);

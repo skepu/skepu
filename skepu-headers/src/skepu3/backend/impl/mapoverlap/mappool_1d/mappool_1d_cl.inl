@@ -40,8 +40,8 @@ namespace skepu
 				size, iterator_index_base(get<0>(std::forward<CallArgs>(args)...)), this->m_pool_size, this->m_stride
 			);
 
-			pack_expand((std::get<1>(std::get<AI-1-outArity>(anyMemP))->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-1-outArity])), 0)...);
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+			SKEPU_EXPAND(std::get<1>(std::get<AI-1-outArity>(anyMemP))->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-1-outArity])));
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapPool 1D", this, {size},

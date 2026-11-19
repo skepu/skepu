@@ -81,8 +81,8 @@ namespace skepu
 				);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<AI-Varity-Harity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
-				pack_expand((std::get<OI>(outMemP[i])->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<AI-Varity-Harity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 			}
 		}
 		

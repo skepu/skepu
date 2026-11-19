@@ -15,7 +15,7 @@ namespace skepu
 	}
 
 	// For function pointers
-	template<int GivenArity = SKEPU_UNSET_ARITY, typename RetType, typename RedType, typename... Args>
+	template<int GivenArity = unset_arity, typename RetType, typename RedType, typename... Args>
 	auto MapReduce(RetType(*map)(Args...), RedType(*red)(RedType, RedType))
 		-> decltype(MapReduceWrapper<GivenArity>((std::function<RetType(Args...)>)map, (std::function<RedType(RedType, RedType)>)red))
 	{
@@ -23,7 +23,7 @@ namespace skepu
 	}
 
 	// For lambdas and functors
-	template<int GivenArity = SKEPU_UNSET_ARITY, typename T1, typename T2>
+	template<int GivenArity = unset_arity, typename T1, typename T2>
 	auto MapReduce(T1 map, T2 red)
 		-> decltype(MapReduceWrapper<GivenArity>(lambda_cast(map), lambda_cast(red)))
 	{
@@ -68,7 +68,7 @@ namespace skepu
 
 			auto elwise = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[EI])...);
 
-			if (disjunction((std::get<EI>(elwise).size() < size)...))
+			if (((std::get<EI>(elwise).size() < size) || ...))
 				SKEPU_ERROR("MapReduce: Non-matching container sizes");
 
 			SKEPU_TRACE_START_EVENT(trace_handle);
@@ -83,7 +83,7 @@ namespace skepu
 					get<AI>(std::forward<CallArgs>(args)...).hostProxy(typename pack_element<AI + (indexed ? 1 : 0) + (randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, index)...,
 					get<CI>(std::forward<CallArgs>(args)...)...
 				);
-				pack_expand((get_or_return<OI>(res) = redFunc(get_or_return<OI>(res), get_or_return<OI>(temp)), 0)...);
+				SKEPU_EXPAND(get_or_return<OI>(res) = redFunc(get_or_return<OI>(res), get_or_return<OI>(temp)));
 			}
 
 			return res;
@@ -109,7 +109,7 @@ namespace skepu
 					get<AI>(std::forward<CallArgs>(args)...).hostProxy(typename pack_element<AI + (indexed ? 1 : 0) + (randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, index)...,
 					get<CI>(std::forward<CallArgs>(args)...)...
 				);
-				pack_expand((get_or_return<OI>(res) = redFunc(get_or_return<OI>(res), get_or_return<OI>(temp)), 0)...);
+				SKEPU_EXPAND(get_or_return<OI>(res) = redFunc(get_or_return<OI>(res), get_or_return<OI>(temp)));
 			}
 			return res;
 		}
@@ -180,7 +180,7 @@ namespace skepu
 			if (out.size() != rows)
 				SKEPU_ERROR("MapReduce: the output Vector has " << out.size() << " elements, and the sparse matrix " << rows << " rows");
 
-			pack_expand((get<EI>(std::forward<CallArgs>(args)...).updateHost(), 0)...);
+			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).updateHost());
 			out.invalidateDeviceData();
 			auto random = this->template prepareRandom<randomCount>(rows);
 			auto elwise = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).begin()...);

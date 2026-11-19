@@ -572,7 +572,7 @@ template <typename T>
 			totalSource << cl_helpers::replaceSizeT(TransposeKernelNoBankConflicts_CL);
 			
 			std::stringstream buildOptions;
-			buildOptions << "-DTYPE=\"" << datatype_CL << "\" -DTILE_DIM=" << TILE_DIM;
+			buildOptions << "-DTYPE=\"" << datatype_CL << "\" -DSKEPU_TILE_DIM=" << TILE_DIM;
 			
 			DEBUG_TEXT_LEVEL3("Transpose kernel source:\n" << totalSource.str());
 			DEBUG_TEXT_LEVEL3("Transpose kernel build options:\n" << buildOptions.str());

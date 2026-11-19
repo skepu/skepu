@@ -93,8 +93,8 @@ namespace skepu
 			);
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])), 0)...);
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+			SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap 1D", this, {numElem},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -196,8 +196,8 @@ namespace skepu
 				);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])), 0)...);
-				pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			}
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap 1D", this, {size},
@@ -404,8 +404,8 @@ namespace skepu
 			);
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])), 0)...);
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+			SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap RowWise", this, {colWidth, rowWidth},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -549,13 +549,13 @@ namespace skepu
 				);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])), 0)...);
-				pack_expand((std::get<OI>(outMemP[i])->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 			}
 			
 			// to properly de-allocate the memory
 			for (size_t i = 0; i < numDevices; ++i)
-				pack_expand((delete std::get<OI>(outMemP[i]), 0)...);
+				SKEPU_EXPAND(delete std::get<OI>(outMemP[i]));
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap RowWise", this, {colWidth, rowWidth},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -696,8 +696,8 @@ namespace skepu
 			);
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])), 0)...);
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+			SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap ColWise", this, {colWidth, numcols},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -870,8 +870,8 @@ namespace skepu
 				);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])), 0)...);
-				pack_expand((std::get<OI>(outMemP[i])->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 			}
 			
 			// Properly de-allocate the memory

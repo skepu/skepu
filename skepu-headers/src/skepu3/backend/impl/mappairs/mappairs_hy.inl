@@ -34,10 +34,10 @@ namespace skepu
 			}
 			
 			// Sync with device data
-			pack_expand((get<HEI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<VEI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
+			SKEPU_EXPAND(get<HEI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<VEI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
 			
 			nthr = std::max<size_t>(2, std::min<size_t>(nthr, cpuVSize+1));
 			omp_set_num_threads(nthr);

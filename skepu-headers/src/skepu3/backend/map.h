@@ -194,10 +194,10 @@ namespace skepu
 			{
 			//	assert(this->m_execPlan != nullptr && this->m_execPlan->isCalibrated());
 
-				if (disjunction((get<OI>(std::forward<CallArgs>(args)...).size() / abs(this->m_strides[OI]) < size)...))
+				if (((get<OI>(std::forward<CallArgs>(args)...).size() / abs(this->m_strides[OI]) < size) || ...))
 					SKEPU_ERROR("Non-matching output container sizes");
 
-				if (disjunction((get<EI>(std::forward<CallArgs>(args)...).size() / abs(this->m_strides[EI]) < size)...))
+				if (((get<EI>(std::forward<CallArgs>(args)...).size() / abs(this->m_strides[EI]) < size) || ...))
 					SKEPU_ERROR("Non-matching input container sizes");
 
 				this->selectBackend(size);

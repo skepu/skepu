@@ -32,10 +32,10 @@ namespace skepu
 				size_t localHoffset = (this->m_mode == ReduceMode::ColWise) ? baseIndex : 0;
 				size_t localHsize =   (this->m_mode == ReduceMode::ColWise) ? numElem   : Hsize;
 				
-				pack_expand((get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex + startIdx, numElem, device, false), 0)...);
-				pack_expand((get<VEI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<VEI>(std::forward<CallArgs>(args)...).getAddress() + localVoffset, localVsize, device, false), 0)...);
-				pack_expand((get<HEI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<HEI>(std::forward<CallArgs>(args)...).getAddress() + localHoffset, localHsize, device, false), 0)...);
-				pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(), get<AI>(std::forward<CallArgs>(args)...).size(), device, false), 0)...);
+				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex + startIdx, numElem, device, false));
+				SKEPU_EXPAND(get<VEI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<VEI>(std::forward<CallArgs>(args)...).getAddress() + localVoffset, localVsize, device, false));
+				SKEPU_EXPAND(get<HEI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<HEI>(std::forward<CallArgs>(args)...).getAddress() + localHoffset, localHsize, device, false));
+				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(), get<AI>(std::forward<CallArgs>(args)...).size(), device, false));
 			}
 			
 			SKEPU_TRACE_START_EVENT(trace_handle);
@@ -83,8 +83,8 @@ namespace skepu
 				);
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<1>(std::get<AI-Varity-Harity-outArity>(anyMemP))->changeDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
-				pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<1>(std::get<AI-Varity-Harity-outArity>(anyMemP))->changeDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			}
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapPairsReduce", this, {Hsize, Vsize},

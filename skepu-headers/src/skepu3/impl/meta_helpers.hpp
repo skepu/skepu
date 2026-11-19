@@ -1,467 +1,224 @@
 #pragma once
 
-#include <type_traits>
 #include <cstddef>
-#include <tuple>
 #include <functional>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 
-template<bool B>
-struct bool_constant : std::integral_constant<bool, B> { };
-
-template<size_t I>
-struct index_constant : std::integral_constant<size_t, I> { };
-
-
-// FOR MAPTUPLE
-
-template<typename T>
-struct out_size: std::integral_constant<size_t, 1> {};
-
-template<typename... Args>
-struct out_size<std::tuple<Args...>>: std::integral_constant<size_t, sizeof... (Args)> {};
-
-
-
-
-/////////////////////////////
-// true_for_n
-//
-// Higher order variadic template meta-function.
-// Checks if a meta-predicate is true for the N first parameters.
-
-template<template<typename> class Pred, int N, typename... Types>
-struct true_for_n;
-
-template<template<typename> class Pred, int N>
-struct true_for_n<Pred, N>: bool_constant<N == 0> {};
-
-template<template<typename> class Pred, int N, typename First>
-struct true_for_n<Pred, N, First> :
-bool_constant<N == 0 || (Pred<First>::value && N == 1)> {};
-
-template<template<typename> class Pred, int N, typename First, typename... Rest>
-struct true_for_n<Pred, N, First, Rest...> :
-bool_constant<N == 0 || (Pred<First>::value && (N == 1 || true_for_n<Pred, N-1, Rest...>::value))> {};
-
-
-/////////////////////////////
-// Trait count
-template<template<typename> class Pred, typename... Types>
-struct trait_count_first: index_constant<0> {};
-
-template<template<typename> class Pred, typename First, typename... Rest>
-struct trait_count_first<Pred, First, Rest...> :
-index_constant<Pred<First>::value ? 1 + trait_count_first<Pred, Rest...>::value : 0> {};
-
-template<template<typename> class Pred, typename...>
-struct trait_count_all {};
-
-template<template<typename> class Pred, typename First, typename... Rest>
-struct trait_count_all<Pred, First, Rest...> :
-index_constant<(Pred<First>::value ? 1 : 0) + trait_count_all<Pred, Rest...>::value> {};
-
-template<template<typename> class Pred>
-struct trait_count_all<Pred> :
-index_constant<0> {};
-
-template<template<typename> class Pred, typename... Types>
-struct trait_count_first_not: index_constant<0> {};
-
-template<template<typename> class Pred, typename First, typename... Rest>
-struct trait_count_first_not<Pred, First, Rest...> :
-index_constant<!Pred<First>::value ? 1 + trait_count_first_not<Pred, Rest...>::value : 0> {};
-
-
-/////////////////////////////
-// pack_element
-template<size_t I, typename First, typename... Rest>
-struct pack_element
+namespace skepu
 {
-	static_assert(I < 1+sizeof...(Rest), "Type index is out of bounds!");
-	using type = typename pack_element<I-1, Rest...>::type;
-};
 
-template<typename First, typename... Rest>
-struct pack_element<0, First, Rest...>
-{
-	using type = First;
-};
+	// For multiple return Map variants
+	template<typename... Types>
+	using multiple = std::tuple<Types...>;
 
-/////////////////////////////
-// first_element
+	template<typename T>
+	struct is_multiple : std::false_type {};
 
-struct empty_pack_error {};
+	template<typename... Types>
+	struct is_multiple<multiple<Types...>> : std::true_type {};
 
-template<typename... Args>
-struct first_element: pack_element<0, Args...>{};
+	// The number of values that a user function returns
+	template<typename T>
+	struct out_size : std::integral_constant<size_t, 1> {};
 
-template<>
-struct first_element<> { using type = empty_pack_error; };
+	template<typename... Types>
+	struct out_size<multiple<Types...>> : std::integral_constant<size_t, sizeof...(Types)> {};
 
-/////////////////////////////
-// get
-
-template <size_t I, typename... Args, typename std::enable_if<sizeof...(Args) != 0, bool>::type = 0>
-auto get(Args&&... as) noexcept -> decltype(std::get<I>(std::forward_as_tuple(std::forward<Args>(as)...)))
-{
-	return std::get<I>(std::forward_as_tuple(std::forward<Args>(as)...));
-}
-
-template<size_t I>
-auto get() noexcept -> std::tuple<>
-{
-	return std::tuple<>{};
-}
-
-/////////////////////////////
-// pack indices (basically C++14 std::index_sequence)
-
-template <size_t...>
-struct pack_indices {};
-
-template <size_t Sp, class IntPack, size_t Ep>
-struct make_indices_imp;
-
-template <size_t Sp, size_t ... Indices, size_t Ep>
-struct make_indices_imp<Sp, pack_indices<Indices...>, Ep>
-{
-	typedef typename make_indices_imp<Sp+1, pack_indices<Indices..., Sp>, Ep>::type type;
-};
-
-template <size_t Ep, size_t ... Indices>
-struct make_indices_imp<Ep, pack_indices<Indices...>, Ep>
-{
-	typedef pack_indices<Indices...> type;
-};
-
-template <size_t Ep, size_t Sp = 0>
-struct make_pack_indices
-{
-	static_assert(Sp <= Ep, "__make_tuple_indices input error");
-	typedef typename make_indices_imp<Sp, pack_indices<>, Ep>::type type;
-};
-
-
-namespace future_std
-{
-	template <size_t... S>
-	using index_sequence = pack_indices<S...>;
-
-	template <size_t Ep>
-	using make_index_sequence = make_pack_indices<Ep>;
-}
-
-
-/////////////////////////////
-// is_all_same
-
-template<template<typename,typename>class checker, typename... Ts>
-struct is_all : std::true_type {};
-
-template<template<typename,typename>class checker, typename T0, typename T1, typename... Ts>
-struct is_all<checker, T0, T1, Ts...> :
-  bool_constant<checker<T0, T1>::value && is_all<checker, T0, Ts...>::value> {};
-
-template<typename... Ts>
-using is_all_same = is_all< std::is_same, Ts... >;
-
-/////////////////////////////
-// filter
-
-template<template<class> class, template <class...> class, class...>
-struct filter;
-
-template<template<class> class Pred, template <class...> class Variadic>
-struct filter<Pred, Variadic>
-{
-	using type = Variadic<>;
-};
-
-template<template<class> class Pred, template <class...> class Variadic, class T, class... Ts>
-struct filter<Pred, Variadic, T, Ts...>
-{
-	template<class, class> struct Cons;
-
-	template<class Head, class... Tail>
-	struct Cons<Head, Variadic<Tail...> >
+	template<typename T, size_t I>
+	struct return_type_index
 	{
-		using type = Variadic<Head, Tail...>;
+		static_assert(I == 0, "return_type_index: a single value has no value number but 0");
+		using type = T;
 	};
 
-	using rest = typename filter<Pred, Variadic, Ts...>::type;
-	using type = typename std::conditional<Pred<T>::value, typename Cons<T, rest>::type, rest>::type;
-};
+	template<typename... Types, size_t I>
+	struct return_type_index<multiple<Types...>, I> : std::tuple_element<I, multiple<Types...>> {};
 
-// return type
-template <class F>
-struct return_type;
+	template<template<typename...> class Template, typename T>
+	struct is_instance_of : std::false_type {};
 
-template <class R, class... A>
-struct return_type<R (*)(A...)> { typedef R type; };
+	template<template<typename...> class Template, typename... Args>
+	struct is_instance_of<Template, Template<Args...>> : std::true_type {};
 
-template <class R, class... A>
-struct return_type<std::function<R(A...)>> { typedef R type; };
+	template<bool B>
+	using bool_constant = std::bool_constant<B>;
 
-// parameter type
-template <size_t I, class F>
-struct parameter_type;
-
-template <size_t I, class Ret, class... Params>
-struct parameter_type<I, Ret (*)(Params...)>
-{
-	using type = typename pack_element<I, Params...>::type;
-};
+	template<size_t I>
+	using index_constant = std::integral_constant<size_t, I>;
 
 
-/////////////////////////////
-template<typename T, size_t I>
-struct return_type_index
-{
-	
-};
+	template<template<typename> class Pred, typename... Types>
+	struct trait_count_first: index_constant<0> {};
 
-template<typename T>
-struct return_type_index<T, 0>
-{
-	using type = T;
-};
+	template<template<typename> class Pred, typename First, typename... Rest>
+	struct trait_count_first<Pred, First, Rest...> :
+	index_constant<Pred<First>::value ? 1 + trait_count_first<Pred, Rest...>::value : 0> {};
 
-template<size_t I, typename T, typename... Ts>
-struct return_type_index<typename skepu::multiple<T, Ts...>, I>
-{
-	using type = typename return_type_index<
-		typename skepu::multiple<Ts...>,
-		I - 1>::type;
-};
+	template<template<typename> class Pred, typename... Types>
+	struct trait_count_all : index_constant<(0 + ... + (Pred<Types>::value ? 1 : 0))> {};
 
-template<typename T, typename... Ts>
-struct return_type_index<typename skepu::multiple<T, Ts...>, 0>
-{
-	using type = T;
-};
+	template<template<typename> class Pred, typename... Types>
+	struct trait_count_first_not: index_constant<0> {};
+
+	template<template<typename> class Pred, typename First, typename... Rest>
+	struct trait_count_first_not<Pred, First, Rest...> :
+	index_constant<!Pred<First>::value ? 1 + trait_count_first_not<Pred, Rest...>::value : 0> {};
 
 
+	template<size_t I, typename... Types>
+	struct pack_element : std::tuple_element<I, std::tuple<Types...>> {};
 
-template <class F>
-struct func_arity;
+	struct empty_pack_error {};
 
-template <class R, class... A>
-struct func_arity<R (*)(A...)>: index_constant<sizeof...(A)> {};
+	template<typename... Args>
+	struct first_element: pack_element<0, Args...>{};
 
+	template<>
+	struct first_element<> { using type = empty_pack_error; };
 
-/////////////////////////////
-// is_arg_ptr_to_constant
-//
-// Find out whether the I:th argument of a userfunction is a pointer-to-constant.
-// Example use: Deducing the access mode of "any" containers in Map and MapReduce.
+	// get<I>(args...) is the I:th argument, as passed. It is a function object in a variable template, not a function template: a function
+	// named get in skepu is found by the argument-dependent lookup of the structured bindings of a std::pair or std::tuple that holds a
+	// SkePU type, and breaks them.
 
-template<size_t I, typename First, typename... Rest>
-struct is_arg_ptr_to_constant_impl
-: bool_constant<is_arg_ptr_to_constant_impl<I - 1, Rest...>::value> { static_assert(I != 0, "Error"); };
+	namespace meta
+	{
+		template<size_t I>
+		struct get_fn
+		{
+			template<typename... Args, typename std::enable_if<sizeof...(Args) != 0, bool>::type = 0>
+			constexpr auto operator()(Args&&... as) const noexcept -> decltype(std::get<I>(std::forward_as_tuple(std::forward<Args>(as)...)))
+			{
+				return std::get<I>(std::forward_as_tuple(std::forward<Args>(as)...));
+			}
 
-template<typename First, typename... Rest>
-struct is_arg_ptr_to_constant_impl<0, First, Rest...>
-: bool_constant<std::is_const<typename std::remove_pointer<First>::type>::value> { };
+			constexpr std::tuple<> operator()() const noexcept
+			{
+				return std::tuple<>{};
+			}
+		};
+	}
 
-template<size_t I, typename UserFunctionStruct, typename Ret, typename... Args>
-constexpr bool is_arg_ptr_to_constant_f([[maybe_unused]] Ret(*func)(Args...))
-{
-	return is_arg_ptr_to_constant_impl<I + (UserFunctionStruct::indexed ? 1 : 0), Args...>::value;
-}
+	template<size_t I>
+	inline constexpr meta::get_fn<I> get{};
 
-template<size_t I, typename MapFunc>
-struct is_arg_ptr_to_constant
-: bool_constant<is_arg_ptr_to_constant_f<I, MapFunc>(MapFunc::CPU)> {};
+	template<size_t... Indices>
+	using pack_indices = std::index_sequence<Indices...>;
 
+	namespace meta
+	{
+		template<size_t Start, size_t... Offsets>
+		constexpr pack_indices<(Start + Offsets)...> shifted_indices(std::index_sequence<Offsets...>)
+		{
+			return {};
+		}
+	}
 
-/////////////////////////////
-// all_equal
-//
-// Checks that all parameters to a function call are equal to the first parameter.
-// Per the == operator.
-// Used e.g. in skeleton invocation to verify that all container arguments have a correct size.
-
-template<typename T>
-inline bool all_equal(T)
-{
-	return true;
-}
-
-template<typename T, typename First, typename... Rest>
-inline bool all_equal(T&& ref, First&& first, Rest&&... rest)
-{
-	return ref == first && all_equal(std::forward<T>(ref), std::forward<Rest>(rest)...);
-}
-
-
-/////////////////////////////
-// pack_expand
-//
-// A 'hack' to expand expressions in contexts where this is not normally possible.
-// Note that evaluation order of function calls is undefined!
-// An optimizing compiler should remove the function call since the body is empty.
-
-template< typename... Parms>
-inline void pack_expand(Parms...)
-{}
+	// The indices Sp, Sp+1, ..., Ep-1
+	template<size_t Ep, size_t Sp = 0>
+	struct make_pack_indices
+	{
+		static_assert(Sp <= Ep, "make_pack_indices: the start is after the end");
+		using type = decltype(meta::shifted_indices<Sp>(std::make_index_sequence<Ep - Sp>{}));
+	};
 
 
-/////////////////////////////
-// variadic conjunction & disjunction
-//
-// While waiting for C++17 fold expressions...
+	// For functions, pointers to them, std::function and the call operator of a lambda, with or without noexcept
+	template<typename F>
+	struct function_traits;
 
-auto inline constexpr
-conjunction() noexcept
--> bool
-{
-	return true;
-}
+	template<typename R, typename... A>
+	struct function_traits<R(A...)>
+	{
+		using return_type = R;
+		using parameters = std::tuple<A...>;
+		using function_type = std::function<R(A...)>;
+	};
 
-template<typename First, typename... Rest>
-auto inline constexpr
-conjunction(First&& first, Rest&&... rest)
--> bool
-{
-	return first && conjunction(rest...);
-}
+	template<typename R, typename... A>
+	struct function_traits<R(A...) noexcept> : function_traits<R(A...)> {};
 
-auto inline constexpr
-disjunction()
--> bool
-{
-	return false;
-}
+	template<typename R, typename... A>
+	struct function_traits<R(*)(A...)> : function_traits<R(A...)> {};
 
-template<typename First, typename... Rest>
-auto inline constexpr
-disjunction(First&& first, Rest&&... rest)
--> bool
-{
-	return first || disjunction(rest...);
-}
+	template<typename R, typename... A>
+	struct function_traits<R(*)(A...) noexcept> : function_traits<R(A...)> {};
 
+	template<typename R, typename... A>
+	struct function_traits<std::function<R(A...)>> : function_traits<R(A...)> {};
 
-////////////////////////////////
-// Lambda support
+	template<typename C, typename R, typename... A>
+	struct function_traits<R(C::*)(A...)> : function_traits<R(A...)> {};
 
-template<typename T>
-struct memfun_type {};
+	template<typename C, typename R, typename... A>
+	struct function_traits<R(C::*)(A...) const> : function_traits<R(A...)> {};
 
-template<typename Ret, typename Class, typename... Args>
-struct memfun_type<Ret(Class::*)(Args...) const>
-{
-    using type = std::function<Ret(Args...)>;
-};
+	template<typename C, typename R, typename... A>
+	struct function_traits<R(C::*)(A...) noexcept> : function_traits<R(A...)> {};
 
-template<typename Ret, typename Class, typename... Args>
-struct memfun_type<Ret(Class::*)(Args...)>
-{
-    using type = std::function<Ret(Args...)>;
-};
+	template<typename C, typename R, typename... A>
+	struct function_traits<R(C::*)(A...) const noexcept> : function_traits<R(A...)> {};
 
-// Cast a callable object to std::function (const-qualified)
-template<typename F>
-typename memfun_type<decltype(&F::operator())>::type
-lambda_cast(F const &func)
-{
-    return func;
-}
+	template<typename F>
+	struct return_type
+	{
+		using type = typename function_traits<F>::return_type;
+	};
 
-// Cast a const callable object to std::function
-template<typename F>
-typename memfun_type<decltype(&F::operator())>::type
-lambda_cast(F &func)
-{
-    return func;
-}
+	template<size_t I, typename F>
+	struct parameter_type
+	{
+		using type = std::tuple_element_t<I, typename function_traits<F>::parameters>;
+	};
 
 
-// A function (a pointer to it) to std::function. With this lambda_cast takes every kind of user function, so that a skeleton with
-// more than one (a MapReduce) can have a lambda for one of them and a function for the other
-template<typename Ret, typename... Args>
-std::function<Ret(Args...)> lambda_cast(Ret (*func)(Args...))
-{
-    return func;
+	// Whether the I:th argument of a user function is a pointer to const: the access mode of the "any" containers of Map and MapReduce
+
+	template<size_t I, typename UserFunctionStruct>
+	struct is_arg_ptr_to_constant
+	: bool_constant<std::is_const<typename std::remove_pointer<std::tuple_element_t<
+		I + (UserFunctionStruct::indexed ? 1 : 0), typename function_traits<decltype(&UserFunctionStruct::CPU)>::parameters>>::type>::value> {};
+
+
+	template<typename F>
+	typename function_traits<decltype(&std::decay_t<F>::operator())>::function_type
+	lambda_cast(F &&func)
+	{
+		return std::forward<F>(func);
+	}
+
+	// Also for a function pointer, so that a MapReduce can have a lambda for one user function and a function for the other
+	template<typename Ret, typename... Args>
+	std::function<Ret(Args...)> lambda_cast(Ret (*func)(Args...))
+	{
+		return func;
+	}
+
+
+	template<template<class> class Container, typename T>
+	struct add_container_layer
+	{};
+
+	template<template<class> class Container, typename... Types>
+	struct add_container_layer<Container, std::tuple<Types...>>
+	{
+		using type = std::tuple<Container<typename std::decay<Types>::type>...>;
+	};
+
+
+	// The I:th element if the argument is a tuple of the outputs, else the argument itself
+	template<size_t Index, typename T>
+	decltype(auto) get_or_return(T &&arg)
+	{
+		if constexpr (is_multiple<std::decay_t<T>>::value)
+			return std::get<Index>(arg);
+		else
+			return std::forward<T>(arg);
+	}
+
 }
 
 
-template<typename T>
-struct memfun_type_sp {};
-
-template<typename Ret, typename Class, typename... Args>
-struct memfun_type_sp<Ret(Class::*)(Args...) const>
-{
-  using type = Ret(*)(Args...);
-};
-
-// Cast a captureless lambda to function pointer
-template<typename F>
-typename memfun_type_sp<decltype(&F::operator())>::type
-lambda_cast_sp(F const& func)
-{
-	return (typename memfun_type_sp<decltype(&F::operator())>::type)func;
-}
-
-
-
-/////////////////////////////
-// Transform a tuple of types to a tuple of some ´Container´:s of the same types
-
-template<template<class> class Container, typename T>
-struct add_container_layer
-{};
-
-template<template<class> class Container, typename... Types>
-struct add_container_layer<Container, std::tuple<Types...>>
-{
-	using type = std::tuple<Container<typename std::decay<Types>::type>...>;
-};
-
-
-// Apply some functor ´Func´ with the first argument taken from a tuple, for each element in the tuple,
-// and some number of other arguments
-
-// template<class Func, class Tuple, size_t...Is, typename... Args>
-// inline void for_each_in_tuple(Func f, Tuple&& tuple, Args&&... args, future_std::index_sequence<Is...>)
-// {
-// 	int dummy[] = { 0, ((void)f(std::get<Is>(std::forward<Tuple>(tuple)), std::forward<Args>(args)...), 0)... };
-// }
-
-// template<class Func, class Tuple, typename... Args>
-// inline void for_each_in_tuple(Func f, Tuple&& tuple, Args&&... args)
-// {
-// 	for_each_in_tuple(f, std::forward<Tuple>(tuple), std::forward<Args>(args)...,
-// 		typename future_std::make_index_sequence<std::tuple_size<typename std::decay<Tuple>::type>::value>::type());
-// }
-
-// Select between two possible types based on some boolean ´Condition´
-
-template<bool Condition, typename T, typename F>
-struct select_if;
-
-template<typename T, typename F>
-struct select_if<true, T, F> { using type = T; };
-
-template<typename T, typename F>
-struct select_if<false, T, F> { using type = F; };
-
-
-
-template<size_t Index, typename T>
-auto get_or_return(T &&arg) -> decltype(arg)
-{
-	return std::forward<T>(arg);
-}
-
-template<size_t Index, typename... Args>
-auto get_or_return(std::tuple<Args...> &arg) -> decltype(std::get<Index>(arg))
-{
-	return std::get<Index>(arg);
-}
-
-template<size_t Index, typename... Args>
-auto get_or_return(std::tuple<Args...> const& arg) -> decltype(std::get<Index>(arg))
-{
-	return std::get<Index>(arg);
-}
+// Evaluates the expression for each element of the parameter pack in it, in order
+#define SKEPU_EXPAND(...) ((void)(__VA_ARGS__), ...)

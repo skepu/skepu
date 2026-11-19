@@ -51,8 +51,8 @@ namespace skepu
 				size, 0, this->m_pool_size, this->m_stride
 			);
 
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
-			pack_expand((std::get<AI-1-outArity>(anyMemP).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-1-outArity])), 0)...);
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
+			SKEPU_EXPAND(std::get<AI-1-outArity>(anyMemP).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-1-outArity])));
 		}
 	}
 }

@@ -62,8 +62,8 @@ namespace skepu
 			);
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<OI>(outMemP)->changeDeviceData(), 0)...);
-			pack_expand((std::get<AI-arity-outArity>(anyMemP).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])), 0)...);
+			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
+			SKEPU_EXPAND(std::get<AI-arity-outArity>(anyMemP).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			
 #ifdef TUNER_MODE
 			cudaDeviceSynchronize();
@@ -151,8 +151,8 @@ namespace skepu
 				);
 				
 				// Change device data
-				pack_expand((std::get<OI>(outMemP[i])->changeDeviceData(), 0)...);
-				pack_expand((std::get<AI-arity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])), 0)...);
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
+				SKEPU_EXPAND(std::get<AI-arity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			}
 
 #ifdef TUNER_MODE
@@ -259,8 +259,8 @@ namespace skepu
 						numElem, baseIndex, this->m_strides
 					);
 					
-					pack_expand((std::get<OI>(outMemP[i][j])->changeDeviceData(), 0)...);
-					pack_expand((std::get<AI-arity-outArity>(anyMemP[i][j]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])), 0)...);
+					SKEPU_EXPAND(std::get<OI>(outMemP[i][j])->changeDeviceData());
+					SKEPU_EXPAND(std::get<AI-arity-outArity>(anyMemP[i][j]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 				}
 			}
 #endif // USE_PINNED_MEMORY
@@ -339,13 +339,13 @@ namespace skepu
 				);
 				
 				// Change device data
-				pack_expand((std::get<OI>(outMemP[i])->changeDeviceData(), 0)...);
-				pack_expand((std::get<AI-arity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])), 0)...);
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
+				SKEPU_EXPAND(std::get<AI-arity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			}
 			
 			CHECK_CUDA_ERROR(cudaSetDevice(m_environment->m_best_cuda_device_id));
 			
-			pack_expand((get<OI>(std::forward<CallArgs>(args)...).getParent().setValidFlag(false), 0)...);
+			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().setValidFlag(false));
 		}
 		
 		

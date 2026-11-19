@@ -131,14 +131,14 @@ namespace skepu
 				size_t Vsize = get<0>(get<VEI>(std::forward<CallArgs>(args)...).size()..., this->default_size_i);
 				size_t Hsize = get<0>(get<HEI>(std::forward<CallArgs>(args)...).size()..., this->default_size_j);
 
-				if (disjunction((get<VEI>(std::forward<CallArgs>(args)...).size() < Vsize)...))
+				if (((get<VEI>(std::forward<CallArgs>(args)...).size() < Vsize) || ...))
 					SKEPU_ERROR("Non-matching input container sizes");
 
-				if (disjunction((get<HEI>(std::forward<CallArgs>(args)...).size() < Hsize)...))
+				if (((get<HEI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...))
 					SKEPU_ERROR("Non-matching input container sizes");
 
-				if  ((this->m_mode == ReduceMode::RowWise && disjunction((get<OI>(std::forward<CallArgs>(args)...).size() < Vsize)...))
-					|| (this->m_mode == ReduceMode::ColWise && disjunction((get<OI>(std::forward<CallArgs>(args)...).size() < Hsize)...)))
+				if  ((this->m_mode == ReduceMode::RowWise && ((get<OI>(std::forward<CallArgs>(args)...).size() < Vsize) || ...))
+					|| (this->m_mode == ReduceMode::ColWise && ((get<OI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...)))
 					SKEPU_ERROR("Non-matching output container size");
 
 				this->selectBackend(Vsize + Hsize);

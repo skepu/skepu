@@ -181,8 +181,8 @@ namespace skepu
 				DEBUG_TEXT_LEVEL1("MapReduce of sparse rows: rows = " << rows << " nnz = " << pattern->nnz());
 
 				this->selectBackend(pattern->nnz());
-				pack_expand((get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-				pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
+				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));
 				out.invalidateDeviceData();
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
@@ -281,7 +281,7 @@ namespace skepu
 
 				Ret res = this->m_start;
 
-				if (disjunction((get<EI>(std::forward<CallArgs>(args)...).size() < size)...))
+				if (((get<EI>(std::forward<CallArgs>(args)...).size() < size) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
 				this->selectBackend(size);

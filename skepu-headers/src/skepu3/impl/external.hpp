@@ -20,10 +20,21 @@ struct write {};
 
 } // namespace label
 
+// What read and write need of a container: flush() before a read, invalidateDeviceData() after a write
+template<typename C, typename = void>
+struct is_external_container : std::false_type {};
+
+template<typename C>
+struct is_external_container<C, std::void_t<decltype(std::declval<C &>().flush()), decltype(std::declval<C &>().invalidateDeviceData())>>
+: std::true_type {};
+
+template<typename... Cs>
+using are_external_containers = std::conjunction<is_external_container<remove_cvref_t<Cs>>...>;
+
 /** Specify a list of containers that will be read during an external call. */
 template<
 	typename ... Containers,
-	REQUIRES_VALUE(are_skepu_containers<Containers...>)>
+	REQUIRES_VALUE(are_external_containers<Containers...>)>
 auto inline constexpr
 read(Containers && ... cs) noexcept
 -> std::tuple<label::read, Containers...>
@@ -35,7 +46,7 @@ read(Containers && ... cs) noexcept
  * call */
 template<
 	typename ... Containers,
-	REQUIRES_VALUE(are_skepu_containers<Containers...>)>
+	REQUIRES_VALUE(are_external_containers<Containers...>)>
 auto inline constexpr
 write(
 	Containers && ... cs) noexcept
@@ -75,7 +86,7 @@ prepare_read(
 	std::tuple<Containers...> & cs) noexcept
 -> void
 {
-	pack_expand((std::get<CI>(cs).flush(),0)...);
+	SKEPU_EXPAND(std::get<CI>(cs).flush());
 }
 
 template<
@@ -87,7 +98,7 @@ complete_write(
 	std::tuple<Containers...> & cs) noexcept
 -> void
 {
-	pack_expand((std::get<CI>(cs).invalidateDeviceData(),0)...);
+	SKEPU_EXPAND(std::get<CI>(cs).invalidateDeviceData());
 }
 
 

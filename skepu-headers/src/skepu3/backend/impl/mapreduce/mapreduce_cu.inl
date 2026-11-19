@@ -73,7 +73,7 @@ namespace skepu
 #endif
 			
 			// Make sure the data is marked as changed by the device
-			pack_expand((std::get<AI-arity>(anyMemP).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
+			SKEPU_EXPAND(std::get<AI-arity>(anyMemP).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 			
 			// Copy back result
 			outMemP.changeDeviceData();
@@ -180,7 +180,7 @@ namespace skepu
 #endif
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<AI-arity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
+				SKEPU_EXPAND(std::get<AI-arity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 				
 				//Copy back result
 				outMemP[i]->changeDeviceData();
@@ -308,7 +308,7 @@ namespace skepu
 						[&](size_t s, size_t t, size_t b, Ret *in, Ret *out) { CallReduceKernel_WithStream(m_cuda_reduce_kernel, s, t, b, in, out, stream); });
 					
 					// Make sure the data is marked as changed by the device
-					pack_expand((std::get<AI-arity>(anyMemP[i][j]).second->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
+					SKEPU_EXPAND(std::get<AI-arity>(anyMemP[i][j]).second->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 					
 					// Copy back result
 					outMemP[i][j]->changeDeviceData();
@@ -420,7 +420,7 @@ namespace skepu
 #endif
 				
 				// Make sure the data is marked as changed by the device
-				pack_expand((std::get<AI-arity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
+				SKEPU_EXPAND(std::get<AI-arity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 				outMemP[i]->changeDeviceData();
 			}
 			
@@ -474,8 +474,8 @@ namespace skepu
 			auto sharedMemSize = [](size_t threads)
 			{
 				size_t bytes = 0;
-				pack_expand((bytes = (bytes + alignof(typename return_type_index<Ret, OI>::type) - 1) / alignof(typename return_type_index<Ret, OI>::type)
-					* alignof(typename return_type_index<Ret, OI>::type) + sizeof(typename return_type_index<Ret, OI>::type) * threads, 0)...);
+				SKEPU_EXPAND(bytes = (bytes + alignof(typename return_type_index<Ret, OI>::type) - 1) / alignof(typename return_type_index<Ret, OI>::type)
+					* alignof(typename return_type_index<Ret, OI>::type) + sizeof(typename return_type_index<Ret, OI>::type) * threads);
 				return bytes;
 			};
 			
@@ -522,19 +522,19 @@ namespace skepu
 				const size_t reduceThreads = nextPow2(std::min<size_t>(numBlocks[i], this->m_selected_spec->GPUThreads()));
 				this->m_cuda_reduce_kernel<<<1, reduceThreads, sharedMemSize(reduceThreads)>>>(std::get<OI>(outMemP[i])->getDeviceDataPointer()..., numBlocks[i]);
 				
-				pack_expand((std::get<AI-arity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])), 0)...);
-				pack_expand((std::get<OI>(outMemP[i])->changeDeviceData(), 0)...);
+				SKEPU_EXPAND(std::get<AI-arity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 			}
 			
 			// The results of the devices are reduced on the host, from the start value
 			for (size_t i = 0; i < numDevices; ++i)
 			{
-				pack_expand((std::get<OI>(outMemP[i])->copyDeviceToHost(1), 0)...);
-				pack_expand((delete std::get<OI>(outMemP[i]), 0)...);
+				SKEPU_EXPAND(std::get<OI>(outMemP[i])->copyDeviceToHost(1));
+				SKEPU_EXPAND(delete std::get<OI>(outMemP[i]));
 				if (i == 0 && !this->m_apply_start)
 					res = result[0];
 				else
-					pack_expand((get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(result[i])), 0)...);
+					SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(result[i])));
 			}
 			
 			CHECK_CUDA_ERROR(cudaSetDevice(this->m_environment->m_best_cuda_device_id));

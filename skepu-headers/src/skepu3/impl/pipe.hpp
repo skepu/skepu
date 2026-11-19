@@ -98,7 +98,7 @@ public:
 			&in)...
 		);
 			
-			pack_expand((std::get<SI>(threads).join(), 0)...);
+			SKEPU_EXPAND(std::get<SI>(threads).join());
 	}
 	
 	

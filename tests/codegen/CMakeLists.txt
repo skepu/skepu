@@ -381,3 +381,10 @@ foreach(_backend cuda opencl)
 	set_tests_properties(tracing_${_backend}_timing PROPERTIES
 		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_${_backend}_timing.json")
 endforeach()
+
+
+# ------------------------------------------------
+#   `using namespace std;` before the SkePU headers
+# ------------------------------------------------
+
+skepu_add_test(using_namespace_std)

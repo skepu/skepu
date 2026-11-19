@@ -14,10 +14,10 @@ namespace skepu
 			DEBUG_TEXT_LEVEL1("CPU MapPairsReduce: hsize = " << Hsize << ", vsize = " << Vsize);
 			
 			// Sync with device data
-			pack_expand((get<HEI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<VEI>(std::forward<CallArgs>(args)...).getParent().updateHost(), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
-			pack_expand((get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])), 0)...);
+			SKEPU_EXPAND(get<HEI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<VEI>(std::forward<CallArgs>(args)...).getParent().updateHost());
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
+			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			auto random = this->template prepareRandom<MapPairsFunc::randomCount>(Vsize * Hsize);
@@ -26,7 +26,7 @@ namespace skepu
 				for (size_t i = 0; i < Vsize; ++i)
 				{
 					if (this->m_apply_start)
-						pack_expand((get<OI>(std::forward<CallArgs>(args)...)(i) = get_or_return<OI>(this->m_start), 0)...);
+						SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(i) = get_or_return<OI>(this->m_start));
 					for (size_t j = 0; j < Hsize; ++j)
 					{
 						Index2D index{ i + this->m_row_origin, j };
@@ -37,16 +37,16 @@ namespace skepu
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
 						if (!this->m_apply_start && j == 0)
-							pack_expand((get<OI>(std::forward<CallArgs>(args)...)(i) = get_or_return<OI>(temp), 0)...);
+							SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(i) = get_or_return<OI>(temp));
 						else
-							pack_expand((get<OI>(std::forward<CallArgs>(args)...)(i) = ReduceFunc::CPU(get<OI>(std::forward<CallArgs>(args)...)(i), get_or_return<OI>(temp)), 0)...);
+							SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(i) = ReduceFunc::CPU(get<OI>(std::forward<CallArgs>(args)...)(i), get_or_return<OI>(temp)));
 					}
 				}
 			else if (this->m_mode == ReduceMode::ColWise)
 				for (size_t j = 0; j < Hsize; ++j)
 				{
 					if (this->m_apply_start)
-						pack_expand((get<OI>(std::forward<CallArgs>(args)...)(j) = get_or_return<OI>(this->m_start), 0)...);
+						SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(j) = get_or_return<OI>(this->m_start));
 					for (size_t i = 0; i < Vsize; ++i)
 					{
 						Index2D index{ i + this->m_row_origin, j };
@@ -57,9 +57,9 @@ namespace skepu
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
 						if (!this->m_apply_start && i == 0)
-							pack_expand((get<OI>(std::forward<CallArgs>(args)...)(j) = get_or_return<OI>(temp), 0)...);
+							SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(j) = get_or_return<OI>(temp));
 						else
-							pack_expand((get<OI>(std::forward<CallArgs>(args)...)(j) = ReduceFunc::CPU(get<OI>(std::forward<CallArgs>(args)...)(j), get_or_return<OI>(temp)), 0)...);
+							SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(j) = ReduceFunc::CPU(get<OI>(std::forward<CallArgs>(args)...)(j), get_or_return<OI>(temp)));
 					}
 				}
 			SKEPU_TRACE_CALL(trace_handle, "MapPairsReduce", this, {Hsize, Vsize},

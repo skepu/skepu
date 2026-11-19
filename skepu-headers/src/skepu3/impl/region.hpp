@@ -1,14 +1,15 @@
 #pragma once
 
-namespace future_std
+namespace skepu::meta
 {
+	// std::clamp is not a device function
 	template<class T>
 	#ifdef SKEPU_CUDA
 		__host__ __device__
 	#endif
-	constexpr const T& clamp( const T& v, const T& lo, const T& hi )
+	constexpr const T& clamp(const T& v, const T& lo, const T& hi)
 	{
-	  return (v < lo) ? lo : (hi < v) ? hi : v;
+		return (v < lo) ? lo : (hi < v) ? hi : v;
 	}
 }
 
@@ -73,8 +74,8 @@ namespace skepu
 				else return this->pad;
 			case Edge::Duplicate:
 				offset =
-					future_std::clamp<int>(ii, 0, this->size_i-1) * this->stride +
-					future_std::clamp<int>(jj, 0, this->size_j-1);
+					meta::clamp<int>(ii, 0, this->size_i-1) * this->stride +
+					meta::clamp<int>(jj, 0, this->size_j-1);
 				return data[offset];
 			default:
 				return data[ii * this->stride + jj];
@@ -153,9 +154,9 @@ namespace skepu
 				else return this->pad;
 			case Edge::Duplicate:
 				offset =
-					future_std::clamp<int>(ii, 0, this->size_i-1) * this->stride1 +
-					future_std::clamp<int>(jj, 0, this->size_j-1) * this->stride2 +
-					future_std::clamp<int>(kk, 0, this->size_k-1);
+					meta::clamp<int>(ii, 0, this->size_i-1) * this->stride1 +
+					meta::clamp<int>(jj, 0, this->size_j-1) * this->stride2 +
+					meta::clamp<int>(kk, 0, this->size_k-1);
 				return data[offset];
 			default:
 				return data[ii * this->stride1 + jj * this->stride2 + kk];
@@ -260,10 +261,10 @@ namespace skepu
 				return this->pad;
 			case Edge::Duplicate:
 				offset =
-					future_std::clamp<int>(ii, 0, this->size_i-1) * this->stride1 +
-					future_std::clamp<int>(jj, 0, this->size_j-1) * this->stride2 +
-					future_std::clamp<int>(kk, 0, this->size_k-1) * this->stride3 +
-					future_std::clamp<int>(ll, 0, this->size_l-1);
+					meta::clamp<int>(ii, 0, this->size_i-1) * this->stride1 +
+					meta::clamp<int>(jj, 0, this->size_j-1) * this->stride2 +
+					meta::clamp<int>(kk, 0, this->size_k-1) * this->stride3 +
+					meta::clamp<int>(ll, 0, this->size_l-1);
 				return data[offset];
 			default:
 				return data[ii * this->stride1 + jj * this->stride2 + kk * this->stride3 + ll];

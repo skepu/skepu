@@ -212,7 +212,7 @@ namespace skepu
 			template<size_t outArity, size_t... I, typename... CallArgs>
 			void mark_results(std::index_sequence<I...>, CallArgs&&... args)
 			{
-				pack_expand((get<I>(std::forward<CallArgs>(args)...).tile_written(), 0)...);
+				SKEPU_EXPAND(get<I>(std::forward<CallArgs>(args)...).tile_written());
 			}
 
 			// Whether a call of a skeleton with an overlap is in mirror mode: the edge mode None and an input of the size of the output

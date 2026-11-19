@@ -35,15 +35,6 @@ struct container_stub
 	}
 };
 
-namespace skepu {
-
-template<>
-struct is_skepu_container<container_stub &>
-: std::true_type
-{};
-
-} // namespace skepu
-
 TEST_CASE("One container is flushed")
 {
 	container_stub c{false, false};

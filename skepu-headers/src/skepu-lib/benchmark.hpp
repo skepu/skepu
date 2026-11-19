@@ -218,29 +218,29 @@ namespace skepu
 		using UpdateFunc = std::function<void(size_t nextSize)>;
 
 		template<class Tuple, size_t...Is>
-		inline void set_backend_tuple(Tuple&& tuple, BackendSpec &spec, future_std::index_sequence<Is...>)
+		inline void set_backend_tuple(Tuple&& tuple, BackendSpec &spec, std::index_sequence<Is...>)
 		{
-			pack_expand((std::get<Is>(tuple).setBackend(spec))...);
+			SKEPU_EXPAND(std::get<Is>(tuple).setBackend(spec));
 		}
 
 		template<class Tuple>
 		inline void set_backend_tuple(Tuple&& tuple, BackendSpec &spec)
 		{
 			set_backend_tuple(std::forward<Tuple>(tuple), spec,
-				typename future_std::make_index_sequence<std::tuple_size<typename std::decay<Tuple>::type>::value>::type());
+				std::make_index_sequence<std::tuple_size<typename std::decay<Tuple>::type>::value>{});
 		}
 
 		template<class Tuple, size_t...Is>
-		inline void reset_backend_tuple(Tuple&& tuple, future_std::index_sequence<Is...>)
+		inline void reset_backend_tuple(Tuple&& tuple, std::index_sequence<Is...>)
 		{
-			pack_expand((std::get<Is>(tuple).resetBackend())...);
+			SKEPU_EXPAND(std::get<Is>(tuple).resetBackend());
 		}
 
 		template<class Tuple>
 		inline void reset_backend_tuple(Tuple&& tuple)
 		{
 			reset_backend_tuple(std::forward<Tuple>(tuple),
-				typename future_std::make_index_sequence<std::tuple_size<typename std::decay<Tuple>::type>::value>::type());
+				std::make_index_sequence<std::tuple_size<typename std::decay<Tuple>::type>::value>{});
 		}
 
 		// Run tests for all available backends

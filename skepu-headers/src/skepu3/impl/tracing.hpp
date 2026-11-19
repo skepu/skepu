@@ -48,16 +48,16 @@ namespace skepu
 		}
 		
 		template<size_t... Indices, typename... Args>
-		void scalar_output_labels_helper(std::vector<TraceID> &labels, future_std::index_sequence<Indices...>, skepu::multiple<Args...> &margs)
+		void scalar_output_labels_helper(std::vector<TraceID> &labels, std::index_sequence<Indices...>, skepu::multiple<Args...> &margs)
 		{
-			pack_expand((scalar_labels_helper(labels, std::get<Indices>(margs)), 0)...);
+			SKEPU_EXPAND(scalar_labels_helper(labels, std::get<Indices>(margs)));
 		}
 		
 		template<typename... Args>
 		std::vector<TraceID> scalar_output_labels(skepu::multiple<Args...> &margs)
 		{
 			std::vector<TraceID> labels{};
-			scalar_output_labels_helper(labels, typename future_std::make_index_sequence<sizeof...(Args)>::type{}, margs);
+			scalar_output_labels_helper(labels, std::make_index_sequence<sizeof...(Args)>{}, margs);
 			return labels;
 		}
 		

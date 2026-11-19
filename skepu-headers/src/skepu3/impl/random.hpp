@@ -113,7 +113,7 @@ namespace skepu
 	private:
 		State m_state;
 		size_t m_next_iterations = 0;
-		void *m_target_instance;
+		void *m_target_instance = nullptr;
 	
 #ifdef SKEPU_TRACING
 	public:

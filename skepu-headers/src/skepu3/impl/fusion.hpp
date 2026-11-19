@@ -79,7 +79,7 @@ namespace skepu
     (ArgsLHS... args) -> RetRHS
     {
       RetLHS temp = lhs.mapFunc(std::forward<ArgsLHS>(args)...);
-      if constexpr (skepu_variadic_return::is_tuple<RetRHS>::value)
+      if constexpr (is_multiple<std::decay_t<RetRHS>>::value)
         return std::apply(rhs.mapFunc, temp);
       else
         return rhs.mapFunc(temp);
@@ -162,7 +162,7 @@ namespace skepu
     (ArgsLHS... args) -> RetRHS
     {
       RetLHS temp = lhs.mapPairsFunc(std::forward<ArgsLHS>(args)...);
-      if constexpr (skepu_variadic_return::is_tuple<RetRHS>::value)
+      if constexpr (is_multiple<std::decay_t<RetRHS>>::value)
         return std::apply(rhs.mapFunc, temp);
       else
         return rhs.mapFunc(temp);
@@ -323,7 +323,7 @@ namespace skepu
     {
 			Ret temp = skel.mapFunc(std::forward<Args>(args)...);
 			for (size_t i = 1; i < N; ++i)
-				if constexpr (skepu_variadic_return::is_tuple<Ret>::value)
+				if constexpr (is_multiple<std::decay_t<Ret>>::value)
 	        temp = std::apply(skel.mapFunc, temp);
 	      else
 	        temp = skel.mapFunc(temp);

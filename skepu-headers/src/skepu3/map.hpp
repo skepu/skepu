@@ -15,7 +15,7 @@ namespace skepu
 	}
 
 	// For function pointers
-	template<int GivenArity = SKEPU_UNSET_ARITY, typename Ret, typename... Args>
+	template<int GivenArity = unset_arity, typename Ret, typename... Args>
 	auto Map(Ret(*map)(Args...))
 		-> decltype(MapWrapper<GivenArity>((std::function<Ret(Args...)>)map))
 	{
@@ -23,7 +23,7 @@ namespace skepu
 	}
 
 	// For lambdas and functors
-	template<int GivenArity = SKEPU_UNSET_ARITY, typename T>
+	template<int GivenArity = unset_arity, typename T>
 	auto Map(T map)
 		-> decltype(MapWrapper<GivenArity>(lambda_cast(map)))
 	{
@@ -62,10 +62,10 @@ namespace skepu
 			auto out = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[OI])...);
 			[[maybe_unused]] auto in  = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[EI])...);
 
-			if (disjunction((std::get<OI>(out).size() < size)...))
+			if (((std::get<OI>(out).size() < size) || ...))
 				SKEPU_ERROR("Non-matching output container sizes");
 
-			if (disjunction((std::get<EI-OutArity>(in).size() < size)...))
+			if (((std::get<EI-OutArity>(in).size() < size) || ...))
 				SKEPU_ERROR("Non-matching input container sizes");
 
 			SKEPU_TRACE_START_EVENT(trace_handle);
