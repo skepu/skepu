@@ -329,6 +329,8 @@ namespace skepu
 
 		// The row index (as seen by index-aware user functions) of the first row. Non-zero for a part of a matrix that is
 		// distributed over processes: the rows are then numbered as in the whole matrix.
+		// A hint for where the elements live with several parts; with one part it does nothing
+		Matrix<T> &setDistribution(const Distribution &) { return *this; }
 		size_t indexOrigin() const   { return this->m_index_origin; }
 		void setIndexOrigin(size_t origin) { this->m_index_origin = origin; }
 		size_t linearIndexOrigin() const { return this->m_index_origin * this->m_cols; }
@@ -408,6 +410,24 @@ namespace skepu
 		{
 			return this->hostProxy(ProxyTag::MatRow{}, coord.row);
 		}
+
+		// A row as a slice along the leading axis (see Slice1D in common.hpp), by an index (its first component) or by a reduction index
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r)
+		{
+			return { this->m_data + r.r * this->m_cols, this->m_cols }; // a reduction index is local: the slice r of this part
+		}
+
+		template<typename Index>
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index)
+		{
+			return this->hostProxy(ProxyTag::Slice1D{}, ReductionIndex{slice_position<1>(index, 0, 0) - this->m_index_origin});
+		}
+
+		size_t sliceCount(ProxyTag::Slice1D) const { return this->m_rows; }
+		// the dimensions of a slice, in a fixed array: the unused ones are 1
+		std::array<size_t, 3> sliceShape(ProxyTag::Slice1D) const { return {this->m_cols, 1, 1}; }
+		// The number of leading axes that select a slice, and the extents of the second and third of them
+		std::array<size_t, 3> sliceLead(ProxyTag::Slice1D) const { return {1, 1, 1}; }
 
 
 		// Matrix column

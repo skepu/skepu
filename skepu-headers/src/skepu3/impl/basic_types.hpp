@@ -160,7 +160,100 @@ namespace skepu
 		struct Default {};
 		struct MatRow {};
 		struct MatCol {};
+		struct Slice1D {};
+		struct Slice2D {};
+		struct Slice3D {};
 	};
+
+	// The position of a slice along the reduction axes of a skeleton that reduces over them (MapReduce with an output container, or without one with
+	// slice arguments): the linear index of the slice among the slices of the container.
+	struct ReductionIndex
+	{
+		size_t r;
+	};
+
+	// Slice proxies for user functions: the K-dimensional slice of a container of rank N > K along its N - K leading axes. Dense and contiguous: the
+	// leading axis is the one that is distributed. In a Map, the slice is that of the first N - K components of the output index; in a MapReduce,
+	// that of the reduction index.
+	template<typename T>
+	struct Slice1D
+	{
+		T *data;
+		size_t size;
+
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T &operator[](size_t i)       { return this->data[i]; }
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T  operator[](size_t i) const { return this->data[i]; }
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T &operator()(size_t i)       { return this->data[i]; }
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T  operator()(size_t i) const { return this->data[i]; }
+	};
+
+	template<typename T>
+	struct Slice2D
+	{
+		T *data;
+		size_t size_i, size_j;
+
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T &operator()(size_t i, size_t j)       { return this->data[i * this->size_j + j]; }
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T  operator()(size_t i, size_t j) const { return this->data[i * this->size_j + j]; }
+	};
+
+	template<typename T>
+	struct Slice3D
+	{
+		T *data;
+		size_t size_i, size_j, size_k;
+
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T &operator()(size_t i, size_t j, size_t k)       { return this->data[(i * this->size_j + j) * this->size_k + k]; }
+#ifdef SKEPU_CUDA
+		__host__ __device__
+#endif
+		T  operator()(size_t i, size_t j, size_t k) const { return this->data[(i * this->size_j + j) * this->size_k + k]; }
+	};
+
+	// Component n of an index (the slice of a container is selected by the leading components)
+	inline size_t index_component(const Index1D &x, std::integral_constant<int, 0>) { return x.i; }
+	inline size_t index_component(const Index2D &x, std::integral_constant<int, 0>) { return x.row; }
+	inline size_t index_component(const Index2D &x, std::integral_constant<int, 1>) { return x.col; }
+	inline size_t index_component(const Index3D &x, std::integral_constant<int, 0>) { return x.i; }
+	inline size_t index_component(const Index3D &x, std::integral_constant<int, 1>) { return x.j; }
+	inline size_t index_component(const Index3D &x, std::integral_constant<int, 2>) { return x.k; }
+	inline size_t index_component(const Index4D &x, std::integral_constant<int, 0>) { return x.i; }
+	inline size_t index_component(const Index4D &x, std::integral_constant<int, 1>) { return x.j; }
+	inline size_t index_component(const Index4D &x, std::integral_constant<int, 2>) { return x.k; }
+	inline size_t index_component(const Index4D &x, std::integral_constant<int, 3>) { return x.l; }
+
+	// The position, among the slices of a container, of the slice that the first `Axes` components of an index select; sj and sk are the sizes of the
+	// container's second and third axes. An index with fewer than `Axes` components does not compile.
+	template<int Axes, typename Index>
+	size_t slice_position(const Index &x, size_t sj, size_t sk)
+	{
+		static_assert(Axes >= 1 && Axes <= 3, "A slice consumes one to three leading axes");
+		size_t pos = index_component(x, std::integral_constant<int, 0>{});
+		if constexpr (Axes >= 2) pos = pos * sj + index_component(x, std::integral_constant<int, 1>{});
+		if constexpr (Axes >= 3) pos = pos * sk + index_component(x, std::integral_constant<int, 2>{});
+		return pos;
+	}
 
 	// The index of the element with the number 'index' in a container with these sizes (those of the dimensions after the first)
 	template<int N>

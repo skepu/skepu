@@ -18,6 +18,7 @@ namespace skepu
 	}
 }
 
+#include "skepu3/impl/distribution.hpp"
 #include "skepu3/scalar.hpp"
 #include "skepu3/vector.hpp"
 #include "skepu3/matrix.hpp"

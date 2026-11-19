@@ -496,6 +496,12 @@ void generateUserFunctionStruct(UserFunction &UF, std::string InstanceName, clan
 			SSSkepuFunctorStruct << "skepu::ProxyTag::MatRow";
 		else if (param.fullTypeName.find("MatCol") != std::string::npos)
 			SSSkepuFunctorStruct << "skepu::ProxyTag::MatCol";
+		else if (param.fullTypeName.find("Slice1D") != std::string::npos)
+			SSSkepuFunctorStruct << "skepu::ProxyTag::Slice1D";
+		else if (param.fullTypeName.find("Slice2D") != std::string::npos)
+			SSSkepuFunctorStruct << "skepu::ProxyTag::Slice2D";
+		else if (param.fullTypeName.find("Slice3D") != std::string::npos)
+			SSSkepuFunctorStruct << "skepu::ProxyTag::Slice3D";
 		else
 			SSSkepuFunctorStruct << "skepu::ProxyTag::Default";
 	}

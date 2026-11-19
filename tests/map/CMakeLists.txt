@@ -26,3 +26,10 @@ skepu_add_test(map_stride)
 # ------------------------------------------------
 
 skepu_add_test(map_stride_index EXCLUDE hybrid_opencl hybrid_cuda)
+
+# ------------------------------------------------
+#   Slice proxies
+# ------------------------------------------------
+
+# the sequential implementation (plain C++), and the CPU and OpenMP backends; OpenCL, CUDA and MPI do not have them yet
+skepu_add_test(map_slices BACKENDS sequential cpu openmp)

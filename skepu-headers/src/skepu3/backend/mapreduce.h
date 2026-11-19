@@ -57,6 +57,7 @@ namespace skepu
 			static constexpr size_t outArity = MapFunc::outArity;
 			static constexpr size_t numArgs = MapFunc::totalArity - (MapFunc::indexed ? 1 : 0)  - (MapFunc::usesPRNG ? 1 : 0);
 			static constexpr size_t anyArity = std::tuple_size<typename MapFunc::ContainerArgs>::value;
+			static constexpr size_t sliceArity = count_slice_tags<typename MapFunc::ProxyTags>::value;
 			static constexpr typename make_pack_indices<outArity, 0>::type out_indices{};
 			static constexpr typename make_pack_indices<arity, 0>::type elwise_indices{};
 			static constexpr typename make_pack_indices<arity + anyArity, arity>::type any_indices{};
@@ -82,6 +83,8 @@ namespace skepu
 				this->m_start = val;
 				return *this;
 			}
+
+			const Ret &startValue() const { return this->m_start; }
 
 			// With false, the result of the skeleton is the reduction of the mapped elements alone: the start value is not
 			// an operand. (A process of a distributed reduction that is not the one that has the start value.)
@@ -244,7 +247,7 @@ namespace skepu
 			}
 
 			// For first elwise argument as iterator
-			template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(sizeof...(CallArgs) + 1 == numArgs)>
+			template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(arity > 0 && sizeof...(CallArgs) + 1 == numArgs)>
 			scalar_wrapper_t<Ret> operator()(Iterator arg1, Iterator arg1_end, CallArgs&&... args)
 			{
 				return backendDispatch(
@@ -259,12 +262,21 @@ namespace skepu
 			scalar_wrapper_t<Ret> operator()(CallArgs&&... args)
 			{
 				size_t size = this->default_size_i;
-				if (defaultDim::value >= 2) size *= this->default_size_j;
-				if (defaultDim::value >= 3) size *= this->default_size_k;
-				if (defaultDim::value >= 4) size *= this->default_size_l;
+				if constexpr (sliceArity > 0)
+				{
+					// the reduction is over the slices of the slice arguments (the function has no index: a call is not for an element of a container)
+					static_assert(!MapFunc::indexed, "A MapReduce with slice arguments and no output container returns one value: the function has no index");
+					size = this->template sliceExtent<0>(any_indices, std::forward<CallArgs>(args)...);
+				}
+				else
+				{
+					if (defaultDim::value >= 2) size *= this->default_size_j;
+					if (defaultDim::value >= 3) size *= this->default_size_k;
+					if (defaultDim::value >= 4) size *= this->default_size_l;
 
-				if (size == 0)
-					SKEPU_WARNING("MapReduce<0> default size not set or set to 0.")
+					if (size == 0)
+						SKEPU_WARNING("MapReduce<0> default size not set or set to 0.")
+				}
 
 				return this->backendDispatch(
 					out_indices, elwise_indices, any_indices, const_indices,
@@ -273,7 +285,122 @@ namespace skepu
 				);
 			}
 
+			// With slice arguments and the output containers first: the reduction over the slices into the containers (a partial reduction). For each element of
+			// the outputs the function is called for each slice, with the index of the element, and the results are combined in the order of the slices.
+			template<typename... CallArgs, SKEPU_REQUIRES(arity == 0 && (sliceArity > 0) && sizeof...(CallArgs) == numArgs + outArity)>
+			auto &operator()(CallArgs&&... args)
+			{
+				return this->partialSlices(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);
+			}
+
 		private:
+			// The number of slices of the slice arguments, which must agree: the extent of the reduction over them. `Offset` is the number of arguments before the proxies.
+			template<size_t Offset, size_t... AI, typename... CallArgs>
+			size_t sliceExtent(pack_indices<AI...>, CallArgs&&... args)
+			{
+				size_t extent = 0;
+				bool first = true;
+				auto note = [&](size_t n)
+				{
+					if (first) { extent = n; first = false; }
+					else if (n != extent)
+						SKEPU_ERROR("MapReduce: the slice arguments have " << extent << " and " << n << " slices (the leading extents that the slices are along must agree)");
+				};
+				(void)std::initializer_list<int>{ ([&] {
+					using Tag = std::tuple_element_t<AI - arity, typename MapFunc::ProxyTags>;
+					if constexpr (is_slice_tag<Tag>::value)
+						note(get<Offset + AI>(std::forward<CallArgs>(args)...).sliceCount(Tag{}));
+				}(), 0)... };
+				return extent;
+			}
+
+			template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+			auto &partialSlices(pack_indices<OI...> oi, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
+			{
+				static_assert(MapFunc::indexed, "A MapReduce that reduces into containers has an index parameter: the element of the output that a call is for");
+				static_assert(!MapFunc::usesPRNG, "A MapReduce that reduces into containers cannot use random numbers yet");
+				auto &first_out = get<0>(std::forward<CallArgs>(args)...);
+				const auto dims = first_out.size_info();
+				const size_t total = first_out.size();
+				this->m_partial_origin = first_out.linearIndexOrigin();
+				if (((get<OI>(std::forward<CallArgs>(args)...).size() != total) || ...))
+					SKEPU_ERROR("MapReduce: the output containers have different sizes");
+				const size_t extent = sliceExtent<outArity>(pack_indices<AI...>{}, std::forward<CallArgs>(args)...);
+				SKEPU_DEBUG_TEXT_LEVEL1("MapReduce into containers: " << total << " elements, " << extent << " slices each");
+
+				this->selectBackend(total * extent);
+
+				switch (this->m_selected_spec->activateBackend())
+				{
+				case Backend::Type::Hybrid:
+				case Backend::Type::CUDA:
+					SKEPU_ERROR("MapReduce into containers over slices is not supported by the CUDA and Hybrid backends yet");
+					return first_out;
+				case Backend::Type::OpenCL:
+#ifdef SKEPU_OPENCL
+					this->PartialCL(total, extent, dims, oi, ai, ci, std::forward<CallArgs>(args)...);
+					return first_out;
+#else
+					SKEPU_ERROR("MapReduce into containers over slices: this program was not built for OpenCL");
+					return first_out;
+#endif
+				case Backend::Type::OpenMP:
+#ifdef SKEPU_OPENMP
+					this->PartialOMP(total, extent, dims, oi, ai, ci, std::forward<CallArgs>(args)...);
+					return first_out;
+#endif
+				default:
+					this->PartialCPU(total, extent, dims, oi, ai, ci, std::forward<CallArgs>(args)...);
+					return first_out;
+				}
+			}
+
+			// The result of the function for the element `index` of the outputs and the slice r
+			template<size_t... AI, size_t... CI, typename Random, typename Index, typename... CallArgs>
+			Ret partialTerm(const Index &index, size_t r, pack_indices<AI...>, pack_indices<CI...>, Random &random, CallArgs&&... args)
+			{
+				return F::forward(MapFunc::CPU, index, random,
+					reduction_proxy(get<AI + outArity>(std::forward<CallArgs>(args)...), std::tuple_element_t<AI - arity, typename MapFunc::ProxyTags>{}, index, r)...,
+					get<CI + outArity>(std::forward<CallArgs>(args)...)...
+				);
+			}
+
+			// The index of the first element of the outputs (they are a part of a distributed container)
+			size_t m_partial_origin = 0;
+
+			// The type of the value k that the function returns (the type of the Ret itself with one value)
+			template<size_t K>
+			using PartialValue = std::decay_t<decltype(get_or_return<K>(std::declval<Ret &>()))>;
+
+			// The element o of the outputs: the results of the slices in order, combined (the same on the CPU and OpenMP backends)
+			template<size_t... OI, size_t... AI, size_t... CI, typename Random, typename... CallArgs>
+			void partialElement(size_t o, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...>, pack_indices<AI...> ai, pack_indices<CI...> ci, Random &random, CallArgs&&... args)
+			{
+				const auto index = make_index(defaultDim{}, o + this->m_partial_origin, std::get<1>(dims), std::get<2>(dims), std::get<3>(dims));
+				Ret res = this->m_start;
+				bool seeded = this->m_apply_start; // without the start value the first term is the start of the reduction
+				for (size_t r = 0; r < extent; ++r)
+				{
+					Ret temp = this->partialTerm(index, r, ai, ci, random, std::forward<CallArgs>(args)...);
+					if (!seeded)
+					{
+						res = temp;
+						seeded = true;
+					}
+					else
+						SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(temp)));
+				}
+				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getAddress()[o] = get_or_return<OI>(res));
+			}
+
+			template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+			void PartialCPU(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+
+#ifdef SKEPU_OPENMP
+			template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+			void PartialOMP(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+#endif
+
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			scalar_wrapper_t<Ret> backendDispatch(pack_indices<OI...> oi, pack_indices<EI...> ei, pack_indices<AI...> ai, pack_indices<CI...> ci, size_t size, CallArgs&&... args)
 			{
@@ -290,11 +417,16 @@ namespace skepu
 				{
 				case Backend::Type::Hybrid:
 #ifdef SKEPU_HYBRID
-					return this->Hybrid(size, oi, ei, ai, ci, res,
-						get<EI>(std::forward<CallArgs>(args)...).begin()...,
-						get<AI>(std::forward<CallArgs>(args)...)...,
-						get<CI>(std::forward<CallArgs>(args)...)...
-					);
+					if constexpr (sliceArity > 0)
+					{
+						SKEPU_ERROR("MapReduce over slices is not supported by the Hybrid backend yet");
+					}
+					else
+						return this->Hybrid(size, oi, ei, ai, ci, res,
+							get<EI>(std::forward<CallArgs>(args)...).begin()...,
+							get<AI>(std::forward<CallArgs>(args)...)...,
+							get<CI>(std::forward<CallArgs>(args)...)...
+						);
 #endif
 				case Backend::Type::CUDA:
 #ifdef SKEPU_CUDA
@@ -365,6 +497,9 @@ namespace skepu
 #endif // SKEPU_CUDA
 
 #ifdef SKEPU_OPENCL
+
+			template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+			void PartialCL(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
 
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			scalar_wrapper_t<Ret> CL(size_t startIdx, size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, Ret &res, CallArgs&&... args);

@@ -33,6 +33,9 @@ enum class ContainerType
 	Matrix,
 	MatRow,
 	MatCol,
+	Slice1D,
+	Slice2D,
+	Slice3D,
 	Tensor3,
 	Tensor4,
 	SparseMatrix,
@@ -56,6 +59,12 @@ inline std::string toString(ContainerType type) {
 			return "MatRow";
 		case ContainerType::MatCol:
 			return "MatCol";
+		case ContainerType::Slice1D:
+			return "Slice1D";
+		case ContainerType::Slice2D:
+			return "Slice2D";
+		case ContainerType::Slice3D:
+			return "Slice3D";
 		case ContainerType::Tensor3:
 			return "Tensor3";
 		case ContainerType::Tensor4:

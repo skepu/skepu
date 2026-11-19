@@ -339,6 +339,7 @@ UserType *HandleUserType(const clang::CXXRecordDecl *t)
 		|| name == "Region1D" || name == "Region2D" || name == "Region3D" || name == "Region4D"
 		|| name == "Pool1D" || name == "Pool2D" || name == "Pool3D" || name == "Pool4D"
 		|| name == "Vec" || name == "Mat" || name == "Ten3" || name == "Ten4" || name == "MatRow" || name == "MatCol"
+		|| name == "Slice1D" || name == "Slice2D" || name == "Slice3D"
 		|| name == "complex")
 		return nullptr;
 

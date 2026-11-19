@@ -215,6 +215,32 @@ namespace skepu
 		
 		proxy_type hostProxy() { return this->hostProxy(ProxyTag::Default{}, 0); }
 		
+		// Slices along the leading axes (see Slice1D in common.hpp): by an index, which selects with its first components, or by a reduction index. The rows
+		// that a part of a distributed container does not have are not there: the origin is subtracted.
+		template<typename Index>
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, const Index &index)
+		{ return this->slice2d(slice_position<1>(index, this->m_size_j, this->m_size_k)); }
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, ReductionIndex r) { return this->slice2d(r.r + this->indexOrigin()); }
+		
+		template<typename Index>
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index)
+		{ return this->slice1d(slice_position<2>(index, this->m_size_j, this->m_size_k)); }
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r) { return this->slice1d(r.r + this->indexOrigin() * this->m_size_j); }
+		
+		// The number of slices of each kind
+		size_t sliceCount(ProxyTag::Slice2D) const { return this->m_size_i; }
+		size_t sliceCount(ProxyTag::Slice1D) const { return this->m_size_i * this->m_size_j; }
+		// the dimensions of a slice, in a fixed array: the unused ones are 1
+		std::array<size_t, 3> sliceShape(ProxyTag::Slice2D) const { return {this->m_size_j, this->m_size_k, 1}; }
+		std::array<size_t, 3> sliceShape(ProxyTag::Slice1D) const { return {this->m_size_k, 1, 1}; }
+		std::array<size_t, 3> sliceLead(ProxyTag::Slice2D) const { return {1, 1, 1}; }
+		std::array<size_t, 3> sliceLead(ProxyTag::Slice1D) const { return {2, this->m_size_j, 1}; }
+		
+	private:
+		Slice2D<T> slice2d(size_t pos) { return { this->m_data + (pos - this->indexOrigin()) * this->m_size_j * this->m_size_k, this->m_size_j, this->m_size_k }; }
+		Slice1D<T> slice1d(size_t pos) { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j) * this->m_size_k, this->m_size_k }; }
+	public:
+		
 		size_type size() const
 		{
 			return Vector<T>::m_size;
@@ -575,6 +601,38 @@ namespace skepu
 		}
 		
 		proxy_type hostProxy() { return this->hostProxy(ProxyTag::Default{}, 0); }
+		
+		// Slices along the leading axes, see Tensor3
+		template<typename Index>
+		Slice3D<T> hostProxy(ProxyTag::Slice3D, const Index &index)
+		{ return this->slice3d(slice_position<1>(index, this->m_size_j, this->m_size_k)); }
+		Slice3D<T> hostProxy(ProxyTag::Slice3D, ReductionIndex r) { return this->slice3d(r.r + this->indexOrigin()); }
+		
+		template<typename Index>
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, const Index &index)
+		{ return this->slice2d(slice_position<2>(index, this->m_size_j, this->m_size_k)); }
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, ReductionIndex r) { return this->slice2d(r.r + this->indexOrigin() * this->m_size_j); }
+		
+		template<typename Index>
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index)
+		{ return this->slice1d(slice_position<3>(index, this->m_size_j, this->m_size_k)); }
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r) { return this->slice1d(r.r + this->indexOrigin() * this->m_size_j * this->m_size_k); }
+		
+		size_t sliceCount(ProxyTag::Slice3D) const { return this->m_size_i; }
+		size_t sliceCount(ProxyTag::Slice2D) const { return this->m_size_i * this->m_size_j; }
+		size_t sliceCount(ProxyTag::Slice1D) const { return this->m_size_i * this->m_size_j * this->m_size_k; }
+		std::array<size_t, 3> sliceShape(ProxyTag::Slice3D) const { return {this->m_size_j, this->m_size_k, this->m_size_l}; }
+		std::array<size_t, 3> sliceShape(ProxyTag::Slice2D) const { return {this->m_size_k, this->m_size_l, 1}; }
+		std::array<size_t, 3> sliceShape(ProxyTag::Slice1D) const { return {this->m_size_l, 1, 1}; }
+		std::array<size_t, 3> sliceLead(ProxyTag::Slice3D) const { return {1, 1, 1}; }
+		std::array<size_t, 3> sliceLead(ProxyTag::Slice2D) const { return {2, this->m_size_j, 1}; }
+		std::array<size_t, 3> sliceLead(ProxyTag::Slice1D) const { return {3, this->m_size_j, this->m_size_k}; }
+		
+	private:
+		Slice3D<T> slice3d(size_t pos) { return { this->m_data + (pos - this->indexOrigin()) * this->m_size_j * this->m_size_k * this->m_size_l, this->m_size_j, this->m_size_k, this->m_size_l }; }
+		Slice2D<T> slice2d(size_t pos) { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j) * this->m_size_k * this->m_size_l, this->m_size_k, this->m_size_l }; }
+		Slice1D<T> slice1d(size_t pos) { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j * this->m_size_k) * this->m_size_l, this->m_size_l }; }
+	public:
 		
 		size_type size() const
 		{

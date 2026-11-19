@@ -219,6 +219,8 @@ namespace skepu
 
 				// The next init makes the container replicated (the data of an initializer list: it is the same on every process)
 				void request_replicated() { this->m_replicate_request = true; }
+				// A hint (skepu::Distribution): not used yet, and never changes a result
+				Distributed &setDistribution(const skepu::Distribution &) { return *this; }
 
 				// The layout of a container changes only where every process changes it (use_blocks). A skeleton that gets here with a container
 				// that is still replicated would make the processes disagree and wait for each other: stop all of them instead.

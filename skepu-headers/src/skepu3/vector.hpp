@@ -254,6 +254,8 @@ namespace skepu
 
 		// The index (as seen by index-aware user functions) of the first element. Non-zero for a part of a vector that
 		// is distributed over processes: the elements are then numbered as in the whole vector.
+		// A hint for where the elements live with several parts; with one part it does nothing
+		Vector<T> &setDistribution(const Distribution &) { return *this; }
 		size_t indexOrigin() const   { return this->m_index_origin; }
 		void setIndexOrigin(size_t origin) { this->m_index_origin = origin; }
 		// The origin as an offset in the sequence of elements (what a kernel adds to the number of an element)

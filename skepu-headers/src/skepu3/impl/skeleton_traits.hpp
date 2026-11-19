@@ -71,7 +71,12 @@ namespace skepu
 	using is_skepu_tensor4_proxy = is_instance_of<Ten4, remove_cvref_t<T>>;
 
 	template<typename T>
-	using is_skepu_container_proxy = std::disjunction<is_skepu_vector_proxy<T>, is_skepu_matrix_proxy<T>, is_skepu_tensor3_proxy<T>, is_skepu_tensor4_proxy<T>>;
+	using is_skepu_slice_proxy = std::disjunction<is_instance_of<Slice1D, remove_cvref_t<T>>, is_instance_of<Slice2D, remove_cvref_t<T>>,
+		is_instance_of<Slice3D, remove_cvref_t<T>>>;
+
+	template<typename T>
+	using is_skepu_container_proxy = std::disjunction<is_skepu_vector_proxy<T>, is_skepu_matrix_proxy<T>, is_skepu_tensor3_proxy<T>, is_skepu_tensor4_proxy<T>,
+		is_skepu_slice_proxy<T>>;
 
 	template<typename T, typename Ret>
 	struct is_skepu_iterator: bool_constant<
@@ -118,6 +123,45 @@ namespace skepu
 	struct proxy_tag<MatCol<T>> {
 		using type = ProxyTag::MatCol;
 	};
+
+	template<typename T>
+	struct proxy_tag<Slice1D<T>> {
+		using type = ProxyTag::Slice1D;
+	};
+
+	template<typename T>
+	struct proxy_tag<Slice2D<T>> {
+		using type = ProxyTag::Slice2D;
+	};
+
+	template<typename T>
+	struct proxy_tag<Slice3D<T>> {
+		using type = ProxyTag::Slice3D;
+	};
+
+	template<typename Tag>
+	struct is_slice_tag: std::false_type {};
+	template<> struct is_slice_tag<ProxyTag::Slice1D>: std::true_type {};
+	template<> struct is_slice_tag<ProxyTag::Slice2D>: std::true_type {};
+	template<> struct is_slice_tag<ProxyTag::Slice3D>: std::true_type {};
+
+	// The number of slice tags in a tuple of proxy tags
+	template<typename Tags>
+	struct count_slice_tags;
+
+	template<typename... Tags>
+	struct count_slice_tags<std::tuple<Tags...>>: std::integral_constant<size_t, (0 + ... + (is_slice_tag<Tags>::value ? 1 : 0))> {};
+
+	// The proxy of an argument in a call that reduces over the slices of the arguments: a slice is the one at the reduction index, the others are
+	// as in a Map, at the index
+	template<typename Container, typename Tag, typename Index>
+	auto reduction_proxy(Container &c, Tag tag, const Index &index, size_t r)
+	{
+		if constexpr (is_slice_tag<Tag>::value)
+			return c.hostProxy(tag, ReductionIndex{r});
+		else
+			return c.hostProxy(tag, index);
+	}
 
 	// The sizes of the first argument (a container or an iterator); without arguments, those that Dim::value and the sizes give
 	template<typename Dim, typename... Args>

@@ -38,7 +38,7 @@ namespace skepu
 				Ret temp = F::forward(MapFunc::CPU,
 					index, random,
 					get<EI>(std::forward<CallArgs>(args)...)(i)...,
-					get<AI>(std::forward<CallArgs>(args)...).hostProxy(std::get<AI-arity>(typename MapFunc::ProxyTags{}), index)...,
+					reduction_proxy(get<AI>(std::forward<CallArgs>(args)...), std::get<AI-arity>(typename MapFunc::ProxyTags{}), index, i)...,
 					get<CI>(std::forward<CallArgs>(args)...)...
 				);
 				if (!seeded)
@@ -60,5 +60,31 @@ namespace skepu
 			return result;
 		}
 		
+
+		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CLKernel>
+		template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+		void MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>
+		::PartialCPU(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...> oi, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
+		{
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU MapReduce into containers: " << total << " elements, " << extent << " slices each");
+
+			// Sync with device data
+			SKEPU_EXPAND(get<AI + outArity>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));
+			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).invalidateDeviceData());
+
+			SKEPU_TRACE_START_EVENT(trace_handle);
+			auto random = this->template prepareRandom<MapFunc::randomCount>(total * extent);
+
+			for (size_t o = 0; o < total; ++o)
+				this->partialElement(o, extent, dims, oi, ai, ci, random, std::forward<CallArgs>(args)...);
+
+			SKEPU_TRACE_CALL(trace_handle, "MapReduce", this, {total * extent},
+				{get<OI>(std::forward<CallArgs>(args)...).getObjectID()...},
+				{},
+				{get<AI + outArity>(std::forward<CallArgs>(args)...).getObjectID()...},
+				tracing::scalar_labels(get<CI + outArity>(std::forward<CallArgs>(args)...)...),
+				this->template randomID<MapFunc::randomCount>()
+			);
+		}
 	}
 }

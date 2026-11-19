@@ -535,6 +535,14 @@ UserFunction::RandomAccessParam::RandomAccessParam(const ParmVarDecl *p)
 		this->containerType = ContainerType::MatCol;
 		SkePULog() << "Matrix Column of " << this->resolvedTypeName << "\n";
 	}
+	else if (templateName == "Slice1D" || templateName == "Slice2D" || templateName == "Slice3D")
+	{
+		// slices along the leading axes of a container: the CPU and OpenMP backends have them, the others do not
+		if (GenCL || GenCUDA || GenMPI)
+			SkePUAbort("ERROR: " + templateName + ": slice proxies are not supported by the OpenCL, CUDA and MPI backends yet");
+		this->containerType = templateName == "Slice1D" ? ContainerType::Slice1D : templateName == "Slice2D" ? ContainerType::Slice2D : ContainerType::Slice3D;
+		SkePULog() << templateName << " of " << this->resolvedTypeName << "\n";
+	}
 	else if (templateName == "Vec")
 	{
 		this->containerType = ContainerType::Vector;
@@ -612,7 +620,8 @@ bool UserFunction::RandomAccessParam::constructibleFrom(const clang::ParmVarDecl
 
 	std::string templateName = templateType->getTemplateName().getAsTemplateDecl()->getNameAsString();
 	return (templateName == "SparseMat") || (templateName == "Mat") || (templateName == "Vec")
-		|| (templateName == "Ten3")  || (templateName == "Ten4") || (templateName == "MatRow") || (templateName == "MatCol");
+		|| (templateName == "Ten3")  || (templateName == "Ten4") || (templateName == "MatRow") || (templateName == "MatCol")
+		|| (templateName == "Slice1D") || (templateName == "Slice2D") || (templateName == "Slice3D");
 }
 
 UserFunction::RegionParam::RegionParam(const ParmVarDecl *p)

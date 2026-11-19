@@ -49,6 +49,7 @@ namespace skepu
 		static constexpr size_t OutArity = out_size<RetType>::value;
 		static constexpr size_t numArgs = sizeof...(Args) - (indexed ? 1 : 0) - (randomized ? 1 : 0);
 		static constexpr size_t anyCont = trait_count_all<is_skepu_container_proxy, Args...>::value;
+		static constexpr size_t sliceCount = trait_count_all<is_skepu_slice_proxy, Args...>::value;
 
 		using defaultDim = typename std::conditional<indexed, index_dimension<typename first_element<Args...>::type>, std::integral_constant<int, 1>>::type;
 
@@ -89,15 +90,46 @@ namespace skepu
 			return res;
 		}
 
+		// The tag of the proxy argument AI
+		template<size_t AI>
+		using proxy_tag_of = typename pack_element<AI + (indexed ? 1 : 0) + (randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type;
+
+		// The number of slices of the slice arguments, which must agree: the extent of the reduction over them. `Offset` is the number of arguments before the proxies.
+		template<size_t Offset, size_t... AI, typename... CallArgs>
+		size_t slice_extent(pack_indices<AI...>, CallArgs&&... args)
+		{
+			size_t extent = 0;
+			bool first = true;
+			auto note = [&](size_t n)
+			{
+				if (first) { extent = n; first = false; }
+				else if (n != extent)
+					SKEPU_ERROR("MapReduce: the slice arguments have " << extent << " and " << n << " slices (the leading extents that the slices are along must agree)");
+			};
+			(void)std::initializer_list<int>{ ([&] {
+				if constexpr (is_slice_tag<proxy_tag_of<AI>>::value)
+					note(get<Offset + AI>(std::forward<CallArgs>(args)...).sliceCount(proxy_tag_of<AI>{}));
+			}(), 0)... };
+			return extent;
+		}
+
 		template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
 		RetType zero_apply(pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
 			size_t size = this->default_size_i;
+			if constexpr (sliceCount > 0)
+			{
+				// the reduction is over the slices of the slice arguments (the index of the call, if the function has one, is not that of a container)
+				static_assert(!indexed, "A MapReduce with slice arguments and no output container returns one value: the function has no index");
+				size = slice_extent<0>(pack_indices<AI...>{}, std::forward<CallArgs>(args)...);
+			}
+			else
+			{
+				if (defaultDim::value >= 2) size *= this->default_size_j;
+				if (defaultDim::value >= 3) size *= this->default_size_k;
+				if (defaultDim::value >= 4) size *= this->default_size_l;
+			}
 			SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapReduce: size = " << size);
-
-			if (defaultDim::value >= 2) size *= this->default_size_j;
-			if (defaultDim::value >= 3) size *= this->default_size_k;
-			if (defaultDim::value >= 4) size *= this->default_size_l;
 
 			auto random = this->template prepareRandom<randomCount>(size);
 
@@ -106,12 +138,46 @@ namespace skepu
 			{
 				auto index = make_index(defaultDim{}, i, this->default_size_j, this->default_size_k, this->default_size_l);
 				RetType temp = F::forward(mapFunc, index, random,
-					get<AI>(std::forward<CallArgs>(args)...).hostProxy(typename pack_element<AI + (indexed ? 1 : 0) + (randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, index)...,
+					reduction_proxy(get<AI>(std::forward<CallArgs>(args)...), proxy_tag_of<AI>{}, index, i)...,
 					get<CI>(std::forward<CallArgs>(args)...)...
 				);
 				SKEPU_EXPAND(get_or_return<OI>(res) = redFunc(get_or_return<OI>(res), get_or_return<OI>(temp)));
 			}
 			return res;
+		}
+
+		// A reduction into containers: for each element of the outputs (the first OutArity arguments, one for each returned value) the function is called for each
+		// slice of the slice arguments, with the index of the element, and the results are combined by the reduction function, in the order of the slices
+		template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+		auto &partial_apply(pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+		{
+			static_assert(indexed, "A MapReduce that reduces into containers has an index parameter: the element of the output that a call is for");
+			auto &first_out = get<0>(std::forward<CallArgs>(args)...);
+			const auto dims = first_out.size_info();
+			const size_t total = first_out.size();
+			if (((get<OI>(std::forward<CallArgs>(args)...).size() != total) || ...))
+				SKEPU_ERROR("MapReduce: the output containers have different sizes");
+			const size_t extent = slice_extent<OutArity>(pack_indices<AI...>{}, std::forward<CallArgs>(args)...);
+			SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapReduce into containers: " << total << " elements, " << extent << " slices each");
+
+			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).invalidateDeviceData());
+			auto random = this->template prepareRandom<randomCount>(total * extent);
+
+			for (size_t o = 0; o < total; ++o)
+			{
+				auto index = make_index(defaultDim{}, o, std::get<1>(dims), std::get<2>(dims), std::get<3>(dims));
+				RetType res = this->m_start;
+				for (size_t r = 0; r < extent; ++r)
+				{
+					RetType temp = F::forward(mapFunc, index, random,
+						reduction_proxy(get<OutArity + AI>(std::forward<CallArgs>(args)...), proxy_tag_of<AI>{}, index, r)...,
+						get<OutArity + CI>(std::forward<CallArgs>(args)...)...
+					);
+					SKEPU_EXPAND(get_or_return<OI>(res) = redFunc(get_or_return<OI>(res), get_or_return<OI>(temp)));
+				}
+				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getAddress()[o] = get_or_return<OI>(res));
+			}
+			return first_out;
 		}
 
 		int returnsOne()
@@ -218,7 +284,7 @@ namespace skepu
 		}
 
 		// For first elwise argument as iterator
-		template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(sizeof...(CallArgs) + 1 == numArgs)>
+		template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) + 1 == numArgs)>
 		RetType operator()(Iterator arg1, Iterator arg1_end, CallArgs&&... args)
 		{
 			return apply(
@@ -233,6 +299,13 @@ namespace skepu
 		RetType operator()(CallArgs&&... args)
 		{
 			return this->zero_apply(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);
+		}
+
+		// With slice arguments and the output containers first: the reduction over the slices into the containers (a partial reduction)
+		template<typename... CallArgs, SKEPU_REQUIRES(InArity == 0 && (sliceCount > 0) && sizeof...(CallArgs) == numArgs + OutArity)>
+		auto &operator()(CallArgs&&... args)
+		{
+			return this->partial_apply(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);
 		}
 
 //	private:
