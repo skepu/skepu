@@ -124,7 +124,7 @@ namespace skepu
 			}
 
 
-			template<typename Iterator, typename... CallArgs, REQUIRES(is_skepu_iterator<Iterator, T>::value)>
+			template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(is_skepu_iterator<Iterator, T>::value)>
 			Iterator operator()(Iterator res, Iterator res_end, CallArgs&&... args)
 			{
 				static_assert(sizeof...(CallArgs) == numArgs-1, "Number of arguments not matching Map function");

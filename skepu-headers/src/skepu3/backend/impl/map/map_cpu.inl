@@ -11,7 +11,7 @@ namespace skepu
 		void Map<arity, MapFunc, CUDAKernel, CLKernel>
 		::CPU(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("CPU Map: size = " << size);
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU Map: size = " << size);
 			
 			// Sync with device data
 			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());

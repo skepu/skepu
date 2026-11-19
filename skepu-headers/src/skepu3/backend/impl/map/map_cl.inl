@@ -37,7 +37,7 @@ namespace skepu
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[OI]), device, false));
 			}
 
-			DEBUG_TEXT_LEVEL1("OpenCL Map: numDevices " << numDevices);
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: numDevices " << numDevices);
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			std::vector<cl_event> events(numDevices);
@@ -50,7 +50,7 @@ namespace skepu
 				const size_t numBlocks = std::min(numElem / numThreads + (numElem % numThreads == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks());
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 
-				DEBUG_TEXT_LEVEL1("OpenCL Map: label = '" << this->getLabel() << "'  device " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+				SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: label = '" << this->getLabel() << "'  device " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 
 				// Copies the elements to the device
 				auto elwiseMemP = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[EI]), device, true)...);
@@ -97,7 +97,7 @@ namespace skepu
 		void Map<arity, MapFunc, CUDAKernel, CLKernel>
 		::CL(size_t startIdx, size_t size, pack_indices<OI...> oi, pack_indices<EI...> ei, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL Map: label = '" << this->getLabel() << "'  size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: label = '" << this->getLabel() << "'  size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());

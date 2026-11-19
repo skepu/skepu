@@ -30,16 +30,16 @@ namespace skepu
 			const size_t nthr = this->m_selected_spec->CPUThreads();
 			const size_t numCPUThreads = nthr-1;
 
-			DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
 			
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if(gpuSize < 32) { // Not smaller than a warp (=32 threads)
-				DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small GPU size, fall back to CPU-only.");
 				this->vector_OpenMP(p, oi, ei, ai, ci, std::forward<CallArgs>(args)...);
 				return;
 			}
 			else if(cpuSize < numCPUThreads) {
-				DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small CPU size, fall back to GPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small CPU size, fall back to GPU-only.");
 #ifdef SKEPU_HYBRID_USE_CUDA
 				this->vector_CUDA(0, p, oi, ei, ai, ci, std::forward<CallArgs>(args)...);
 #else
@@ -151,16 +151,16 @@ namespace skepu
 			const size_t nthr = this->m_selected_spec->CPUThreads();
 			const size_t numCPUThreads = nthr-1;
 			
-			DEBUG_TEXT_LEVEL1("Hybrid row-wise MapOverlap: rows = " << arg.total_rows() << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid row-wise MapOverlap: rows = " << arg.total_rows() << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
 			
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if(gpuRows == 0) {
-				DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small GPU size, fall back to CPU-only.");
 				this->rowwise_OpenMP(p, oi, ei, ai, ci, std::forward<CallArgs>(args)...);
 				return;
 			}
 			else if(cpuRows < numCPUThreads) {
-				DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small CPU size, fall back to GPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapOverlap: Too small CPU size, fall back to GPU-only.");
 #ifdef SKEPU_HYBRID_USE_CUDA
 				this->rowwise_CUDA(arg.total_rows(), p, oi, ei, ai, ci, std::forward<CallArgs>(args)...);
 #else

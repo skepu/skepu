@@ -89,7 +89,7 @@ namespace skepu
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Constructor to an empty state");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Constructor to an empty state");
 	}
 
 	template <typename T>
@@ -112,7 +112,7 @@ namespace skepu
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Copy constructor with " << this->m_size << " elements");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Copy constructor with " << this->m_size << " elements");
 		
 		this->init(this->m_size);
 		SKEPU_TRACE_START_EVENT(trace_handle);
@@ -131,7 +131,7 @@ namespace skepu
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Move constructor with " << move.size() << " elements");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Move constructor with " << move.size() << " elements");
 		this->swap(move);
 	}
 	
@@ -144,7 +144,7 @@ namespace skepu
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Constructor from initializer list with " << this->m_size << " elements");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Constructor from initializer list with " << this->m_size << " elements");
 		this->init(this->m_size);
 		
 		int i = 0;
@@ -165,7 +165,7 @@ namespace skepu
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Constructor from existing pointer with " << this->m_size << " elements");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Constructor from existing pointer with " << this->m_size << " elements");
 		
 		if (this->m_size < 1)
 			SKEPU_ERROR("The vector size must be positive.");
@@ -192,7 +192,7 @@ namespace skepu
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Constructor with " << num << " elements");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Constructor with " << num << " elements");
 		this->init(num, val);
 	}
 
@@ -205,7 +205,7 @@ namespace skepu
 		m_label(new std::string(label)),
 		m_object_id(UniqueIdentifier::generate())
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Constructor with label and " << num << " elements");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Constructor with label and " << num << " elements");
 		this->init(num, val);
 	}
 
@@ -215,7 +215,7 @@ namespace skepu
 	template <typename T>
 	void Vector<T>::init(size_type size)
 	{
-		DEBUG_TEXT_LEVEL1("Vector: Allocating with " << size << " elements");
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Allocating with " << size << " elements");
 		
 		if (!this->m_data)
 		{
@@ -257,7 +257,7 @@ namespace skepu
 		{
 			backend::deallocateHostMemory<T>(this->m_data);
 			SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
-			DEBUG_TEXT_LEVEL1("Vector: Destroyed with " << this->m_size << " elements");
+			SKEPU_DEBUG_TEXT_LEVEL1("Vector: Destroyed with " << this->m_size << " elements");
 		}
 		else
 	  {
@@ -266,7 +266,7 @@ namespace skepu
 	    {
 	      SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
 	    }
-	    DEBUG_TEXT_LEVEL1("Vector: Note, did not deallocate data.");
+	    SKEPU_DEBUG_TEXT_LEVEL1("Vector: Note, did not deallocate data.");
 	  }
 
 		if (this->m_label != nullptr) delete this->m_label;

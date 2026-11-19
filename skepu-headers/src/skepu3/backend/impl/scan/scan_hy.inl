@@ -63,16 +63,16 @@ namespace skepu
 			const size_t cpuSize = cpuPartitionSize*size;
 			const size_t gpuSize = size-cpuSize;
 			
-			DEBUG_TEXT_LEVEL1("Hybrid Scan: size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Scan: size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
 			
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if(gpuSize == 0) {
-				DEBUG_TEXT_LEVEL1("Hybrid Scan: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Scan: Too small GPU size, fall back to CPU-only.");
 				this->OMP(size, res, arg, mode, initial);
 				return;
 			}
 			else if(cpuSize < 2) {
-				DEBUG_TEXT_LEVEL1("Hybrid Scan: Too small CPU size, fall back to GPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Scan: Too small CPU size, fall back to GPU-only.");
 #ifdef SKEPU_HYBRID_USE_CUDA
 				this->CU(size, res, arg, mode, initial);
 #else
@@ -196,7 +196,7 @@ namespace skepu
 				const size_t numThreads = this->m_selected_spec->GPUThreads();
 				const size_t numBlocks = std::min(numElements / numThreads + (numElements % numThreads == 0 ? 0:1), this->m_selected_spec->GPUBlocks());
 				
-				DEBUG_TEXT_LEVEL1("Hybrid-CUDA Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid-CUDA Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
 				
 				typename OutIterator::device_pointer_type_cu out_mem_p = res.getParent().updateDevice_CU((res + i * numElemPerSlice).getAddress(), numElements, i, AccessMode::ReadWrite);
 				cudaSetDevice(i);
@@ -233,7 +233,7 @@ namespace skepu
 				const size_t numThreads = this->m_selected_spec->GPUThreads();
 				const size_t numBlocks = std::min(numElements / numThreads + (numElements % numThreads == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks());
 				
-				DEBUG_TEXT_LEVEL1("Hybrid-OpenCL Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid-OpenCL Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
 				
 				typename OutIterator::device_pointer_type_cl outMemP = res.getParent().updateDevice_CL((res + i * numElemPerSlice).getAddress(), numElements, device, false);
 				

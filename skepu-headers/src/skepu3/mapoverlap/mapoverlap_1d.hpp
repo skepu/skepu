@@ -15,13 +15,13 @@ namespace skepu
 		class MapPool1D;
     }
 
-    template<typename Ret, typename... Args, REQUIRES(mapoverlap_dimensionality<Args...>::value == 1)>
+    template<typename Ret, typename... Args, SKEPU_REQUIRES(mapoverlap_dimensionality<Args...>::value == 1)>
 	impl::MapOverlap1D<Ret, Args...> MapOverlapWrapper(std::function<Ret(Args...)> mapo)
 	{
 		return impl::MapOverlap1D<Ret, Args...>(mapo);
 	}
 
-	template<typename Ret, typename... Args, REQUIRES(mapoverlap_dimensionality<Args...>::value == 1)>
+	template<typename Ret, typename... Args, SKEPU_REQUIRES(mapoverlap_dimensionality<Args...>::value == 1)>
 	impl::MapPool1D<Ret, Args...> MapPoolWrapper(std::function<Ret(Args...)> mapo)
 	{
 		return impl::MapPool1D<Ret, Args...>(mapo);
@@ -127,7 +127,7 @@ namespace skepu
 				const int overlap = this->m_overlap[0];
 				const size_t size = arg.size();
 				
-				DEBUG_TEXT_LEVEL1("Native C++ MapOverlap1D: input size = " << size);
+				SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapOverlap1D: input size = " << size);
 				
 				checkVectorSizes(this->out_indices, this->elwise_indices, std::forward<CallArgs>(args)...);
 
@@ -224,7 +224,7 @@ namespace skepu
 
 
 			template<typename... CallArgs,
-				REQUIRES(is_skepu_vector<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
+				SKEPU_REQUIRES(is_skepu_vector<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
 				this->checkUpdateMode(randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
@@ -235,12 +235,12 @@ namespace skepu
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Red)
 				{
-					DEBUG_TEXT_LEVEL1("Red");
+					SKEPU_DEBUG_TEXT_LEVEL1("Red");
 					this->apply(Parity::Odd, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Black)
 				{
-					DEBUG_TEXT_LEVEL1("Black");
+					SKEPU_DEBUG_TEXT_LEVEL1("Black");
 					this->apply(Parity::Even, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				return get<0>(std::forward<CallArgs>(args)...);
@@ -314,7 +314,7 @@ namespace skepu
 				size_t firstOutputRows = firstOutput.total_rows();
 				size_t firstOutputCols = firstOutput.total_cols();
 
-				DEBUG_TEXT_LEVEL1("Native C++ MapOverlap1D ColWise: input size = " << inputRows << " x " << inputCols);
+				SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapOverlap1D ColWise: input size = " << inputRows << " x " << inputCols);
 
 				checkMatrixSizes(this->expectedInputSize(firstOutputRows, 0), firstOutputCols,
 								 generateColwiseCallMetadata(), this->out_indices, this->elwise_indices, std::forward<CallArgs>(args)...);
@@ -446,7 +446,7 @@ namespace skepu
 				size_t firstOutputRows = firstOutput.total_rows();
 				size_t firstOutputCols = firstOutput.total_cols();
 
-				DEBUG_TEXT_LEVEL1("Native C++ MapOverlap1D RowWise: input size = " << inputRows << " x " << inputCols);
+				SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapOverlap1D RowWise: input size = " << inputRows << " x " << inputCols);
 
 				checkMatrixSizes(firstOutputRows, this->expectedInputSize(firstOutputCols, 0),
 								 generateRowwiseCallMetadata(), this->out_indices, this->elwise_indices, std::forward<CallArgs>(args)...);
@@ -559,7 +559,7 @@ namespace skepu
 
 
 			template<typename... CallArgs,
-				REQUIRES(is_skepu_matrix<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
+				SKEPU_REQUIRES(is_skepu_matrix<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
 				switch (this->m_overlapPolicy)
@@ -573,12 +573,12 @@ namespace skepu
 						}
 						if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Red)
 						{
-							DEBUG_TEXT_LEVEL1("Red");
+							SKEPU_DEBUG_TEXT_LEVEL1("Red");
 							this->apply_colwise(Parity::Odd, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 						}
 						if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Black)
 						{
-							DEBUG_TEXT_LEVEL1("Black");
+							SKEPU_DEBUG_TEXT_LEVEL1("Black");
 							this->apply_colwise(Parity::Even, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 						}
 						break;
@@ -592,12 +592,12 @@ namespace skepu
 						}
 						if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Red)
 						{
-							DEBUG_TEXT_LEVEL1("Red");
+							SKEPU_DEBUG_TEXT_LEVEL1("Red");
 							this->apply_rowwise(Parity::Odd, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 						}
 						if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Black)
 						{
-							DEBUG_TEXT_LEVEL1("Black");
+							SKEPU_DEBUG_TEXT_LEVEL1("Black");
 							this->apply_rowwise(Parity::Even, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 						}
 						break;
@@ -646,7 +646,7 @@ namespace skepu
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void apply(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 			{
-				DEBUG_TEXT_LEVEL1("Native C++ MapPool1D: size = " << size);
+				SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapPool1D: size = " << size);
 
 				auto out = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).begin()...);
 				const T *input = get<OutArity>(std::forward<CallArgs>(args)...).begin().getAddress();

@@ -34,7 +34,7 @@ using are_external_containers = std::conjunction<is_external_container<remove_cv
 /** Specify a list of containers that will be read during an external call. */
 template<
 	typename ... Containers,
-	REQUIRES_VALUE(are_external_containers<Containers...>)>
+	SKEPU_REQUIRES_VALUE(are_external_containers<Containers...>)>
 auto inline constexpr
 read(Containers && ... cs) noexcept
 -> std::tuple<label::read, Containers...>
@@ -46,7 +46,7 @@ read(Containers && ... cs) noexcept
  * call */
 template<
 	typename ... Containers,
-	REQUIRES_VALUE(are_external_containers<Containers...>)>
+	SKEPU_REQUIRES_VALUE(are_external_containers<Containers...>)>
 auto inline constexpr
 write(
 	Containers && ... cs) noexcept

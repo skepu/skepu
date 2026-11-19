@@ -48,7 +48,7 @@ ostream &operator<<(ostream &s, T const& arg)
   return s;
 }
 
-template<typename C, REQUIRES_VALUE(is_skepu_io_container<C>)>
+template<typename C, SKEPU_REQUIRES_VALUE(is_skepu_io_container<C>)>
 ostream &operator<<(ostream &s, C &arg)
 {
   skepu::external("I/O", skepu::read(arg), [&]{
@@ -57,7 +57,7 @@ ostream &operator<<(ostream &s, C &arg)
   return s;
 }
 
-template<typename C, REQUIRES_VALUE(is_skepu_scalar<C>)>
+template<typename C, SKEPU_REQUIRES_VALUE(is_skepu_scalar<C>)>
 ostream &operator<<(ostream &s, C &arg)
 {
     SKEPU_TRACE_SCALAR_IO(arg.m_ids, "Output", __FILE__, __LINE__);
@@ -81,7 +81,7 @@ ostream &&operator<<(ostream &&s, T const& arg)
   return std::forward<ostream>(s);
 }
 
-template<typename C, REQUIRES_VALUE(is_skepu_io_container<C>)>
+template<typename C, SKEPU_REQUIRES_VALUE(is_skepu_io_container<C>)>
 ostream &&operator<<(ostream &&s, C &arg)
 {
   skepu::external("I/O", skepu::read(arg), [&]{
@@ -102,7 +102,7 @@ istream &operator>>(istream &s, T &arg)
   return s;
 }
 
-template<typename C, REQUIRES_VALUE(is_skepu_io_container<C>)>
+template<typename C, SKEPU_REQUIRES_VALUE(is_skepu_io_container<C>)>
 istream &operator>>(istream &s, C &arg)
 {
   skepu::external("I/O", [&]{

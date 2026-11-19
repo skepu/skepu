@@ -108,7 +108,7 @@ Matrix<T>::Matrix()
   m_valid(false),
   m_transpose_matrix(0)
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Constructor to an empty state");
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Constructor to an empty state");
 }
 
 template <typename T>
@@ -133,7 +133,7 @@ Matrix<T>::Matrix(typename Matrix<T>::size_type _rows, typename Matrix<T>::size_
 	m_object_id(UniqueIdentifier::generate()),
   m_valid(true)
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Constructor with " << _rows << " x " << _cols << " (total " << this->size() << ") elements and default value " << val);
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Constructor with " << _rows << " x " << _cols << " (total " << this->size() << ") elements and default value " << val);
   this->init(_rows, _cols, val);
 }
 
@@ -153,7 +153,7 @@ Matrix<T>::Matrix(typename Matrix<T>::size_type _rows, typename Matrix<T>::size_
 	m_object_id(UniqueIdentifier::generate()),
   m_valid(true)
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Constructor with " << _rows << " x " << _cols << " (total " << this->size() << ") elements and default value " << val);
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Constructor with " << _rows << " x " << _cols << " (total " << this->size() << ") elements and default value " << val);
   this->init(_rows, _cols, val);
 }
 
@@ -171,7 +171,7 @@ inline Matrix<T>::Matrix(T * const ptr, typename Matrix<T>::size_type _rows, typ
 	m_object_id(UniqueIdentifier::generate()),
   m_valid(true)
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Constructor from existing pointer with " << _rows << " x " << _cols << " (total " << this->size() << ") elements");
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Constructor from existing pointer with " << _rows << " x " << _cols << " (total " << this->size() << ") elements");
   
   if (this->m_rows < 1 || this->m_cols < 1)
     SKEPU_ERROR("The matrix size must be positive.");
@@ -202,7 +202,7 @@ Matrix<T>::Matrix(const Matrix<T>& copy)
 	m_object_id(UniqueIdentifier::generate()),
   m_valid(true)
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Copy constructor with " << this->m_rows << " x " << this->m_cols << " (total " << this->size() << ") elements");
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Copy constructor with " << this->m_rows << " x " << this->m_cols << " (total " << this->size() << ") elements");
    this->init(copy.m_rows, copy.m_cols);
    SKEPU_TRACE_START_EVENT(trace_handle);
    copy.updateHost();
@@ -217,7 +217,7 @@ Matrix<T>::Matrix(const Matrix<T>& copy)
 template<typename T>
 Matrix<T>::Matrix(Matrix<T>&& move): Matrix<T>()
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Move constructor with " << move.m_rows << " x " << move.m_cols << " (total " << move.size() << ") elements");
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Move constructor with " << move.m_rows << " x " << move.m_cols << " (total " << move.size() << ") elements");
    this->swap(move);
 }
 
@@ -230,7 +230,7 @@ inline Matrix<T>::Matrix(std::initializer_list<T> l)
 	m_object_id(UniqueIdentifier::generate()),
   m_valid(true)
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Constructor from initializer list with " << this->m_rows << "x" << this->m_cols << " elements");
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Constructor from initializer list with " << this->m_rows << "x" << this->m_cols << " elements");
   this->init(this->m_rows, this->m_cols);
 
   int i = 0;
@@ -244,7 +244,7 @@ inline Matrix<T>::Matrix(std::initializer_list<T> l)
 template<typename T>
 void Matrix<T>::init(size_type _rows, size_type _cols)
 {
-  DEBUG_TEXT_LEVEL1("Matrix: Allocating with " << _rows << " x " << _cols << " (total " << this->size() << ") elements");
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Allocating with " << _rows << " x " << _cols << " (total " << this->size() << ") elements");
 
   if (!this->m_data)
   {
@@ -285,7 +285,7 @@ Matrix<T>::~Matrix()
   {
     backend::deallocateHostMemory<T>(this->m_data);
     SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
-    DEBUG_TEXT_LEVEL1("Matrix: Destroyed with " << this->m_rows << " x " << this->m_cols << " (total " << this->size() << ") elements");
+    SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Destroyed with " << this->m_rows << " x " << this->m_cols << " (total " << this->size() << ") elements");
   }
   else
   {
@@ -294,7 +294,7 @@ Matrix<T>::~Matrix()
     {
       SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
     }
-    DEBUG_TEXT_LEVEL1("Matrix: Note, did not deallocate data.");
+    SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Note, did not deallocate data.");
   }
 
 }

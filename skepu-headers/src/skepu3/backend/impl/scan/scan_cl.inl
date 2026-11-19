@@ -25,7 +25,7 @@ namespace skepu
 			const size_t numBlocks = std::min(size / numThreads + (size % numThreads == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks());
 			const int isInclusive = (mode == ScanMode::Inclusive || level > 0) ? 1 : 0;
 			
-			DEBUG_TEXT_LEVEL1("OpenCL Scan: level = " << level << ", size = " << size << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Scan: level = " << level << ", size = " << size << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 			
 			CLKernel::scan(
 				deviceID, numThreads, numBlocks * numThreads,
@@ -110,10 +110,10 @@ namespace skepu
 			const size_t numElemPerSlice = size / numDevices;
 			const size_t rest = size % numDevices;
 			
-			typename InIterator::device_pointer_type_cl inMemP[MAX_GPU_DEVICES];
-			typename OutIterator::device_pointer_type_cl outMemP[MAX_GPU_DEVICES];
+			typename InIterator::device_pointer_type_cl inMemP[SKEPU_MAX_GPU_DEVICES];
+			typename OutIterator::device_pointer_type_cl outMemP[SKEPU_MAX_GPU_DEVICES];
 			
-			std::vector<DeviceMemPointer_CL<T>*> blockSums[MAX_GPU_DEVICES];
+			std::vector<DeviceMemPointer_CL<T>*> blockSums[SKEPU_MAX_GPU_DEVICES];
 			Vector<T> deviceSums(numDevices);
 			
 			for (size_t i = 0; i < numDevices; ++i)
@@ -156,7 +156,7 @@ namespace skepu
 				const size_t numThreads = this->m_selected_spec->GPUThreads();
 				const size_t numBlocks = std::min(numElements / numThreads + (numElements % numThreads == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks());
 				
-				DEBUG_TEXT_LEVEL1("OpenCL Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+				SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 				
 				typename OutIterator::device_pointer_type_cl outMemP = res.getParent().updateDevice_CL((res + i * numElemPerSlice).getAddress(), numElements, device, false);
 				
@@ -181,7 +181,7 @@ namespace skepu
 		void Scan<ScanFunc, CUDAScan, CUDAScanUpdate, CUDAScanAdd, CLKernel>
 		::CL(size_t size, OutIterator res, InIterator arg, ScanMode mode, T initial)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL Scan: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Scan: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());

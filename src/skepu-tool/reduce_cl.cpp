@@ -81,7 +81,7 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel = clCreateKernel(program, "{{KERNEL_NAME}}", &err);
-			CL_CHECK_ERROR(err, "Error creating map kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating map kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter++, &kernel);
 		}
@@ -94,7 +94,7 @@ public:
 		skepu::backend::cl_helpers::setKernelArgs(kernels(deviceID), input, output, n);
 		clSetKernelArg(kernels(deviceID), 3, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernels(deviceID), 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching Map kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
 	}
 };
 )~~~";
@@ -171,10 +171,10 @@ public:
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 
 			cl_kernel rowwisekernel = clCreateKernel(program, "{{KERNEL_NAME}}_RowWise", &err);
-			CL_CHECK_ERROR(err, "Error creating row-wise Reduce kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating row-wise Reduce kernel '{{KERNEL_NAME}}'");
 
 			cl_kernel colwisekernel = clCreateKernel(program, "{{KERNEL_NAME}}_ColWise", &err);
-			CL_CHECK_ERROR(err, "Error creating col-wise Reduce kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating col-wise Reduce kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter, KERNEL_ROWWISE, &rowwisekernel);
 			kernels(counter, KERNEL_COLWISE, &colwisekernel);
@@ -190,7 +190,7 @@ public:
 		skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
 		clSetKernelArg(kernel, 3, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching Map kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
 	}
 
 	static void reduceColWise(size_t deviceID, size_t localSize, size_t globalSize, cl_mem input, cl_mem output, size_t n, size_t sharedMemSize)
@@ -199,7 +199,7 @@ public:
 		skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
 		clSetKernelArg(kernel, 3, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching Map kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
 	}
 
 	static void reduce(size_t deviceID, size_t localSize, size_t globalSize, cl_mem input, cl_mem output, size_t n, size_t sharedMemSize)

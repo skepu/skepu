@@ -280,12 +280,12 @@ namespace skepu
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Red)
 				{
-					DEBUG_TEXT_LEVEL1("Red");
+					SKEPU_DEBUG_TEXT_LEVEL1("Red");
 					this->backendDispatch(Parity::Odd, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Black)
 				{
-					DEBUG_TEXT_LEVEL1("Black");
+					SKEPU_DEBUG_TEXT_LEVEL1("Black");
 					this->backendDispatch(Parity::Even, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				return get<0>(std::forward<CallArgs>(args)...);

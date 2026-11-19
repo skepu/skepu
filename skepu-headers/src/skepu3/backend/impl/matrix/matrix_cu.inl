@@ -24,7 +24,7 @@ void Matrix<T>::copyDataToAnInvalidDeviceCopy(backend::DeviceMemPointer_CU<T> *c
    assert(copy->isCopyValid() == false && copy->m_numOfRanges == 1);
    assert(copy->deviceDataHasChanged() == false);
 
-   backend::UpdateInf<T> updateStruct[MAX_COPYINF_SIZE];
+   backend::UpdateInf<T> updateStruct[SKEPU_MAX_COPYINF_SIZE];
    size_type sizeUpdStr = 0;
 
    /*!
@@ -72,7 +72,7 @@ void Matrix<T>::copyDataToAnInvalidDeviceCopy(backend::DeviceMemPointer_CU<T> *c
          if(env->m_peer_access_enabled) /*! if peer acces enabled for all of them then satt Bismillah, i.e. can transfer directly from other GPUs copies... */
          {
             /*! Copies from valid overlapping copies in other device mmeories **/
-            for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+            for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
             {
                if(deviceID == devID || m_deviceMemPointers_CU[devID].empty())
                   continue;
@@ -102,7 +102,7 @@ out_label:
          else
          {
             /*! Copies all overlapping copies from other devices back to host and mark them as invalid **/
-            for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+            for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
             {
                if(deviceID == devID || m_deviceMemPointers_CU[devID].empty())
                   continue;
@@ -175,7 +175,7 @@ bool Matrix<T>::isMatrixOnDevice_CU(size_t deviceID) const
 template <typename T>
 typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, size_type rows, size_type cols, size_t deviceID, size_t streamID, AccessMode accessMode, bool usePitch, bool markOnlyLocalCopiesInvalid) const
 {
-   DEBUG_TEXT_LEVEL3("Matrix updating device CUDA\n")
+   SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating device CUDA\n")
 
 #ifdef SKEPU_OPENCL
    syncOpenCLbeforeCUDA(hasWriteAccess(accessMode));
@@ -307,7 +307,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
       else
       {
          /*! TODO: Mark all overlapping copies from all devices as invalid **/
-         for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+         for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
          {
             if(m_deviceMemPointers_CU[devID].empty()) // no copies...
                continue;
@@ -350,7 +350,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
       bool noModifiedDevCopy = true;
 
       /*! Mark all overlapping copies from all devices as invalid **/
-      for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+      for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
       {
          if (m_deviceMemPointers_Modified_CU[devID].empty() == false)
          {
@@ -409,7 +409,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
 template <typename T>
 void Matrix<T>::flush_CU(FlushMode mode)
 {
-   DEBUG_TEXT_LEVEL3("Matrix flush CUDA\n")
+   SKEPU_DEBUG_TEXT_LEVEL3("Matrix flush CUDA\n")
    this->updateHost_CU();
    if (mode == FlushMode::Dealloc)
       this->releaseDeviceAllocations_CU();
@@ -423,13 +423,13 @@ void Matrix<T>::flush_CU(FlushMode mode)
 template <typename T>
 inline void Matrix<T>::updateHost_CU(int deviceID) const
 {
-   DEBUG_TEXT_LEVEL3("Matrix updating host CUDA\n")
+   SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating host CUDA\n")
 
    typename std::map<std::pair< T*,size_type >, device_pointer_type_cu >::const_iterator it;
 
    if(deviceID < 0) // do it for all devices....
    {
-      for(deviceID = 0; deviceID < MAX_GPU_DEVICES; ++deviceID)
+      for(deviceID = 0; deviceID < SKEPU_MAX_GPU_DEVICES; ++deviceID)
       {
          if(m_deviceMemPointers_Modified_CU[deviceID].empty())
             continue;
@@ -470,14 +470,14 @@ inline void Matrix<T>::updateHost_CU(int deviceID) const
 template <typename T>
 inline void Matrix<T>::invalidateDeviceData_CU(int deviceID) const
 {
-   DEBUG_TEXT_LEVEL3("Matrix invalidating device data CUDA\n")
+   SKEPU_DEBUG_TEXT_LEVEL3("Matrix invalidating device data CUDA\n")
    
    typename std::map<std::pair< T*,size_type >, device_pointer_type_cu >::const_iterator it;
 
    //deallocs all device mem for vector for now
    if(deviceID < 0) // do it for all devices....
    {
-      for(deviceID = 0; deviceID < MAX_GPU_DEVICES; ++deviceID)
+      for(deviceID = 0; deviceID < SKEPU_MAX_GPU_DEVICES; ++deviceID)
       {
          if(m_deviceMemPointers_CU[deviceID].empty())
             continue;
@@ -520,13 +520,13 @@ bool Matrix<T>::isModified_CU(size_t deviceID) const
 template <typename T>
 inline void Matrix<T>::releaseDeviceAllocations_CU(int deviceID) const
 {
-   DEBUG_TEXT_LEVEL3("Matrix releasing device allocations CUDA\n")
+   SKEPU_DEBUG_TEXT_LEVEL3("Matrix releasing device allocations CUDA\n")
 
    typename std::map<std::pair< T*,size_type >, device_pointer_type_cu >::const_iterator it;
 
    if(deviceID < 0) // do it for all devices....
    {
-      for(deviceID = 0; deviceID < MAX_GPU_DEVICES; ++deviceID)
+      for(deviceID = 0; deviceID < SKEPU_MAX_GPU_DEVICES; ++deviceID)
       {
          if(m_deviceMemPointers_CU[deviceID].empty())
             continue;

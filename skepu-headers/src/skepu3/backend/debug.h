@@ -11,26 +11,26 @@
 #include <chrono>
 
 // Debugging colors
-#define RED "\033[1;31m"
-#define RESET "\033[0m"
+#define SKEPU_COLOR_RED "\033[1;31m"
+#define SKEPU_COLOR_RESET "\033[0m"
 
 inline std::string colorRed(std::string const& s)
 {
-	return RED + s + RESET;
+	return SKEPU_COLOR_RED + s + SKEPU_COLOR_RESET;
 }
 
 inline std::string colorRed(const char* c)
 {
-	std::string str(RED);
+	std::string str(SKEPU_COLOR_RED);
 	str += c;
-	str += RESET;
+	str += SKEPU_COLOR_RESET;
 	return str;
 }
 
 template<typename T>
 std::string colorRed(T const& t)
 {
-	return RED + std::to_string(t) + RESET;
+	return SKEPU_COLOR_RED + std::to_string(t) + SKEPU_COLOR_RESET;
 }
 
 #ifndef SKEPU_DEBUG
@@ -43,15 +43,15 @@ std::string colorRed(T const& t)
 #endif
 
 #if SKEPU_TUNING_DEBUG > 1
-#define DEBUG_TUNING_LEVEL2(skepu_macro_text) std::cerr << "[SKEPU_TUNING_L1 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
+#define SKEPU_DEBUG_TUNING_LEVEL2(skepu_macro_text) std::cerr << "[SKEPU_TUNING_L1 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
 #else
-#define DEBUG_TUNING_LEVEL2(skepu_macro_text)
+#define SKEPU_DEBUG_TUNING_LEVEL2(skepu_macro_text)
 #endif
 
 #if SKEPU_TUNING_DEBUG > 2
-#define DEBUG_TUNING_LEVEL3(skepu_macro_text) std::cerr << "[SKEPU_TUNING_L2 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
+#define SKEPU_DEBUG_TUNING_LEVEL3(skepu_macro_text) std::cerr << "[SKEPU_TUNING_L2 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
 #else
-#define DEBUG_TUNING_LEVEL3(skepu_macro_text)
+#define SKEPU_DEBUG_TUNING_LEVEL3(skepu_macro_text)
 #endif
 
 #if SKEPU_DEBUG > 0
@@ -59,21 +59,21 @@ std::string colorRed(T const& t)
 #endif
 
 #if SKEPU_DEBUG > 0
-#define DEBUG_TEXT_LEVEL1(skepu_macro_text) std::cerr << "[" << debug_timestamp() << "][SKEPU_DEBUG_L1 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
+#define SKEPU_DEBUG_TEXT_LEVEL1(skepu_macro_text) std::cerr << "[" << debug_timestamp() << "][SKEPU_DEBUG_L1 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
 #else
-#define DEBUG_TEXT_LEVEL1(skepu_macro_text)
+#define SKEPU_DEBUG_TEXT_LEVEL1(skepu_macro_text)
 #endif
 
 #if SKEPU_DEBUG > 1
-#define DEBUG_TEXT_LEVEL2(skepu_macro_text) std::cerr << "[" << debug_timestamp() << "][SKEPU_DEBUG_L2 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
+#define SKEPU_DEBUG_TEXT_LEVEL2(skepu_macro_text) std::cerr << "[" << debug_timestamp() << "][SKEPU_DEBUG_L2 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
 #else
-#define DEBUG_TEXT_LEVEL2(skepu_macro_text)
+#define SKEPU_DEBUG_TEXT_LEVEL2(skepu_macro_text)
 #endif
 
 #if SKEPU_DEBUG > 2
-#define DEBUG_TEXT_LEVEL3(skepu_macro_text) std::cerr << "[" << debug_timestamp() << "][SKEPU_DEBUG_L3 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
+#define SKEPU_DEBUG_TEXT_LEVEL3(skepu_macro_text) std::cerr << "[" << debug_timestamp() << "][SKEPU_DEBUG_L3 " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << "\n";
 #else
-#define DEBUG_TEXT_LEVEL3(skepu_macro_text)
+#define SKEPU_DEBUG_TEXT_LEVEL3(skepu_macro_text)
 #endif
 
 

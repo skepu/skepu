@@ -6,11 +6,11 @@ namespace skepu
 {
 	#define SKEPU_RAND_DEFAULT_SEED 0
 
-	#define RND_MOD ((1LL << 48)-1)
-	#define RND_EXP 1
-	#define RND_BASE 0x5deece66d
-	#define RND_INC 11
-	#define RND_NORMAL_DIV (1LL << 31)
+	#define SKEPU_RND_MOD ((1LL << 48)-1)
+	#define SKEPU_RND_EXP 1
+	#define SKEPU_RND_BASE 0x5deece66d
+	#define SKEPU_RND_INC 11
+	#define SKEPU_RND_NORMAL_DIV (1LL << 31)
 
 	struct RandomForCL
 	{
@@ -59,8 +59,8 @@ namespace skepu
 #ifdef SKEPU_DEBUG_PRNG
 			return ++this->m_state;
 #else
-			for (size_t i = 0; i < RND_EXP; ++i)
-				this->m_state = (this->m_state * RND_BASE + RND_INC) & RND_MOD;
+			for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
+				this->m_state = (this->m_state * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD;
 			return this->m_state >> 17;
 #endif
 		}
@@ -71,7 +71,7 @@ namespace skepu
 		Normalized getNormalized()
 		{
 			const auto val = this->get();
-			return (Normalized)val / RND_NORMAL_DIV;
+			return (Normalized)val / SKEPU_RND_NORMAL_DIV;
 		}
 
 	};
@@ -131,7 +131,7 @@ namespace skepu
 		: m_state{seed}
 #endif
 		{
-			DEBUG_TEXT_LEVEL2("Creating PRNG stream with state " << this->m_state);
+			SKEPU_DEBUG_TEXT_LEVEL2("Creating PRNG stream with state " << this->m_state);
 #ifdef SKEPU_TRACING
 			this->m_object_id = UniqueIdentifier::generate();
 			this->m_label = label;
@@ -160,12 +160,12 @@ namespace skepu
 
 		Normalized getNormalized()
 		{
-			return (Normalized)this->get() / RND_NORMAL_DIV;
+			return (Normalized)this->get() / SKEPU_RND_NORMAL_DIV;
 		}
 
 		void forward(size_t steps)
 		{
-		//	DEBUG_TEXT_LEVEL2("Forwarding PRNG stream: " << steps << " steps" << " from state " << this->m_state);
+		//	SKEPU_DEBUG_TEXT_LEVEL2("Forwarding PRNG stream: " << steps << " steps" << " from state " << this->m_state);
 #ifdef SKEPU_DEBUG_PRNG
 			this->m_state += steps;
 #else
@@ -173,23 +173,23 @@ namespace skepu
 			// steps are the same affine map of the state (modulo 2^48), so any number of them is the map composed
 			// with itself by repeated squaring
 			uint64_t base_a = 1, base_c = 0;
-			for (size_t i = 0; i < RND_EXP; ++i)
+			for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
 			{
-				base_a = (base_a * RND_BASE) & RND_MOD;
-				base_c = (base_c * RND_BASE + RND_INC) & RND_MOD;
+				base_a = (base_a * SKEPU_RND_BASE) & SKEPU_RND_MOD;
+				base_c = (base_c * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD;
 			}
 			uint64_t total_a = 1, total_c = 0;
 			for (size_t remaining = steps; remaining > 0; remaining >>= 1)
 			{
 				if (remaining & 1)
 				{
-					total_a = (base_a * total_a) & RND_MOD;
-					total_c = (base_a * total_c + base_c) & RND_MOD;
+					total_a = (base_a * total_a) & SKEPU_RND_MOD;
+					total_c = (base_a * total_c + base_c) & SKEPU_RND_MOD;
 				}
-				base_c = (base_a * base_c + base_c) & RND_MOD;
-				base_a = (base_a * base_a) & RND_MOD;
+				base_c = (base_a * base_c + base_c) & SKEPU_RND_MOD;
+				base_a = (base_a * base_a) & SKEPU_RND_MOD;
 			}
-			this->m_state = (total_a * this->m_state + total_c) & RND_MOD;
+			this->m_state = (total_a * this->m_state + total_c) & SKEPU_RND_MOD;
 #endif
 		}
 

@@ -35,7 +35,7 @@ class Device_CU
 {
 
 public:
-   cudaStream_t m_streams[MAX_POSSIBLE_CUDA_STREAMS_PER_GPU];
+   cudaStream_t m_streams[SKEPU_MAX_POSSIBLE_CUDA_STREAMS_PER_GPU];
 
 private:
    unsigned int m_deviceID;

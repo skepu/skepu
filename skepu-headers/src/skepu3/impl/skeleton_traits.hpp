@@ -164,7 +164,7 @@ namespace skepu
 		using Ret = typename return_type<Func>::type;
 
 		template<typename Index, typename Rnd, typename... CallArgs,
-			REQUIRES(is_skepu_index<Index>::value)>
+			SKEPU_REQUIRES(is_skepu_index<Index>::value)>
 		static Ret forward(const Func &func, [[maybe_unused]] Index i, [[maybe_unused]] Rnd &&r, CallArgs&&... args)
 		{
 			if constexpr (indexed && randomized)

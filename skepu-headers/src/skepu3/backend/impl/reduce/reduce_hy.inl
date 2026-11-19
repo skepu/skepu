@@ -27,16 +27,16 @@ namespace skepu
 			const size_t cpuRows = cpuPartitionSize*rows;
 			const size_t gpuRows = rows-cpuRows;
 			
-			DEBUG_TEXT_LEVEL1("Hybrid Reduce (Matrix 1D): rows = " << rows << ", cols = " << cols << " CPU partition: " << (100.0f*cpuPartitionSize) << "% \n");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce (Matrix 1D): rows = " << rows << ", cols = " << cols << " CPU partition: " << (100.0f*cpuPartitionSize) << "% \n");
 			
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if(gpuRows == 0) {
-				DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small GPU size, fall back to CPU-only.");
 				this->OMP(res, arg);
 				return;
 			}
 			else if(cpuRows == 0) {
-				DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small CPU size, fall back to GPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small CPU size, fall back to GPU-only.");
 				VectorIterator<T> it = res.begin();
 #ifdef SKEPU_HYBRID_USE_CUDA
 				this->CU(it, arg.begin(), rows);
@@ -123,15 +123,15 @@ namespace skepu
 			const size_t cpuSize = cpuPartitionSize*size;
 			const size_t gpuSize = size-cpuSize;
 			
-			DEBUG_TEXT_LEVEL1("Hybrid Reduce (Vector): size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "% \n");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce (Vector): size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "% \n");
 			
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if(gpuSize == 0) {
-				DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small GPU size, fall back to CPU-only.");
 				return this->OMP(size, res, arg);
 			}
 			else if(cpuSize < 2) {
-				DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small CPU size, fall back to GPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small CPU size, fall back to GPU-only.");
 #ifdef SKEPU_HYBRID_USE_CUDA
 				return this->CU(size, res, arg);
 #else
@@ -204,15 +204,15 @@ namespace skepu
 			const size_t cpuRows = cpuPartitionSize*rows;
 			const size_t gpuRows = rows-cpuRows;
 			
-			DEBUG_TEXT_LEVEL1("Hybrid Reduce (Matrix 2D): rows = " << rows << ", cols = " << cols << " CPU partition: " << (100.0f*cpuPartitionSize) << "% \n");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce (Matrix 2D): rows = " << rows << ", cols = " << cols << " CPU partition: " << (100.0f*cpuPartitionSize) << "% \n");
 
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if(gpuRows == 0) {
-				DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small GPU size, fall back to CPU-only.");
 				return this->OMP(res, arg);
 			}
 			else if(cpuRows == 0) {
-				DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small CPU size, fall back to GPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid Reduce: Too small CPU size, fall back to GPU-only.");
 #ifdef SKEPU_HYBRID_USE_CUDA
 				return this->CU(res, arg.begin(), rows);
 #else

@@ -169,13 +169,13 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel_scan = clCreateKernel(program, "{{KERNEL_NAME}}_Scan", &err);
-			CL_CHECK_ERROR(err, "Error creating Scan kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating Scan kernel '{{KERNEL_NAME}}'");
 
 			cl_kernel kernel_scan_update = clCreateKernel(program, "{{KERNEL_NAME}}_ScanUpdate", &err);
-			CL_CHECK_ERROR(err, "Error creating Scan update kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating Scan update kernel '{{KERNEL_NAME}}'");
 
 			cl_kernel kernel_scan_add = clCreateKernel(program, "{{KERNEL_NAME}}_ScanAdd", &err);
-			CL_CHECK_ERROR(err, "Error creating Scan add kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating Scan add kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter, KERNEL_SCAN,        &kernel_scan);
 			kernels(counter, KERNEL_SCAN_UPDATE, &kernel_scan_update);
@@ -197,7 +197,7 @@ public:
 		skepu::backend::cl_helpers::setKernelArgs(kernel, skepu_input->getDeviceDataPointer(), skepu_output->getDeviceDataPointer(), blockSums->getDeviceDataPointer(), skepu_n, skepu_numElements);
 		clSetKernelArg(kernel, 5, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching Scan kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching Scan kernel");
 	}
 
 	static void scanUpdate
@@ -214,7 +214,7 @@ public:
 		skepu::backend::cl_helpers::setKernelArgs(kernel, data->getDeviceDataPointer(), sums->getDeviceDataPointer(), isInclusive, init, skepu_n, retCL);
 		clSetKernelArg(kernel, 6, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching Scan update kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching Scan update kernel");
 	}
 
 	static void scanAdd
@@ -227,7 +227,7 @@ public:
 		cl_kernel kernel = kernels(deviceID, KERNEL_SCAN_ADD);
 		skepu::backend::cl_helpers::setKernelArgs(kernel, data->getDeviceDataPointer(), skepu_sum, skepu_n);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching Scan add kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching Scan add kernel");
 	}
 };
 )~~~";

@@ -105,7 +105,7 @@ namespace skepu
 				init_CU();
 				SKEPU_TRACE_EXTERNAL(trace_handle, "CUDA initialization", __FILE__, __LINE__, {}, {});
 			}
-		//	CHECK_CUDA_ERROR(cudaFuncSetCacheConfig("conv_cuda_shared_kernel", cudaFuncCachePreferShared));
+		//	SKEPU_CHECK_CUDA_ERROR(cudaFuncSetCacheConfig("conv_cuda_shared_kernel", cudaFuncCachePreferShared));
 		//	assert(m_devices_CU.size() == 1);
 			assert(SKEPU_CUDA_DEV_ID == m_best_cuda_device_id);
 			{
@@ -132,7 +132,7 @@ namespace skepu
 		template <typename T>
 		Environment<T>::~Environment()
 		{
-			DEBUG_TEXT_LEVEL1("Environment destructor");
+			SKEPU_DEBUG_TEXT_LEVEL1("Environment destructor");
 			
 #ifdef SKEPU_OPENCL
 			if (getDataTypeCL<T>() == "int") // to ensure that only we create devices when using Environment<int> and rest we just copy information from Environment<int>
@@ -146,11 +146,11 @@ namespace skepu
 			// disable peer-peer memcopy if enabled for different gpu combinations...
 			for (int i = 0; i < m_peer_copy_gpu_ids.size(); ++i)
 			{
-				DEBUG_TEXT_LEVEL1("Disabling peer-peer access between GPU " << m_peer_copy_gpu_ids[i].first << " <--> " << m_peer_copy_gpu_ids[i].second << "\n");
-				CHECK_CUDA_ERROR(cudaSetDevice(m_peer_copy_gpu_ids[i].first));
-				CHECK_CUDA_ERROR(cudaDeviceDisablePeerAccess(m_peer_copy_gpu_ids[i].second));
-				CHECK_CUDA_ERROR(cudaSetDevice(m_peer_copy_gpu_ids[i].second));
-				CHECK_CUDA_ERROR(cudaDeviceDisablePeerAccess(m_peer_copy_gpu_ids[i].first));
+				SKEPU_DEBUG_TEXT_LEVEL1("Disabling peer-peer access between GPU " << m_peer_copy_gpu_ids[i].first << " <--> " << m_peer_copy_gpu_ids[i].second << "\n");
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_peer_copy_gpu_ids[i].first));
+				SKEPU_CHECK_CUDA_ERROR(cudaDeviceDisablePeerAccess(m_peer_copy_gpu_ids[i].second));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_peer_copy_gpu_ids[i].second));
+				SKEPU_CHECK_CUDA_ERROR(cudaDeviceDisablePeerAccess(m_peer_copy_gpu_ids[i].first));
 			}
 			
 			finishAll_CU();
@@ -197,8 +197,8 @@ namespace skepu
 			cudaDeviceProp prop1, prop2;
 			
 			// 1 and 2 here are the numbers of the GPUs
-			CHECK_CUDA_ERROR(cudaGetDeviceProperties(&prop1, gpuId1));
-			CHECK_CUDA_ERROR(cudaGetDeviceProperties(&prop2, gpuId2));
+			SKEPU_CHECK_CUDA_ERROR(cudaGetDeviceProperties(&prop1, gpuId1));
+			SKEPU_CHECK_CUDA_ERROR(cudaGetDeviceProperties(&prop2, gpuId2));
 			
 #ifdef _WIN32
 			if(prop1.tccDriver != 1 || prop2.tccDriver != 1)
@@ -212,8 +212,8 @@ namespace skepu
 			int access1from2 = -1;
 			int flags = 0;
 			
-			CHECK_CUDA_ERROR(cudaDeviceCanAccessPeer(&access2from1, gpuId1, gpuId2));
-			CHECK_CUDA_ERROR(cudaDeviceCanAccessPeer(&access1from2, gpuId2, gpuId1));
+			SKEPU_CHECK_CUDA_ERROR(cudaDeviceCanAccessPeer(&access2from1, gpuId1, gpuId2));
+			SKEPU_CHECK_CUDA_ERROR(cudaDeviceCanAccessPeer(&access1from2, gpuId2, gpuId1));
 			
 			bool sameComplex = false;
 			if (access2from1==1 && access1from2==1)
@@ -229,25 +229,25 @@ namespace skepu
 			if (sameComplex)
 			{
 				// Enable peer access
-				CHECK_CUDA_ERROR(cudaSetDevice(gpuId1));
-				CHECK_CUDA_ERROR(cudaDeviceEnablePeerAccess(gpuId2,flags)); //flags=0
-				CHECK_CUDA_ERROR(cudaSetDevice(gpuId2));
-				CHECK_CUDA_ERROR(cudaDeviceEnablePeerAccess(gpuId1,flags)); //flags=0
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(gpuId1));
+				SKEPU_CHECK_CUDA_ERROR(cudaDeviceEnablePeerAccess(gpuId2,flags)); //flags=0
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(gpuId2));
+				SKEPU_CHECK_CUDA_ERROR(cudaDeviceEnablePeerAccess(gpuId1,flags)); //flags=0
 				
 				//	std::cerr << "compatibleDriver and sameComplex exist HURRAHHHH!!!!!\n";
 				
 				int nbytes = 1024;
 				// Allocate some data
 				float *gpu1data, *gpu2data;
-				CHECK_CUDA_ERROR(cudaSetDevice(gpuId1));
-				CHECK_CUDA_ERROR(cudaMalloc(&gpu1data, nbytes));
-				CHECK_CUDA_ERROR(cudaSetDevice(gpuId2));
-				CHECK_CUDA_ERROR(cudaMalloc(&gpu2data, nbytes));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(gpuId1));
+				SKEPU_CHECK_CUDA_ERROR(cudaMalloc(&gpu1data, nbytes));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(gpuId2));
+				SKEPU_CHECK_CUDA_ERROR(cudaMalloc(&gpu2data, nbytes));
 				
 				// Do the p2p copy!
 				if(cudaSuccess == cudaMemcpyPeer(gpu1data, gpuId1, gpu2data, gpuId2, nbytes))
 				{
-					DEBUG_TEXT_LEVEL1("%%%% NOTICE: Peer-to-Peer copy between GPU " << gpuId1 << " - GPU " << gpuId2 << " is enabled !!!!\n");
+					SKEPU_DEBUG_TEXT_LEVEL1("%%%% NOTICE: Peer-to-Peer copy between GPU " << gpuId1 << " - GPU " << gpuId2 << " is enabled !!!!\n");
 					enable = true;
 				}
 			}
@@ -275,9 +275,9 @@ namespace skepu
 				SKEPU_ERROR("No SKEPU_CUDA enabled devices found!\n");
 			
             m_num_devices = num_devices;
-			// if more devices, found, we used only what is specified as MAX_GPU_DEVICES.
-			if (m_num_devices > MAX_GPU_DEVICES)
-				m_num_devices = MAX_GPU_DEVICES;
+			// if more devices, found, we used only what is specified as SKEPU_MAX_GPU_DEVICES.
+			if (m_num_devices > SKEPU_MAX_GPU_DEVICES)
+				m_num_devices = SKEPU_MAX_GPU_DEVICES;
 			
 			int best_SM_arch = 0, major = 0;
 			Device_CU *device;
@@ -289,9 +289,9 @@ namespace skepu
 				major = device->getMajorVersion();
 				
 				if (major > 0 && major < 9999)
-					best_SM_arch = MAX(best_SM_arch, major);
+					best_SM_arch = SKEPU_MAX(best_SM_arch, major);
 				
-				CHECK_CUDA_ERROR(cudaSetDevice(device->getDeviceID()));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(device->getDeviceID()));
 				
 				int up = 0;
 				DeviceMemPointer_CU<int> warm(&up, 1, device);
@@ -339,7 +339,7 @@ namespace skepu
 #endif
 			
 			if (m_num_devices > 0)
-				CHECK_CUDA_ERROR(cudaSetDevice(m_best_cuda_device_id)); // Set the best CUDA device for execution
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_best_cuda_device_id)); // Set the best CUDA device for execution
 		}
 		
 		
@@ -376,13 +376,13 @@ template <typename T>
 			
 			for (int i = lowID; i < highID; i++)
 			{
-			//	DEBUG_TEXT_LEVEL1("%%%%%\n** Synchronizing device "<<i << "\n%%%%%%%%%%%%%%%%%\n");
-				/*CHECK_CUDA_ERROR(*/cudaSetDevice(i)/*)*/;
-			//	CHECK_CUDA_ERROR(cudaDeviceSynchronize());
+			//	SKEPU_DEBUG_TEXT_LEVEL1("%%%%%\n** Synchronizing device "<<i << "\n%%%%%%%%%%%%%%%%%\n");
+				/*SKEPU_CHECK_CUDA_ERROR(*/cudaSetDevice(i)/*)*/;
+			//	SKEPU_CHECK_CUDA_ERROR(cudaDeviceSynchronize());
 				cudaDeviceSynchronize();
 			}
 			
-			/*CHECK_CUDA_ERROR(*/cudaSetDevice(m_best_cuda_device_id)/*)*/;
+			/*SKEPU_CHECK_CUDA_ERROR(*/cudaSetDevice(m_best_cuda_device_id)/*)*/;
 		}
 #endif // SKEPU_CUDA
 		
@@ -401,7 +401,7 @@ template <typename T>
 				cl_platform_id temp_platforms[2];
 				cl_uint no_platforms;
 				cl_int err = clGetPlatformIDs(2, temp_platforms, &no_platforms);
-				CL_CHECK_ERROR(err, "Error getting OpenCL platform list");
+				SKEPU_CL_CHECK_ERROR(err, "Error getting OpenCL platform list");
 				
 				int platform_ind=0;
 				if(no_platforms > 1) // for more than platform, by default look for nvidia, ifdef ATI then look for ATI, else use whatever platform is available
@@ -432,9 +432,9 @@ template <typename T>
 				if (numDevices == 0)
 					SKEPU_ERROR("No SKEPU_OPENCL devices found!\n");
 				
-				// if more devices, found, we used only what is specified as MAX_GPU_DEVICES.
-				if (numDevices > MAX_GPU_DEVICES)
-					numDevices = MAX_GPU_DEVICES;
+				// if more devices, found, we used only what is specified as SKEPU_MAX_GPU_DEVICES.
+				if (numDevices > SKEPU_MAX_GPU_DEVICES)
+					numDevices = SKEPU_MAX_GPU_DEVICES;
 				
 				//Specify platform props
 				cl_context_properties props[3];
@@ -443,16 +443,16 @@ template <typename T>
 				props[2] = (cl_context_properties)0;
 				
 				//Create and get those devices found
-				cl_device_id deviceList[MAX_GPU_DEVICES];
+				cl_device_id deviceList[SKEPU_MAX_GPU_DEVICES];
 				err = clGetDeviceIDs(temp_platforms[platform_ind],
 #ifdef SKEPU_SIMULATE_MULTI_GPU
 //					CL_DEVICE_TYPE_CPU |
 #endif
 					CL_DEVICE_TYPE_GPU | CL_DEVICE_TYPE_ACCELERATOR, numDevices, deviceList, &numDevices);
-				CL_CHECK_ERROR(err, "Error getting OpenCL devices");
+				SKEPU_CL_CHECK_ERROR(err, "Error getting OpenCL devices");
 				
 				cl_context context = clCreateContext(0, numDevices, deviceList, NULL, NULL, &err);
-				CL_CHECK_ERROR(err, "Error creating OpenCL context");
+				SKEPU_CL_CHECK_ERROR(err, "Error creating OpenCL context");
 				
 				for (cl_uint i = 0; i < numDevices; ++i)
 				{
@@ -525,27 +525,27 @@ template <typename T>
 		
 		__kernel void transposeNoBankConflicts(__global TYPE* odata, __global TYPE* idata, size_t width, size_t height, __local TYPE* sdata)
 		{
-			int xIndex = get_group_id(0) * TILE_DIM + get_local_id(0);
-			int yIndex = get_group_id(1) * TILE_DIM + get_local_id(1);
+			int xIndex = get_group_id(0) * SKEPU_TILE_DIM + get_local_id(0);
+			int yIndex = get_group_id(1) * SKEPU_TILE_DIM + get_local_id(1);
 			int index_in = xIndex + (yIndex) * width;
 			
 			if (xIndex < width && yIndex < height)
-				sdata[get_local_id(1) * TILE_DIM + get_local_id(0)] = idata[index_in];
+				sdata[get_local_id(1) * SKEPU_TILE_DIM + get_local_id(0)] = idata[index_in];
 			
-			xIndex = get_group_id(1) * TILE_DIM + get_local_id(0);
-			yIndex = get_group_id(0) * TILE_DIM + get_local_id(1);
+			xIndex = get_group_id(1) * SKEPU_TILE_DIM + get_local_id(0);
+			yIndex = get_group_id(0) * SKEPU_TILE_DIM + get_local_id(1);
 			int index_out = xIndex + (yIndex) * height;
 			
 			barrier(CLK_LOCAL_MEM_FENCE);
 			
 			if (xIndex < height && yIndex < width)
-				odata[index_out] = sdata[get_local_id(0) * TILE_DIM + get_local_id(1)];
+				odata[index_out] = sdata[get_local_id(0) * SKEPU_TILE_DIM + get_local_id(1)];
 		}
 		)~~~";
 		
 		
-#define TILE_DIM    16
-#define BLOCK_ROWS  16
+#define SKEPU_TILE_DIM    16
+#define SKEPU_BLOCK_ROWS  16
 		
 		/*!
 		 *  A function called by the constructor. It creates the OpenCL program for the Matrix Transpose and saves a handle for
@@ -572,10 +572,10 @@ template <typename T>
 			totalSource << cl_helpers::replaceSizeT(TransposeKernelNoBankConflicts_CL);
 			
 			std::stringstream buildOptions;
-			buildOptions << "-DTYPE=\"" << datatype_CL << "\" -DSKEPU_TILE_DIM=" << TILE_DIM;
+			buildOptions << "-DTYPE=\"" << datatype_CL << "\" -DSKEPU_TILE_DIM=" << SKEPU_TILE_DIM;
 			
-			DEBUG_TEXT_LEVEL3("Transpose kernel source:\n" << totalSource.str());
-			DEBUG_TEXT_LEVEL3("Transpose kernel build options:\n" << buildOptions.str());
+			SKEPU_DEBUG_TEXT_LEVEL3("Transpose kernel source:\n" << totalSource.str());
+			SKEPU_DEBUG_TEXT_LEVEL3("Transpose kernel build options:\n" << buildOptions.str());
 			
 			// Builds the code and creates kernel for all devices
 			for (Device_CL *device : this->m_devices_CL)
@@ -590,7 +590,7 @@ template <typename T>
 				cl_int err;
 				cl_program program = cl_helpers::buildProgram(device, totalSource.str(), buildOptions.str(), 0, "matrix transpose");
 				cl_kernel kernel = clCreateKernel(program, kernelName.c_str(), &err);
-				CL_CHECK_ERROR(err, "Error creating kernel '" << kernelName);//, "':" << err);
+				SKEPU_CL_CHECK_ERROR(err, "Error creating kernel '" << kernelName);//, "':" << err);
 				this->m_transposeKernels_CL.emplace_back(kernel, device);
 			}
 		}

@@ -175,7 +175,7 @@ namespace skepu
 				for (openclGenProp &prop : this->m_deviceProp.propertyList)
 				{
 					cl_int err = clGetDeviceInfo(this->m_device, prop.param_name, prop.param_value_size, prop.param_value, NULL);
-					CL_CHECK_ERROR(err, "Error adding OpenCL property value");
+					SKEPU_CL_CHECK_ERROR(err, "Error adding OpenCL property value");
 				}
 				
 				// Double precision: the device has a configuration for it (an OpenCL 1.0 device may answer with an error, and say it with the extension instead)
@@ -221,7 +221,7 @@ namespace skepu
 #else
 				m_queue = clCreateCommandQueue(m_context, m_device, queueProperties, &err);
 #endif
-				CL_CHECK_ERROR(err, "Error creating OpenCL command queue");
+				SKEPU_CL_CHECK_ERROR(err, "Error creating OpenCL command queue");
 			}
 			
 			//! The destructor releases the OpenCL queue and context.
@@ -229,7 +229,7 @@ namespace skepu
 			{
 				clReleaseCommandQueue(m_queue);
 				clReleaseContext(m_context);
-				DEBUG_TEXT_LEVEL1("Released Device_CL");
+				SKEPU_DEBUG_TEXT_LEVEL1("Released Device_CL");
 			}
 			
 			//! \return Whether the device can run double precision (the kernels that have doubles cannot be built for it if it cannot).

@@ -19,33 +19,33 @@
 
 // We define these calls here, so the user doesn't need to include __FILE__ and __LINE__
 // The advantage is the developers gets to use the inline function so they can debug
-#define cutilSafeCallNoSync(err)     __cudaSafeCallNoSync(err, __FILE__, __LINE__)
-#define cutilSafeCall(err)           __cudaSafeCall      (err, __FILE__, __LINE__)
-#define cutilSafeThreadSync()        __cudaSafeThreadSync(__FILE__, __LINE__)
-#define cufftSafeCall(err)           __cufftSafeCall     (err, __FILE__, __LINE__)
-#define curandSafeCall(err)          __curandSafeCall    (err, __FILE__, __LINE__)
-#define cutilCheckError(err)         __cutilCheckError   (err, __FILE__, __LINE__)
-#define cutilCheckMsg(msg)           __cutilGetLastError (msg, __FILE__, __LINE__)
-#define cutilCheckMsgAndSync(msg)    __cutilGetLastErrorAndSync (msg, __FILE__, __LINE__)
-#define cutilSafeMalloc(mallocCall)  __cutilSafeMalloc   ((mallocCall), __FILE__, __LINE__)
-#define cutilCondition(val)          __cutilCondition    (val, __FILE__, __LINE__)
-#define cutilExit(argc, argv)        __cutilExit         (argc, argv)
+#define SKEPU_CUTIL_SAFE_CALL_NO_SYNC(err)     __cudaSafeCallNoSync(err, __FILE__, __LINE__)
+#define SKEPU_CUTIL_SAFE_CALL(err)           __cudaSafeCall      (err, __FILE__, __LINE__)
+#define SKEPU_CUTIL_SAFE_THREAD_SYNC()        __cudaSafeThreadSync(__FILE__, __LINE__)
+#define SKEPU_CUFFT_SAFE_CALL(err)           __cufftSafeCall     (err, __FILE__, __LINE__)
+#define SKEPU_CURAND_SAFE_CALL(err)          __curandSafeCall    (err, __FILE__, __LINE__)
+#define SKEPU_CUTIL_CHECK_ERROR(err)         __cutilCheckError   (err, __FILE__, __LINE__)
+#define SKEPU_CUTIL_CHECK_MSG(msg)           __cutilGetLastError (msg, __FILE__, __LINE__)
+#define SKEPU_CUTIL_CHECK_MSG_AND_SYNC(msg)    __cutilGetLastErrorAndSync (msg, __FILE__, __LINE__)
+#define SKEPU_CUTIL_SAFE_MALLOC(mallocCall)  __cutilSafeMalloc   ((mallocCall), __FILE__, __LINE__)
+#define SKEPU_CUTIL_CONDITION(val)          __cutilCondition    (val, __FILE__, __LINE__)
+#define SKEPU_CUTIL_EXIT(argc, argv)        __cutilExit         (argc, argv)
 
 
-#define CHECK_CUDA_ERROR(stmt) { cudaError_t err = stmt; __checkCudaError (err, __FILE__, __LINE__); }
+#define SKEPU_CHECK_CUDA_ERROR(stmt) { cudaError_t err = stmt; __checkCudaError (err, __FILE__, __LINE__); }
 
 
-// #define CHECK_CUDA_ERROR(stmt) {cudaError_t err = stmt; if(err != cudaSuccess){std::cerr<<"CUDA Error at " << __FILE__ << ":" << __LINE__ << " => " << cudaGetErrorString(err) << "\n"; }}
+// #define SKEPU_CHECK_CUDA_ERROR(stmt) {cudaError_t err = stmt; if(err != cudaSuccess){std::cerr<<"CUDA Error at " << __FILE__ << ":" << __LINE__ << " => " << cudaGetErrorString(err) << "\n"; }}
 ////////////////////////////////////////////////////////////////////////////
 //! CUT bool type
 ////////////////////////////////////////////////////////////////////////////
 
-#ifndef MIN
-#define MIN(a,b) ((a < b) ? a : b)
+#ifndef SKEPU_MIN
+#define SKEPU_MIN(a,b) ((a < b) ? a : b)
 #endif
 
-#ifndef MAX
-#define MAX(a,b) ((a > b) ? a : b)
+#ifndef SKEPU_MAX
+#define SKEPU_MAX(a,b) ((a > b) ? a : b)
 #endif
 
 namespace skepu {
@@ -84,9 +84,9 @@ enum CUTBoolean
 };
 
 #ifdef _WIN32
-#define CUTIL_API __stdcall
+#define SKEPU_CUTIL_API __stdcall
 #else
-#define CUTIL_API
+#define SKEPU_CUTIL_API
 #endif
 
 
@@ -113,17 +113,17 @@ inline void VSPrintf(FILE *file, LPCSTR fmt, ...)
    fprintf(file, fmt2);
    free(fmt2);
 }
-#	define FPRINTF(a) VSPrintf a
+#	define SKEPU_FPRINTF(a) VSPrintf a
 #  else //debug
-#	define FPRINTF(a) fprintf a
+#	define SKEPU_FPRINTF(a) fprintf a
 // For other than Win32
 #  endif //debug
 # else //unicode
 // Unicode case... let's give-up for now and keep basic printf
-#	define FPRINTF(a) fprintf a
+#	define SKEPU_FPRINTF(a) fprintf a
 # endif //unicode
 #else //win32
-#	define FPRINTF(a) fprintf a
+#	define SKEPU_FPRINTF(a) fprintf a
 #endif //win32
 
 
@@ -134,7 +134,7 @@ inline void __checkCudaError( cudaError_t err, const char *file, const int line 
 {
    if( cudaSuccess != err)
    {
-      FPRINTF((stderr, "CUDA ERROR at %s: %i. Error is %d: %s.\n",file, line, (int)err, cudaGetErrorString(err)));
+      SKEPU_FPRINTF((stderr, "CUDA ERROR at %s: %i. Error is %d: %s.\n",file, line, (int)err, cudaGetErrorString(err)));
 #ifdef SKEPU_ENABLE_EXCEPTIONS
       throw("CUDA error exception");
 #else
@@ -149,7 +149,7 @@ inline void __cudaSafeCallNoSync( cudaError_t err, const char *file, const int l
 {
    if( cudaSuccess != err)
    {
-      FPRINTF((stderr, "%s(%i) : cudaSafeCallNoSync() Runtime API error %d : %s.\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : cudaSafeCallNoSync() Runtime API error %d : %s.\n",
                file, line, (int)err, cudaGetErrorString( err ) ));
       exit(-1);
    }
@@ -159,7 +159,7 @@ inline void __cudaSafeCall( cudaError_t err, const char *file, const int line )
 {
    if( cudaSuccess != err)
    {
-      FPRINTF((stderr, "%s(%i) : cudaSafeCall() Runtime API error %d: %s.\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : cudaSafeCall() Runtime API error %d: %s.\n",
                file, line, (int)err, cudaGetErrorString( err ) ));
       exit(-1);
    }
@@ -172,7 +172,7 @@ inline void __cudaSafeThreadSync( const char *file, const int line )
    cudaError_t err = cutilDeviceSynchronize();
    if ( cudaSuccess != err)
    {
-      FPRINTF((stderr, "%s(%i) : cudaDeviceSynchronize() Runtime API error %d: %s.\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : cudaDeviceSynchronize() Runtime API error %d: %s.\n",
                file, line, (int)err, cudaGetErrorString( err ) ));
       exit(-1);
    }
@@ -182,30 +182,30 @@ inline void __cufftSafeCall( cufftResult err, const char *file, const int line )
 {
    if( CUFFT_SUCCESS != err)
    {
-      FPRINTF((stderr, "%s(%i) : cufftSafeCall() CUFFT error %d: ",
+      SKEPU_FPRINTF((stderr, "%s(%i) : SKEPU_CUFFT_SAFE_CALL() CUFFT error %d: ",
                file, line, (int)err));
       switch (err)
       {
       case CUFFT_INVALID_PLAN:
-         FPRINTF((stderr, "CUFFT_INVALID_PLAN\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_INVALID_PLAN\n"));
       case CUFFT_ALLOC_FAILED:
-         FPRINTF((stderr, "CUFFT_ALLOC_FAILED\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_ALLOC_FAILED\n"));
       case CUFFT_INVALID_TYPE:
-         FPRINTF((stderr, "CUFFT_INVALID_TYPE\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_INVALID_TYPE\n"));
       case CUFFT_INVALID_VALUE:
-         FPRINTF((stderr, "CUFFT_INVALID_VALUE\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_INVALID_VALUE\n"));
       case CUFFT_INTERNAL_ERROR:
-         FPRINTF((stderr, "CUFFT_INTERNAL_ERROR\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_INTERNAL_ERROR\n"));
       case CUFFT_EXEC_FAILED:
-         FPRINTF((stderr, "CUFFT_EXEC_FAILED\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_EXEC_FAILED\n"));
       case CUFFT_SETUP_FAILED:
-         FPRINTF((stderr, "CUFFT_SETUP_FAILED\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_SETUP_FAILED\n"));
       case CUFFT_INVALID_SIZE:
-         FPRINTF((stderr, "CUFFT_INVALID_SIZE\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_INVALID_SIZE\n"));
       case CUFFT_UNALIGNED_DATA:
-         FPRINTF((stderr, "CUFFT_UNALIGNED_DATA\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT_UNALIGNED_DATA\n"));
       default:
-         FPRINTF((stderr, "CUFFT Unknown error code\n"));
+         SKEPU_FPRINTF((stderr, "CUFFT Unknown error code\n"));
       }
       exit(-1);
    }
@@ -215,36 +215,36 @@ inline void __curandSafeCall( curandStatus_t err, const char *file, const int li
 {
    if( CURAND_STATUS_SUCCESS != err)
    {
-      FPRINTF((stderr, "%s(%i) : curandSafeCall() CURAND error %d: ",
+      SKEPU_FPRINTF((stderr, "%s(%i) : SKEPU_CURAND_SAFE_CALL() CURAND error %d: ",
                file, line, (int)err));
       switch (err)
       {
       case CURAND_STATUS_VERSION_MISMATCH:
-         FPRINTF((stderr, "CURAND_STATUS_VERSION_MISMATCH"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_VERSION_MISMATCH"));
       case CURAND_STATUS_NOT_INITIALIZED:
-         FPRINTF((stderr, "CURAND_STATUS_NOT_INITIALIZED"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_NOT_INITIALIZED"));
       case CURAND_STATUS_ALLOCATION_FAILED:
-         FPRINTF((stderr, "CURAND_STATUS_ALLOCATION_FAILED"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_ALLOCATION_FAILED"));
       case CURAND_STATUS_TYPE_ERROR:
-         FPRINTF((stderr, "CURAND_STATUS_TYPE_ERROR"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_TYPE_ERROR"));
       case CURAND_STATUS_OUT_OF_RANGE:
-         FPRINTF((stderr, "CURAND_STATUS_OUT_OF_RANGE"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_OUT_OF_RANGE"));
       case CURAND_STATUS_LENGTH_NOT_MULTIPLE:
-         FPRINTF((stderr, "CURAND_STATUS_LENGTH_NOT_MULTIPLE"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_LENGTH_NOT_MULTIPLE"));
 //             case CURAND_STATUS_DOUBLE_PRECISION_REQUIRED:
-//                                                     FPRINTF((stderr, "CURAND_STATUS_DOUBLE_PRECISION_REQUIRED"));
+//                                                     SKEPU_FPRINTF((stderr, "CURAND_STATUS_DOUBLE_PRECISION_REQUIRED"));
       case CURAND_STATUS_LAUNCH_FAILURE:
-         FPRINTF((stderr, "CURAND_STATUS_LAUNCH_FAILURE"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_LAUNCH_FAILURE"));
       case CURAND_STATUS_PREEXISTING_FAILURE:
-         FPRINTF((stderr, "CURAND_STATUS_PREEXISTING_FAILURE"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_PREEXISTING_FAILURE"));
       case CURAND_STATUS_INITIALIZATION_FAILED:
-         FPRINTF((stderr, "CURAND_STATUS_INITIALIZATION_FAILED"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_INITIALIZATION_FAILED"));
       case CURAND_STATUS_ARCH_MISMATCH:
-         FPRINTF((stderr, "CURAND_STATUS_ARCH_MISMATCH"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_ARCH_MISMATCH"));
       case CURAND_STATUS_INTERNAL_ERROR:
-         FPRINTF((stderr, "CURAND_STATUS_INTERNAL_ERROR"));
+         SKEPU_FPRINTF((stderr, "CURAND_STATUS_INTERNAL_ERROR"));
       default:
-         FPRINTF((stderr, "CURAND Unknown error code\n"));
+         SKEPU_FPRINTF((stderr, "CURAND Unknown error code\n"));
       }
       exit(-1);
    }
@@ -255,7 +255,7 @@ inline void __cutilCheckError( CUTBoolean err, const char *file, const int line 
 {
    if( CUTTrue != err)
    {
-      FPRINTF((stderr, "%s(%i) : CUTIL CUDA error.\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : CUTIL CUDA error.\n",
                file, line));
       exit(-1);
    }
@@ -266,7 +266,7 @@ inline void __cutilGetLastError( const char *errorMessage, const char *file, con
    cudaError_t err = cudaGetLastError();
    if( cudaSuccess != err)
    {
-      FPRINTF((stderr, "%s(%i) : cutilCheckMsg() CUTIL CUDA error : %s : (%d) %s.\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : SKEPU_CUTIL_CHECK_MSG() CUTIL CUDA error : %s : (%d) %s.\n",
                file, line, errorMessage, (int)err, cudaGetErrorString( err ) ));
       exit(-1);
    }
@@ -277,7 +277,7 @@ inline void __cutilGetLastErrorAndSync( const char *errorMessage, const char *fi
    cudaError_t err = cudaGetLastError();
    if( cudaSuccess != err)
    {
-      FPRINTF((stderr, "%s(%i) : cutilCheckMsg() CUTIL CUDA error : %s : (%d) %s.\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : SKEPU_CUTIL_CHECK_MSG() CUTIL CUDA error : %s : (%d) %s.\n",
                file, line, errorMessage, (int)err, cudaGetErrorString( err ) ));
       exit(-1);
    }
@@ -285,7 +285,7 @@ inline void __cutilGetLastErrorAndSync( const char *errorMessage, const char *fi
    err = cutilDeviceSynchronize();
    if( cudaSuccess != err)
    {
-      FPRINTF((stderr, "%s(%i) : cutilCheckMsg cudaDeviceSynchronize error: %s : (%d) %s.\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : SKEPU_CUTIL_CHECK_MSG cudaDeviceSynchronize error: %s : (%d) %s.\n",
                file, line, errorMessage, (int)err, cudaGetErrorString( err ) ));
       exit(-1);
    }
@@ -295,7 +295,7 @@ inline void __cutilSafeMalloc( void *pointer, const char *file, const int line )
 {
    if( !(pointer))
    {
-      FPRINTF((stderr, "%s(%i) : cutilSafeMalloc host malloc failure\n",
+      SKEPU_FPRINTF((stderr, "%s(%i) : SKEPU_CUTIL_SAFE_MALLOC host malloc failure\n",
                file, line));
       exit(-1);
    }
@@ -354,7 +354,7 @@ inline int cutGetMaxGflopsDeviceId()
       cudaGetDeviceProperties( &deviceProp, current_device );
       if (deviceProp.major > 0 && deviceProp.major < 9999)
       {
-         best_SM_arch = MAX(best_SM_arch, deviceProp.major);
+         best_SM_arch = SKEPU_MAX(best_SM_arch, deviceProp.major);
       }
       current_device++;
    }
@@ -407,9 +407,9 @@ inline int cutilChooseCudaDevice()
 
    // Otherwise pick the device with highest Gflops/s
    devID = cutGetMaxGflopsDeviceId();
-   cutilSafeCallNoSync( cudaSetDevice( devID ) );
-   cutilSafeCallNoSync( cudaGetDeviceProperties(&deviceProp, devID) );
-   DEBUG_TEXT_LEVEL1("Best CUDA device [" << devID << "]: " << deviceProp.name << "\n");
+   SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaSetDevice( devID ) );
+   SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaGetDeviceProperties(&deviceProp, devID) );
+   SKEPU_DEBUG_TEXT_LEVEL1("Best CUDA device [" << devID << "]: " << deviceProp.name << "\n");
 
    return devID;
 }
@@ -426,16 +426,16 @@ void copyDeviceToHost(T *hostPtr, T *devPtr, int numElements)
 {
    if(devPtr != NULL && hostPtr != NULL)
    {
-      DEBUG_TEXT_LEVEL2("** DEVICE_TO_HOST CUDA: "<< numElements <<"!!!\n")
+      SKEPU_DEBUG_TEXT_LEVEL2("** DEVICE_TO_HOST CUDA: "<< numElements <<"!!!\n")
 
       size_t sizeVec;
 
       sizeVec = numElements*sizeof(T);
 
 #ifdef USE_PINNED_MEMORY
-      cutilSafeCallNoSync( cudaMemcpyAsync(hostPtr, devPtr, sizeVec, cudaMemcpyDeviceToHost, stream) );
+      SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaMemcpyAsync(hostPtr, devPtr, sizeVec, cudaMemcpyDeviceToHost, stream) );
 #else
-      cutilSafeCallNoSync( cudaMemcpy(hostPtr, devPtr, sizeVec, cudaMemcpyDeviceToHost) );
+      SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaMemcpy(hostPtr, devPtr, sizeVec, cudaMemcpyDeviceToHost) );
 #endif
    }
 }
@@ -452,16 +452,16 @@ void copyHostToDevice(T *hostPtr, T *devPtr, int numElements)
 {
    if(hostPtr != NULL && devPtr != NULL)
    {
-      DEBUG_TEXT_LEVEL2("** HOST_TO_DEVICE CUDA: "<< numElements <<"!!!\n")
+      SKEPU_DEBUG_TEXT_LEVEL2("** HOST_TO_DEVICE CUDA: "<< numElements <<"!!!\n")
 
       size_t sizeVec;
 
       sizeVec = numElements*sizeof(T);
 
 #ifdef USE_PINNED_MEMORY
-      cutilSafeCallNoSync( cudaMemcpyAsync(devPtr, hostPtr, sizeVec, cudaMemcpyHostToDevice, stream) );
+      SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaMemcpyAsync(devPtr, hostPtr, sizeVec, cudaMemcpyHostToDevice, stream) );
 #else
-      cutilSafeCallNoSync( cudaMemcpy(devPtr, hostPtr, sizeVec, cudaMemcpyHostToDevice) );
+      SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaMemcpy(devPtr, hostPtr, sizeVec, cudaMemcpyHostToDevice) );
 #endif
    }
 }
@@ -470,21 +470,21 @@ void copyHostToDevice(T *hostPtr, T *devPtr, int numElements)
 template <typename T>
 inline void allocateCudaMemory(T **devicePointer, unsigned int size)
 {
-   DEBUG_TEXT_LEVEL2("** ALLOC CUDA: "<< size <<"!!!\n")
+   SKEPU_DEBUG_TEXT_LEVEL2("** ALLOC CUDA: "<< size <<"!!!\n")
 
    size_t sizeVec = size*sizeof(T);
 
-   cutilSafeCallNoSync( cudaMalloc((void**)devicePointer, sizeVec) );
+   SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaMalloc((void**)devicePointer, sizeVec) );
 }
 
 
 template <typename T>
 inline void freeCudaMemory(T *d_pointer)
 {
-   DEBUG_TEXT_LEVEL2("** DE-ALLOC CUDA: !!!\n")
+   SKEPU_DEBUG_TEXT_LEVEL2("** DE-ALLOC CUDA: !!!\n")
 
    if(d_pointer!=NULL)
-      cutilSafeCallNoSync(cudaFree(d_pointer));
+      SKEPU_CUTIL_SAFE_CALL_NO_SYNC(cudaFree(d_pointer));
 }
 
 

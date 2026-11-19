@@ -136,7 +136,7 @@ namespace skepu
 	template <typename T>
 	void Vector<T>::flush_CL(FlushMode mode)
 	{
-		DEBUG_TEXT_LEVEL3("Vector flush OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL3("Vector flush OpenCL\n")
 		this->updateHost_CL();
 		if (mode == FlushMode::Dealloc)
 			this->releaseDeviceAllocations_CL();
@@ -174,7 +174,7 @@ namespace skepu
 		// deallocs all device mem for vector for now
 		if (!this->m_deviceMemPointers_CL.empty() || !this->m_deviceConstMemPointers_CL.empty())
 		{
-			DEBUG_TEXT_LEVEL3("Invalidate device data OpenCL (" << this->size() << " elements)");
+			SKEPU_DEBUG_TEXT_LEVEL3("Invalidate device data OpenCL (" << this->size() << " elements)");
 			releaseDeviceAllocations_CL();
 		}
 		// Could maybe be made better by only setting a flag that data is not valid
@@ -209,7 +209,7 @@ namespace skepu
 	{
 		if (m_noValidDeviceCopy)
 			return; // CUDA has no copy
-		DEBUG_TEXT_LEVEL1("BACKEND SWITCH CUDA -> OpenCL, label: " << this->getLabel() << ": the vector goes through the host memory"
+		SKEPU_DEBUG_TEXT_LEVEL1("BACKEND SWITCH CUDA -> OpenCL, label: " << this->getLabel() << ": the vector goes through the host memory"
 			<< (m_valid ? ", CUDA has no changes" : ", CUDA has changes that are transferred to the host") << (mayWrite ? ", the CUDA copies are invalidated" : ""));
 		if (!m_valid)
 		{
@@ -228,7 +228,7 @@ namespace skepu
 	{
 		if (m_deviceMemPointers_CL.empty() && m_deviceConstMemPointers_CL.empty())
 			return; // OpenCL has no copy
-		DEBUG_TEXT_LEVEL1("BACKEND SWITCH OpenCL -> CUDA, label: " << this->getLabel() << ": the vector goes through the host memory"
+		SKEPU_DEBUG_TEXT_LEVEL1("BACKEND SWITCH OpenCL -> CUDA, label: " << this->getLabel() << ": the vector goes through the host memory"
 			<< (mayWrite ? ", the OpenCL copies are released" : ""));
 		updateHost_CL();
 		if (mayWrite)

@@ -15,7 +15,7 @@ namespace skepu { namespace backend { namespace cl_helpers {
 inline std::string printCLError(int err);
 }}}
 
-#define CL_CHECK_ERROR(err, skepu_macro_text) {\
+#define SKEPU_CL_CHECK_ERROR(err, skepu_macro_text) {\
 	if (err != CL_SUCCESS) {\
 		std::cerr << "[" << debug_timestamp() << "][SKEPU_CL_ERROR " << __FILE__ << ":" << __LINE__ << "] " << skepu_macro_text << ": " << skepu::backend::cl_helpers::printCLError(err) << "\n"; \
 		exit(1);\
@@ -50,12 +50,12 @@ namespace skepu
 		namespace cl_helpers
 		{
 
-/*#ifndef MIN
-#define MIN(a,b) ((a < b) ? a : b)
+/*#ifndef SKEPU_MIN
+#define SKEPU_MIN(a,b) ((a < b) ? a : b)
 #endif
 
-#ifndef MAX
-#define MAX(a,b) ((a > b) ? a : b)
+#ifndef SKEPU_MAX
+#define SKEPU_MAX(a,b) ((a > b) ? a : b)
 #endif*/
 
 
@@ -79,17 +79,17 @@ namespace skepu
 				fprintf(file, fmt2);
 				free(fmt2);
 			}
-#	define FPRINTF(a) VSPrintf a
+#	define SKEPU_FPRINTF(a) VSPrintf a
 #  else //debug
-#	define FPRINTF(a) fprintf a
+#	define SKEPU_FPRINTF(a) fprintf a
 // For other than Win32
 #  endif //debug
 # else //unicode
 // Unicode case... let's give-up for now and keep basic printf
-#	define FPRINTF(a) fprintf a
+#	define SKEPU_FPRINTF(a) fprintf a
 # endif //unicode
 #else //win32
-#	define FPRINTF(a) fprintf a
+#	define SKEPU_FPRINTF(a) fprintf a
 #endif //win32
 			
 			/*!
@@ -222,7 +222,7 @@ namespace skepu
 				};
 				
 				for (size_t e = 0; e < sizeof...(Args); ++e)
-					CL_CHECK_ERROR(errors[e], "Error in OpenCL kernel argument nr " << e);
+					SKEPU_CL_CHECK_ERROR(errors[e], "Error in OpenCL kernel argument nr " << e);
 			}
 			
 			template<typename... Args>
@@ -268,10 +268,10 @@ namespace skepu
 			{
 				if (devPtr != NULL && hostPtr != NULL)
 				{
-					DEBUG_TEXT_LEVEL2("** DEVICE_TO_HOST OpenCL: "<< numElements)
+					SKEPU_DEBUG_TEXT_LEVEL2("** DEVICE_TO_HOST OpenCL: "<< numElements)
 					
 					cl_int err = clEnqueueReadBuffer(device->getQueue(), devPtr, CL_TRUE, offset, numElements*sizeof(T), hostPtr, 0, NULL, NULL);
-					CL_CHECK_ERROR(err, "Error copying data from OpenCL device");
+					SKEPU_CL_CHECK_ERROR(err, "Error copying data from OpenCL device");
 				}
 			}
 			
@@ -281,10 +281,10 @@ namespace skepu
 			{
 				if (hostPtr != NULL && devPtr != NULL)
 				{
-					DEBUG_TEXT_LEVEL2("** HOST_TO_DEVICE OpenCL: " << numElements)
+					SKEPU_DEBUG_TEXT_LEVEL2("** HOST_TO_DEVICE OpenCL: " << numElements)
 					
 					cl_int err = clEnqueueWriteBuffer(device->getQueue(), devPtr, CL_TRUE, offset, numElements * sizeof(T), hostPtr, 0, NULL, NULL);
-					CL_CHECK_ERROR(err, "Error copying data to OpenCL device");
+					SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device");
 				}
 			}
 			
@@ -302,11 +302,11 @@ namespace skepu
 			template <typename T>
 			inline cl_mem allocateDeviceMemory(size_t size, Device_CL* device)
 			{
-				DEBUG_TEXT_LEVEL2("** ALLOC OpenCL: " << size)
+				SKEPU_DEBUG_TEXT_LEVEL2("** ALLOC OpenCL: " << size)
 				
 				cl_int err;
 				cl_mem devicePointer = clCreateBuffer(device->getContext(), CL_MEM_READ_WRITE, size * sizeof(T), NULL, &err);
-				CL_CHECK_ERROR(err, "Error allocating memory on OpenCL device");
+				SKEPU_CL_CHECK_ERROR(err, "Error allocating memory on OpenCL device");
 				return devicePointer;
 			}
 			
@@ -314,12 +314,12 @@ namespace skepu
 			template <typename T>
 			inline void freeDeviceMemory(cl_mem d_pointer)
 			{
-				DEBUG_TEXT_LEVEL2("** DE-ALLOC OpenCL")
+				SKEPU_DEBUG_TEXT_LEVEL2("** DE-ALLOC OpenCL")
 				
 				//	if(d_pointer!=NULL)
 				{
 					cl_int err = clReleaseMemObject(d_pointer);
-					CL_CHECK_ERROR(err, "Error releasing memory on device");
+					SKEPU_CL_CHECK_ERROR(err, "Error releasing memory on device");
 				}
 			}
 			
@@ -375,7 +375,7 @@ namespace skepu
 				const unsigned long trace_start = tracing::timestamp_now();
 #endif
 				cl_program program = clCreateProgramWithSource(device->getContext(), 1, &src, NULL, &err);
-				CL_CHECK_ERROR(err, "Error creating OpenCL program");    
+				SKEPU_CL_CHECK_ERROR(err, "Error creating OpenCL program");    
 				
 				err = clBuildProgram(program, 0, NULL, opt, NULL, NULL);
 #ifdef SKEPU_TRACING

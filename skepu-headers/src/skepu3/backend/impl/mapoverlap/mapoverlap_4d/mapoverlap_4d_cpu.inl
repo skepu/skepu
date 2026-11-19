@@ -18,9 +18,9 @@ namespace skepu
 			size_t out_size_l = get<0>(std::forward<CallArgs>(args)...).size_l();
 			
 			const std::string Name = this->isPool ? "MapPool4D" : "MapOverlap4D";
-			DEBUG_TEXT_LEVEL1("CPU " << Name << ": size = " << out_size_i << " x " << out_size_j << " x " << out_size_k << " x " << out_size_l);
-			DEBUG_TEXT_LEVEL1("CPU " << Name << ": kernel = " << this->m_overlap[0] << " x " << this->m_overlap[1] << " x " << this->m_overlap[2] << " x " << this->m_overlap[3]);
-			DEBUG_TEXT_LEVEL1("CPU " << Name << ": strides = " << this->m_strides[0] << " x " << this->m_strides[1] << " x " << this->m_strides[2] << " x " << this->m_strides[3]);
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU " << Name << ": size = " << out_size_i << " x " << out_size_j << " x " << out_size_k << " x " << out_size_l);
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU " << Name << ": kernel = " << this->m_overlap[0] << " x " << this->m_overlap[1] << " x " << this->m_overlap[2] << " x " << this->m_overlap[3]);
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU " << Name << ": strides = " << this->m_strides[0] << " x " << this->m_strides[1] << " x " << this->m_strides[2] << " x " << this->m_strides[3]);
 			
 			// Sync with device data
 			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());

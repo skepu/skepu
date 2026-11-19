@@ -42,7 +42,7 @@ private:
 
 	void init();
 
-	m_alloctype allocations[MAX_GPU_DEVICES];	
+	m_alloctype allocations[SKEPU_MAX_GPU_DEVICES];	
   static DeviceAllocations_CU* instance;
 };
 

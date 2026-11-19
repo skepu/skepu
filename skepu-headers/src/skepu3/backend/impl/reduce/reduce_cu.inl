@@ -88,9 +88,9 @@ namespace skepu
 			size_t numThreads, numBlocks;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, maxBlocks, maxThreads);
 			
-			typename Matrix<T>::device_pointer_type_cu in_mem_p[MAX_GPU_DEVICES];
+			typename Matrix<T>::device_pointer_type_cu in_mem_p[SKEPU_MAX_GPU_DEVICES];
 			
-			T *deviceMemPointers[MAX_GPU_DEVICES];
+			T *deviceMemPointers[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create CUDA memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -165,7 +165,7 @@ namespace skepu
 		void Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::CU(VectorIterator<T> &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
-			DEBUG_TEXT_LEVEL1("CUDA Reduce (Matrix 1D): rows = " << numRows << ", cols = " << arg.getParent().total_cols()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Reduce (Matrix 1D): rows = " << numRows << ", cols = " << arg.getParent().total_cols()
 				<< ", maxDevices = " << this->m_selected_spec->devices() << ", maxBlocks = " << this->m_selected_spec->GPUBlocks()
 				<< ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
@@ -238,12 +238,12 @@ namespace skepu
 			const size_t maxBlocks = this->m_selected_spec->GPUBlocks();
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
 
-			T result[MAX_GPU_DEVICES];
-			typename Iterator::device_pointer_type_cu in_mem_p[MAX_GPU_DEVICES];
-			typename Iterator::device_pointer_type_cu out_mem_p[MAX_GPU_DEVICES];
+			T result[SKEPU_MAX_GPU_DEVICES];
+			typename Iterator::device_pointer_type_cu in_mem_p[SKEPU_MAX_GPU_DEVICES];
+			typename Iterator::device_pointer_type_cu out_mem_p[SKEPU_MAX_GPU_DEVICES];
 			
-			size_t numThreads[MAX_GPU_DEVICES];
-			size_t numBlocks[MAX_GPU_DEVICES];
+			size_t numThreads[SKEPU_MAX_GPU_DEVICES];
+			size_t numBlocks[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create CUDA memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -326,7 +326,7 @@ namespace skepu
 		Scalar<typename ReduceFunc::Ret> Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::CU(size_t size, T &res, Iterator arg)
 		{
-			DEBUG_TEXT_LEVEL1("CUDA Reduce: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Reduce: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CU.size());
@@ -374,7 +374,7 @@ namespace skepu
 			// Copies "all" elements to the device at once, better?
 			typename Matrix<T>::device_pointer_type_cu in_mem_p = arg.getParent().updateDevice_CU(arg.getAddress(), size, deviceID, AccessMode::Read);
 			
-			// cutilSafeCall(cudaStreamSynchronize(device->m_streams[0])); This leads to the following error when running motiondetection:
+			// SKEPU_CUTIL_SAFE_CALL(cudaStreamSynchronize(device->m_streams[0])); This leads to the following error when running motiondetection:
 			// skepu-headers/src/skepu3/backend/impl/reduce/reduce_cu.inl(356) : cudaSafeCall() Runtime API error 709: context is destroyed.
 			// Modified by David B
 			cudaStreamSynchronize(device->m_streams[0]);
@@ -410,7 +410,7 @@ namespace skepu
 			this->applyRowStart(tempResult);
 			
 			// if sufficient work then do final (column-wise) reduction on GPU
-			if (rows > REDUCE_GPU_THRESHOLD)
+			if (rows > SKEPU_REDUCE_GPU_THRESHOLD)
 			{
 				// reset to starting position and use it as an input
 				d_input = deviceMemPointer;
@@ -475,9 +475,9 @@ namespace skepu
 			const size_t maxBlocks = this->m_selected_spec->GPUBlocks();
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
 			
-			typename Matrix<T>::device_pointer_type_cu in_mem_p[MAX_GPU_DEVICES];
+			typename Matrix<T>::device_pointer_type_cu in_mem_p[SKEPU_MAX_GPU_DEVICES];
 			
-			T *deviceMemPointers[MAX_GPU_DEVICES];
+			T *deviceMemPointers[SKEPU_MAX_GPU_DEVICES];
 			
 			// Setup parameters
 			size_t numThreads, numBlocks;
@@ -541,7 +541,7 @@ namespace skepu
 			this->applyRowStart(tempResult);
 			
 			// if sufficient work then do final (column-wise) reduction on GPU
-			if (rows > REDUCE_GPU_THRESHOLD)
+			if (rows > SKEPU_REDUCE_GPU_THRESHOLD)
 			{
 				cudaSetDevice(this->m_environment->m_best_cuda_device_id); // do it on a single GPU or a CPU, should not be that much work(?)
 				
@@ -605,7 +605,7 @@ namespace skepu
 		typename ReduceFuncRowWise::Ret Reduce2D<ReduceFuncRowWise, ReduceFuncColWise, CUDARowWise, CUDAColWise, CLKernel>
 		::CU(T &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
-			DEBUG_TEXT_LEVEL1("CUDA Reduce (2D): size = " << arg.getParent().size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Reduce (2D): size = " << arg.getParent().size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CU.size());

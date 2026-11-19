@@ -39,19 +39,19 @@ namespace skepu
 				return this->m_prng ? *this->m_prng : getGlobalPRNG();
 			}
 
-			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
+			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
 			Random<randomCount> prepareRandom(size_t size)
 			{
 				return this->prng().template asRandom<randomCount>(size);
 			}
 
-			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
+			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
 			skepu::Vector<Random<randomCount>> prepareRandom(size_t size, size_t copies, size_t atomic_size = 1)
 			{
 				return this->prng().template asRandom<randomCount>(size, copies, atomic_size);
 			}
 
-			template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
+			template<size_t randomCount, SKEPU_REQUIRES(randomCount == SKEPU_NO_RANDOM)>
 			PRNG::Placeholder prepareRandom([[maybe_unused]] size_t size = 0, [[maybe_unused]] size_t copies = 0, [[maybe_unused]] size_t atomic_size = 0)
 			{
 				return {};

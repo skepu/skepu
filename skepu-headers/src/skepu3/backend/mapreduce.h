@@ -160,7 +160,7 @@ namespace skepu
 			}
 
 			// With sparse input(s): the mapped entries of each row are reduced, to an element of the output Vector for each row
-			template<typename R, typename S, typename... CallArgs, REQUIRES(arity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1)>
+			template<typename R, typename S, typename... CallArgs, SKEPU_REQUIRES(arity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1)>
 			Vector<R> &operator()(Vector<R> &out, SparseMatrix<S> &arg1, CallArgs&&... args)
 			{
 				static_assert(outArity == 1, "MapReduce of the rows of sparse matrices: the map function must have one return value");
@@ -178,7 +178,7 @@ namespace skepu
 				const size_t rows = pattern->rows();
 				if (out.size() != rows)
 					SKEPU_ERROR("MapReduce: the output Vector has " << out.size() << " elements, and the sparse matrix " << rows << " rows");
-				DEBUG_TEXT_LEVEL1("MapReduce of sparse rows: rows = " << rows << " nnz = " << pattern->nnz());
+				SKEPU_DEBUG_TEXT_LEVEL1("MapReduce of sparse rows: rows = " << rows << " nnz = " << pattern->nnz());
 
 				this->selectBackend(pattern->nnz());
 				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());
@@ -232,7 +232,7 @@ namespace skepu
 			}
 
 			// For first elwise argument as container
-			template<typename First, template<class> class Container, typename... CallArgs, REQUIRES(arity > 0 && is_skepu_container<Container<First>>::value)>
+			template<typename First, template<class> class Container, typename... CallArgs, SKEPU_REQUIRES(arity > 0 && is_skepu_container<Container<First>>::value)>
 			scalar_wrapper_t<Ret> operator()(Container<First> &arg1, CallArgs&&... args)
 			{
 				auto sparse_guard = sparse_prepare<0, arity>(this->m_sparse_policy, this->m_implicit_zero, arg1, args...);
@@ -244,7 +244,7 @@ namespace skepu
 			}
 
 			// For first elwise argument as iterator
-			template<typename Iterator, typename... CallArgs, REQUIRES(sizeof...(CallArgs) + 1 == numArgs)>
+			template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(sizeof...(CallArgs) + 1 == numArgs)>
 			scalar_wrapper_t<Ret> operator()(Iterator arg1, Iterator arg1_end, CallArgs&&... args)
 			{
 				return backendDispatch(
@@ -255,7 +255,7 @@ namespace skepu
 			}
 
 			// For no elwise arguments
-			template<typename... CallArgs, REQUIRES(sizeof...(CallArgs) == numArgs)>
+			template<typename... CallArgs, SKEPU_REQUIRES(sizeof...(CallArgs) == numArgs)>
 			scalar_wrapper_t<Ret> operator()(CallArgs&&... args)
 			{
 				size_t size = this->default_size_i;

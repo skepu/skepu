@@ -16,7 +16,7 @@ namespace skepu
 	template <typename T>
 	void Matrix<T>::transpose_CPU()
 	{
-		DEBUG_TEXT_LEVEL1("TRANSPOSE CPU\n")
+		SKEPU_DEBUG_TEXT_LEVEL1("TRANSPOSE CPU\n")
 		
 		if (this->m_transpose_matrix && !this->m_dataChanged)
 			return;
@@ -45,7 +45,7 @@ namespace skepu
 	template <typename T>
 	void Matrix<T>::transpose_OMP()
 	{
-		DEBUG_TEXT_LEVEL1("TRANSPOSE OPENMP\n")
+		SKEPU_DEBUG_TEXT_LEVEL1("TRANSPOSE OPENMP\n")
 		
 		if (this->m_transpose_matrix && !this->m_dataChanged)
 			return;
@@ -73,13 +73,13 @@ namespace skepu
 	
 	
 // ATTENTION: DONT change any of these parameters.
-#define TILE_DIM    16
-#define BLOCK_ROWS  16
+#define SKEPU_TILE_DIM    16
+#define SKEPU_BLOCK_ROWS  16
 
 
 // -------------------------------------------------------
 // Transposes Kernels
-// width and height must be integral multiples of TILE_DIM
+// width and height must be integral multiples of SKEPU_TILE_DIM
 // -------------------------------------------------------
 	/*!
 	 * \brief A näive CUDA kernel to take Matrix transpose.
@@ -88,12 +88,12 @@ namespace skepu
 	__global__ void transposeNaive(T *odata, T* idata, size_t width, size_t height)
 	{
 	//	size_t size = width *height;
-		size_t xIndex = blockIdx.x * TILE_DIM + threadIdx.x;
-		size_t yIndex = blockIdx.y * TILE_DIM + threadIdx.y;
+		size_t xIndex = blockIdx.x * SKEPU_TILE_DIM + threadIdx.x;
+		size_t yIndex = blockIdx.y * SKEPU_TILE_DIM + threadIdx.y;
 		size_t index_in  = xIndex + width * yIndex;
 		size_t index_out = yIndex + height * xIndex;
 		
-	//	for (size_t i=0; i<TILE_DIM; i+=BLOCK_ROWS)
+	//	for (size_t i=0; i<SKEPU_TILE_DIM; i+=SKEPU_BLOCK_ROWS)
 	//	{
 			if (xIndex < width && yIndex < height)
 				odata[index_out] = idata[index_in];
@@ -108,26 +108,26 @@ namespace skepu
 	template <typename T>
 	__global__ void transposeNoBankConflicts(T *odata, T *idata, size_t width, size_t height)
 	{
-		__shared__ T tile[TILE_DIM][TILE_DIM+1];
+		__shared__ T tile[SKEPU_TILE_DIM][SKEPU_TILE_DIM+1];
 		
-		size_t xIndex = blockIdx.x * TILE_DIM + threadIdx.x;
-		size_t yIndex = blockIdx.y * TILE_DIM + threadIdx.y;
+		size_t xIndex = blockIdx.x * SKEPU_TILE_DIM + threadIdx.x;
+		size_t yIndex = blockIdx.y * SKEPU_TILE_DIM + threadIdx.y;
 		size_t index_in = xIndex + (yIndex)*width;
 		
-	//	for (size_t i=0; i<TILE_DIM; i+=BLOCK_ROWS)
+	//	for (size_t i=0; i<SKEPU_TILE_DIM; i+=SKEPU_BLOCK_ROWS)
 	//	{
 		if(xIndex<width && yIndex<height)
 			tile[threadIdx.y][threadIdx.x] = idata[index_in];
 	//		tile[threadIdx.y+i][threadIdx.x] = idata[index_in+i*width];
 	//	}
 		
-		xIndex = blockIdx.y * TILE_DIM + threadIdx.x;
-		yIndex = blockIdx.x * TILE_DIM + threadIdx.y;
+		xIndex = blockIdx.y * SKEPU_TILE_DIM + threadIdx.x;
+		yIndex = blockIdx.x * SKEPU_TILE_DIM + threadIdx.y;
 		size_t index_out = xIndex + (yIndex)*height;
 		
 		__syncthreads();
 		
-	//	for (size_t i=0; i<TILE_DIM; i+=BLOCK_ROWS)
+	//	for (size_t i=0; i<SKEPU_TILE_DIM; i+=SKEPU_BLOCK_ROWS)
 	//	{
 		if(xIndex<height && yIndex<width)
 			odata[index_out] = tile[threadIdx.x][threadIdx.y];
@@ -142,7 +142,7 @@ namespace skepu
 	template <typename T>
 	void Matrix<T>::transpose_CU(backend::Device_CU *device)
 	{
-		DEBUG_TEXT_LEVEL1("TRANSPOSE CUDA\n")
+		SKEPU_DEBUG_TEXT_LEVEL1("TRANSPOSE CUDA\n")
 		
 		size_t deviceID = device->getDeviceID();
 		
@@ -163,7 +163,7 @@ namespace skepu
 		typename Matrix<T>::device_pointer_type_cu out_mem_p = m_transpose_matrix->updateDevice_CU(&(m_transpose_matrix->m_data[0]), m_cols*m_rows, deviceID, AccessMode::Write);
 		
 		// execution configuration parameters
-		dim3 grid((m_cols+TILE_DIM-1)/TILE_DIM, (m_rows+TILE_DIM-1)/TILE_DIM), threads(TILE_DIM,BLOCK_ROWS);
+		dim3 grid((m_cols+SKEPU_TILE_DIM-1)/SKEPU_TILE_DIM, (m_rows+SKEPU_TILE_DIM-1)/SKEPU_TILE_DIM), threads(SKEPU_TILE_DIM,SKEPU_BLOCK_ROWS);
 		
 #ifdef USE_PINNED_MEMORY
 		transposeNoBankConflicts<<<grid, threads, 0, device->m_streams[0]>>>(out_mem_p->getDeviceDataPointer(), in_mem_p->getDeviceDataPointer(), this->m_cols, this->m_rows);
@@ -186,7 +186,7 @@ namespace skepu
 	template<typename T>
 	void Matrix<T>::transpose_CL(size_t deviceID)
 	{
-		DEBUG_TEXT_LEVEL1("TRANSPOSE OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL1("TRANSPOSE OpenCL\n")
 		
 		if (this->m_transpose_matrix && !this->m_dataChanged)
 			return;
@@ -211,13 +211,13 @@ namespace skepu
 		size_t globalWorkSize[2];
 		size_t localWorkSize[2];
 		
-		localWorkSize[0] = TILE_DIM; //(m_cols>TILE_DIM)? TILE_DIM: m_cols;
-		localWorkSize[1] = BLOCK_ROWS; //(m_rows>BLOCK_ROWS)? BLOCK_ROWS: m_rows;
+		localWorkSize[0] = SKEPU_TILE_DIM; //(m_cols>SKEPU_TILE_DIM)? SKEPU_TILE_DIM: m_cols;
+		localWorkSize[1] = SKEPU_BLOCK_ROWS; //(m_rows>SKEPU_BLOCK_ROWS)? SKEPU_BLOCK_ROWS: m_rows;
 		
-		globalWorkSize[0] = ((m_cols+TILE_DIM-1)/TILE_DIM) * localWorkSize[0];
-		globalWorkSize[1] = ((m_rows+TILE_DIM-1)/TILE_DIM) * localWorkSize[1];
+		globalWorkSize[0] = ((m_cols+SKEPU_TILE_DIM-1)/SKEPU_TILE_DIM) * localWorkSize[0];
+		globalWorkSize[1] = ((m_rows+SKEPU_TILE_DIM-1)/SKEPU_TILE_DIM) * localWorkSize[1];
 		
-		size_t sharedMemSize = sizeof(T) * TILE_DIM * TILE_DIM;
+		size_t sharedMemSize = sizeof(T) * SKEPU_TILE_DIM * SKEPU_TILE_DIM;
 	//	size_t rows = m_rows;
 	//	size_t cols = m_cols;
 		
@@ -234,7 +234,7 @@ namespace skepu
 		
 		// Launches the kernel (asynchronous)
 		cl_int err = clEnqueueNDRangeKernel(device->getQueue(), kernel, 2, NULL, globalWorkSize, localWorkSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching matrix transpose OpenCL kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching matrix transpose OpenCL kernel");
 		
 		// Make sure the data is marked as changed by the device
 		out_mem_p->changeDeviceData();

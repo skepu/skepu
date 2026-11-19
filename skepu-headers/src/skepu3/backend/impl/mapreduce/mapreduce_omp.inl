@@ -17,7 +17,7 @@ namespace skepu
 		scalar_wrapper_t<typename MapFunc::Ret> MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>
 		::OMP(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, Ret &res, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("OpenMP MapReduce (mode A): size = " << size);
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenMP MapReduce (mode A): size = " << size);
 			// Sync with device data
 			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));

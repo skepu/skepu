@@ -9,7 +9,7 @@ namespace skepu
 		void MapPool1D<MapFunc, CUDAKernel, CLKernel>
 		::CL(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL MapPool1D: size = " << size << ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapPool1D: size = " << size << ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 
 			if (size == 0)
 				return;

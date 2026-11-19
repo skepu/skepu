@@ -15,7 +15,7 @@ namespace skepu
 		void MapPairs<Varity, Harity, MapPairsFunc, CUDAKernel, CLKernel>
 		::OMP(size_t Vsize, size_t Hsize, pack_indices<OI...>, pack_indices<VEI...>, pack_indices<HEI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("OpenMP MapPairs: hsize = " << Hsize << ", vsize = " << Vsize);
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenMP MapPairs: hsize = " << Hsize << ", vsize = " << Vsize);
 			
 			// Sync with device data
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());

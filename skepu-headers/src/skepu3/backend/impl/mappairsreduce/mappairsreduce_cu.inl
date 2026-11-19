@@ -31,10 +31,10 @@ namespace skepu
 			auto scArgs = std::forward_as_tuple(get<CI>(std::forward<CallArgs>(args)...)...);
 			static constexpr auto proxy_tags = typename MapPairsFunc::ProxyTags{};
 			
-			typename to_device_pointer_cu<decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent()...))>::type    outMemP[MAX_GPU_DEVICES];
-			typename to_device_pointer_cu<decltype(std::make_tuple(get<VEI>(std::forward<CallArgs>(args)...).getParent()...))>::type velwiseMemP[MAX_GPU_DEVICES];
-			typename to_device_pointer_cu<decltype(std::make_tuple(get<HEI>(std::forward<CallArgs>(args)...).getParent()...))>::type helwiseMemP[MAX_GPU_DEVICES];
-			typename to_proxy_cu<typename MapPairsFunc::ProxyTags, decltype(std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent()...))>::type anyMemP[MAX_GPU_DEVICES];
+			typename to_device_pointer_cu<decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent()...))>::type    outMemP[SKEPU_MAX_GPU_DEVICES];
+			typename to_device_pointer_cu<decltype(std::make_tuple(get<VEI>(std::forward<CallArgs>(args)...).getParent()...))>::type velwiseMemP[SKEPU_MAX_GPU_DEVICES];
+			typename to_device_pointer_cu<decltype(std::make_tuple(get<HEI>(std::forward<CallArgs>(args)...).getParent()...))>::type helwiseMemP[SKEPU_MAX_GPU_DEVICES];
+			typename to_proxy_cu<typename MapPairsFunc::ProxyTags, decltype(std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent()...))>::type anyMemP[SKEPU_MAX_GPU_DEVICES];
 			
 			for (size_t i = 0; i < numDevices; ++i)
 			{
@@ -52,7 +52,7 @@ namespace skepu
 				const size_t baseIndex = startIdx + i * numRowsPerSlice * Hsize;
 				const size_t sharedMemSize = sizeof(Ret) * numThreads * outArity; // one reduction buffer for each output
 				
-				DEBUG_TEXT_LEVEL1("CUDA MapPairsReduce kernel: device " << i << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+				SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapPairsReduce kernel: device " << i << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 				
 				outMemP[i]    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + baseIndex).getAddress(), Vsize, i, AccessMode::Write, true)...);
 				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU((std::get<VEI-outArity>(veArgs) + startIdx).getAddress(), vertSize, i, AccessMode::Read)...);
@@ -92,7 +92,7 @@ namespace skepu
 		void MapPairsReduce<Varity, Harity, MapPairsFunc, ReduceFunc, CUDAKernel, CLKernel>
 		::CUDA(size_t startIdx, size_t Vsize, size_t Hsize, pack_indices<OI...> oi, pack_indices<VEI...> vei, pack_indices<HEI...> hei, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("CUDA MapPairsReduce: Vsize = " << Vsize << ", Hsize = " << Hsize << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapPairsReduce: Vsize = " << Vsize << ", Hsize = " << Hsize << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			SKEPU_TRACE_CALL_SCOPE_CU(this->m_environment, this->m_selected_spec->devices(), "MapPairsReduce", this, {Hsize, Vsize},
 			{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},

@@ -44,12 +44,12 @@ namespace skepu
 		};
 
 /*! specified the maximum size for number of sub ranges that can be tracked for a given copy... */
-#define MAX_RANGES 10
+#define SKEPU_MAX_RANGES 10
 
 		/*! U.Dastgeer: specified the maximum size for total sub copies needed to fill a copy data...
 		* C.Parisi: originally 10, raised to 33 for concurrent kernel execution on devices up to Compute Capability 5.2 
 */
-#define MAX_COPYINF_SIZE 33
+#define SKEPU_MAX_COPYINF_SIZE 33
 
 		/*!
 		*  \ingroup helpers
@@ -110,7 +110,7 @@ namespace skepu
 			void copyInfFromHostToDevice(UpdateInf<T>* updateStruct, size_t &sizeUpdStr);
 			void copyAllRangesToDevice(UpdateInf<T>* updateStruct, const size_t sizeUpdStr, size_t streamID = 0);
 
-			std::pair<T*, int> m_rangesToCompare[MAX_RANGES];
+			std::pair<T*, int> m_rangesToCompare[SKEPU_MAX_RANGES];
 			size_t m_numOfRanges;
 
 			T* m_hostDataPointer;
@@ -212,9 +212,9 @@ namespace skepu
 			size_t sizeVec = m_numElements*sizeof(T);
 
 			m_deviceID = m_dev->getDeviceID();
-			CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
+			SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
    
-			DEBUG_TEXT_LEVEL1(m_nameVerbose + " Alloc: size = " << m_numElements << "x" << sizeof(T) << ", GPU_" << m_deviceID << "\n")
+			SKEPU_DEBUG_TEXT_LEVEL1(m_nameVerbose + " Alloc: size = " << m_numElements << "x" << sizeof(T) << ", GPU_" << m_deviceID << "\n")
 
 				cudaError_t er;
 			DeviceAllocations_CU<int>* dev_alloc = DeviceAllocations_CU<int>::getInstance();
@@ -224,7 +224,7 @@ namespace skepu
 				freeUpDeviceMem();
 			}
 			else
-				CHECK_CUDA_ERROR(er);
+				SKEPU_CHECK_CUDA_ERROR(er);
 			// add to list of device allocations
 			dev_alloc->addAllocation((void*)m_deviceDataPointer,this,m_deviceID);
 
@@ -255,13 +255,13 @@ namespace skepu
 			size_t sizeVec = m_numElements*sizeof(T);
 
 			m_deviceID = m_dev->getDeviceID();
-			CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
+			SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
    
-			DEBUG_TEXT_LEVEL1(m_nameVerbose + " Alloc (2D): size = " << rows << " x " << cols << " (" << m_numElements << "), GPU_" << m_deviceID << "\n")
+			SKEPU_DEBUG_TEXT_LEVEL1(m_nameVerbose + " Alloc (2D): size = " << rows << " x " << cols << " (" << m_numElements << "), GPU_" << m_deviceID << "\n")
 
 				if(m_usePitch)
 			{
-				CHECK_CUDA_ERROR(cudaMallocPitch((void**)&m_deviceDataPointer, &m_pitch, cols * sizeof(T), rows));
+				SKEPU_CHECK_CUDA_ERROR(cudaMallocPitch((void**)&m_deviceDataPointer, &m_pitch, cols * sizeof(T), rows));
 				m_pitch = (m_pitch)/sizeof(T);
 			}
 			else
@@ -274,7 +274,7 @@ namespace skepu
 					freeUpDeviceMem();
 				}
 				else
-					CHECK_CUDA_ERROR(er);
+					SKEPU_CHECK_CUDA_ERROR(er);
  			// add to list of device allocations
 				dev_alloc->addAllocation((void*)m_deviceDataPointer,this,m_deviceID);
 				m_pitch = cols;
@@ -294,8 +294,8 @@ namespace skepu
 		template <typename T>
 		DeviceMemPointer_CU<T>::~DeviceMemPointer_CU()
 		{
-			DEBUG_TEXT_LEVEL1(m_nameVerbose + " DeAlloc: " <<m_numElements <<", GPU_" << m_deviceID << "\n")
-			CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
+			SKEPU_DEBUG_TEXT_LEVEL1(m_nameVerbose + " DeAlloc: " <<m_numElements <<", GPU_" << m_deviceID << "\n")
+			SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
 			
 			DeviceAllocations_CU<int>::getInstance()->removeAllocation(m_deviceDataPointer,this,m_deviceID);
 			
@@ -332,7 +332,7 @@ namespace skepu
 				updateStruct[sizeUpdStr].copySize = sizeVec;
 				updateStruct[sizeUpdStr].srcIsHost = true;
 				sizeUpdStr++;
-				assert(sizeUpdStr < MAX_COPYINF_SIZE);
+				assert(sizeUpdStr < SKEPU_MAX_COPYINF_SIZE);
 
 				/*! delete this configuration... */
 				if(i!=m_numOfRanges-1) // if not last then shift elements back...
@@ -387,7 +387,7 @@ namespace skepu
 					updateStruct[sizeUpdStr].copySize = sizeVec;
 					updateStruct[sizeUpdStr].srcIsHost = false;
 					sizeUpdStr++;
-					assert(sizeUpdStr < MAX_COPYINF_SIZE);
+					assert(sizeUpdStr < SKEPU_MAX_COPYINF_SIZE);
 
 					/*! delete this configuration... */
 					if(i!=m_numOfRanges-1) // if not last then shift elements back...
@@ -414,7 +414,7 @@ namespace skepu
 					updateStruct[sizeUpdStr].copySize = sizeVec;
 					updateStruct[sizeUpdStr].srcIsHost = false;
 					sizeUpdStr++;
-					assert(sizeUpdStr < MAX_COPYINF_SIZE);
+					assert(sizeUpdStr < SKEPU_MAX_COPYINF_SIZE);
 
 					/*! delete this configuration... */
 					if(i!=m_numOfRanges-1) // if not last then shift elements back...
@@ -432,7 +432,7 @@ namespace skepu
 					{
 						m_rangesToCompare[m_numOfRanges] = std::make_pair(hostDataPointer, dstoffset);
 						m_numOfRanges++;
-						assert(m_numOfRanges<MAX_RANGES);
+						assert(m_numOfRanges<SKEPU_MAX_RANGES);
 					}
 
 					/*! add configuration for right part */
@@ -442,7 +442,7 @@ namespace skepu
 						int tmpoffset = (otherCopy->m_hostDataPointer + otherCopy->m_numElements) - hostDataPointer;
 						m_rangesToCompare[m_numOfRanges] = std::make_pair(hostDataPointer+tmpoffset, size);
 						m_numOfRanges++;
-						assert(m_numOfRanges<MAX_RANGES);
+						assert(m_numOfRanges<SKEPU_MAX_RANGES);
 					}
 				}
 				/*! Scenario 3: otherCopy is partially nested from left side... need to copy from host to left.... */
@@ -459,7 +459,7 @@ namespace skepu
 					updateStruct[sizeUpdStr].copySize = sizeVec;
 					updateStruct[sizeUpdStr].srcIsHost = false;
 					sizeUpdStr++;
-					assert(sizeUpdStr < MAX_COPYINF_SIZE);
+					assert(sizeUpdStr < SKEPU_MAX_COPYINF_SIZE);
 					
 					/*! delete this configuration... */
 					if(i!=m_numOfRanges-1) // if not last then shift elements back...
@@ -477,7 +477,7 @@ namespace skepu
 					{
 						m_rangesToCompare[m_numOfRanges] = std::make_pair(hostDataPointer, dstoffset);
 						m_numOfRanges++;
-						assert(m_numOfRanges<MAX_RANGES);
+						assert(m_numOfRanges<SKEPU_MAX_RANGES);
 					}
 				}
 				/*! Scenario 4: otherCopy is partially nested from right side... need to copy from host to right.... */
@@ -494,7 +494,7 @@ namespace skepu
 					updateStruct[sizeUpdStr].copySize = sizeVec;
 					updateStruct[sizeUpdStr].srcIsHost = false;
 					sizeUpdStr++;
-					assert(sizeUpdStr < MAX_COPYINF_SIZE);
+					assert(sizeUpdStr < SKEPU_MAX_COPYINF_SIZE);
 
          /*! delete this configuration... */
 					if(i!=m_numOfRanges-1) // if not last then shift elements back...
@@ -514,7 +514,7 @@ namespace skepu
 						int tmpoffset = (otherCopy->m_hostDataPointer + otherCopy->m_numElements) - hostDataPointer;
 						m_rangesToCompare[m_numOfRanges] = std::make_pair(hostDataPointer+tmpoffset, size);
 						m_numOfRanges++;
-						assert(m_numOfRanges<MAX_RANGES);
+						assert(m_numOfRanges<SKEPU_MAX_RANGES);
 					}
 				}
 				else
@@ -572,11 +572,11 @@ namespace skepu
 			{
 				if(updateStruct[i].srcIsHost)
 				{ 
-					DEBUG_TEXT_LEVEL1(m_nameVerbose + " HOST_TO_DEVICE: Host -> GPU_" << m_deviceID << ", size: " << (updateStruct[i].copySize/sizeof(T)) << " # " << updateStruct[i].srcOffset << " -- " << updateStruct[i].srcOffset + (updateStruct[i].copySize/sizeof(T)) << "x" << sizeof(T) << "\n")
+					SKEPU_DEBUG_TEXT_LEVEL1(m_nameVerbose + " HOST_TO_DEVICE: Host -> GPU_" << m_deviceID << ", size: " << (updateStruct[i].copySize/sizeof(T)) << " # " << updateStruct[i].srcOffset << " -- " << updateStruct[i].srcOffset + (updateStruct[i].copySize/sizeof(T)) << "x" << sizeof(T) << "\n")
 				}
 				else
 				{
-					DEBUG_TEXT_LEVEL1(m_nameVerbose + " DEVICE_TO_DEVICE: From GPU_" << updateStruct[i].srcDevId << " -> GPU_" << m_deviceID << ", size: " << (updateStruct[i].copySize/sizeof(T)) << " # " << updateStruct[i].srcOffset << " -- " << updateStruct[i].srcOffset + (updateStruct[i].copySize/sizeof(T)) << "x" << sizeof(T) << "\n")
+					SKEPU_DEBUG_TEXT_LEVEL1(m_nameVerbose + " DEVICE_TO_DEVICE: From GPU_" << updateStruct[i].srcDevId << " -> GPU_" << m_deviceID << ", size: " << (updateStruct[i].copySize/sizeof(T)) << " # " << updateStruct[i].srcOffset << " -- " << updateStruct[i].srcOffset + (updateStruct[i].copySize/sizeof(T)) << "x" << sizeof(T) << "\n")
 				}
       
 				/*!
@@ -586,7 +586,7 @@ namespace skepu
 				enum cudaMemcpyKind memKind = ((updateStruct[i].srcIsHost)? cudaMemcpyHostToDevice : ((updateStruct[i].srcDevId == m_deviceID)? cudaMemcpyDeviceToDevice: cudaMemcpyDefault));
 
 				sizeVec = updateStruct[i].copySize;
-				CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
 				SKEPU_TRACE_START_EVENT(trace_handle);
 
 #ifdef USE_PINNED_MEMORY
@@ -595,25 +595,25 @@ namespace skepu
 					SKEPU_ERROR("Updating a pitched device allocation from other copies is not supported");
 				}
 				else if(updateStruct[i].srcIsHost || updateStruct[i].srcDevId == m_deviceID)
-					CHECK_CUDA_ERROR(cudaMemcpyAsync(m_deviceDataPointer + updateStruct[i].dstOffset, updateStruct[i].src + updateStruct[i].srcOffset, sizeVec, memKind, (m_dev->m_streams[streamID])))
+					SKEPU_CHECK_CUDA_ERROR(cudaMemcpyAsync(m_deviceDataPointer + updateStruct[i].dstOffset, updateStruct[i].src + updateStruct[i].srcOffset, sizeVec, memKind, (m_dev->m_streams[streamID])))
 						else
-							CHECK_CUDA_ERROR(cudaMemcpyPeer(m_deviceDataPointer + updateStruct[i].dstOffset, m_deviceID, updateStruct[i].src + updateStruct[i].srcOffset, updateStruct[i].srcDevId, sizeVec));
+							SKEPU_CHECK_CUDA_ERROR(cudaMemcpyPeer(m_deviceDataPointer + updateStruct[i].dstOffset, m_deviceID, updateStruct[i].src + updateStruct[i].srcOffset, updateStruct[i].srcDevId, sizeVec));
 #else
 				if(m_usePitch)
 				{
 					SKEPU_ERROR("Updating a pitched device allocation from other copies is not supported");
 				}
 				else if(updateStruct[i].srcIsHost || updateStruct[i].srcDevId == m_deviceID)
-					CHECK_CUDA_ERROR(cudaMemcpy(m_deviceDataPointer + updateStruct[i].dstOffset, updateStruct[i].src + updateStruct[i].srcOffset, sizeVec, memKind))
+					SKEPU_CHECK_CUDA_ERROR(cudaMemcpy(m_deviceDataPointer + updateStruct[i].dstOffset, updateStruct[i].src + updateStruct[i].srcOffset, sizeVec, memKind))
 						else
-							CHECK_CUDA_ERROR(cudaMemcpyPeer(m_deviceDataPointer + updateStruct[i].dstOffset, m_deviceID, updateStruct[i].src + updateStruct[i].srcOffset, updateStruct[i].srcDevId, sizeVec));
+							SKEPU_CHECK_CUDA_ERROR(cudaMemcpyPeer(m_deviceDataPointer + updateStruct[i].dstOffset, m_deviceID, updateStruct[i].src + updateStruct[i].srcOffset, updateStruct[i].srcDevId, sizeVec));
 #endif
 				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, sizeVec / sizeof(T), updateStruct[i].srcIsHost ? "host-to-device" : "device-to-device", "CUDA");
 			}
 #ifdef VERBOSE
 			T *h_ptr;
 			h_ptr = (T*)malloc(m_numElements*sizeof(T));
-			CHECK_CUDA_ERROR(cudaMemcpy(h_ptr, m_deviceDataPointer, m_numElements*sizeof(T), cudaMemcpyDeviceToHost));
+			SKEPU_CHECK_CUDA_ERROR(cudaMemcpy(h_ptr, m_deviceDataPointer, m_numElements*sizeof(T), cudaMemcpyDeviceToHost));
 			std::cerr << "%% printing '" << m_nameVerbose << "' contents at GPU_" << m_deviceID << "\n";
 			for(int i=0; i<m_numElements; ++i)
 			{
@@ -637,7 +637,7 @@ namespace skepu
 		{
 			if(m_hostDataPointer != NULL)
 			{
-				DEBUG_TEXT_LEVEL1(m_nameVerbose + " HOST_TO_DEVICE: Host -> GPU_" << m_deviceID << ", size: " << ((numElements<1)? m_numElements: numElements) << "x" << sizeof(T) << "\n")
+				SKEPU_DEBUG_TEXT_LEVEL1(m_nameVerbose + " HOST_TO_DEVICE: Host -> GPU_" << m_deviceID << ", size: " << ((numElements<1)? m_numElements: numElements) << "x" << sizeof(T) << "\n")
 
 					if(m_valid == true)
 				{
@@ -667,19 +667,19 @@ namespace skepu
 
 				sizeVec = numElements*sizeof(T);
 
-				CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
 				SKEPU_TRACE_START_EVENT(trace_handle);
 
 #ifdef USE_PINNED_MEMORY
 				if(m_usePitch)
-					CHECK_CUDA_ERROR(cudaMemcpy2DAsync(m_deviceDataPointer,m_pitch*sizeof(T),m_hostDataPointer,_cols*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyHostToDevice, (m_dev->m_streams[0])))
+					SKEPU_CHECK_CUDA_ERROR(cudaMemcpy2DAsync(m_deviceDataPointer,m_pitch*sizeof(T),m_hostDataPointer,_cols*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyHostToDevice, (m_dev->m_streams[0])))
 						else
-							CHECK_CUDA_ERROR(cudaMemcpyAsync(m_deviceDataPointer, m_hostDataPointer, sizeVec, cudaMemcpyHostToDevice, (m_dev->m_streams[0])));
+							SKEPU_CHECK_CUDA_ERROR(cudaMemcpyAsync(m_deviceDataPointer, m_hostDataPointer, sizeVec, cudaMemcpyHostToDevice, (m_dev->m_streams[0])));
 #else
 				if(m_usePitch)
-					CHECK_CUDA_ERROR(cudaMemcpy2D(m_deviceDataPointer,m_pitch*sizeof(T),m_hostDataPointer,_cols*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyHostToDevice))
+					SKEPU_CHECK_CUDA_ERROR(cudaMemcpy2D(m_deviceDataPointer,m_pitch*sizeof(T),m_hostDataPointer,_cols*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyHostToDevice))
 						else
-							CHECK_CUDA_ERROR(cudaMemcpy(m_deviceDataPointer, m_hostDataPointer, sizeVec, cudaMemcpyHostToDevice));
+							SKEPU_CHECK_CUDA_ERROR(cudaMemcpy(m_deviceDataPointer, m_hostDataPointer, sizeVec, cudaMemcpyHostToDevice));
 #endif
 				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, numElements, "host-to-device", "CUDA");
 
@@ -705,7 +705,7 @@ namespace skepu
 
 			if(m_deviceDataHasChanged && m_hostDataPointer != NULL)
 			{
-				DEBUG_TEXT_LEVEL1(m_nameVerbose + " DEVICE_TO_HOST: GPU_" << m_deviceID << " -> Host, size: " << ((numElements<1)? m_numElements: numElements) << "x" << sizeof(T) << "\n")
+				SKEPU_DEBUG_TEXT_LEVEL1(m_nameVerbose + " DEVICE_TO_HOST: GPU_" << m_deviceID << " -> Host, size: " << ((numElements<1)? m_numElements: numElements) << "x" << sizeof(T) << "\n")
 				
 				size_t sizeVec;
 				
@@ -728,19 +728,19 @@ namespace skepu
 
 				sizeVec = numElements*sizeof(T);
 
-				CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_deviceID));
 				SKEPU_TRACE_START_EVENT(trace_handle);
 
 #ifdef USE_PINNED_MEMORY
 				if(m_usePitch)
-					{ CHECK_CUDA_ERROR(cudaMemcpy2DAsync(m_hostDataPointer,_cols*sizeof(T),m_deviceDataPointer,m_pitch*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyDeviceToHost, (m_dev->m_streams[0]))); }
+					{ SKEPU_CHECK_CUDA_ERROR(cudaMemcpy2DAsync(m_hostDataPointer,_cols*sizeof(T),m_deviceDataPointer,m_pitch*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyDeviceToHost, (m_dev->m_streams[0]))); }
 				else
-					{ CHECK_CUDA_ERROR(cudaMemcpyAsync(m_hostDataPointer, m_deviceDataPointer, sizeVec, cudaMemcpyDeviceToHost, (m_dev->m_streams[0]))); }
+					{ SKEPU_CHECK_CUDA_ERROR(cudaMemcpyAsync(m_hostDataPointer, m_deviceDataPointer, sizeVec, cudaMemcpyDeviceToHost, (m_dev->m_streams[0]))); }
 #else
 				if(m_usePitch)
-					{ CHECK_CUDA_ERROR(cudaMemcpy2D(m_hostDataPointer,_cols*sizeof(T),m_deviceDataPointer,m_pitch*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyDeviceToHost)); }
+					{ SKEPU_CHECK_CUDA_ERROR(cudaMemcpy2D(m_hostDataPointer,_cols*sizeof(T),m_deviceDataPointer,m_pitch*sizeof(T), _cols*sizeof(T), _rows, cudaMemcpyDeviceToHost)); }
 				else
-					{ CHECK_CUDA_ERROR(cudaMemcpy(m_hostDataPointer, m_deviceDataPointer, sizeVec, cudaMemcpyDeviceToHost)); }
+					{ SKEPU_CHECK_CUDA_ERROR(cudaMemcpy(m_hostDataPointer, m_deviceDataPointer, sizeVec, cudaMemcpyDeviceToHost)); }
 #endif
 				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, numElements, "device-to-host", "CUDA");
       
@@ -775,10 +775,10 @@ namespace skepu
 			if (!condition)
 				return;
 			
-			DEBUG_TEXT_LEVEL2(m_nameVerbose + " DEVICE_DATA_CHANGED: GPU_" << m_deviceID << ", size: " <<  m_numElements << "x" << sizeof(T) << "\n")
+			SKEPU_DEBUG_TEXT_LEVEL2(m_nameVerbose + " DEVICE_DATA_CHANGED: GPU_" << m_deviceID << ", size: " <<  m_numElements << "x" << sizeof(T) << "\n")
 				if(m_valid == false) // this is for data that is directly written on gpu....
 			{
-				DEBUG_TEXT_LEVEL2(m_nameVerbose + " DEVICE_DATA_MARKED_VALID: GPU_" << m_deviceID << ", size: " <<  m_numElements << "x" << sizeof(T) << "\n")
+				SKEPU_DEBUG_TEXT_LEVEL2(m_nameVerbose + " DEVICE_DATA_MARKED_VALID: GPU_" << m_deviceID << ", size: " <<  m_numElements << "x" << sizeof(T) << "\n")
 					m_valid = true;
 			}
 			m_deviceDataHasChanged = true;
@@ -803,7 +803,7 @@ namespace skepu
 		{
 			if(m_valid)
 			{
-				DEBUG_TEXT_LEVEL2(m_nameVerbose + " DEVICE_DATA_MARKED_INVALID: GPU_" << m_deviceID << ", size: " <<  m_numElements << "x" << sizeof(T) << "\n")
+				SKEPU_DEBUG_TEXT_LEVEL2(m_nameVerbose + " DEVICE_DATA_MARKED_INVALID: GPU_" << m_deviceID << ", size: " <<  m_numElements << "x" << sizeof(T) << "\n")
 					m_valid = false;
 				m_deviceDataHasChanged = false;
 				

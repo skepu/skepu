@@ -267,7 +267,7 @@ namespace skepu
 
 		public:
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs,
-				REQUIRES(is_skepu_vector<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
+				SKEPU_REQUIRES(is_skepu_vector<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto backendDispatch(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
 
@@ -376,7 +376,7 @@ namespace skepu
 			}
 
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs,
-				REQUIRES(is_skepu_matrix<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
+				SKEPU_REQUIRES(is_skepu_matrix<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto backendDispatch(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
@@ -483,12 +483,12 @@ namespace skepu
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Red)
 				{
-					DEBUG_TEXT_LEVEL1("Red");
+					SKEPU_DEBUG_TEXT_LEVEL1("Red");
 					this->backendDispatch(Parity::Odd, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Black)
 				{
-					DEBUG_TEXT_LEVEL1("Black");
+					SKEPU_DEBUG_TEXT_LEVEL1("Black");
 					this->backendDispatch(Parity::Even, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				return get<0>(std::forward<CallArgs>(args)...);

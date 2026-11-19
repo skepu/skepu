@@ -1,5 +1,5 @@
-#ifndef MEMBASE
-#define MEMBASE
+#ifndef SKEPU_MEMBASE
+#define SKEPU_MEMBASE
 
 namespace skepu
 {

@@ -25,7 +25,7 @@ void Vector<T>::copyDataToAnInvalidDeviceCopy(backend::DeviceMemPointer_CU<T> *c
    assert(copy->deviceDataHasChanged() == false);
    
 
-   backend::UpdateInf<T> updateStruct[MAX_COPYINF_SIZE];
+   backend::UpdateInf<T> updateStruct[SKEPU_MAX_COPYINF_SIZE];
    size_type sizeUpdStr = 0;
 
    /*!
@@ -73,7 +73,7 @@ void Vector<T>::copyDataToAnInvalidDeviceCopy(backend::DeviceMemPointer_CU<T> *c
          if(env->m_peer_access_enabled) /*! if peer acces enabled for all of them then satt Bismillah, i.e. can transfer directly from other GPUs copies... */
          {
             /*! Copies from valid overlapping copies in other device mmeories **/
-            for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+            for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
             {
                if(deviceID == devID || m_deviceMemPointers_CU[devID].empty())
                   continue;
@@ -103,7 +103,7 @@ out_label:
          else
          {
             /*! Copies all overlapping copies from other devices back to host and mark them as invalid **/
-            for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+            for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
             {
                if(deviceID == devID || m_deviceMemPointers_CU[devID].empty())
                   continue;
@@ -161,7 +161,7 @@ out_label:
 template <typename T>
 typename Vector<T>::device_pointer_type_cu Vector<T>::updateDevice_CU(T* start, size_type numElements, size_t deviceID, AccessMode accessMode, bool markOnlyLocalCopiesInvalid, size_t streamID) const
 {
-    DEBUG_TEXT_LEVEL3("Vector updating device CUDA\n")
+    SKEPU_DEBUG_TEXT_LEVEL3("Vector updating device CUDA\n")
 
 #ifdef SKEPU_OPENCL
    syncOpenCLbeforeCUDA(hasWriteAccess(accessMode));
@@ -289,7 +289,7 @@ typename Vector<T>::device_pointer_type_cu Vector<T>::updateDevice_CU(T* start, 
       else
       {
          /*! TODO: Mark all overlapping copies from all devices as invalid **/
-         for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+         for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
          {
             if(m_deviceMemPointers_CU[devID].empty()) // no copies...
                continue;
@@ -331,7 +331,7 @@ typename Vector<T>::device_pointer_type_cu Vector<T>::updateDevice_CU(T* start, 
    {
       bool noModifiedDevCopy = true;
       /*! Check all overlapping copies from all devices as invalid **/
-      for(int devID = 0; devID < MAX_GPU_DEVICES; ++devID)
+      for(int devID = 0; devID < SKEPU_MAX_GPU_DEVICES; ++devID)
       {
          if (m_deviceMemPointers_Modified_CU[devID].empty() == false)
          {
@@ -377,7 +377,7 @@ bool Vector<T>::isVectorOnDevice_CU(size_t deviceID) const
 template <typename T>
 void Vector<T>::flush_CU(FlushMode mode)
 {
-   DEBUG_TEXT_LEVEL3("Vector flush CUDA\n")
+   SKEPU_DEBUG_TEXT_LEVEL3("Vector flush CUDA\n")
    this->updateHost_CU();
    if (mode == FlushMode::Dealloc)
       this->releaseDeviceAllocations_CU();
@@ -394,7 +394,7 @@ inline void Vector<T>::updateHost_CU(int deviceID) const
    typename std::map<std::pair< T*,size_type >, device_pointer_type_cu >::const_iterator it;
 
 #ifdef NO_LAZY_MEMORY_COPYING
-   for(deviceID = 0; deviceID < MAX_GPU_DEVICES; ++deviceID)
+   for(deviceID = 0; deviceID < SKEPU_MAX_GPU_DEVICES; ++deviceID)
    {
       if(m_deviceMemPointers_CU[deviceID].empty())
       {
@@ -410,13 +410,13 @@ inline void Vector<T>::updateHost_CU(int deviceID) const
          }
       }
    }
-   backend::Environment<int>::getInstance()->finishAll_CU(0, MAX_GPU_DEVICES+1);
+   backend::Environment<int>::getInstance()->finishAll_CU(0, SKEPU_MAX_GPU_DEVICES+1);
    return;
 #endif
 
    if(deviceID < 0) // do it for all devices....
    {
-      for(deviceID = 0; deviceID < MAX_GPU_DEVICES; ++deviceID)
+      for(deviceID = 0; deviceID < SKEPU_MAX_GPU_DEVICES; ++deviceID)
       {
          if(m_deviceMemPointers_Modified_CU[deviceID].empty())
          {
@@ -478,7 +478,7 @@ inline void Vector<T>::invalidateDeviceData_CU(int deviceID) const
    //deallocs all device mem for vector for now
    if(deviceID < 0) // do it for all devices....
    {
-      for(deviceID = 0; deviceID < MAX_GPU_DEVICES; ++deviceID)
+      for(deviceID = 0; deviceID < SKEPU_MAX_GPU_DEVICES; ++deviceID)
       {
          if(m_deviceMemPointers_CU[deviceID].empty())
             continue;
@@ -512,7 +512,7 @@ inline void Vector<T>::releaseDeviceAllocations_CU(int deviceID) const
 
    if(deviceID < 0) // do it for all devices....
    {
-      for(deviceID = 0; deviceID < MAX_GPU_DEVICES; ++deviceID)
+      for(deviceID = 0; deviceID < SKEPU_MAX_GPU_DEVICES; ++deviceID)
       {
          if(m_deviceMemPointers_CU[deviceID].empty())
             continue;

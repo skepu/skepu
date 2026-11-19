@@ -27,7 +27,7 @@ namespace skepu
 #ifdef SKEPU_CUDA
 		syncCUDAbeforeOpenCL(true); // the use may write: OpenCL says it only in the copy flag
 #endif
-		DEBUG_TEXT_LEVEL3("Matrix updating device OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating device OpenCL\n")
 		
 		std::pair<cl_device_id, std::pair<const T*, size_type>> key(device->getDeviceID(), std::pair<const T*, size_type>(start, rows * cols));
 		auto result = m_deviceMemPointers_CL.find(key);
@@ -69,7 +69,7 @@ namespace skepu
 #ifdef SKEPU_CUDA
 		syncCUDAbeforeOpenCL(false);
 #endif
-		DEBUG_TEXT_LEVEL3("Matrix updating device OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating device OpenCL\n")
 			
 		std::pair<cl_device_id, std::pair<const T*, size_type>> key(device->getDeviceID(), std::pair<const T*, size_type>(start, rows * cols));
 		auto result = m_deviceMemPointers_CL.find(key);
@@ -133,7 +133,7 @@ namespace skepu
 	template <typename T>
 	void Matrix<T>::flush_CL(FlushMode mode)
 	{
-		DEBUG_TEXT_LEVEL3("Matrix flush OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL3("Matrix flush OpenCL\n")
 		this->updateHost_CL();
 		if (mode == FlushMode::Dealloc)
 			this->releaseDeviceAllocations_CL();
@@ -147,7 +147,7 @@ namespace skepu
 template <typename T>
 	inline void Matrix<T>::updateHost_CL() const
 	{
-		DEBUG_TEXT_LEVEL3("Matrix updating host OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating host OpenCL\n")
 
 			if (!this->m_deviceMemPointers_CL.empty())
 				for (auto &memptr : this->m_deviceMemPointers_CL)
@@ -169,7 +169,7 @@ template <typename T>
 template <typename T>
 	inline void Matrix<T>::invalidateDeviceData_CL() const
 	{
-		DEBUG_TEXT_LEVEL3("Matrix invalidating device data OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL3("Matrix invalidating device data OpenCL\n")
 
    //deallocs all device mem for matrix for now
 			if (!this->m_deviceMemPointers_CL.empty() || !this->m_deviceConstMemPointers_CL.empty())
@@ -185,7 +185,7 @@ template <typename T>
 template <typename T>
 	inline void Matrix<T>::releaseDeviceAllocations_CL() const
 	{
-		DEBUG_TEXT_LEVEL3("Matrix releasing device allocations OpenCL\n")
+		SKEPU_DEBUG_TEXT_LEVEL3("Matrix releasing device allocations OpenCL\n")
 
 			for (auto &memptr : this->m_deviceMemPointers_CL)
 				delete memptr.second;
@@ -207,7 +207,7 @@ template <typename T>
 	{
 		if (m_noValidDeviceCopy)
 			return; // CUDA has no copy
-		DEBUG_TEXT_LEVEL1("BACKEND SWITCH CUDA -> OpenCL, label: " << this->getLabel() << ": the matrix goes through the host memory"
+		SKEPU_DEBUG_TEXT_LEVEL1("BACKEND SWITCH CUDA -> OpenCL, label: " << this->getLabel() << ": the matrix goes through the host memory"
 			<< (m_valid ? ", CUDA has no changes" : ", CUDA has changes that are transferred to the host") << (mayWrite ? ", the CUDA copies are invalidated" : ""));
 		if (!m_valid)
 		{
@@ -226,7 +226,7 @@ template <typename T>
 	{
 		if (m_deviceMemPointers_CL.empty() && m_deviceConstMemPointers_CL.empty())
 			return; // OpenCL has no copy
-		DEBUG_TEXT_LEVEL1("BACKEND SWITCH OpenCL -> CUDA, label: " << this->getLabel() << ": the matrix goes through the host memory"
+		SKEPU_DEBUG_TEXT_LEVEL1("BACKEND SWITCH OpenCL -> CUDA, label: " << this->getLabel() << ": the matrix goes through the host memory"
 			<< (mayWrite ? ", the OpenCL copies are released" : ""));
 		updateHost_CL();
 		if (mayWrite)

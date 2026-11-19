@@ -104,15 +104,15 @@ namespace skepu
 			assert(numElements > 0);
 			size_t sizeVec = numElements * sizeof(T);
 			m_deviceDataPointer = clCreateBuffer(m_device->getContext(), CL_MEM_READ_WRITE, sizeVec, NULL, &err);
-			CL_CHECK_ERROR(err, "Error allocating memory on OpenCL device, size: " << sizeVec);
+			SKEPU_CL_CHECK_ERROR(err, "Error allocating memory on OpenCL device, size: " << sizeVec);
 
 			if (label == "")
 			{
-				DEBUG_TEXT_LEVEL1("Alloc OpenCL, ptr: " << m_deviceDataPointer << ", size: " << sizeVec << " B (" << numElements << " elements)");
+				SKEPU_DEBUG_TEXT_LEVEL1("Alloc OpenCL, ptr: " << m_deviceDataPointer << ", size: " << sizeVec << " B (" << numElements << " elements)");
 			}
 			else
 			{
-				DEBUG_TEXT_LEVEL1("Alloc OpenCL, label: " << label << ", ptr: " << m_deviceDataPointer << ", size: " << sizeVec << " B (" << numElements << " elements)");
+				SKEPU_DEBUG_TEXT_LEVEL1("Alloc OpenCL, label: " << label << ", ptr: " << m_deviceDataPointer << ", size: " << sizeVec << " B (" << numElements << " elements)");
 			}
 
 			m_label = label;
@@ -146,7 +146,7 @@ namespace skepu
 		template <typename T>
 		DeviceMemPointer_CL<T>::~DeviceMemPointer_CL()
 		{
-			DEBUG_TEXT_LEVEL1("Dealloc OpenCL, label: " << this->m_label << ", ptr: " << m_deviceDataPointer << ", size: " << (this->m_numElements * sizeof(T)) << " B (" << this->m_numElements << " elements)");
+			SKEPU_DEBUG_TEXT_LEVEL1("Dealloc OpenCL, label: " << this->m_label << ", ptr: " << m_deviceDataPointer << ", size: " << (this->m_numElements * sizeof(T)) << " B (" << this->m_numElements << " elements)");
 			clReleaseMemObject(m_deviceDataPointer);
 		}
 
@@ -173,9 +173,9 @@ namespace skepu
 
 				size_t sizeVec = ((numElements != std::numeric_limits<size_t>::max()) ? numElements : m_numElements) * sizeof(T);
 				cl_int err = clEnqueueCopyBuffer(m_device->getQueue(),m_deviceDataPointer, copyToPointer, srcOffset*sizeof(T), dstOffset*sizeof(T), sizeVec, 0, NULL, NULL);
-				CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
+				SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
 
-				DEBUG_TEXT_LEVEL1("DEVICE_TO_DEVICE OpenCL, size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
+				SKEPU_DEBUG_TEXT_LEVEL1("DEVICE_TO_DEVICE OpenCL, size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
 
 #ifdef SKEPU_MEASURE_TIME_DISTRIBUTION
 #ifdef SKEPU_MEASURE_ONLY_COPY
@@ -209,9 +209,9 @@ template <typename T>
 
 			size_t sizeVec = numElements*sizeof(T);
 			cl_int err = clEnqueueWriteBuffer(m_device->getQueue(), dest_ptr, CL_TRUE, offset*sizeof(T), sizeVec, (void*)src_ptr, 0, NULL, NULL);
-			CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
+			SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
 
-			DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE INTERNAL OpenCL, size " << sizeVec << " B (" << numElements << " elements)");
+			SKEPU_DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE INTERNAL OpenCL, size " << sizeVec << " B (" << numElements << " elements)");
 
 #ifdef SKEPU_MEASURE_TIME_DISTRIBUTION
 #ifdef SKEPU_MEASURE_ONLY_COPY
@@ -253,9 +253,9 @@ template <typename T>
 				err = clEnqueueWriteBuffer(m_device->getQueue(), m_deviceDataPointer, CL_TRUE, 0, sizeVec, m_hostDataPointer, 0, NULL, NULL);
 			else
 				err = clEnqueueWriteBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_TRUE, 0, sizeVec, m_effectiveHostDataPointer, 0, NULL, NULL);
-			CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
+			SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
 
-			DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
+			SKEPU_DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
 			
 			SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, (sizeVec/sizeof(T)), "host-to-device", "OpenCL");
 
@@ -301,9 +301,9 @@ template <typename T>
 					err = clEnqueueReadBuffer(m_device->getQueue(), m_deviceDataPointer, CL_TRUE, 0, sizeVec, (void*)m_hostDataPointer, 0, NULL, NULL);
 				else
 					err = clEnqueueReadBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_TRUE, 0, sizeVec, (void*)m_effectiveHostDataPointer, 0, NULL, NULL);
-				CL_CHECK_ERROR(err, "Error copying data from OpenCL device, size: " << sizeVec);
+				SKEPU_CL_CHECK_ERROR(err, "Error copying data from OpenCL device, size: " << sizeVec);
 
-				DEBUG_TEXT_LEVEL1("DEVICE_TO_HOST OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
+				SKEPU_DEBUG_TEXT_LEVEL1("DEVICE_TO_HOST OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
 
 				SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, (sizeVec/sizeof(T)), "device-to-host", "OpenCL");
 #ifdef SKEPU_MEASURE_TIME_DISTRIBUTION
@@ -330,7 +330,7 @@ template <typename T>
 		{
 			if (condition)
 			{
-				DEBUG_TEXT_LEVEL1("CHANGE_DEVICE_DATA OpenCL");
+				SKEPU_DEBUG_TEXT_LEVEL1("CHANGE_DEVICE_DATA OpenCL");
 				m_deviceDataHasChanged = true;
 				m_initialized = true;
 			}

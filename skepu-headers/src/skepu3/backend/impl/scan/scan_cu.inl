@@ -73,7 +73,7 @@ namespace skepu
 			const int isInclusive = (mode == ScanMode::Inclusive || level > 0) ? 1 : 0;
 			T ret = 0;
 			
-			DEBUG_TEXT_LEVEL1("CUDA Scan: level = " << level << ", size = " << size << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Scan: level = " << level << ", size = " << size << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
 			
 			// Return value used for multi-GPU
 			DeviceMemPointer_CU<T> ret_mem_p(&ret, 1, m_environment->m_devices_CU.at(deviceID));
@@ -156,7 +156,7 @@ namespace skepu
 				const size_t numThreads = this->m_selected_spec->GPUThreads();
 				const size_t numBlocks = std::min(numElements / numThreads + (numElements % numThreads == 0 ? 0:1), this->m_selected_spec->GPUBlocks());
 				
-				DEBUG_TEXT_LEVEL1("CUDA Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
+				SKEPU_DEBUG_TEXT_LEVEL1("CUDA Scan (add device sums): device " << i << ", numElem = " << numElements << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
 				
 				typename OutIterator::device_pointer_type_cu out_mem_p = res.getParent().updateDevice_CU((res + i * numElemPerSlice).getAddress(), numElements, i, AccessMode::ReadWrite);
 				cudaSetDevice(i);
@@ -210,7 +210,7 @@ namespace skepu
 		void Scan<ScanFunc, CUDAScan, CUDAScanUpdate, CUDAScanAdd, CLKernel>
 		::CU(size_t size, OutIterator res, InIterator arg, ScanMode mode, T initial)
 		{
-			DEBUG_TEXT_LEVEL1("CUDA Scan: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Scan: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads() << "\n");
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CU.size());

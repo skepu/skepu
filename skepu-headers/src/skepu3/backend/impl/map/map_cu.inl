@@ -27,7 +27,7 @@ namespace skepu
 			const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), size);
 			const size_t numBlocks = std::max<size_t>(1, std::min( (size / numThreads + (size % numThreads == 0 ? 0:1)), this->m_selected_spec->GPUBlocks()));
 			
-			DEBUG_TEXT_LEVEL1("CUDA Map: numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Map: numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 			
 			// Copies the elements to the device
 			auto outMemP = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU(
@@ -76,7 +76,7 @@ namespace skepu
 		void Map<arity, MapFunc, CUDAKernel, CLKernel>
 		::mapMultiStream_CU(size_t deviceID, size_t startIdx, size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			CHECK_CUDA_ERROR(cudaSetDevice(deviceID));
+			SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(deviceID));
 			size_t numKernels = std::min<size_t>(this->m_environment->m_devices_CU.at(deviceID)->getNoConcurrentKernels(), size);
 			size_t numElemPerSlice = size / numKernels;
 			size_t rest = size % numKernels;
@@ -131,7 +131,7 @@ namespace skepu
 				auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 				
-				DEBUG_TEXT_LEVEL1("CUDA Map: Kernel " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+				SKEPU_DEBUG_TEXT_LEVEL1("CUDA Map: Kernel " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 				
 #ifdef USE_PINNED_MEMORY
 				this->m_cuda_kernel<<<numBlocks, numThreads, 0, this->m_environment->m_devices_CU.at(deviceID)->m_streams[i]>>>
@@ -169,9 +169,9 @@ namespace skepu
 #ifdef USE_PINNED_MEMORY
 			const size_t numElemPerDevice = size / useNumGPU;
 			const size_t deviceRest = size % useNumGPU;
-			size_t numKernels[MAX_GPU_DEVICES];
-			size_t numElemPerStream[MAX_GPU_DEVICES];
-			size_t streamRest[MAX_GPU_DEVICES];
+			size_t numKernels[SKEPU_MAX_GPU_DEVICES];
+			size_t numElemPerStream[SKEPU_MAX_GPU_DEVICES];
+			size_t streamRest[SKEPU_MAX_GPU_DEVICES];
 			size_t maxKernels = 0;
 			
 			auto oArgs = std::forward_as_tuple(get<OI>(std::forward<CallArgs>(args)...)...);
@@ -182,7 +182,7 @@ namespace skepu
 			
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
-				CHECK_CUDA_ERROR(cudaSetDevice(i));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
 				numKernels[i] = std::min<size_t>(this->m_environment->m_devices_CU.at(i)->getNoConcurrentKernels(), numElemPerDevice);
 				maxKernels = std::max(maxKernels, numKernels[i]);
 				
@@ -191,14 +191,14 @@ namespace skepu
 				streamRest[i] = temp % numKernels[i];
 			}
 			
-			typename to_device_pointer_cu<decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent()...))>::type    outMemP[MAX_GPU_DEVICES][maxKernels];
-			typename to_device_pointer_cu<decltype(std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent()...))>::type elwiseMemP[MAX_GPU_DEVICES][maxKernels];
-			typename to_proxy_cu<typename MapFunc::ProxyTags, decltype(std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent()...))>::type             anyMemP[MAX_GPU_DEVICES][maxKernels];
+			typename to_device_pointer_cu<decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent()...))>::type    outMemP[SKEPU_MAX_GPU_DEVICES][maxKernels];
+			typename to_device_pointer_cu<decltype(std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent()...))>::type elwiseMemP[SKEPU_MAX_GPU_DEVICES][maxKernels];
+			typename to_proxy_cu<typename MapFunc::ProxyTags, decltype(std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent()...))>::type             anyMemP[SKEPU_MAX_GPU_DEVICES][maxKernels];
 			
 			// First create CUDA memory if not created already.
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
-				CHECK_CUDA_ERROR(cudaSetDevice(i));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
 				for (size_t j = 0; j < numKernels[i]; ++j)
 				{
 					const size_t numElem = numElemPerStream[i] + ((j == numKernels[i]-1) ? streamRest[i] : 0);
@@ -213,7 +213,7 @@ namespace skepu
 			// First input memory transfer
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
-				CHECK_CUDA_ERROR(cudaSetDevice(i));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
 				for (size_t j = 0; j < numKernels[i]; ++j)
 				{
 					const size_t numElem = numElemPerStream[i] + ((j == numKernels[i]-1) ? streamRest[i] : 0);
@@ -232,7 +232,7 @@ namespace skepu
 			// Kernel executions
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
-				CHECK_CUDA_ERROR(cudaSetDevice(i));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
 				for (size_t j = 0; j < numKernels[i]; ++j)
 				{
 					const size_t numElem = numElemPerStream[i] + ((j == numKernels[i]-1) ? streamRest[i] : 0);
@@ -245,7 +245,7 @@ namespace skepu
 					auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
 					auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 					
-					DEBUG_TEXT_LEVEL1("CUDA Map: Device " << i << ", kernel = " << j << "numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+					SKEPU_DEBUG_TEXT_LEVEL1("CUDA Map: Device " << i << ", kernel = " << j << "numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 					
 					this->m_cuda_kernel<<<numBlocks, numThreads, 0, this->m_environment->m_devices_CU.at(i)->m_streams[j]>>>(
 						std::get<OI>(outMemP[i][j])->getDeviceDataPointer()...,
@@ -281,9 +281,9 @@ namespace skepu
 			auto scArgs = std::forward_as_tuple(get<CI>(std::forward<CallArgs>(args)...)...);
 			static constexpr auto proxy_tags = typename MapFunc::ProxyTags{};
 			
-			typename to_device_pointer_cu<decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent()...))>::type    outMemP[MAX_GPU_DEVICES];
-			typename to_device_pointer_cu<decltype(std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent()...))>::type elwiseMemP[MAX_GPU_DEVICES];
-			typename to_proxy_cu<typename MapFunc::ProxyTags, decltype(std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent()...))>::type             anyMemP[MAX_GPU_DEVICES];
+			typename to_device_pointer_cu<decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent()...))>::type    outMemP[SKEPU_MAX_GPU_DEVICES];
+			typename to_device_pointer_cu<decltype(std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent()...))>::type elwiseMemP[SKEPU_MAX_GPU_DEVICES];
+			typename to_proxy_cu<typename MapFunc::ProxyTags, decltype(std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent()...))>::type             anyMemP[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create CUDA memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -299,13 +299,13 @@ namespace skepu
 			// Fill out argument struct with right information and start threads.
 			for (size_t i = 0; i < numDevices; ++i)
 			{
-				CHECK_CUDA_ERROR(cudaSetDevice(i));
+				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
 				const size_t numElem = numElemPerSlice + ((i == numDevices-1) ? rest : 0);
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 				const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), numElem);
 				const size_t numBlocks = std::max<size_t>(1, std::min( (numElem / numThreads + (numElem % numThreads == 0 ? 0:1)), this->m_selected_spec->GPUBlocks()));
 				
-				DEBUG_TEXT_LEVEL1("CUDA Map: device " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+				SKEPU_DEBUG_TEXT_LEVEL1("CUDA Map: device " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 				
 				outMemP[i] = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU(
 					(std::get<OI>(oArgs) + baseIndex).getAddress(),
@@ -343,7 +343,7 @@ namespace skepu
 				SKEPU_EXPAND(std::get<AI-arity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			}
 			
-			CHECK_CUDA_ERROR(cudaSetDevice(m_environment->m_best_cuda_device_id));
+			SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(m_environment->m_best_cuda_device_id));
 			
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().setValidFlag(false));
 		}
@@ -354,7 +354,7 @@ namespace skepu
 		void Map<arity, MapFunc, CUDAKernel, CLKernel>
 		::CUDA(size_t startIdx, size_t size, pack_indices<OI...> oi, pack_indices<EI...> ei, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("CUDA Map: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Map: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			SKEPU_TRACE_CALL_SCOPE_CU(this->m_environment, this->m_selected_spec->devices(), "Map", this, {size},
 			{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},

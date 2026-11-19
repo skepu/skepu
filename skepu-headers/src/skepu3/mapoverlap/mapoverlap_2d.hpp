@@ -15,13 +15,13 @@ namespace skepu
 		class MapPool2D;
     }
 
-    template<typename Ret, typename... Args, REQUIRES(mapoverlap_dimensionality<Args...>::value == 2)>
+    template<typename Ret, typename... Args, SKEPU_REQUIRES(mapoverlap_dimensionality<Args...>::value == 2)>
 	impl::MapOverlap2D<Ret, Args...> MapOverlapWrapper(std::function<Ret(Args...)> mapo)
 	{
 		return impl::MapOverlap2D<Ret, Args...>(mapo);
 	}
 
-    template<typename Ret, typename... Args, REQUIRES(mapoverlap_dimensionality<Args...>::value == 2)>
+    template<typename Ret, typename... Args, SKEPU_REQUIRES(mapoverlap_dimensionality<Args...>::value == 2)>
 	impl::MapPool2D<Ret, Args...> MapPoolWrapper(std::function<Ret(Args...)> mapo)
 	{
 		return impl::MapPool2D<Ret, Args...>(mapo);
@@ -155,7 +155,7 @@ namespace skepu
 				size_t out_size_i = get<0>(std::forward<CallArgs>(args)...).size_i();
 				size_t out_size_j = get<0>(std::forward<CallArgs>(args)...).size_j();
 
-				DEBUG_TEXT_LEVEL1("Native C++ MapOverlap2D: size = " << out_size_i << " x " << out_size_j);
+				SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapOverlap2D: size = " << out_size_i << " x " << out_size_j);
 
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 
@@ -214,12 +214,12 @@ namespace skepu
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Red)
 				{
-					DEBUG_TEXT_LEVEL1("Red");
+					SKEPU_DEBUG_TEXT_LEVEL1("Red");
 					this->apply(Parity::Odd, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				if (this->m_updateMode == UpdateMode::RedBlack || this->m_updateMode == UpdateMode::Black)
 				{
-					DEBUG_TEXT_LEVEL1("Black");
+					SKEPU_DEBUG_TEXT_LEVEL1("Black");
 					this->apply(Parity::Even, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
 				}
 				return get<0>(std::forward<CallArgs>(args)...);

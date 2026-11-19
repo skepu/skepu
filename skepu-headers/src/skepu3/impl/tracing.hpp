@@ -1001,7 +1001,7 @@ namespace skepu
 		}
 
  		template<typename C
-        //, REQUIRES_VALUE(is_skepu_container<C>)
+        //, SKEPU_REQUIRES_VALUE(is_skepu_container<C>)
         >
 		inline void Tracer::data_snapshot(
 		    C &data
@@ -1046,7 +1046,7 @@ namespace skepu
 		}
 
 		template<template<typename> typename C1, template<typename> typename C2, typename T1, typename T2
-		//, REQUIRES_VALUE(is_skepu_container<C1> && is_skepu_container<C2>)
+		//, SKEPU_REQUIRES_VALUE(is_skepu_container<C1> && is_skepu_container<C2>)
 		>
 		inline void Tracer::virtual_dataset(
 		    std::string const& label,

@@ -368,10 +368,10 @@ namespace skepu
 
 #ifdef SKEPU_CUDA
 //      std::map<std::pair< int, std::pair< T*, size_type > >, device_pointer_type_cu > m_deviceMemPointers_CU;
-		mutable std::map<std::pair< T*, size_type >, device_pointer_type_cu > m_deviceMemPointers_CU[MAX_GPU_DEVICES];
+		mutable std::map<std::pair< T*, size_type >, device_pointer_type_cu > m_deviceMemPointers_CU[SKEPU_MAX_GPU_DEVICES];
 
    /*! This is a temporary list that keeps track of copies that are changed on device but are not synced with host memory... */
-		mutable std::map<std::pair< T*, size_type >, device_pointer_type_cu > m_deviceMemPointers_Modified_CU[MAX_GPU_DEVICES];
+		mutable std::map<std::pair< T*, size_type >, device_pointer_type_cu > m_deviceMemPointers_Modified_CU[SKEPU_MAX_GPU_DEVICES];
 #endif
 
 //-- Private helpers --//

@@ -54,7 +54,7 @@ namespace skepu
 				size_t localHoffset = (this->m_mode == ReduceMode::ColWise) ? baseIndex : 0;
 				size_t localHsize =   (this->m_mode == ReduceMode::ColWise) ? numElem   : Hsize;
 				
-				DEBUG_TEXT_LEVEL1("OpenCL MapPairsReduce: device " << i << ", numElem = " << 0 << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+				SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapPairsReduce: device " << i << ", numElem = " << 0 << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 				
 				// Copies the elements to the device
 				auto outMemP     = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex + startIdx, numElem, device, false)...);
@@ -103,7 +103,7 @@ namespace skepu
 		void MapPairsReduce<Varity, Harity, MapPairsFunc, ReduceFunc, CUDAKernel, CLKernel>
 		::CL(size_t startIdx, size_t Vsize, size_t Hsize, pack_indices<OI...> oi, pack_indices<VEI...> vei, pack_indices<HEI...> hei, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL MapPairsReduce: Vsize = " << Vsize << ", Hsize = " << Hsize << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapPairsReduce: Vsize = " << Vsize << ", Hsize = " << Hsize << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());

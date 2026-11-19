@@ -2,12 +2,12 @@
 
 // Does not depend on the containers
 
-#define REQUIRES(...) std::enable_if_t<(__VA_ARGS__), bool> = 0
-#define REQUIRES_B(...) std::enable_if_t<(__VA_ARGS__), bool>
-#define REQUIRES_VALUE(...) std::enable_if_t<__VA_ARGS__::value, bool> = 0
-#define REQUIRES_DEF(...) std::enable_if_t<(__VA_ARGS__), bool>
+#define SKEPU_REQUIRES(...) std::enable_if_t<(__VA_ARGS__), bool> = 0
+#define SKEPU_REQUIRES_B(...) std::enable_if_t<(__VA_ARGS__), bool>
+#define SKEPU_REQUIRES_VALUE(...) std::enable_if_t<__VA_ARGS__::value, bool> = 0
+#define SKEPU_REQUIRES_DEF(...) std::enable_if_t<(__VA_ARGS__), bool>
 
-#define MAX_SIZE ((size_t)-1)
+#define SKEPU_MAX_SIZE ((size_t)-1)
 
 #define VARIANT_OPENCL(block)
 #define VARIANT_CUDA(block)
@@ -89,8 +89,8 @@ namespace skepu
 	};
 
 
-	#define DEBUG_REG(var) skepu::debug.registerObjectName(&var, #var);
-	#define DEBUG_REG_C(var) skepu::debug.registerObjectName(var.getAddress(), #var);
+	#define SKEPU_DEBUG_REG(var) skepu::debug.registerObjectName(&var, #var);
+	#define SKEPU_DEBUG_REG_C(var) skepu::debug.registerObjectName(var.getAddress(), #var);
 
 	class DebugInfo
 	{

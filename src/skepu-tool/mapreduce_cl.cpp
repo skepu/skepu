@@ -153,10 +153,10 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel_mapreduce = clCreateKernel(program, "{{KERNEL_NAME}}", &err);
-			CL_CHECK_ERROR(err, "Error creating MapReduce kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapReduce kernel '{{KERNEL_NAME}}'");
 
 			cl_kernel kernel_reduce = clCreateKernel(program, "{{KERNEL_NAME}}_ReduceOnly", &err);
-			CL_CHECK_ERROR(err, "Error creating MapReduce kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapReduce kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter, KERNEL_MAPREDUCE, &kernel_mapreduce);
 			kernels(counter, KERNEL_REDUCE,    &kernel_reduce);
@@ -179,7 +179,7 @@ public:
 		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, {{KERNEL_ARGS}} {{SIZE_ARGS}} {{STRIDE_ARGS}} skepu_n, skepu_base);
 		{{LOCAL_ARGS}}
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(skepu_err, "Error launching MapReduce kernel");
+		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapReduce kernel");
 	}
 
 	static void reduceOnly
@@ -196,7 +196,7 @@ public:
 			{{KERNEL_ARGS_REDUCE_ONLY}} skepu_n);
 		{{LOCAL_ARGS_REDUCE_ONLY}}
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(skepu_err, "Error launching MapReduce reduce-only kernel");
+		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapReduce reduce-only kernel");
 	}
 };
 )~~~";

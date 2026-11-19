@@ -2,11 +2,11 @@
 
 #include <skepu3/backend/tuner.h>
 
-#define HYBRID_TUNE_CPU_THREADS 16
-#define HYBRID_MEASURE_REPEATS 5
-#define HYBRID_ARG_NUM_STEPS 10
-#define HYBRID_ARG_SIZE_MIN 1024
-#define HYBRID_ARG_SIZE_MAX (1 << 20)
+#define SKEPU_HYBRID_TUNE_CPU_THREADS 16
+#define SKEPU_HYBRID_MEASURE_REPEATS 5
+#define SKEPU_HYBRID_ARG_NUM_STEPS 10
+#define SKEPU_HYBRID_ARG_SIZE_MIN 1024
+#define SKEPU_HYBRID_ARG_SIZE_MAX (1 << 20)
 
 namespace skepu
 {	
@@ -82,7 +82,7 @@ namespace skepu
 					instance.setBackend(gpuSpec);
 						
 					auto durationGPU = benchmark::basicBenchmark(
-						MEASURE_REPEATS, i,
+						SKEPU_MEASURE_REPEATS, i,
 						[&] (size_t) {
 							instance(
 								std::get<ResultIdx>(resultArg)...,
@@ -117,16 +117,16 @@ namespace skepu
 				bspec.setDevices(numDevices);
 				ExecPlan *plan = new ExecPlan(cpuModel, gpuModel);
 				plan->setCalibrated();
-				plan->add(0, HYBRID_ARG_SIZE_MAX, bspec);
+				plan->add(0, SKEPU_HYBRID_ARG_SIZE_MAX, bspec);
 				
 				instance.setExecPlan(std::move(plan));
 			}
 			
 			
 			template<typename Skeleton>
-			void hybridTune(Skeleton& instance, size_t numThreads = HYBRID_TUNE_CPU_THREADS, size_t numDevices = 1, size_t minSize = HYBRID_ARG_SIZE_MIN, size_t maxSize = HYBRID_ARG_SIZE_MAX, size_t numSteps = HYBRID_ARG_NUM_STEPS)
+			void hybridTune(Skeleton& instance, size_t numThreads = SKEPU_HYBRID_TUNE_CPU_THREADS, size_t numDevices = 1, size_t minSize = SKEPU_HYBRID_ARG_SIZE_MIN, size_t maxSize = SKEPU_HYBRID_ARG_SIZE_MAX, size_t numSteps = SKEPU_HYBRID_ARG_NUM_STEPS)
 			{
-				hybrid_tune_impl(instance, numThreads, numDevices, minSize, maxSize, numSteps, HYBRID_MEASURE_REPEATS,
+				hybrid_tune_impl(instance, numThreads, numDevices, minSize, maxSize, numSteps, SKEPU_HYBRID_MEASURE_REPEATS,
 					std::make_index_sequence<std::tuple_size<typename Skeleton::ResultArg>::value>{},
 					std::make_index_sequence<std::tuple_size<typename Skeleton::ElwiseArgs>::value>{},
 					std::make_index_sequence<std::tuple_size<typename Skeleton::ContainerArgs>::value>{},
@@ -136,7 +136,7 @@ namespace skepu
 #else
 			
 			template<typename S>
-			void hybridTune([[maybe_unused]] S& instance, [[maybe_unused]] size_t numThreads = HYBRID_TUNE_CPU_THREADS, [[maybe_unused]] size_t numDevices = 1, [[maybe_unused]] size_t minSize = HYBRID_ARG_SIZE_MIN, [[maybe_unused]] size_t maxSize = HYBRID_ARG_SIZE_MAX)
+			void hybridTune([[maybe_unused]] S& instance, [[maybe_unused]] size_t numThreads = SKEPU_HYBRID_TUNE_CPU_THREADS, [[maybe_unused]] size_t numDevices = 1, [[maybe_unused]] size_t minSize = SKEPU_HYBRID_ARG_SIZE_MIN, [[maybe_unused]] size_t maxSize = SKEPU_HYBRID_ARG_SIZE_MAX)
 			{
 				// Do nothing
 			}

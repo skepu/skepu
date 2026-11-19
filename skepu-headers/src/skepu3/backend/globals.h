@@ -26,28 +26,28 @@ typedef struct
    double latency_dtd;
 } DevTimingStruct;
 
-#define MAX_EXEC_PLANS 10
+#define SKEPU_MAX_EXEC_PLANS 10
 
-#define MAX_PARAMS 10
+#define SKEPU_MAX_PARAMS 10
 
-#ifndef MAX_DEPTH
-#define MAX_DEPTH 10
+#ifndef SKEPU_MAX_DEPTH
+#define SKEPU_MAX_DEPTH 10
 #endif
 
-#define OVERSAMPLE false
+#define SKEPU_OVERSAMPLE false
 
-#define MAX_PARAMS_MAP 3
+#define SKEPU_MAX_PARAMS_MAP 3
 
 /*!
  * The number of maxmimum devices that can be used in a system.
  * If more devices found, will need to change this number.
  */
-#ifndef MAX_GPU_DEVICES
-#define MAX_GPU_DEVICES 4
+#ifndef SKEPU_MAX_GPU_DEVICES
+#define SKEPU_MAX_GPU_DEVICES 4
 #endif
 
 // based on CUDA programming guide v7.0
-#define MAX_POSSIBLE_CUDA_STREAMS_PER_GPU 32
+#define SKEPU_MAX_POSSIBLE_CUDA_STREAMS_PER_GPU 32
 
 #ifndef SKEPU_NUMGPU
 #define SKEPU_NUMGPU 1
@@ -56,10 +56,10 @@ typedef struct
 #endif
 
 // used when checking shared memory and overlap exceeding that in mapoverlap_cu.inl
-#define SHMEM_SAFITY_BUFFER 30
+#define SKEPU_SHMEM_SAFITY_BUFFER 30
 
 // use it to specify threshold when reduction operation should shift to CPU instead of continuing it on GPU, used in 2D reduction specially.
-#define REDUCE_GPU_THRESHOLD 50
+#define SKEPU_REDUCE_GPU_THRESHOLD 50
 
 // OpenCL additional code that can be supplied in a file. useful when using a custom type with skeletons
 #define OPENCL_SOURCE_FILE_NAME "opencl_datatype_src.cl"

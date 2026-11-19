@@ -86,7 +86,7 @@ public:
 
 #ifdef USE_PINNED_MEMORY
       cudaError_t err;
-      DEBUG_TEXT_LEVEL1("Pinned memory allocation ******\n")
+      SKEPU_DEBUG_TEXT_LEVEL1("Pinned memory allocation ******\n")
 //		err = cudaMallocHost((void **)&p, n * sizeof(T));	// Works before CUDA 4.0
       err = cudaHostAlloc((void **)&p, n * sizeof(T), cudaHostAllocPortable); // For CUDA 4.0
 //		err = cudaHostAlloc((void **)&p, n * sizeof(T)); // For CUDA 4.0
@@ -117,7 +117,7 @@ public:
       }
       else
       {
-         DEBUG_TEXT_LEVEL1("Pinned memory de-allocation Successful ******\n")
+         SKEPU_DEBUG_TEXT_LEVEL1("Pinned memory de-allocation Successful ******\n")
       }
 #else
       std::free(p);

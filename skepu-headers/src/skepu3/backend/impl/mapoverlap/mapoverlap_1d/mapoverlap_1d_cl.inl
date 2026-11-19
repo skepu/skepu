@@ -223,7 +223,7 @@ namespace skepu
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			DEBUG_TEXT_LEVEL1("OpenCL MapOverlap Vector: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapOverlap Vector: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
@@ -253,7 +253,7 @@ namespace skepu
 		::sharedMemAvailable_CL(size_t &numThreads, size_t deviceID)
 		{
 			size_t overlap = (size_t)this->m_overlap[0];
-			size_t maxShMem = this->m_environment->m_devices_CL.at(deviceID)->getSharedMemPerBlock() / sizeof(T) - SHMEM_SAFITY_BUFFER; // little buffer for other usage
+			size_t maxShMem = this->m_environment->m_devices_CL.at(deviceID)->getSharedMemPerBlock() / sizeof(T) - SKEPU_SHMEM_SAFITY_BUFFER; // little buffer for other usage
 			size_t orgThreads = numThreads;
 			
 			numThreads = (numThreads + 2 * overlap < maxShMem) ? numThreads : maxShMem - 2 * overlap;
@@ -483,8 +483,8 @@ namespace skepu
 				}
 			}
 			
-			DeviceMemPointer_CL<T> *in_mem_p[MAX_GPU_DEVICES], *wrap_mem_p[MAX_GPU_DEVICES];
-			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, 0, false)...)) outMemP[MAX_GPU_DEVICES];
+			DeviceMemPointer_CL<T> *in_mem_p[SKEPU_MAX_GPU_DEVICES], *wrap_mem_p[SKEPU_MAX_GPU_DEVICES];
+			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, 0, false)...)) outMemP[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create OpenCL memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -574,7 +574,7 @@ namespace skepu
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			DEBUG_TEXT_LEVEL1("OpenCL MapOverlap 1D Matrix: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapOverlap 1D Matrix: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
@@ -751,12 +751,12 @@ namespace skepu
 				}
 			}
 			
-			DeviceMemPointer_CL<T> *in_mem_p[MAX_GPU_DEVICES];
-			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, 0, false)...)) outMemP[MAX_GPU_DEVICES];
-			DeviceMemPointer_CL<T> *wrapStartDev_mem_p[MAX_GPU_DEVICES], *wrapEndDev_mem_p[MAX_GPU_DEVICES];
+			DeviceMemPointer_CL<T> *in_mem_p[SKEPU_MAX_GPU_DEVICES];
+			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, 0, false)...)) outMemP[SKEPU_MAX_GPU_DEVICES];
+			DeviceMemPointer_CL<T> *wrapStartDev_mem_p[SKEPU_MAX_GPU_DEVICES], *wrapEndDev_mem_p[SKEPU_MAX_GPU_DEVICES];
 			
-			size_t trdsize[MAX_GPU_DEVICES];
-			size_t blocksPerCol[MAX_GPU_DEVICES];
+			size_t trdsize[SKEPU_MAX_GPU_DEVICES];
+			size_t blocksPerCol[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create OpenCL memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -793,7 +793,7 @@ namespace skepu
 				wrapEndDev_mem_p[i] = new DeviceMemPointer_CL<T>(&wrapEndDev[0], &wrapEndDev[0], wrapEndDev.size(), device);
 			}
 			
-			int _deviceType[MAX_GPU_DEVICES];
+			int _deviceType[SKEPU_MAX_GPU_DEVICES];
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			
@@ -904,7 +904,7 @@ namespace skepu
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			DEBUG_TEXT_LEVEL1("OpenCL MapOverlap 1D Matrix: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapOverlap 1D Matrix: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());

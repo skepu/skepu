@@ -184,20 +184,20 @@ namespace skepu
 #endif
 				ExecPlan *plan = new ExecPlan();
 				plan->setCalibrated();
-				plan->add(1, MAX_SIZE, bspec);
+				plan->add(1, SKEPU_MAX_SIZE, bspec);
 				setExecPlan(plan);
 			*/
 			}
 
 
 #ifdef SKEPU_TRACING
-			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
+			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
 			UniqueIdentifier::ID randomID()
 			{
 				return this->prng().getObjectID();
 			}
 
-			template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
+			template<size_t randomCount, SKEPU_REQUIRES(randomCount == SKEPU_NO_RANDOM)>
 			UniqueIdentifier::ID randomID()
 			{
 				return UniqueIdentifier::null();
@@ -206,13 +206,13 @@ namespace skepu
 
 #ifdef SKEPU_OPENCL
 
-			template<size_t randomCount, REQUIRES(randomCount != SKEPU_NO_RANDOM)>
+			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
 			skepu::Vector<RandomForCL> prepareRandom_CL(size_t size, size_t copies, size_t atomic_size = 1)
 			{
 				return this->prng().template asRandom_CL<randomCount>(size, copies, atomic_size);
 			}
 
-			template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
+			template<size_t randomCount, SKEPU_REQUIRES(randomCount == SKEPU_NO_RANDOM)>
 			PRNG::Placeholder prepareRandom_CL(size_t size = 0, size_t copies = 0, size_t atomic_size = 0)
 			{
 				return {};

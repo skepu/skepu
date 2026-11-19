@@ -11,7 +11,7 @@ namespace skepu
 		void MapPool1D<MapFunc, CUDAKernel, CLKernel>
 		::CUDA(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("CUDA MapPool1D: size = " << size << ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapPool1D: size = " << size << ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			SKEPU_TRACE_CALL_SCOPE_CU(this->m_environment, 1, "MapPool 1D", this, {size},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 				{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},

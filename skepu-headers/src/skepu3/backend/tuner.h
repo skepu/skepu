@@ -2,10 +2,10 @@
 
 #include <skepu-lib/benchmark.hpp>
 
-#define MEASURE_REPEATS 9
-#define ARG_SIZE_STEP_FACTOR 4
-#define ARG_SIZE_MIN 16
-#define ARG_SIZE_MAX (1 << 18)
+#define SKEPU_MEASURE_REPEATS 9
+#define SKEPU_ARG_SIZE_STEP_FACTOR 4
+#define SKEPU_ARG_SIZE_MIN 16
+#define SKEPU_ARG_SIZE_MAX (1 << 18)
 
 namespace skepu
 {	
@@ -83,7 +83,7 @@ namespace skepu
 						instance.setBackend(spec);
 						
 						auto duration = benchmark::basicBenchmark(
-							MEASURE_REPEATS, i,
+							SKEPU_MEASURE_REPEATS, i,
 							[&] (size_t) {
 								instance(
 									std::get<ResultIdx>(resultArg)...,
@@ -116,9 +116,9 @@ namespace skepu
 			
 			
 			template<typename Skeleton>
-			void tune(Skeleton& instance, size_t maxSize = ARG_SIZE_MAX)
+			void tune(Skeleton& instance, size_t maxSize = SKEPU_ARG_SIZE_MAX)
 			{
-				tune_impl(instance, ARG_SIZE_MIN, maxSize, ARG_SIZE_STEP_FACTOR, MEASURE_REPEATS,
+				tune_impl(instance, SKEPU_ARG_SIZE_MIN, maxSize, SKEPU_ARG_SIZE_STEP_FACTOR, SKEPU_MEASURE_REPEATS,
 					std::make_index_sequence<std::tuple_size<typename Skeleton::ResultArg>::value>{},
 					std::make_index_sequence<std::tuple_size<typename Skeleton::ElwiseArgs>::value>{},
 					std::make_index_sequence<std::tuple_size<typename Skeleton::ContainerArgs>::value>{},

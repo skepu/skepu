@@ -23,12 +23,12 @@ namespace skepu
 			const size_t gpuVSize = Vsize - cpuVSize;
 			size_t nthr = this->m_selected_spec->CPUThreads();
 
-			DEBUG_TEXT_LEVEL1("Hybrid MapPairs: hsize = " << Hsize << ", vsize = " << Vsize << " CPU Vsize partition: " << (100.0f*cpuPartitionSize) << "%");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapPairs: hsize = " << Hsize << ", vsize = " << Vsize << " CPU Vsize partition: " << (100.0f*cpuPartitionSize) << "%");
 			
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if (gpuVSize < 32) // Not smaller than a warp (=32 threads)
 			{
-				DEBUG_TEXT_LEVEL1("Hybrid MapPairs: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapPairs: Too small GPU size, fall back to CPU-only.");
 				this->OMP(Vsize, Hsize, oi, vei, hei, ai, ci, std::forward<CallArgs>(args)...);
 				return;
 			}

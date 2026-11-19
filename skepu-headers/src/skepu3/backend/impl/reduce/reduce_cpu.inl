@@ -14,7 +14,7 @@ namespace skepu
 		void Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::CPU(Vector<T> &res, Matrix<T>& arg)
 		{
-			DEBUG_TEXT_LEVEL1("CPU Reduce (Matrix 1D): rows = " << arg.total_rows() << ", cols = " << arg.total_cols() << "\n");
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU Reduce (Matrix 1D): rows = " << arg.total_rows() << ", cols = " << arg.total_cols() << "\n");
 			
 			const size_t rows = arg.total_rows();
 			const size_t cols = arg.total_cols();
@@ -43,7 +43,7 @@ namespace skepu
 		Scalar<typename ReduceFunc::Ret> Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::CPU(size_t size, T &res, Iterator arg)
 		{
-			DEBUG_TEXT_LEVEL1("CPU Reduce (1D): size = " << size << "\n");
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU Reduce (1D): size = " << size << "\n");
 
 			// Make sure we are properly synched with device data
 			arg.getParent().updateHost();
@@ -71,7 +71,7 @@ namespace skepu
 			const size_t rows = arg.total_rows();
 			const size_t cols = arg.total_cols();
 			
-			DEBUG_TEXT_LEVEL1("CPU Reduce (2D): rows = " << rows << ", cols = " << cols << "\n");
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU Reduce (2D): rows = " << rows << ", cols = " << cols << "\n");
 			
 			// Make sure we are properly synched with device data
 			arg.updateHost();

@@ -5,7 +5,7 @@
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_ML_HPP;
 
 #define SKEPU_DNN_NO_PRETRAINED_PARAMS "NO PRETRAINED PARAMS"
-#define DNN_CONST /*const&*/
+#define SKEPU_DNN_CONST /*const&*/
 
 #include <skepu>
 #include <skepu-lib/io.hpp>

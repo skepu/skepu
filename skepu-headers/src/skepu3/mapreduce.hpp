@@ -64,7 +64,7 @@ namespace skepu
 		template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 		RetType apply(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("Native C++ MapReduce: size = " << size);
+			SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapReduce: size = " << size);
 
 			auto elwise = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[EI])...);
 
@@ -93,7 +93,7 @@ namespace skepu
 		RetType zero_apply(pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
 			size_t size = this->default_size_i;
-			DEBUG_TEXT_LEVEL1("Native C++ MapReduce: size = " << size);
+			SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapReduce: size = " << size);
 
 			if (defaultDim::value >= 2) size *= this->default_size_j;
 			if (defaultDim::value >= 3) size *= this->default_size_k;
@@ -163,7 +163,7 @@ namespace skepu
 		}
 
 		// With sparse input(s): the mapped entries of each row are reduced, to an element of the output Vector for each row
-		template<typename R, typename S, typename... CallArgs, REQUIRES(InArity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1)>
+		template<typename R, typename S, typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1)>
 		Vector<R> &operator()(Vector<R> &out, SparseMatrix<S> &arg1, CallArgs&&... args)
 		{
 			if (this->m_reduce_mode != ReduceMode::RowWise)
@@ -206,7 +206,7 @@ namespace skepu
 		}
 
 		// For first elwise argument as container
-		template<typename... CallArgs, REQUIRES(InArity > 0 && sizeof...(CallArgs) == numArgs)>
+		template<typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) == numArgs)>
 		RetType operator()(CallArgs&&... args)
 		{
 			auto sparse_guard = sparse_prepare<0, InArity>(this->m_sparse_policy, this->m_implicit_zero, args...);
@@ -218,7 +218,7 @@ namespace skepu
 		}
 
 		// For first elwise argument as iterator
-		template<typename Iterator, typename... CallArgs, REQUIRES(sizeof...(CallArgs) + 1 == numArgs)>
+		template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(sizeof...(CallArgs) + 1 == numArgs)>
 		RetType operator()(Iterator arg1, Iterator arg1_end, CallArgs&&... args)
 		{
 			return apply(
@@ -229,7 +229,7 @@ namespace skepu
 		}
 
 		// For no elwise arguments
-		template<typename... CallArgs, REQUIRES(InArity == 0 && sizeof...(CallArgs) == numArgs)>
+		template<typename... CallArgs, SKEPU_REQUIRES(InArity == 0 && sizeof...(CallArgs) == numArgs)>
 		RetType operator()(CallArgs&&... args)
 		{
 			return this->zero_apply(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);

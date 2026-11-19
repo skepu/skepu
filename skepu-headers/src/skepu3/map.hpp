@@ -57,7 +57,7 @@ namespace skepu
 		template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 		void apply(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("Native C++ Map: size = " << size);
+			SKEPU_DEBUG_TEXT_LEVEL1("Native C++ Map: size = " << size);
 
 			auto out = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[OI])...);
 			[[maybe_unused]] auto in  = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[EI])...);
@@ -99,7 +99,7 @@ namespace skepu
 			return get<0>(std::forward<CallArgs>(args)...);
 		}
 
-		template<typename Iterator, typename... CallArgs, REQUIRES_VALUE(is_skepu_iterator<Iterator, Ret>)>
+		template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES_VALUE(is_skepu_iterator<Iterator, Ret>)>
 		Iterator operator()(Iterator res, Iterator res_end, CallArgs&&... args)
 		{
 			static_assert(sizeof...(CallArgs) == numArgs-1, "Number of arguments not matching Map function");

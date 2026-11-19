@@ -152,7 +152,7 @@ TEST_CASE("startval: Initial values in a reduction with two user functions")
 
 auto test_sum_sum = skepu::Reduce([](int lhs, int rhs) -> int { return lhs + rhs; }, [](int lhs, int rhs) -> int { return lhs + rhs; });
 
-// More rows than REDUCE_GPU_THRESHOLD: the results of the rows are reduced on a GPU
+// More rows than SKEPU_REDUCE_GPU_THRESHOLD: the results of the rows are reduced on a GPU
 TEST_CASE("startval: Initial values in a reduction of many rows")
 {
 	skepu::Matrix<int> m(100, 3, 1);

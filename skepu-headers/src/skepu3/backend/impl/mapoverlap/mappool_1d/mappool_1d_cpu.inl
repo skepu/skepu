@@ -7,7 +7,7 @@ namespace skepu
 		void MapPool1D<MapFunc, CUDAKernel, CLKernel>
 		::CPU(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("CPU MapPool1D: size = " << size);
+			SKEPU_DEBUG_TEXT_LEVEL1("CPU MapPool1D: size = " << size);
 
 			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-1-outArity])));

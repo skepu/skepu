@@ -15,7 +15,7 @@ namespace skepu
 		void Map<arity, MapFunc, CUDAKernel, CLKernel>
 		::OMP(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("OpenMP Map: label = '" << this->getLabel() << "' size = " << size << " threads = " << omp_get_max_threads());
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenMP Map: label = '" << this->getLabel() << "' size = " << size << " threads = " << omp_get_max_threads());
 
 			// Sync with device data
 			SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateHost());

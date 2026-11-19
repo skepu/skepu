@@ -479,16 +479,16 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel_vector = clCreateKernel(program, "{{KERNEL_NAME}}_Vector", &err);
-			CL_CHECK_ERROR(err, "Error creating MapOverlap 1D vector kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapOverlap 1D vector kernel '{{KERNEL_NAME}}'");
 
 			cl_kernel kernel_matrix_row = clCreateKernel(program, "{{KERNEL_NAME}}_MatRowWise", &err);
-			CL_CHECK_ERROR(err, "Error creating MapOverlap 1D matrix row-wise kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapOverlap 1D matrix row-wise kernel '{{KERNEL_NAME}}'");
 
 			cl_kernel kernel_matrix_col = clCreateKernel(program, "{{KERNEL_NAME}}_MatColWise", &err);
-			CL_CHECK_ERROR(err, "Error creating MapOverlap 1D matrix col-wise kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapOverlap 1D matrix col-wise kernel '{{KERNEL_NAME}}'");
 
 			cl_kernel kernel_matrix_col_multi = clCreateKernel(program, "{{KERNEL_NAME}}_MatColWiseMulti", &err);
-			CL_CHECK_ERROR(err, "Error creating MapOverlap 1D matrix col-wise multi kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapOverlap 1D matrix col-wise multi kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter, KERNEL_VECTOR,           &kernel_vector);
 			kernels(counter, KERNEL_MATRIX_ROW,       &kernel_matrix_row);
@@ -516,7 +516,7 @@ public:
 			skepu_wrap->getDeviceDataPointer(), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, skepu_index_origin, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 9, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching MapOverlap 1D vector kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D vector kernel");
 	}
 
 	{{TEMPLATE_HEADER}}
@@ -535,7 +535,7 @@ public:
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 10, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix row-wise kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix row-wise kernel");
 	}
 
 	{{TEMPLATE_HEADER}}
@@ -555,7 +555,7 @@ public:
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 12, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix col-wise kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix col-wise kernel");
 	}
 
 	{{TEMPLATE_HEADER}}
@@ -575,7 +575,7 @@ public:
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 13, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix col-wise multi kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix col-wise multi kernel");
 	}
 };
 )~~~";
@@ -802,7 +802,7 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel = clCreateKernel(program, "{{KERNEL_NAME}}", &err);
-			CL_CHECK_ERROR(err, "Error creating MapOverlap 2D kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapOverlap 2D kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter++, &kernel);
 		}
@@ -831,7 +831,7 @@ public:
 		clSetKernelArg(kernels(deviceID), {{KERNEL_ARG_COUNT}} + 16, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernels(deviceID), 2, NULL, globalSize, localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(err, "Error launching MapOverlap 2D kernel");
+		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 2D kernel");
 	}
 };
 )~~~";
@@ -1113,7 +1113,7 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel = clCreateKernel(program, "{{KERNEL_NAME}}", &err);
-			CL_CHECK_ERROR(err, "Error creating MapOverlap 3D kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapOverlap 3D kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter++, &kernel);
 		}
@@ -1148,7 +1148,7 @@ public:
 		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 21, skepu_sharedMemSize, NULL);
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
 			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, NULL);
-		CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 3D kernel");
+		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 3D kernel");
 	}
 };
 )~~~";
@@ -1476,7 +1476,7 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel = clCreateKernel(program, "{{KERNEL_NAME}}", &err);
-			CL_CHECK_ERROR(err, "Error creating MapOverlap 4D kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapOverlap 4D kernel '{{KERNEL_NAME}}'");
 
 			kernels(counter++, &kernel);
 		}
@@ -1513,7 +1513,7 @@ public:
 		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 28, skepu_sharedMemSize, NULL);
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
 			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, event);
-		CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 4D kernel");
+		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 4D kernel");
 	}
 };
 )~~~";

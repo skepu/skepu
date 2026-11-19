@@ -58,7 +58,7 @@ public:
 			cl_int err;
 			cl_program program = skepu::backend::cl_helpers::buildProgram(device, source);
 			cl_kernel kernel = clCreateKernel(program, "{{KERNEL_NAME}}", &err);
-			CL_CHECK_ERROR(err, "Error creating MapPool kernel '{{KERNEL_NAME}}'");
+			SKEPU_CL_CHECK_ERROR(err, "Error creating MapPool kernel '{{KERNEL_NAME}}'");
 
 			skepu_kernels(counter++, &kernel);
 		}
@@ -76,7 +76,7 @@ public:
 	{
 		skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} {{SIZE_ARGS}} skepu_n, skepu_base, skepu_pool_size, skepu_pool_step);
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernels(skepu_deviceID), 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, event);
-		CL_CHECK_ERROR(skepu_err, "Error launching MapPool kernel");
+		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapPool kernel");
 	}
 };
 )~~~";

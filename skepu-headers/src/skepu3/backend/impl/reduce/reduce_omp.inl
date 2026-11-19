@@ -21,7 +21,7 @@ namespace skepu
 			const size_t rows = arg.total_rows();
 			const size_t cols = arg.total_cols();
 			
-			DEBUG_TEXT_LEVEL1("OpenMP Reduce (Matrix 1D): rows = " << rows << ", cols = " << cols << "\n");
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenMP Reduce (Matrix 1D): rows = " << rows << ", cols = " << cols << "\n");
 			
 			// Make sure we are properly synched with device data
 			arg.updateHost();
@@ -52,7 +52,7 @@ namespace skepu
 		Scalar<typename ReduceFunc::Ret> Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::OMP(size_t size, T &res, Iterator arg)
 		{
-			DEBUG_TEXT_LEVEL1("OpenMP Reduce (Vector): size = " << size << "\n");
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenMP Reduce (Vector): size = " << size << "\n");
 			
 			// Make sure we are properly synched with device data
 			arg.getParent().updateHost();
@@ -96,7 +96,7 @@ namespace skepu
 			const size_t cols = arg.total_cols();
 			const size_t size = rows * cols;
 			
-			DEBUG_TEXT_LEVEL1("OpenMP Reduce (Matrix 2D): rows = " << rows << ", cols = " << cols << "\n");
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenMP Reduce (Matrix 2D): rows = " << rows << ", cols = " << cols << "\n");
 		
 			// Make sure we are properly synched with device data
 			arg.updateHost();

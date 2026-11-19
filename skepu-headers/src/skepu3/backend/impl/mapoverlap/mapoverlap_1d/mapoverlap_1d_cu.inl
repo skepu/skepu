@@ -70,7 +70,7 @@ namespace skepu
 			if (numThreads<overlap)
 				SKEPU_ERROR("Overlap is higher than maximum threads available. MapOverlap Aborted!!!\n");
 			
-			size_t maxShMem = this->m_environment->m_devices_CU.at(deviceID)->getSharedMemPerBlock() / sizeof(T) - SHMEM_SAFITY_BUFFER; // little buffer for other usage
+			size_t maxShMem = this->m_environment->m_devices_CU.at(deviceID)->getSharedMemPerBlock() / sizeof(T) - SKEPU_SHMEM_SAFITY_BUFFER; // little buffer for other usage
 			size_t orgThreads = numThreads;
 			numThreads = (numThreads + 2 * overlap < maxShMem) ? numThreads : maxShMem - 2 * overlap;
 			
@@ -98,7 +98,7 @@ namespace skepu
 				this->template prepareRandom<MapOverlapFunc::randomCount>(out_numelements - computed);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 			
-			DEBUG_TEXT_LEVEL1("CUDA MapOverlap kernel: size = " << numElem << ", one device, numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapOverlap kernel: size = " << numElem << ", one device, numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 			
 #ifdef USE_PINNED_MEMORY
 			this->m_cuda_kernel<<<numBlocks, numThreads, sharedMemSize, (this->m_environment->m_devices_CU.at(deviceID)->m_streams[0])>>>
@@ -138,7 +138,7 @@ namespace skepu
 		void MapOverlap1D<MapOverlapFunc, CUDAKernel, C2, C3, C4, CLKernel>
 		::mapOverlapNumDevices_CU(size_t numDevices, size_t startIdx, Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
-			DEBUG_TEXT_LEVEL1("MAPOVERLAP CUDA\n")
+			SKEPU_DEBUG_TEXT_LEVEL1("MAPOVERLAP CUDA\n")
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 			
@@ -168,14 +168,14 @@ namespace skepu
 				}
 			}
 			
-			DeviceMemPointer_CU<T> *in_mem_p[MAX_GPU_DEVICES];
-			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, AccessMode::None)...)) out_mem_p[MAX_GPU_DEVICES];
-			DeviceMemPointer_CU<T> *wrap_mem_p[MAX_GPU_DEVICES];
+			DeviceMemPointer_CU<T> *in_mem_p[SKEPU_MAX_GPU_DEVICES];
+			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, AccessMode::None)...)) out_mem_p[SKEPU_MAX_GPU_DEVICES];
+			DeviceMemPointer_CU<T> *wrap_mem_p[SKEPU_MAX_GPU_DEVICES];
 			
-			size_t numBlocks[MAX_GPU_DEVICES];
-			size_t numThreads[MAX_GPU_DEVICES];
-			size_t n[MAX_GPU_DEVICES];
-			size_t out_offset[MAX_GPU_DEVICES];
+			size_t numBlocks[SKEPU_MAX_GPU_DEVICES];
+			size_t numThreads[SKEPU_MAX_GPU_DEVICES];
+			size_t n[SKEPU_MAX_GPU_DEVICES];
+			size_t out_offset[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create CUDA memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -199,7 +199,7 @@ namespace skepu
 				if (numThreads[i]<overlap)
 					SKEPU_ERROR("Overlap is higher than maximum threads available. MapOverlap Aborted");
 				
-				size_t maxShMem = this->m_environment->m_devices_CU.at(i)->getSharedMemPerBlock() / sizeof(T) - SHMEM_SAFITY_BUFFER; // little buffer for other usage
+				size_t maxShMem = this->m_environment->m_devices_CU.at(i)->getSharedMemPerBlock() / sizeof(T) - SKEPU_SHMEM_SAFITY_BUFFER; // little buffer for other usage
 				size_t orgThreads = numThreads[i];
 				numThreads[i] = (numThreads[i] + 2 * overlap < maxShMem) ? numThreads[i] : maxShMem - 2 * overlap;
 				
@@ -284,7 +284,7 @@ namespace skepu
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			DEBUG_TEXT_LEVEL1("CUDA MapOverlap 1D Vector: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapOverlap 1D Vector: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			SKEPU_TRACE_CALL_SCOPE_CU(this->m_environment, this->m_selected_spec->devices(), "MapOverlap 1D", this, {arg.size() - startIdx},
 			{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -321,7 +321,7 @@ namespace skepu
 		::sharedMemAvailable_CU(size_t &numThreads, size_t deviceID)
 		{
 			const size_t overlap = (size_t)this->m_overlap[0];
-			const size_t maxShMem = this->m_environment->m_devices_CU.at(deviceID)->getSharedMemPerBlock() / sizeof(T) - SHMEM_SAFITY_BUFFER;
+			const size_t maxShMem = this->m_environment->m_devices_CU.at(deviceID)->getSharedMemPerBlock() / sizeof(T) - SKEPU_SHMEM_SAFITY_BUFFER;
 			size_t orgThreads = numThreads;
 			numThreads = (numThreads + 2 * overlap < maxShMem) ? numThreads : maxShMem - 2 * overlap;
 			
@@ -400,7 +400,7 @@ namespace skepu
 			size_t numBlocks = std::max<size_t>(1, std::min(blocksPerCol * numCols, this->m_selected_spec->GPUBlocks()));
 			size_t sharedMemSize = sizeof(T) * (numThreads + 2 * overlap);
 			
-			DEBUG_TEXT_LEVEL1("CUDA MapOverlap Single: numBlocks = " << numBlocks << ", numThreads = " << numThreads);
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapOverlap Single: numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 			
 			// Copy elements to device and allocate output memory.
 			auto in_mem_p = arg.updateDevice_CU(arg.getAddress(), n, deviceID, AccessMode::Read, false);
@@ -486,13 +486,13 @@ namespace skepu
 				}
 			}
 			
-			DeviceMemPointer_CU<T> *in_mem_p[MAX_GPU_DEVICES];
-			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, AccessMode::None, false)...)) out_mem_p[MAX_GPU_DEVICES];
-			DeviceMemPointer_CU<T> *wrapStartDev_mem_p[MAX_GPU_DEVICES];
-			DeviceMemPointer_CU<T> *wrapEndDev_mem_p[MAX_GPU_DEVICES];
+			DeviceMemPointer_CU<T> *in_mem_p[SKEPU_MAX_GPU_DEVICES];
+			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, AccessMode::None, false)...)) out_mem_p[SKEPU_MAX_GPU_DEVICES];
+			DeviceMemPointer_CU<T> *wrapStartDev_mem_p[SKEPU_MAX_GPU_DEVICES];
+			DeviceMemPointer_CU<T> *wrapEndDev_mem_p[SKEPU_MAX_GPU_DEVICES];
 			
-			size_t trdsize[MAX_GPU_DEVICES];
-			size_t blocksPerCol[MAX_GPU_DEVICES];
+			size_t trdsize[SKEPU_MAX_GPU_DEVICES];
+			size_t blocksPerCol[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create CUDA memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -628,7 +628,7 @@ namespace skepu
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			DEBUG_TEXT_LEVEL1("CUDA MapOverlap 1D Matrix Col-wise: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapOverlap 1D Matrix Col-wise: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			SKEPU_TRACE_CALL_SCOPE_CU(this->m_environment, this->m_selected_spec->devices(), "MapOverlap ColWise", this, {arg.total_rows(), numcols},
 			{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -786,9 +786,9 @@ namespace skepu
 			
 			size_t numThreads = trdsize; //std::min(maxThreads, rowWidth);
 			
-			DeviceMemPointer_CU<T> *in_mem_p[MAX_GPU_DEVICES];
-			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, AccessMode::None, false)...)) out_mem_p[MAX_GPU_DEVICES];
-			DeviceMemPointer_CU<T> *wrap_mem_p[MAX_GPU_DEVICES];
+			DeviceMemPointer_CU<T> *in_mem_p[SKEPU_MAX_GPU_DEVICES];
+			decltype(std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress(), 0, 0, AccessMode::None, false)...)) out_mem_p[SKEPU_MAX_GPU_DEVICES];
+			DeviceMemPointer_CU<T> *wrap_mem_p[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create CUDA memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -867,7 +867,7 @@ namespace skepu
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			DEBUG_TEXT_LEVEL1("CUDA MapOverlap 1D Matrix Row-wise: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapOverlap 1D Matrix Row-wise: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			SKEPU_TRACE_CALL_SCOPE_CU(this->m_environment, this->m_selected_spec->devices(), "MapOverlap RowWise", this, {numrows, arg.total_cols()},
 			{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},

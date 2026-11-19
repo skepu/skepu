@@ -22,7 +22,7 @@ namespace skepu
 			const float cpuPartitionSize = this->m_selected_spec->CPUPartitionRatio();
 			size_t nthr = this->m_selected_spec->CPUThreads();
 			
-			DEBUG_TEXT_LEVEL1("Hybrid MapPairsReduce: hsize = " << Hsize << ", vsize = " << Vsize << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapPairsReduce: hsize = " << Hsize << ", vsize = " << Vsize << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
 			
 			// Used with mode RowWise
 			const size_t cpuVSize = cpuPartitionSize * Vsize;
@@ -36,7 +36,7 @@ namespace skepu
 			if ((this->m_mode == ReduceMode::RowWise && gpuVSize < 32)
 			 || (this->m_mode == ReduceMode::ColWise && gpuHSize < 32)) // Not smaller than a warp (=32 threads)
 			{
-				DEBUG_TEXT_LEVEL1("Hybrid MapPairsReduce: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapPairsReduce: Too small GPU size, fall back to CPU-only.");
 				this->OMP(Vsize, Hsize, oi, vei, hei, ai, ci, std::forward<CallArgs>(args)...);
 				return;
 			}

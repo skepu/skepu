@@ -308,9 +308,9 @@ namespace skepu
 #ifdef SKEPU_OPENMP
 			if (type == Backend::Type::OpenMP || type == Backend::Type::Hybrid)
 			{
-				DEBUG_TEXT_LEVEL1("Setting OpenMP scheduling mode to " << this->m_openmp_scheduling_mode << " with chunk size " << this->m_openmp_chunk_size);
+				SKEPU_DEBUG_TEXT_LEVEL1("Setting OpenMP scheduling mode to " << this->m_openmp_scheduling_mode << " with chunk size " << this->m_openmp_chunk_size);
 				omp_set_schedule(Backend::convertSchedulingToOpenMP(this->m_openmp_scheduling_mode), this->m_openmp_chunk_size);
-				DEBUG_TEXT_LEVEL1("Setting OpenMP thread count to " << this->CPUThreads());
+				SKEPU_DEBUG_TEXT_LEVEL1("Setting OpenMP thread count to " << this->CPUThreads());
 				omp_set_num_threads(this->CPUThreads());
 			}
 #endif

@@ -23,7 +23,7 @@ namespace skepu
 		template<typename T, typename Kernel>
 		void ExecuteReduceOnADevice(size_t deviceID, Kernel kernel, size_t size, size_t numThreads, size_t numBlocks, cl_mem inP, cl_mem outP)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL Reduce (two-phase kernel): size = " << size << ", numThreads = " << numThreads << ", numBlocks = " << numBlocks);
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Reduce (two-phase kernel): size = " << size << ", numThreads = " << numThreads << ", numBlocks = " << numBlocks);
 			
 			const size_t globalWorkSize = numBlocks * numThreads;
 			const size_t sharedMemSize = (numThreads <= 32) ? 2 * numThreads * sizeof(T) : numThreads * sizeof(T);
@@ -106,8 +106,8 @@ namespace skepu
 			const size_t numRowsPerSlice = rows / numDevices;
 			const size_t restRows = rows % numDevices;
 			
-			typename Matrix<T>::device_pointer_type_cl inMemP[MAX_GPU_DEVICES];
-			cl_mem deviceMemPointers[MAX_GPU_DEVICES];
+			typename Matrix<T>::device_pointer_type_cl inMemP[SKEPU_MAX_GPU_DEVICES];
+			cl_mem deviceMemPointers[SKEPU_MAX_GPU_DEVICES];
 			
 			// Setup parameters
 			size_t numThreads, numBlocks;
@@ -189,7 +189,7 @@ namespace skepu
 		void Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::CL(VectorIterator<T> &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL Reduce (Matrix 1D): rows = " << numRows << ", cols = " << arg.getParent().total_cols()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Reduce (Matrix 1D): rows = " << numRows << ", cols = " << arg.getParent().total_cols()
 				<< ", maxDevices = " << this->m_selected_spec->devices() << ", maxBlocks = " << this->m_selected_spec->GPUBlocks()
 				<< ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
@@ -255,12 +255,12 @@ namespace skepu
 			const size_t numElemPerSlice = size / numDevices;
 			const size_t rest = size % numDevices;
 			
-			T result[MAX_GPU_DEVICES];
+			T result[SKEPU_MAX_GPU_DEVICES];
 			std::vector<DeviceMemPointer_CL<T>*> outMemP(numDevices);
 			
 			// Setup parameters
-			size_t numThreads[MAX_GPU_DEVICES];
-			size_t numBlocks[MAX_GPU_DEVICES];
+			size_t numThreads[SKEPU_MAX_GPU_DEVICES];
+			size_t numBlocks[SKEPU_MAX_GPU_DEVICES];
 			
 			// First create OpenCL memory if not created already.
 			for (size_t i = 0; i < numDevices; ++i)
@@ -318,7 +318,7 @@ namespace skepu
 		Scalar<typename ReduceFunc::Ret> Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::CL(size_t size, T &res, Iterator arg)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL Reduce: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Reduce: size = " << size << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
@@ -395,7 +395,7 @@ namespace skepu
 			this->applyRowStart(tempResult);
 			
 			// Do column-wise reduction, if sufficient work then do on GPU
-			if (rows > REDUCE_GPU_THRESHOLD)
+			if (rows > SKEPU_REDUCE_GPU_THRESHOLD)
 			{
 				clFinish(device->getQueue());
 				
@@ -446,8 +446,8 @@ namespace skepu
 			const size_t numRowsPerSlice = rows / numDevices;
 			const size_t restRows = rows % numDevices;
 			
-			typename Matrix<T>::device_pointer_type_cl in_mem_p[MAX_GPU_DEVICES];
-			cl_mem deviceMemPointers[MAX_GPU_DEVICES];
+			typename Matrix<T>::device_pointer_type_cl in_mem_p[SKEPU_MAX_GPU_DEVICES];
+			cl_mem deviceMemPointers[SKEPU_MAX_GPU_DEVICES];
 			
 			// Setup parameters
 			size_t numThreads, numBlocks;
@@ -508,7 +508,7 @@ namespace skepu
 			this->applyRowStart(tempResult);
 			
 			// if sufficient work then do final (column-wise) reduction on GPU 0
-			if (rows > REDUCE_GPU_THRESHOLD)
+			if (rows > SKEPU_REDUCE_GPU_THRESHOLD)
 			{
 				Device_CL *device = this->m_environment->m_devices_CL[0];
 				
@@ -554,7 +554,7 @@ namespace skepu
 		typename ReduceFuncRowWise::Ret Reduce2D<ReduceFuncRowWise, ReduceFuncColWise, CUDARowWise, CUDAColWise, CLKernel>
 		::CL(T &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
-			DEBUG_TEXT_LEVEL1("OpenCL Reduce (2D): size = " << arg.getParent().size() << ", maxDevices = " << this->m_selected_spec->devices()
+			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Reduce (2D): size = " << arg.getParent().size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());

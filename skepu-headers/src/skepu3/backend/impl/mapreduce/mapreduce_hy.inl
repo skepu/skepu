@@ -22,17 +22,17 @@ namespace skepu
 			const size_t gpuSize = size - cpuSize;
 			size_t nthr = this->m_selected_spec->CPUThreads();
 
-			DEBUG_TEXT_LEVEL1("Hybrid MapReduce: size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
+			SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapReduce: size = " << size << " CPU partition: " << (100.0f*cpuPartitionSize) << "%");
 
 			// If one partition is considered too small, fall back to GPU-only or CPU-only
 			if (gpuSize == 0)
 			{
-				DEBUG_TEXT_LEVEL1("Hybrid MapReduce: Too small GPU size, fall back to CPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapReduce: Too small GPU size, fall back to CPU-only.");
 				return this->OMP(size, oi, ei, ai, ci, res, std::forward<CallArgs>(args)...);
 			}
 			else if (cpuSize < 2)
 			{
-				DEBUG_TEXT_LEVEL1("Hybrid MapReduce: Too small CPU size, fall back to GPU-only.");
+				SKEPU_DEBUG_TEXT_LEVEL1("Hybrid MapReduce: Too small CPU size, fall back to GPU-only.");
 #ifdef SKEPU_HYBRID_USE_CUDA
 				return this->CUDA(0, size, oi, ei, ai, ci, res, std::forward<CallArgs>(args)...);
 #else

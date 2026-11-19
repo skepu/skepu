@@ -106,7 +106,7 @@ void ReducePartialResultsOnDevice(size_t n, size_t maxBlocks, size_t maxThreads,
 			T *dst = (src == d_data) ? tmp : d_data;
 			if (src == d_data && !tmp)
 			{
-				CHECK_CUDA_ERROR(cudaMalloc(&tmp, sizeof(T) * n));
+				SKEPU_CHECK_CUDA_ERROR(cudaMalloc(&tmp, sizeof(T) * n));
 				dst = tmp;
 			}
 			launch(s, threads, blocks, src, dst);
@@ -115,11 +115,11 @@ void ReducePartialResultsOnDevice(size_t n, size_t maxBlocks, size_t maxThreads,
 	}
 	
 	if (src != d_data)
-		CHECK_CUDA_ERROR(cudaMemcpyAsync(d_data, src, sizeof(T), cudaMemcpyDeviceToDevice, stream));
+		SKEPU_CHECK_CUDA_ERROR(cudaMemcpyAsync(d_data, src, sizeof(T), cudaMemcpyDeviceToDevice, stream));
 	if (tmp)
 	{
-		CHECK_CUDA_ERROR(cudaStreamSynchronize(stream));
-		CHECK_CUDA_ERROR(cudaFree(tmp));
+		SKEPU_CHECK_CUDA_ERROR(cudaStreamSynchronize(stream));
+		SKEPU_CHECK_CUDA_ERROR(cudaFree(tmp));
 	}
 }
 
