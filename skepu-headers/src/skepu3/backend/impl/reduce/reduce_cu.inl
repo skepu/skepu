@@ -352,6 +352,7 @@ namespace skepu
 		typename ReduceFuncRowWise::Ret Reduce2D<ReduceFuncRowWise, ReduceFuncColWise, CUDARowWise, CUDAColWise, CLKernel>
 		::reduceSingleThread_CU(size_t deviceID, T &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
+			const T colStart = res;
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CU(trace_handle);
 			cudaSetDevice(deviceID);
@@ -406,6 +407,8 @@ namespace skepu
 			
 			cutilDeviceSynchronize(); // Synchronize the device to ensure that all intermediate results are available
 			
+			this->applyRowStart(tempResult);
+			
 			// if sufficient work then do final (column-wise) reduction on GPU
 			if (rows > REDUCE_GPU_THRESHOLD)
 			{
@@ -434,6 +437,7 @@ namespace skepu
 #endif
 				
 				cutilDeviceSynchronize();
+				res = ReduceFuncColWise::CPU(colStart, res);
 			}
 			else // do final reduction step on CPU instead
 			{
@@ -461,6 +465,7 @@ namespace skepu
 		typename ReduceFuncRowWise::Ret Reduce2D<ReduceFuncRowWise, ReduceFuncColWise, CUDARowWise, CUDAColWise, CLKernel>
 		::reduceMultiple_CU(size_t numDevices, T &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
+			const T colStart = res;
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CU(trace_handle);
 			const size_t rows = numRows;
@@ -533,6 +538,8 @@ namespace skepu
 			// Synchronize all devices (?)
 			this->m_environment->finishAll_CU(0, numDevices);
 			
+			this->applyRowStart(tempResult);
+			
 			// if sufficient work then do final (column-wise) reduction on GPU
 			if (rows > REDUCE_GPU_THRESHOLD)
 			{
@@ -565,10 +572,11 @@ namespace skepu
 #endif
 				
 				cutilDeviceSynchronize();
+				res = ReduceFuncColWise::CPU(colStart, res);
 			}
 			else // do final reduction step on CPU instead
 			{
-				for (size_t r = 1; r < rows; r++)
+				for (size_t r = 0; r < rows; r++)
 					res = ReduceFuncColWise::CPU(res, tempResult[r]);
 			}
 			

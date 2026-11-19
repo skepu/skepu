@@ -203,7 +203,14 @@ namespace skepu
 			using SkepuChainBase = Reduce1D<T>;
 			SKEPU_CHAIN_SKELETON_SETTERS(SkepuChainBase)
 			SKEPU_CHAIN(setReduceMode, SkepuChainBase)
-			SKEPU_CHAIN(setStartValue, SkepuChainBase)
+
+			// The first user function reduces each line, the second one the results of the lines: each has a start value
+			auto &setStartValue(T rowStart, T colStart)
+			{
+				this->m_row_start = rowStart;
+				this->m_start = colStart;
+				return *this;
+			}
 
 			T operator()(Vector<T>& arg)
 			{
@@ -221,7 +228,7 @@ namespace skepu
 				{
 					for (size_t r = 0; r < rows; r++)
 					{
-						T inner = this->m_start;
+						T inner = this->m_row_start;
 						for (size_t c = 0; c < cols; c++)
 							inner = this->redFunc(inner, arg(r, c));
 						res = this->colRedFunc(res, inner);
@@ -231,7 +238,7 @@ namespace skepu
 				{
 					for (size_t c = 0; c < cols; c++)
 					{
-						T inner = this->m_start;
+						T inner = this->m_row_start;
 						for (size_t r = 0; r < rows; r++)
 							inner = this->redFunc(inner, arg(r, c));
 						res = this->colRedFunc(res, inner);
@@ -243,6 +250,7 @@ namespace skepu
 
 		private:
 			RedFunc colRedFunc;
+			T m_row_start{};
 			Reduce2D(RedFunc rowRed, RedFunc colRed) : Reduce1D<T>(rowRed), colRedFunc(colRed) {}
 
 			friend Reduce2D<T> ReduceWrapper<T>(RedFunc, RedFunc);

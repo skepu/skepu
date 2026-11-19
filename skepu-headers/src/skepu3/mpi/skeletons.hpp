@@ -1291,11 +1291,9 @@ namespace skepu
 
 			SKEPU_CHAIN_SKELETON_SETTERS(Base)
 			SKEPU_CHAIN(setReduceMode, Base)
-			// a value that is a braced list is converted to the type of the start value
-			template<typename U = T>
-			auto &setStartValue(U value)
+			auto &setStartValue(T rowStart, T colStart)
 			{
-				Base::setStartValue(value);
+				Base::setStartValue(rowStart, colStart);
 				return *this;
 			}
 
@@ -1358,6 +1356,7 @@ namespace skepu
 					mpi_detail::combine_columns(local_rows > 0 ? partial.getAddress() : nullptr, cols, distribution, results.data(),
 						[](const T &a, const T &b) { return ReduceFuncRowWise::CPU(a, b); });
 				}
+				this->applyRowStart(results);
 
 				// Reduced with the second function; the first process has the start value
 				T mine{};

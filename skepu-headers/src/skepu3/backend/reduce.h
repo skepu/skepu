@@ -310,7 +310,14 @@ namespace skepu
 			using SkepuChainBase = Reduce1D<ReduceFuncRowWise, CUDARowWise, CLKernel>;
 			SKEPU_CHAIN_SKELETON_SETTERS(SkepuChainBase)
 			SKEPU_CHAIN(setReduceMode, SkepuChainBase)
-			SKEPU_CHAIN(setStartValue, SkepuChainBase)
+
+			// The first user function reduces each line, the second one the results of the lines: each has a start value
+			auto &setStartValue(T rowStart, T colStart)
+			{
+				this->m_row_start = rowStart;
+				this->m_start = colStart;
+				return *this;
+			}
 
 			static constexpr auto skeletonType = SkeletonType::Reduce2D;
 			static constexpr bool prefers_matrix = true;
@@ -318,8 +325,25 @@ namespace skepu
 			// Where the instance and its user functions are defined (for the tracer)
 			void traceDefinition(tracing::Definition &definition) const override { definition.template describe<ReduceFuncRowWise, ReduceFuncColWise>(); }
 
+			void traceParameters(tracing::Parameters &parameters) const override
+			{
+				SkepuChainBase::traceParameters(parameters);
+				parameters.addNumber("row_start_value", this->m_row_start);
+			}
+
 
 			Reduce2D(std::string label, CUDARowWise row, CUDAColWise col) : Reduce1D<ReduceFuncRowWise, CUDARowWise, CLKernel>(label, row), m_cuda_colwise_kernel(col) {}
+
+		protected:
+			T m_row_start{};
+
+			// For lines reduced from their first element
+			template<typename Results>
+			void applyRowStart(Results &lineResults) const
+			{
+				for (auto &lineResult : lineResults)
+					lineResult = ReduceFuncRowWise::CPU(this->m_row_start, lineResult);
+			}
 
 		private:
 			CUDAColWise m_cuda_colwise_kernel;

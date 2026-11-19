@@ -80,8 +80,8 @@ namespace skepu
 			T *data = arg.getAddress();
 			for (size_t r = 0; r < rows; ++r, data += cols)
 			{
-				T tempResult = data[0];
-				for (size_t c = 1; c < cols; c++)
+				T tempResult = this->m_row_start;
+				for (size_t c = 0; c < cols; c++)
 					tempResult = ReduceFuncRowWise::CPU(tempResult, data[c]);
 				
 				res = ReduceFuncColWise::CPU(res, tempResult);

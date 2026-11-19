@@ -107,7 +107,8 @@ int main()
 
 ### `setStartValue(T)`
 Sets the start value that the reduction will start on. By default it is set to `T{}`, the default initialization of the type. This is useful for reduction where the starting value matters such as
-finding the minimum or maximum value in a SkePU container.
+finding the minimum or maximum value in a SkePU container. A reduction with two user functions has `setStartValue(T, T)` instead, with the start value of each function: the first for the
+reduction of each row or column, the second for the reduction of their results.
 
 ```{.cpp .run}
 #include <skepu>
@@ -194,7 +195,7 @@ int main()
     std::cout << summer(v, m) << "\n";
     
     auto summer2D = skepu::Reduce(sum, mult);
-    summer2D.setStartValue(1); // start value defaults to 0 otherwise
+    summer2D.setStartValue(0, 1); // the start values of the two functions; 0 otherwise
 
     std::cout << summer2D(m) << "\n";
 }
@@ -203,7 +204,7 @@ int main()
 ```{.text .output}
 2 4 8 16
 Vector[2]: 2 2
-9
+4
 ```
 Example usage of the `Reduce` skeleton on the different SkePU containers.
 :::
@@ -258,7 +259,7 @@ int main()
   skepu::Matrix<int> m(5, 5, 1); // Constructs a 5x5 matrix, each element set to 1
   
   auto summer = skepu::Reduce(sum, sum);
-  summer.setStartValue(0);
+  summer.setStartValue(0, 0);
   int result = summer(m);
   
   skepu::io::cout << result << "\n";

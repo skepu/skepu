@@ -338,12 +338,12 @@ TEST_CASE("inline_skeletons_all: Anonymous Reduce of a matrix")
 	skepu::Reduce(sum).setReduceMode(skepu::ReduceMode::ColWise)(chained, m);
 	same(chained, expected);
 
-	// two user functions (Reduce2D): a single value
+	// two user functions (Reduce2D): a start value for each
 	auto named_2d = skepu::Reduce(sum, mul);
 	named_2d.setReduceMode(skepu::ReduceMode::RowWise);
-	named_2d.setStartValue(1);
+	named_2d.setStartValue(0, 1);
 	const int expected_2d = named_2d(m);
-	const int chained_2d = skepu::Reduce(sum, mul).setReduceMode(skepu::ReduceMode::RowWise).setStartValue(1)(m);
+	const int chained_2d = skepu::Reduce(sum, mul).setReduceMode(skepu::ReduceMode::RowWise).setStartValue(0, 1)(m);
 	CHECK(chained_2d == expected_2d);
 }
 

@@ -50,9 +50,14 @@ static void reductions(const size_t rows, const size_t cols)
 	const int col_max_then_add = skepu::Reduce(maximum, add).setReduceMode(skepu::ReduceMode::ColWise)(m);
 	std::cout << " two functions: " << row_add_then_max << " " << col_add_then_max << " " << row_max_then_add << " " << col_max_then_add << "\n";
 
-	const int started = skepu::Reduce(add, maximum).setStartValue(10000).setReduceMode(skepu::ReduceMode::RowWise)(m);
-	const int started_cols = skepu::Reduce(maximum, add).setStartValue(100).setReduceMode(skepu::ReduceMode::ColWise)(m);
+	const int started = skepu::Reduce(add, maximum).setStartValue(10000, 10000).setReduceMode(skepu::ReduceMode::RowWise)(m);
+	const int started_cols = skepu::Reduce(maximum, add).setStartValue(100, 100).setReduceMode(skepu::ReduceMode::ColWise)(m);
 	std::cout << " start value: " << started << " " << started_cols << "\n";
+
+	// the first start value is applied once to each line, whatever the number of processes that have a part of it
+	const int sum_rows = skepu::Reduce(add, add).setStartValue(1000, 5).setReduceMode(skepu::ReduceMode::RowWise)(m);
+	const int sum_cols = skepu::Reduce(add, add).setStartValue(1000, 5).setReduceMode(skepu::ReduceMode::ColWise)(m);
+	std::cout << " start value of each line: " << sum_rows << " " << sum_cols << "\n";
 }
 
 int main()

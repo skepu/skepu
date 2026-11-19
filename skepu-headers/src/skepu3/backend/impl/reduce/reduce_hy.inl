@@ -270,8 +270,8 @@ namespace skepu
 					for (size_t r = firstRow; r < lastRow; ++r)
 					{
 						const size_t base = r*cols;
-						T psum = data[base];
-						for (size_t c = 1;  c < cols; ++c)
+						T psum = this->m_row_start;
+						for (size_t c = 0;  c < cols; ++c)
 							psum = ReduceFuncRowWise::OMP(psum, data[base+c]);
 						rowResults[r - firstRow] = psum;
 					}

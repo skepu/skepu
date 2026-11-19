@@ -110,8 +110,8 @@ namespace skepu
 			for (size_t row = 0; row < rows; ++row)
 			{
 				size_t base = row * cols;
-				T rowsum = data[base];
-				for (size_t col = 1; col < cols; ++col)
+				T rowsum = this->m_row_start;
+				for (size_t col = 0; col < cols; ++col)
 					rowsum = ReduceFuncRowWise::OMP(rowsum, data[base + col]);
 				rowsums[row] = rowsum;
 			}

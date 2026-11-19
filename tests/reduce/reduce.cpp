@@ -126,6 +126,51 @@ TEST_CASE("startval: Initial value in reductions")
 	CHECK(static_cast<bool>(test_min(v2) == std::numeric_limits<int>::min()));
 	
 }
+
+auto test_sum_mul = skepu::Reduce([](int lhs, int rhs) -> int { return lhs + rhs; }, [](int lhs, int rhs) -> int { return lhs * rhs; });
+
+// A matrix of ones with 3 rows and 4 columns: the sum of a row is 4 and the sum of a column is 3
+TEST_CASE("startval: Initial values in a reduction with two user functions")
+{
+	skepu::Matrix<int> m(3, 4, 1);
+
+	auto reduce = [&](skepu::ReduceMode mode, int row_start, int col_start)
+	{
+		test_sum_mul.setReduceMode(mode);
+		test_sum_mul.setStartValue(row_start, col_start);
+		const int result = test_sum_mul(m);
+		return result;
+	};
+
+	CHECK(reduce(skepu::ReduceMode::RowWise, 0, 1) == 64);       // 4 * 4 * 4
+	CHECK(reduce(skepu::ReduceMode::RowWise, 10, 1) == 2744);    // 14 * 14 * 14
+	CHECK(reduce(skepu::ReduceMode::RowWise, 0, 2) == 128);
+	CHECK(reduce(skepu::ReduceMode::RowWise, 10, 2) == 5488);
+	CHECK(reduce(skepu::ReduceMode::ColWise, 0, 1) == 81);       // 3 * 3 * 3 * 3
+	CHECK(reduce(skepu::ReduceMode::ColWise, 10, 1) == 28561);   // 13 * 13 * 13 * 13
+}
+
+auto test_sum_sum = skepu::Reduce([](int lhs, int rhs) -> int { return lhs + rhs; }, [](int lhs, int rhs) -> int { return lhs + rhs; });
+
+// More rows than REDUCE_GPU_THRESHOLD: the results of the rows are reduced on a GPU
+TEST_CASE("startval: Initial values in a reduction of many rows")
+{
+	skepu::Matrix<int> m(100, 3, 1);
+
+	test_sum_sum.setReduceMode(skepu::ReduceMode::RowWise);
+	test_sum_sum.setStartValue(0, 0);
+	int result = test_sum_sum(m);
+	CHECK(result == 300);
+	test_sum_sum.setStartValue(1, 0);
+	result = test_sum_sum(m);
+	CHECK(result == 400);
+	test_sum_sum.setStartValue(0, 7);
+	result = test_sum_sum(m);
+	CHECK(result == 307);
+	test_sum_sum.setStartValue(2, 5);
+	result = test_sum_sum(m);
+	CHECK(result == 505);
+}
 }
 
 

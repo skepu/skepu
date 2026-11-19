@@ -347,6 +347,7 @@ namespace skepu
 		typename ReduceFuncRowWise::Ret Reduce2D<ReduceFuncRowWise, ReduceFuncColWise, CUDARowWise, CUDAColWise, CLKernel>
 		::reduceSingle_CL(size_t deviceID, T &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
+			const T colStart = res;
 			Device_CL *device = this->m_environment->m_devices_CL[deviceID];
 			const size_t rows = numRows;
 			const size_t cols = arg.getParent().total_cols();
@@ -391,6 +392,8 @@ namespace skepu
 				cl_helpers::copyDeviceToHost<T>(&tempResult[r], d_output, 1, device, 0);
 			}
 			
+			this->applyRowStart(tempResult);
+			
 			// Do column-wise reduction, if sufficient work then do on GPU
 			if (rows > REDUCE_GPU_THRESHOLD)
 			{
@@ -409,6 +412,7 @@ namespace skepu
 				clFinish(device->getQueue());
 				
 				cl_helpers::copyDeviceToHost<T>(&res, d_output, 1, device, 0);
+				res = ReduceFuncColWise::CPU(colStart, res);
 			}
 			else // do final reduction step on CPU instead
 			{
@@ -436,6 +440,7 @@ namespace skepu
 		typename ReduceFuncRowWise::Ret Reduce2D<ReduceFuncRowWise, ReduceFuncColWise, CUDARowWise, CUDAColWise, CLKernel>
 		::reduceNumDevices_CL(size_t numDevices, T &res, const MatrixIterator<T>& arg, size_t numRows)
 		{
+			const T colStart = res;
 			const size_t rows = numRows;
 			const size_t cols = arg.getParent().total_cols();
 			const size_t numRowsPerSlice = rows / numDevices;
@@ -500,6 +505,8 @@ namespace skepu
 			
 			this->m_environment->finishAll();
 			
+			this->applyRowStart(tempResult);
+			
 			// if sufficient work then do final (column-wise) reduction on GPU 0
 			if (rows > REDUCE_GPU_THRESHOLD)
 			{
@@ -517,6 +524,7 @@ namespace skepu
 				
 				clFinish(device->getQueue());
 				cl_helpers::copyDeviceToHost<T>(&res, d_output, 1, device, 0);
+				res = ReduceFuncColWise::CPU(colStart, res);
 			}
 			else // do final reduction step on CPU instead
 			{
