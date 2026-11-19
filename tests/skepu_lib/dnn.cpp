@@ -345,6 +345,19 @@ TEST_CASE("DNN gradients: two conv layers, multiple channels, ReLU")
 	REQUIRE(gradcheck("CNN 2xconv ReLU+softmax / CCE", model, Loss::CategoricalCrossEntropy, x, y, 0.5f));
 }
 
+TEST_CASE("DNN gradients: SoftMax over the channels of every position")
+{
+	use_sequential_cpu();
+	const size_t B = 4;
+	auto model = SequentialModel(Dimensions{B, 6, 6, 2})
+		<< Conv2D(3).kernel(3, 3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax)
+		<< Flatten()
+		<< Dense(3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax);
+	skepu::Tensor4<float> x(B, 6, 6, 2), y(B, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	REQUIRE(gradcheck("CNN conv softmax + dense softmax / CCE", model, Loss::CategoricalCrossEntropy, x, y));
+}
+
 TEST_CASE("DNN gradients: Conv1D and MaxPooling1D")
 {
 	use_sequential_cpu();
@@ -651,6 +664,29 @@ TEST_CASE("DNN Dataset: fit on a data set and on its tensors train the same mode
 	auto a = by_tensors.evaluate(x, y), b = by_dataset.evaluate(x, y);
 	REQUIRE((float)std::get<0>(a) == Approx((float)std::get<0>(b)).epsilon(1e-6));
 	REQUIRE((float)std::get<1>(a) == Approx((float)std::get<1>(b)).epsilon(1e-6));
+}
+
+TEST_CASE("DNN SoftMax layer is over the last axis of every position")
+{
+	use_sequential_cpu();
+	const size_t B = 3;
+	skepu::dnn::impl::Activation<float> layer(Act::SoftMax);
+	layer.m_batch_size = B;
+	layer.setup({B, 2, 3, 5});
+	skepu::Tensor4<float> input(B, 2, 3, 5);
+	fill_random(input, -3, 3);
+	auto &output = *layer.forward(&input);
+	output.flush();
+	for (size_t i = 0; i < B; ++i)
+		for (size_t j = 0; j < 2; ++j)
+			for (size_t k = 0; k < 3; ++k)
+			{
+				double sum = 0;
+				for (size_t l = 0; l < 5; ++l)
+					sum += std::exp((double)input(i, j, k, l));
+				for (size_t l = 0; l < 5; ++l)
+					REQUIRE(output(i, j, k, l) == Approx(std::exp((double)input(i, j, k, l)) / sum).epsilon(1e-5));
+			}
 }
 
 TEST_CASE("DNN tensors with another shape of a sample than the model input are read in order")

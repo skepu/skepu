@@ -53,52 +53,49 @@ float tanh_backward_uf(float x, float g)
 // SoftMax, batched
 
 /** new softmax without MapPool */
-float new_softmax_uf_1(skepu::Index4D index, skepu::Ten4<float> input)
+float new_softmax_uf_1(skepu::Index4D index, skepu::Slice3D<float> input)
 {
-	size_t item = index.i;
-	float max_value = input(item,0,0,0);
+	float max_value = input(index.j, index.k, 0);
 
-	for(size_t i = 0; i < input.size_l; i++){
-		if( input(item,0,0,i) > max_value ){
-			max_value = input(item,0,0,i);
+	for(size_t i = 0; i < input.size_k; i++){
+		if( input(index.j, index.k, i) > max_value ){
+			max_value = input(index.j, index.k, i);
 		}
 	}
 
 	return max_value;
 }
 
-float new_softmax_uf_2(skepu::Index4D index, skepu::Ten4<float> input, skepu::Ten4<float>  max_vals)
+float new_softmax_uf_2(skepu::Index4D index, skepu::Slice3D<float> input, skepu::Slice3D<float> max_vals)
 {
 	float sum = 0;
-	for (size_t l = 0; l < input.size_l; l++){
-		sum += exp(input(index.i, 0, 0, l) - max_vals(index.i,0,0,0));
+	for (size_t l = 0; l < input.size_k; l++){
+		sum += exp(input(index.j, index.k, l) - max_vals(index.j, index.k, 0));
 	}
 	return sum;
 }
 
-float new_softmax_uf_3(skepu::Index4D index, float x, skepu::Ten4<float> sums, skepu::Ten4<float>  max_vals)
+float new_softmax_uf_3(skepu::Index4D index, float x, skepu::Slice3D<float> sums, skepu::Slice3D<float> max_vals)
 {
-	return exp(x - max_vals(index.i,0,0,0)) / sums(index.i, index.j, index.k, 0);
+	return exp(x - max_vals(index.j, index.k, 0)) / sums(index.j, index.k, 0);
 }
 
 /****************************** Softmax derivative  *********************************************/
 
-float softmax_prime_uf(skepu::Index4D index , skepu::Ten4<float> gradient, skepu::Ten3<float> jacobian, int num_classes){
+// The incoming gradient times the Jacobian of SoftMax, for the row of the element; output: the result of the forward pass
+float softmax_backward_uf(skepu::Index4D index, skepu::Slice3D<float> gradient, skepu::Slice3D<float> output)
+{
 	float res = 0.0;
-	for (int j = 0; j < num_classes; ++j){
-		res += jacobian(index.i , index.l, j ) * gradient(index.i, 0,0,j);
+	for (size_t j = 0; j < output.size_k; ++j)
+	{
+		float derivative;
+		if (index.l == j)
+			derivative = output(index.j, index.k, index.l) * ((float) 1.0 - output(index.j, index.k, index.l));
+		else
+			derivative = -output(index.j, index.k, index.l) * output(index.j, index.k, j);
+		res += derivative * gradient(index.j, index.k, j);
 	}
 	return res;
-}
-
-
-float softmax_jacobian_uf(skepu::Index3D index , skepu::Ten4<float> s ){
-	if ( index.j == index.k ){
-		return s(index.i ,0 ,0 , index.j) * ((float) 1.0 - s(index.i ,0 ,0 , index.j) );
-	}
-	else {
-		return -s(index.i ,0 ,0 , index.j) * s(index.i ,0 ,0 , index.k);
-	}
 }
 
 
@@ -110,8 +107,7 @@ auto new_softmax_skel_1 = skepu::Map<0>(new_softmax_uf_1);
 auto new_softmax_skel_2 = skepu::Map<0>(new_softmax_uf_2);
 auto new_softmax_skel_3 = skepu::Map<1>(new_softmax_uf_3);
 
-auto softmax_jacobian = skepu::Map<0>(softmax_jacobian_uf);
-auto softmax_prime  = skepu::Map<0>(softmax_prime_uf);
+auto skel_softmax_backward = skepu::Map<0>(softmax_backward_uf);
 
 auto skel_act_tanh = skepu::Map(tanh_uf);
 auto skel_act_leaky_relu = skepu::Map(leaky_relu_uf);
@@ -222,14 +218,10 @@ namespace skepu::dnn::impl
 		}
 		else if (this->m_act == Act::SoftMax)
 		{
-			int n_class = this->m_vals.size_l();
-
-			skepu::Tensor3<float> jacobian(inputs->size_i(),n_class, n_class, this->label() + " SoftMax Jacobian");
-
-			softmax_jacobian(jacobian, this->m_vals);
 			// Output must not alias the incoming gradient: each output element reads the whole input row
 			target = &this->m_temp_backprop;
-			softmax_prime(*target, *gradient, jacobian, n_class);
+			skel_softmax_backward.setLabel(this->label() + " SoftMax derivative");
+			skel_softmax_backward(*target, *gradient, this->m_vals);
 		}
 		else if (this->m_act == Act::TanH)
 		{

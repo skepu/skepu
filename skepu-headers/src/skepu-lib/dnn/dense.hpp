@@ -8,45 +8,38 @@ float fully_connected_batched_uf(
 	skepu::Index4D index,
 	skepu::Vec<float> SKEPU_DNN_CONST bias,
 	skepu::Mat<float> SKEPU_DNN_CONST weights,
-	skepu::Ten4<float> SKEPU_DNN_CONST in
+	skepu::Slice3D<float> SKEPU_DNN_CONST in
 )
 {
-	size_t batch_index = index.i;
 	size_t class_index = index.l;
 	float res = bias(class_index);
 	for (size_t i = 0; i < weights.rows; ++i)
-		res += weights(i, class_index) * in(batch_index, 0, 0, i);
+		res += weights(i, class_index) * in(0, 0, i);
 	return res;
 }
 
 
 float propagate_dense_weight_gradient_uf(
 	skepu::Index2D index,
-	skepu::Ten4<float> inputs,
-	skepu::Ten4<float> gradient)
+	skepu::Slice3D<float> inputs,
+	skepu::Slice3D<float> gradient,
+	float inverse_batch)
 {
-	size_t num_batches = inputs.size_i;
-	float sum = 0;
-	for (size_t b = 0; b < num_batches; ++b)
-		sum += inputs(b, 0, 0, index.row) * gradient(b, 0, 0, index.col); // indexing?
-	return sum / num_batches;
+	return inverse_batch * inputs(0, 0, index.row) * gradient(0, 0, index.col);
 }
 
 float propagate_dense_bias_gradient_uf(
 	skepu::Index1D index,
-	skepu::Ten4<float> gradient)
+	skepu::Slice3D<float> gradient,
+	float inverse_batch)
 {
-	size_t num_batches = gradient.size_i;
-	float sum = 0;
-	for (size_t b = 0; b < num_batches; ++b)
-		sum += gradient(b, 0, 0, index.i);
-	return sum / num_batches;
+	return inverse_batch * gradient(0, 0, index.i);
 }
 
 
-auto skel_dense = skepu::Map(fully_connected_batched_uf);
-auto skel_propagate_dense_weight_gradient = skepu::Map(propagate_dense_weight_gradient_uf);
-auto skel_propagate_dense_bias_gradient   = skepu::Map(propagate_dense_bias_gradient_uf);
+auto skel_dense = skepu::Map<0>(fully_connected_batched_uf);
+auto skel_propagate_dense_weight_gradient = skepu::MapReduce(propagate_dense_weight_gradient_uf, sum_uf<float>);
+auto skel_propagate_dense_bias_gradient   = skepu::MapReduce(propagate_dense_bias_gradient_uf, sum_uf<float>);
 
 
 namespace skepu::dnn::impl
@@ -249,8 +242,8 @@ namespace skepu::dnn::impl
 		if (this->m_layer_level != Level::Input)
 			skel_propagate_loss_gradient(this->m_temp, *gradient, this->m_weights);
 
-		skel_propagate_dense_weight_gradient(this->m_dW, *inputs, *gradient);
-		skel_propagate_dense_bias_gradient(this->m_db, *gradient);
+		skel_propagate_dense_weight_gradient(this->m_dW, *inputs, *gradient, 1.0f / inputs->size_i());
+		skel_propagate_dense_bias_gradient(this->m_db, *gradient, 1.0f / gradient->size_i());
 
 		return (this->m_layer_level != Level::Input) ? &this->m_temp : nullptr;
 	}

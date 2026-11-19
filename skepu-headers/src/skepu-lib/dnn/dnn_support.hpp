@@ -11,29 +11,33 @@
 
 float cross_entropy_batched_uf(
 		skepu::Index1D index,
-		skepu::Ten4<float> y,
-		skepu::Ten4<float> s)
+		skepu::Slice3D<float> y,
+		skepu::Slice3D<float> s,
+		size_t skip)
 {
-	size_t item = index.i;
+	if (index.i < skip)
+		return 0;
 	float epsilon = 1e-9;
 	float res = 0;
-	for (size_t i = 0; i < y.size_l; ++i)
-		res += y(item, 0, 0, i) * log(s(item, 0, 0, i) + epsilon);
+	for (size_t i = 0; i < y.size_k; ++i)
+		res += y(0, 0, i) * log(s(0, 0, i) + epsilon);
 	return res;
 }
 
 int accuracy_batched_uf(
 		skepu::Index1D index,
-		skepu::Ten4<float> y,
-		skepu::Ten4<float> s)
+		skepu::Slice3D<float> y,
+		skepu::Slice3D<float> s,
+		size_t skip)
 {
-	size_t item = index.i;
+	if (index.i < skip)
+		return 0;
 
 	// Single output (binary classification): compare thresholded prediction
-	if (y.size_l == 1)
+	if (y.size_k == 1)
 	{
-		int label = (y(item, 0, 0, 0) > 0.5f) ? 1 : 0;
-		int pred  = (s(item, 0, 0, 0) > 0.5f) ? 1 : 0;
+		int label = (y(0, 0, 0) > 0.5f) ? 1 : 0;
+		int pred  = (s(0, 0, 0) > 0.5f) ? 1 : 0;
 		return (label == pred) ? 1 : 0;
 	}
 
@@ -42,10 +46,10 @@ int accuracy_batched_uf(
 	size_t argmax_y = 0;
 	size_t argmax_s = 0;
 
-	for (size_t i = 0; i < y.size_l; ++i)
+	for (size_t i = 0; i < y.size_k; ++i)
 	{
-		float this_y = y(item, 0, 0, i);
-		float this_s = s(item, 0, 0, i);
+		float this_y = y(0, 0, i);
+		float this_s = s(0, 0, i);
 		if (this_y > max_y)
 		{
 			max_y = this_y;
@@ -110,13 +114,13 @@ T init_random_uniform_uf(skepu::Random<1> &rand, T min, T max)
 
 float propagate_loss_gradient_uf(
 skepu::Index4D index,
-skepu::Ten4<float> gradient,
+skepu::Slice3D<float> gradient,
 skepu::Mat<float> weights)
 {
 	float sum = 0;
-	for (size_t i = 0; i < gradient.size_l; ++i)
+	for (size_t i = 0; i < gradient.size_k; ++i)
 	{
-		sum += gradient(index.i, 0, 0, i) * weights(index.l, i);
+		sum += gradient(0, 0, i) * weights(index.l, i);
 	}
 	return sum;
 }
@@ -125,13 +129,13 @@ skepu::Mat<float> weights)
 /// binary cross entropy
 /****************************** Binary Loss function *********************************************/
 
-float binary_cross_entropy(skepu::Index1D index, skepu::Ten4<float> y, skepu::Ten4<float> y_pred) //s
+float binary_cross_entropy(skepu::Index1D index, skepu::Slice3D<float> y, skepu::Slice3D<float> y_pred, size_t skip)
 {
-	size_t item = index.i;
-
+	if (index.i < skip)
+		return 0;
 	float epsilon = 1e-9;
 	float res = 0;
-	float val = y_pred(item,0,0,0);
+	float val = y_pred(0,0,0);
 
 	if(val > 1.0 - epsilon){
 		val = 1.0 - epsilon;
@@ -139,24 +143,23 @@ float binary_cross_entropy(skepu::Index1D index, skepu::Ten4<float> y, skepu::Te
 	if(val < epsilon){
 		val = epsilon;
 	}
-	res += y(item,0,0,0) * log(val) + (1 - y(item,0,0,0)) * log(1 - val);
+	res += y(0,0,0) * log(val) + (1 - y(0,0,0)) * log(1 - val);
 
 
 	return res;
 }
 
 // backward
-float BCE_grad_uf(skepu::Index4D index, skepu::Ten4<float> y_pred, skepu::Ten4<float> y ){
-	size_t item = index.i;
+float BCE_grad_uf(skepu::Slice3D<float> y_pred, skepu::Slice3D<float> y){
 	float epsilon = 1e-9;
-	float val = y_pred(item,0,0,0);
+	float val = y_pred(0,0,0);
 
 	if(val > 1.0 - epsilon){
 		val = 1.0 - epsilon; }
 	if(val < epsilon){
 		val = epsilon; }
 
-	float numerator = val - y(item,0,0,0) ;
+	float numerator = val - y(0,0,0) ;
 	float denominator = val * (1 - val);
 	return numerator / denominator ;
 }
@@ -170,18 +173,10 @@ float flatmap_uf(float a) { return a; }
 auto skel_flatmap = skepu::Map(flatmap_uf);
 
 // The items before `skip` become 0: the sums of a batch that overlaps the previous one count only the new items
-float mask_before_float_uf(skepu::Index1D index, float a, size_t skip) { return index.i >= skip ? a : 0.f; }
-int mask_before_int_uf(skepu::Index1D index, int a, size_t skip) { return index.i >= skip ? a : 0; }
-auto skel_mask_before_float = skepu::Map<1>(mask_before_float_uf);
-auto skel_mask_before_int = skepu::Map<1>(mask_before_int_uf);
 
-// The loss and the accuracy of a batch are a Map (per-sample values) followed by a Reduce. They could also be one
-// MapReduce<0> each, e.g. skepu::MapReduce<0>(cross_entropy_batched_uf, sum_uf<float>), which avoids the temporary
-// vector; the per-sample values are kept because evaluate() needs them to leave out the overlap of a remainder batch.
-auto skel_cross_entropy_batched_loss_map = skepu::Map<0>(cross_entropy_batched_uf);
-auto skel_accuracy_batched_map = skepu::Map<0>(accuracy_batched_uf);
-auto skel_cross_entropy_batched_loss_reduce = skepu::Reduce(sum_uf<float>);
-auto skel_accuracy_batched_reduce = skepu::Reduce(sum_uf<int>);
+// The sums over the samples of a batch from the sample 'skip' on (evaluate() leaves out the overlap of a remainder batch)
+auto skel_cross_entropy_batched_loss = skepu::MapReduce(cross_entropy_batched_uf, sum_uf<float>);
+auto skel_accuracy_batched = skepu::MapReduce(accuracy_batched_uf, sum_uf<int>);
 
 // Initialization
 auto skel_init_zero = skepu::Map<0>(init_zero_uf);
@@ -196,14 +191,14 @@ auto skel_update_params = skepu::Map<2>(update_params_uf);
 auto skel_adam_update = skepu::Map<4>(adam_update_uf);
 
 
-auto skel_propagate_loss_gradient         = skepu::Map(propagate_loss_gradient_uf);
+auto skel_propagate_loss_gradient         = skepu::Map<0>(propagate_loss_gradient_uf);
 
 
 // bce forward and back ward skel
 // forward
-auto skel_binary_cross_entropy_loss_map = skepu::Map<0>(binary_cross_entropy);
+auto skel_binary_cross_entropy_loss = skepu::MapReduce(binary_cross_entropy, sum_uf<float>);
 // back
-auto skel_delta_bce = skepu::Map(BCE_grad_uf);
+auto skel_delta_bce = skepu::Map<0>(BCE_grad_uf);
 
 namespace skepu::dnn {
 using Dimensions = std::tuple<size_t, size_t, size_t, size_t>;
@@ -285,9 +280,9 @@ namespace detail {
 	}
 
 	template<typename T>
-	float one_hot_element_of_tensor(skepu::Index4D index, skepu::Ten4<T> classes)
+	float one_hot_element_of_tensor(skepu::Index4D index, skepu::Slice3D<T> classes)
 	{
-		return ((int)classes(index.i, 0, 0, 0) == (int)index.l) ? 1.f : 0.f;
+		return ((int)classes(0, 0, 0) == (int)index.l) ? 1.f : 0.f;
 	}
 
 	template<typename T>
@@ -300,14 +295,14 @@ namespace detail {
 
 	// The first of the largest scores of the sample
 	template<typename R>
-	R argmax_of_scores(skepu::Index1D index, skepu::Ten4<float> scores)
+	R argmax_of_scores(skepu::Slice3D<float> scores)
 	{
 		R best = 0;
-		float largest = scores(index.i, 0, 0, 0);
-		for (size_t c = 1; c < scores.size_l; ++c)
-			if (scores(index.i, 0, 0, c) > largest)
+		float largest = scores(0, 0, 0);
+		for (size_t c = 1; c < scores.size_k; ++c)
+			if (scores(0, 0, c) > largest)
 			{
-				largest = scores(index.i, 0, 0, c);
+				largest = scores(0, 0, c);
 				best = (R)c;
 			}
 		return best;

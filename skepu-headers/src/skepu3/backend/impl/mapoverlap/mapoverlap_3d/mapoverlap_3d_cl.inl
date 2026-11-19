@@ -32,7 +32,6 @@ namespace skepu
 			// Sets the pad and edge policy values that are sent to the kernel
 			const int edge = static_cast<int>(this->m_edge);
 			const T pad = (this->m_edge == Edge::Pad) ? this->m_pad : T{};
-			std::vector<T> wrap(1);
 			
 			auto elwiseMemP = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress(), in_size_i * in_size_j * in_size_k, device, true)...);
 			// in mirror mode and with the update modes Red and Black some elements are not computed: the output keeps their values, so it is copied to the device
@@ -40,13 +39,6 @@ namespace skepu
 			auto anyMemP = std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(),
 				get<AI>(std::forward<CallArgs>(args)...).getParent().size(), device, hasReadAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity]))...);
 			
-			// Copy wrap vector to device.
-			DeviceMemPointer_CL<T> wrapMemP(&wrap[0], wrap.size(), device);
-#ifdef SKEPU_TRACING
-			wrapMemP.m_label = "Internal (overlap-wrap)";
-			wrapMemP.m_container_id = UniqueIdentifier::generate();
-#endif
-			wrapMemP.copyHostToDevice();
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			
@@ -114,7 +106,7 @@ namespace skepu
                 this->m_strides[0], this->m_strides[1], this->m_strides[2],
 				in_size_i, in_size_j, in_size_k, 
 				shared_i, shared_j, shared_k,
-				(int)(this->isPool ? 1 : 0), edge, pad, &wrapMemP,
+				(int)(this->isPool ? 1 : 0), edge, pad,
 				get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin(),
 				parity_cl(p),
 				shared_mem

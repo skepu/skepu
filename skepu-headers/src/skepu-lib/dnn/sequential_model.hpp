@@ -100,32 +100,22 @@ class LossFunction
 public:
 	LossFunction(Loss type): m_loss_type(type) {}
 
-	// Per-sample (negated) log-likelihood terms: out(i) = sum_c y_c log(p_c) for the batch item i.
-	// The loss of an item is -out(i).
-	void compute_log_likelihoods(Tensor4<T>& batched_train_y, Tensor4<T>& predicted, skepu::Vector<float>& out)
+	// Sum over the batch items from 'skip' on of the log-likelihood terms: sum_c y_c log(p_c) for categorical cross-entropy,
+	// y log(p) + (1 - y) log(1 - p) for binary cross-entropy. The loss of the items is minus this sum.
+	float log_likelihood_sum(Tensor4<T>& batched_train_y, Tensor4<T>& predicted, size_t skip)
 	{
 		if (this->m_loss_type == Loss::CategoricalCrossEntropy)
-			skel_cross_entropy_batched_loss_map(out, batched_train_y, predicted);
+			return skel_cross_entropy_batched_loss(batched_train_y, predicted, skip);
 		else if (this->m_loss_type == Loss::BinaryCrossEntropy)
-			skel_binary_cross_entropy_loss_map(out, batched_train_y, predicted);
+			return skel_binary_cross_entropy_loss(batched_train_y, predicted, skip);
+		SKEPU_ERROR("LossFunction: unknown loss type");
 	}
 
 	// forward pass
 	skepu::Scalar<float> compute_loss(Tensor4<T>& batched_train_y, Tensor4<T>& predicted, size_t batch_size)
 	{
-		skepu::Vector<float> temp_loss(batch_size, "Loss temp");
 		skepu::Scalar<float> computed_loss = 0;
-
-		if (this->m_loss_type == Loss::CategoricalCrossEntropy)
-		{
-			skel_cross_entropy_batched_loss_map(temp_loss, batched_train_y, predicted);
-			computed_loss += -skel_cross_entropy_batched_loss_reduce(temp_loss) / (float)batch_size;
-		}
-		else if (this->m_loss_type == Loss::BinaryCrossEntropy)
-		{
-			skel_binary_cross_entropy_loss_map(temp_loss, batched_train_y, predicted);
-			computed_loss += -skel_cross_entropy_batched_loss_reduce(temp_loss) / (float)batch_size;
-		}
+		computed_loss += -this->log_likelihood_sum(batched_train_y, predicted, 0) / (float)batch_size;
 		return computed_loss;
 	}
 
@@ -485,9 +475,6 @@ protected:
 		);
 		Tensor4<T> batched_test_y(this->m_batch_size, 1, 1, test.label_size, "Batch eval data Y");
 
-		skepu::Vector<float> temp_loss(this->m_batch_size, "Loss temp");
-		skepu::Vector<int>   temp_acc(this->m_batch_size, "Accuracy temp");
-
 		// Exact sums over the samples: the last batch overlaps the previous one when the data size is not a
 		// multiple of the batch size, so its first (batch_size - remainder) items are left out of the reductions.
 		// Scalars (rather than plain numbers) keep track of the skeleton calls the results come from.
@@ -502,21 +489,12 @@ protected:
 
 			auto &predicted = this->forward(batched_test_x);
 
-			skel_accuracy_batched_map.setLabel("Accuracy A");
-			skel_accuracy_batched_map(temp_acc, batched_test_y, predicted);
-			loss_function->compute_log_likelihoods(batched_test_y, predicted, temp_loss);
-
 			// Skip the items of an overlapping remainder batch that were already evaluated
 			const size_t skip = plan.skip(mini_batch);
 
-			if (skip > 0)
-			{
-				// Only the items not seen before count
-				skel_mask_before_float(temp_loss, temp_loss, skip);
-				skel_mask_before_int(temp_acc, temp_acc, skip);
-			}
-			sum_loss += -skel_cross_entropy_batched_loss_reduce(temp_loss);
-			sum_correct += skel_accuracy_batched_reduce(temp_acc);
+			skel_accuracy_batched.setLabel("Accuracy A");
+			sum_correct += skel_accuracy_batched(batched_test_y, predicted, skip);
+			sum_loss += -loss_function->log_likelihood_sum(batched_test_y, predicted, skip);
 			counted_samples += this->m_batch_size - skip;
 
 			if (confusion_matrix)
@@ -552,8 +530,6 @@ protected:
 		);
 		Tensor4<T> batched_train_y(this->m_batch_size, 1, 1, data.label_size, "Batch train data Y");
 
-		skepu::Vector<int> temp_acc(this->m_batch_size, "Accuracy temp");
-
 		// When the training size is not a multiple of the batch size, the last batch overlaps the
 		// previous one, so a few samples are trained on twice per epoch
 		BatchPlan plan(train_size, this->m_batch_size);
@@ -575,8 +551,7 @@ protected:
 				Tensor4<T> *gradient = &grad;
 
 				skepu::Scalar<float> accuracy = 0;
-				skel_accuracy_batched_map(temp_acc, batched_train_y, predicted);
-				accuracy += skel_accuracy_batched_reduce(temp_acc) / (float)this->m_batch_size;
+				accuracy += skel_accuracy_batched(batched_train_y, predicted, 0) / (float)this->m_batch_size;
 				skepu::Scalar<float> loss = loss_function->compute_loss(batched_train_y, predicted, this->m_batch_size);
 
 				total_train_loss += loss;

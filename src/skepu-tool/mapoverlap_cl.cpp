@@ -655,7 +655,7 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 	size_t skepu_stride_y, size_t skepu_stride_x,
 	size_t skepu_in_rows, size_t skepu_in_cols,
 	size_t skepu_sharedRows, size_t skepu_sharedCols,
-	int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE_OPENCL}} skepu_pad, __global {{MAPOVERLAP_INPUT_TYPE_OPENCL}}* skepu_wrap,
+	int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE_OPENCL}} skepu_pad,
 	size_t skepu_index_origin, int skepu_parity,
 	__local {{MAPOVERLAP_INPUT_TYPE_OPENCL}}* skepu_sdata)
 {
@@ -819,7 +819,6 @@ public:
 		size_t skepu_stride_y, size_t skepu_stride_x,
 		size_t in_rows, size_t in_cols, size_t sharedRows, size_t sharedCols,
 		int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE}} skepu_pad,
-		skepu::backend::DeviceMemPointer_CL<{{MAPOVERLAP_INPUT_TYPE}}> *skepu_wrap,
 		size_t skepu_index_origin, int skepu_parity,
 		size_t sharedMemSize
 	)
@@ -827,8 +826,8 @@ public:
 		skepu::backend::cl_helpers::setKernelArgs(kernels(deviceID), {{KERNEL_ARGS}}
 			out_rows, out_cols, skepu_overlap_y, skepu_overlap_x, skepu_stride_y, skepu_stride_x,
 			in_rows, in_cols, sharedRows, sharedCols,
-			skepu_is_pool, skepu_edge, skepu_pad, skepu_wrap->getDeviceDataPointer(), skepu_index_origin, skepu_parity);
-		clSetKernelArg(kernels(deviceID), {{KERNEL_ARG_COUNT}} + 16, sharedMemSize, NULL);
+			skepu_is_pool, skepu_edge, skepu_pad, skepu_index_origin, skepu_parity);
+		clSetKernelArg(kernels(deviceID), {{KERNEL_ARG_COUNT}} + 15, sharedMemSize, NULL);
 		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernels(deviceID), 2, NULL, globalSize, localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 2D kernel");
@@ -946,7 +945,7 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
     size_t skepu_stride_i, size_t skepu_stride_j, size_t skepu_stride_k,
 	size_t skepu_in_size_i, size_t skepu_in_size_j, size_t skepu_in_size_k,
 	size_t skepu_shared_size_i, size_t skepu_shared_size_j, size_t skepu_shared_size_k,
-	int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE_OPENCL}} skepu_pad, __global {{MAPOVERLAP_INPUT_TYPE_OPENCL}}* skepu_wrap,
+	int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE_OPENCL}} skepu_pad,
 	size_t skepu_index_origin, int skepu_parity,
 	__local {{MAPOVERLAP_INPUT_TYPE_OPENCL}}* skepu_sdata)
 {
@@ -1132,7 +1131,6 @@ public:
 		size_t skepu_in_size_i, size_t skepu_in_size_j, size_t skepu_in_size_k,
 		size_t skepu_shared_size_i, size_t skepu_shared_size_j, size_t skepu_shared_size_k,
 		int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE}} skepu_pad,
-		skepu::backend::DeviceMemPointer_CL<{{MAPOVERLAP_INPUT_TYPE}}> *skepu_wrap,
 		size_t skepu_index_origin, int skepu_parity,
 		size_t skepu_sharedMemSize
 	)
@@ -1143,9 +1141,9 @@ public:
             skepu_stride_i, skepu_stride_j, skepu_stride_k,
 	 		skepu_in_size_i, skepu_in_size_j, skepu_in_size_k,
 			skepu_shared_size_i, skepu_shared_size_j, skepu_shared_size_k,
-			skepu_is_pool, skepu_edge, skepu_pad, skepu_wrap->getDeviceDataPointer(), skepu_index_origin, skepu_parity
+			skepu_is_pool, skepu_edge, skepu_pad, skepu_index_origin, skepu_parity
 		);
-		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 21, skepu_sharedMemSize, NULL);
+		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 20, skepu_sharedMemSize, NULL);
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
 			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 3D kernel");
@@ -1278,7 +1276,7 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 	size_t skepu_in_size_i, size_t skepu_in_size_j, size_t skepu_in_size_k, size_t skepu_in_size_l,
 	size_t skepu_shared_size_i, size_t skepu_shared_size_j, size_t skepu_shared_size_k, size_t skepu_shared_size_l,
 	size_t skepu_numThreads_0a, size_t skepu_numBlocks_0a,
-	int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE_OPENCL}} skepu_pad, __global {{MAPOVERLAP_INPUT_TYPE_OPENCL}}* skepu_wrap,
+	int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE_OPENCL}} skepu_pad,
 	size_t skepu_index_origin, int skepu_parity,
 	__local {{MAPOVERLAP_INPUT_TYPE_OPENCL}}* skepu_sdata)
 {
@@ -1496,7 +1494,6 @@ public:
 		size_t skepu_shared_size_i, size_t skepu_shared_size_j, size_t skepu_shared_size_k, size_t skepu_shared_size_l,
 		size_t skepu_numThreads_0a, size_t skepu_numBlocks_0a,
 		int skepu_is_pool, int skepu_edge, {{MAPOVERLAP_INPUT_TYPE}} skepu_pad,
-		skepu::backend::DeviceMemPointer_CL<{{MAPOVERLAP_INPUT_TYPE}}> *skepu_wrap,
 		size_t skepu_index_origin, int skepu_parity,
 		size_t skepu_sharedMemSize
 	)
@@ -1508,9 +1505,9 @@ public:
 	 		skepu_in_size_i, skepu_in_size_j, skepu_in_size_k, skepu_in_size_l,
 			skepu_shared_size_i, skepu_shared_size_j, skepu_shared_size_k, skepu_shared_size_l,
 			skepu_numThreads_0a, skepu_numBlocks_0a,
-			skepu_is_pool, skepu_edge, skepu_pad, skepu_wrap->getDeviceDataPointer(), skepu_index_origin, skepu_parity
+			skepu_is_pool, skepu_edge, skepu_pad, skepu_index_origin, skepu_parity
 		);
-		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 28, skepu_sharedMemSize, NULL);
+		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 27, skepu_sharedMemSize, NULL);
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
 			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, event);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 4D kernel");

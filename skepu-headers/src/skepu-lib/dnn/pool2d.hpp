@@ -6,21 +6,21 @@
 
 float pool_max_masked_backward_uf(
 skepu::Index4D index,
-skepu::Ten4<float> gradient,
-skepu::Ten4<char> mask,
+skepu::Slice3D<float> gradient,
+skepu::Slice3D<char> mask,
 size_t pool_size_j,
 size_t pool_size_k
 )
 {
 	// covering boundries
-	if(index.j >= mask.size_j * pool_size_j  || index.k >= mask.size_k * pool_size_k ){
+	if(index.j >= mask.size_i * pool_size_j  || index.k >= mask.size_j * pool_size_k ){
 		return 0;
 	}
 
 	size_t small_j = (size_t)(index.j / pool_size_j);
 	size_t small_k = (size_t)(index.k / pool_size_k);
 
-	char maskval = mask(index.i, small_j, small_k, index.l);
+	char maskval = mask(small_j, small_k, index.l);
 
 	// The mask stores j * pool_size_k + k of the maximum within the pool window
 	size_t max_idx_j = small_j * pool_size_j + (size_t)(maskval / pool_size_k);
@@ -29,7 +29,7 @@ size_t pool_size_k
 	// If this index is the index of the max value, the gradient is 1
 	// and implicitly multiplied with the incoming gradient
 	if (index.j == max_idx_j && index.k == max_idx_k)
-	return gradient(index.i, small_j, small_k, index.l);
+	return gradient(small_j, small_k, index.l);
 
 	// Otherwise, the element did not contribute to the forward-output and its gradient is 0
 	else return 0;
@@ -68,15 +68,15 @@ float avg_pooling_uf(skepu::Pool4D<float> SKEPU_DNN_CONST pool)
 // elements outside the pooled area (input size not divisible by the pool size) get none.
 float pool_avg_backward_uf(
 	skepu::Index4D index,
-	skepu::Ten4<float> gradient,
+	skepu::Slice3D<float> gradient,
 	size_t pool_size_j,
 	size_t pool_size_k
 )
 {
-	if (index.j >= gradient.size_j * pool_size_j || index.k >= gradient.size_k * pool_size_k)
+	if (index.j >= gradient.size_i * pool_size_j || index.k >= gradient.size_j * pool_size_k)
 		return 0;
 
-	return gradient(index.i, index.j / pool_size_j, index.k / pool_size_k, index.l) / (float)(pool_size_j * pool_size_k);
+	return gradient(index.j / pool_size_j, index.k / pool_size_k, index.l) / (float)(pool_size_j * pool_size_k);
 }
 
 

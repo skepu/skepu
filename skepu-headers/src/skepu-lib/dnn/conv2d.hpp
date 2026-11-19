@@ -38,41 +38,40 @@ float conv_2d_backward_uf(
 		return res;
 }
 
+// The samples of a tensor with the channels first: (batch, y, x, channel) to (batch, channel, y, x). The weight gradient reads the positions with unit stride.
+float channel_major_uf(skepu::Index4D index, skepu::Slice3D<float> sample)
+{
+	return sample(index.k, index.l, index.j);
+}
+
+// A sample of inputs is (channel, y, x) and of gradient (feature, y, x)
 float propagate_conv_2d_weight_gradient_uf(
 	skepu::Index4D index,
-	skepu::Ten4<float> inputs,
-	skepu::Ten4<float> gradient)
+	skepu::Slice3D<float> inputs,
+	skepu::Slice3D<float> gradient,
+	float inverse_batch)
 {
-	size_t num_batches = inputs.size_i;
 	float sum = 0;
-	for (size_t b = 0; b < num_batches; ++b)
-		for (size_t j = 0; j < gradient.size_j; ++j)
-			for (size_t k = 0; k < gradient.size_k; ++k)
-				sum += inputs(b, j + index.i, k + index.j, index.k) * gradient(b, j, k, index.l);
-	return sum / num_batches;
+	for (size_t j = 0; j < gradient.size_j; ++j)
+		for (size_t k = 0; k < gradient.size_k; ++k)
+			sum += inputs(index.k, j + index.i, k + index.j) * gradient(index.l, j, k);
+	return inverse_batch * sum;
 }
 
 float propagate_conv_2d_bias_gradient_uf(
-skepu::Index1D index,
-skepu::Ten4<float> gradient)
+	skepu::Index1D index,
+	skepu::Slice1D<float> gradient,
+	float inverse_batch)
 {
-	float sum = 0;
-	size_t num_batches = gradient.size_i;
-	for (size_t b = 0; b < num_batches; ++b){
-		for (size_t j = 0; j < gradient.size_j; ++j){
-			for (size_t k = 0; k < gradient.size_k; ++k){
-				sum += gradient(b, j, k, index.i);
-			}
-		}
-	}
-	return sum / num_batches;
+	return inverse_batch * gradient(index.i);
 }
 
 
 auto skel_conv_2d = skepu::MapOverlap(convolutional_2d_uf);
 auto skel_conv_2d_backward = skepu::MapOverlap(conv_2d_backward_uf);
-auto skel_propagate_conv_2d_weight_gradient = skepu::Map<0>(propagate_conv_2d_weight_gradient_uf);
-auto skel_propagate_conv_2d_bias_gradient = skepu::Map<0>(propagate_conv_2d_bias_gradient_uf);
+auto skel_conv_channel_major = skepu::Map<0>(channel_major_uf);
+auto skel_propagate_conv_2d_weight_gradient = skepu::MapReduce(propagate_conv_2d_weight_gradient_uf, sum_uf<float>);
+auto skel_propagate_conv_2d_bias_gradient = skepu::MapReduce(propagate_conv_2d_bias_gradient_uf, sum_uf<float>);
 
 
 namespace skepu::dnn::impl
@@ -148,6 +147,10 @@ namespace skepu::dnn::impl
 				std::get<2>(input_size), std::get<3>(input_size)
 			);
 		}
+		this->m_inputs_cm.setLabel(this->label() + " Conv2D inputs channel-major");
+		this->m_gradient_cm.setLabel(this->label() + " Conv2D gradient channel-major");
+		this->m_inputs_cm.init(std::get<0>(input_size), std::get<3>(input_size), std::get<1>(input_size), std::get<2>(input_size));
+		this->m_gradient_cm.init(std::get<0>(this->m_output_size), std::get<3>(this->m_output_size), std::get<1>(this->m_output_size), std::get<2>(this->m_output_size));
 	}
 
 	virtual void serialize(std::string base_file_name) override
@@ -335,10 +338,14 @@ namespace skepu::dnn::impl
 			skel_conv_2d_backward(this->m_temp, *gradient, this->m_weights);
 		}
 
+		skel_conv_channel_major.setLabel(this->label() + " Conv2D inputs channel-major");
+		skel_conv_channel_major(this->m_inputs_cm, *inputs);
+		skel_conv_channel_major.setLabel(this->label() + " Conv2D gradient channel-major");
+		skel_conv_channel_major(this->m_gradient_cm, *gradient);
 		skel_propagate_conv_2d_weight_gradient.setLabel(this->label() + " Conv2D backprop weights");
 		skel_propagate_conv_2d_bias_gradient.setLabel(this->label() + " Conv2D backprop biases");
-		skel_propagate_conv_2d_weight_gradient(this->m_dW, *inputs, *gradient);
-		skel_propagate_conv_2d_bias_gradient(this->m_db, *gradient);
+		skel_propagate_conv_2d_weight_gradient(this->m_dW, this->m_inputs_cm, this->m_gradient_cm, 1.0f / inputs->size_i());
+		skel_propagate_conv_2d_bias_gradient(this->m_db, *gradient, 1.0f / gradient->size_i());
 
 		return (this->m_layer_level != Level::Input) ? &this->m_temp : nullptr;
 	}
@@ -400,6 +407,7 @@ namespace skepu::dnn::impl
 	Vector<T> m_db;
 	Tensor4<T> m_dW;
 	Tensor4<T> m_temp;
+	Tensor4<T> m_inputs_cm, m_gradient_cm; // the inputs and the gradient with the channels first, for the weight gradient
 	};
 }
 
