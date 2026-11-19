@@ -139,6 +139,12 @@ namespace skepu
 						this->m_selected_spec = this->doubleFallbackSpec(type);
 				}
 #endif
+#ifdef SKEPU_EXPECT_BACKEND
+				// Test programs are built with the backend they are for (SKEPU_EXPECT_BACKEND=OpenCL, for example): running on another is an error, so that
+				// a test cannot pass on a backend by silently using a different one
+				if (this->m_selected_spec->type() != Backend::Type::Auto && this->m_selected_spec->type() != Backend::Type::SKEPU_EXPECT_BACKEND)
+					SKEPU_ERROR("The skeleton \"" << this->m_label << "\" runs on the " << this->m_selected_spec->type() << " backend, and the program is built for " << Backend::Type::SKEPU_EXPECT_BACKEND);
+#endif
 				return *this->m_selected_spec;
 			}
 

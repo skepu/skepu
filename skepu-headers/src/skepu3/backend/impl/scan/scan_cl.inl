@@ -138,6 +138,10 @@ namespace skepu
 				
 				T ret;
 				DeviceMemPointer_CL<T> retMemP(&ret, 1, device);
+#ifdef SKEPU_TRACING
+				retMemP.m_label = "Internal (scan-temp)";
+				retMemP.m_container_id = UniqueIdentifier::generate();
+#endif
 				this->scanLargeVectorRecursively_CL(&retMemP, i, inMemP[i], outMemP[i], blockSums[i], numElements, mode, initial);
 				retMemP.changeDeviceData();
 				retMemP.copyDeviceToHost();
@@ -146,7 +150,9 @@ namespace skepu
 				outMemP[i]->changeDeviceData();
 			}
 			
-			CPU(deviceSums.size(), deviceSums.begin(), deviceSums.begin(), ScanMode::Inclusive, T{});
+			// not CPU(): it would trace a Scan call of its own
+			for (size_t i = 1; i < numDevices; ++i)
+				deviceSums[i] = ScanFunc::CPU(deviceSums[i - 1], deviceSums[i]);
 			
 			// Add device sums to each devices data
 			for (size_t i = 1; i < numDevices; ++i)

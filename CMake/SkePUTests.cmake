@@ -52,6 +52,14 @@ function(skepu_test_strict test)
 	endif()
 endfunction()
 
+# SKEPU_EXPECT_BACKEND (a compile definition, see SkeletonBase::selectBackend): a skeleton that runs on another backend than the one the program is built for is
+# an error. Not for a test that selects backends itself (`MIXED`) or is about a fallback (`LENIENT`).
+function(skepu_test_expect target backend)
+	if(NOT _t_MIXED AND NOT _t_LENIENT)
+		target_compile_definitions(${target} PRIVATE SKEPU_EXPECT_BACKEND=${backend})
+	endif()
+endfunction()
+
 # exit 77 is reported as skipped
 function(skepu_test_may_skip test)
 	set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE ${SKEPU_TEST_SKIP_CODE})
@@ -74,6 +82,7 @@ macro(skepu_add_test_case_cpu name)
 	target_link_libraries(${name}_cpu_test PRIVATE catch2_main)
 	target_include_directories(${name}_cpu_test PRIVATE ${test_helpers_dir})
 	add_test(NAME ${name}_cpu COMMAND ${name}_cpu_test)
+	skepu_test_expect(${name}_cpu_test CPU)
 endmacro()
 
 macro(skepu_add_test_case_openmp name)
@@ -84,6 +93,7 @@ macro(skepu_add_test_case_openmp name)
 		target_include_directories(${name}_openmp_test PRIVATE ${test_helpers_dir})
 		add_test(NAME ${name}_openmp COMMAND ${name}_openmp_test)
 		skepu_test_may_skip(${name}_openmp)
+		skepu_test_expect(${name}_openmp_test OpenMP)
 	endif()
 endmacro()
 
@@ -96,6 +106,7 @@ macro(skepu_add_test_case_opencl name)
 		add_test(NAME ${name}_opencl COMMAND ${name}_opencl_test ${_test_args})
 		skepu_test_may_skip(${name}_opencl)
 		skepu_test_strict(${name}_opencl)
+		skepu_test_expect(${name}_opencl_test OpenCL)
 	endif()
 endmacro()
 
@@ -109,6 +120,7 @@ macro(skepu_add_test_case_opencl_multi name)
 		add_test(NAME ${name}_opencl_multi COMMAND ${name}_opencl_multi_test ${_test_args})
 		skepu_test_may_skip(${name}_opencl_multi)
 		skepu_test_strict(${name}_opencl_multi)
+		skepu_test_expect(${name}_opencl_multi_test OpenCL)
 	endif()
 endmacro()
 
@@ -122,6 +134,7 @@ macro(skepu_add_test_case_cuda name)
 		target_compile_options(${name}_cuda_test PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>)
 		add_test(NAME ${name}_cuda COMMAND ${name}_cuda_test)
 		skepu_test_may_skip(${name}_cuda)
+		skepu_test_expect(${name}_cuda_test CUDA)
 	endif()
 endmacro()
 
@@ -153,7 +166,7 @@ macro(skepu_add_test_case_hybrid_cuda name)
 endmacro()
 
 
-# skepu_add_test(<name> [BACKENDS b1 [b2 ...]] [EXCLUDE b1 [b2 ...]] [ALSO b1 [b2 ...]] [REQUIRES c1 [c2 ...]] [DOUBLES] [LENIENT])
+# skepu_add_test(<name> [BACKENDS b1 [b2 ...]] [EXCLUDE b1 [b2 ...]] [ALSO b1 [b2 ...]] [REQUIRES c1 [c2 ...]] [DOUBLES] [LENIENT] [MIXED])
 #
 # Registers the Catch2 test program <name>.cpp for a set of backends, with a skepu_add_test_case_<backend> macro each:
 #     skepu_add_test(map)                                   all the default backends
@@ -165,13 +178,14 @@ endmacro()
 #                                                           them they are left out and <test>_<backend>_fp64 is a skipped test (OpenCL tests run with
 #                                                           SKEPU_STRICT_BACKEND=1, so a fallback is no pass)
 #     skepu_add_test(fallback BACKENDS opencl LENIENT)      without SKEPU_STRICT_BACKEND: the test is about the fallback
+#     skepu_add_test(select MIXED)                          without SKEPU_EXPECT_BACKEND: the test selects backends itself
 # Backends: sequential, cpu, openmp, opencl, cuda, hybrid_opencl, hybrid_cuda (default set, SKEPU_TEST_DEFAULT_BACKENDS), and opencl_multi (simulated
 # multiple devices; only with ALSO or BACKENDS). A backend the host lacks becomes a skipped placeholder. Comment why a backend is excluded.
 set(SKEPU_TEST_DEFAULT_BACKENDS sequential cpu openmp opencl cuda hybrid_opencl hybrid_cuda)
 set(SKEPU_TEST_ALL_BACKENDS ${SKEPU_TEST_DEFAULT_BACKENDS} opencl_multi)
 
 function(skepu_add_test name)
-	cmake_parse_arguments(_t "DOUBLES;LENIENT" "" "BACKENDS;EXCLUDE;ALSO;REQUIRES" ${ARGN})
+	cmake_parse_arguments(_t "DOUBLES;LENIENT;MIXED" "" "BACKENDS;EXCLUDE;ALSO;REQUIRES" ${ARGN})
 	if(_t_UNPARSED_ARGUMENTS)
 		message(FATAL_ERROR "skepu_add_test(${name}): unknown arguments: ${_t_UNPARSED_ARGUMENTS}")
 	endif()

@@ -497,7 +497,7 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 		first = false;
 	}
 	
-	auto argsInfo = handleRandomAccessAndUniforms_CL(mapFunc, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
+	auto argsInfo = handleRandomAccessAndUniforms_CL(mapFunc, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, false, true);
 	handleUserTypesConstantsAndPrecision_CL({&mapFunc, &reduceFunc}, sourceStream);
 	
 	proxyCodeGenHelper_CL(argsInfo.containerProxyTypes, sourceStream);

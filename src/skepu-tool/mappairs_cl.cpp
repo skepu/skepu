@@ -9,7 +9,7 @@ using namespace clang;
 
 const char *MapPairsKernelTemplate_CL = R"~~~(
 #define skepu_w2 skepu_Hsize
-__kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, int skepu_in_place)
+__kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, size_t skepu_elem_base, int skepu_in_place)
 {
 	size_t skepu_global_prng_id = get_global_id(0);
 	size_t skepu_i = get_global_id(0);
@@ -78,10 +78,10 @@ public:
 	static void map
 	(
 		size_t skepu_deviceID, size_t skepu_localSize, size_t skepu_globalSize, {{HOST_KERNEL_PARAMS}}
-		size_t skepu_n, size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, int skepu_in_place
+		size_t skepu_n, size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, size_t skepu_elem_base, int skepu_in_place
 	)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_in_place);
+		skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_elem_base, skepu_in_place);
 		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernels(skepu_deviceID), 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapPairs kernel");
 	}
@@ -106,9 +106,9 @@ std::string createMapPairsKernelProgram_CL(SkeletonInstance &instance, UserFunct
 		SSHostKernelParamList << "skepu::backend::DeviceMemPointer_CL<" << param.resolvedTypeName << "> *" << param.name << ", ";
 		SSKernelArgs << param.name << "->getDeviceDataPointer(), ";
 		if (ctr++ < mapPairsFunc.Varity) // vertical containers
-			SSMapPairsFuncArgs << param.name << "[skepu_i / skepu_Hsize]";
+			SSMapPairsFuncArgs << param.name << "[(skepu_i + skepu_elem_base) / skepu_Hsize]";
 		else // horizontal containers
-			SSMapPairsFuncArgs << param.name << "[skepu_i % skepu_Hsize]";
+			SSMapPairsFuncArgs << param.name << "[(skepu_i + skepu_elem_base) % skepu_Hsize]";
 		first = false;
 	}
 	

@@ -26,12 +26,12 @@ using namespace skepu::dnn;
 
 static std::mt19937 rng(1234);
 
-// The tests run on the sequential implementation by default. When built with the precompiler, the
+// The tests run on the default backend of the build. When built with the precompiler, the
 // backend can be selected with the environment variable SKEPU_TEST_BACKEND (CPU, OpenMP, OpenCL, ...).
 static void use_sequential_cpu()
 {
 	const char *backend = std::getenv("SKEPU_TEST_BACKEND");
-	static skepu::BackendSpec spec{backend ? backend : "cpu"};
+	static skepu::BackendSpec spec = backend ? skepu::BackendSpec{backend} : skepu::BackendSpec{};
 	skepu::setGlobalBackendSpec(spec);
 	rng.seed(1234);
 }

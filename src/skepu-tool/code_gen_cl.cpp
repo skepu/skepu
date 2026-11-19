@@ -626,7 +626,8 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
 	bool &first,
-	bool sliceByIndex
+	bool sliceByIndex,
+	bool sliceByBase
 )
 {
 	RandomAccessAndScalarsResult res;
@@ -713,10 +714,12 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 				}
 				else if (!sliceRDeclared)
 				{
-					SSProxyInitializerInner << "size_t skepu_slice_r = skepu_i;\n";
+					// (a MapReduce to one value: the number of the slice is that of the work item, from the first slice of this launch, which is not the
+					// first of the container for the second device or for a part of a distributed container)
+					SSProxyInitializerInner << "size_t skepu_slice_r = " << (sliceByBase ? "skepu_base + " : "") << "skepu_i;\n";
 					sliceRDeclared = true;
 				}
-				SSProxyInitializerInner << param.TypeNameOpenCL() << " " << param.name << " = { .data = " << name << " + " << (sliceByIndex ? "(" + position + " - skepu_org_" + param.name + ")" : position) << " * (" << product << ")" << fields << " };\n";
+				SSProxyInitializerInner << param.TypeNameOpenCL() << " " << param.name << " = { .data = " << name << " + " << (sliceByIndex || sliceByBase ? "(" + position + " - skepu_org_" + param.name + ")" : position) << " * (" << product << ")" << fields << " };\n";
 				break;
 			}
 

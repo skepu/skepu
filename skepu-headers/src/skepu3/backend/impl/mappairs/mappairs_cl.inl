@@ -67,6 +67,7 @@ namespace skepu
 					Vsize, Hsize,
 					// the base of the indices that the kernel computes; the data is at baseIndex + startIdx
 					baseIndex + startIdx + get<0>(std::forward<CallArgs>(args)...).linearIndexOrigin(),
+					baseIndex + startIdx,
 					this->m_in_place ? 1 : 0
 				);
 				

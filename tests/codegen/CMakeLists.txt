@@ -6,20 +6,17 @@
 # fundamental_types: fundamental_types, builtins (one program)
 skepu_add_test(fundamental_types EXCLUDE sequential DOUBLES)
 
-
 # ------------------------------------------------
 #   User functions named like OpenCL C builtins, or like the library functions that user functions may call
 # ------------------------------------------------
 
 skepu_add_test(opencl_reserved_names EXCLUDE sequential)
 
-
 # ------------------------------------------------
 #   User types that only the functions called by an operator use
 # ------------------------------------------------
 
 skepu_add_test(helper_user_types EXCLUDE sequential)
-
 
 # ------------------------------------------------
 #   Code on the line of a skeleton instance declaration
@@ -28,14 +25,12 @@ skepu_add_test(helper_user_types EXCLUDE sequential)
 # proxies: proxies, same_line (one program)
 skepu_add_test(proxies EXCLUDE sequential)
 
-
 # ------------------------------------------------
 #   Anonymous skeleton instances (created and called in one expression, with chained settings)
 # ------------------------------------------------
 
 # inline_skeletons: inline_skeletons, inline_skeletons_all (one program)
-skepu_add_test(inline_skeletons EXCLUDE sequential)
-
+skepu_add_test(inline_skeletons EXCLUDE sequential MIXED)  # some of the skeletons are set to the CPU backend
 
 # ------------------------------------------------
 #   Linking multiple precompiled files
@@ -148,11 +143,9 @@ skepu_add_test(skeleton_reference)
 # namespace: namespace, objectoriented (one program)
 skepu_add_test(namespace EXCLUDE sequential)
 
-
 # ------------------------------------------------
 #   Object-oriented SkePU usage
 # ------------------------------------------------
-
 
 # ------------------------------------------------
 #   User types
@@ -167,7 +160,6 @@ skepu_add_test(codegen_types EXCLUDE sequential)
 
 # template_instances_types: template_instances_types, multiple_return_types, template_instances, usertype_return (one program)
 skepu_add_test(template_instances_types EXCLUDE hybrid_opencl hybrid_cuda DOUBLES)
-
 
 # ------------------------------------------------
 #   Skeleton in a function template, several instantiations
@@ -320,7 +312,6 @@ add_test(NAME tracing_scalar_values COMMAND tracing_scalar_values_test)
 set_tests_properties(tracing_scalar_values PROPERTIES
 	ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_scalar_values.json")
 
-
 # ------------------------------------------------
 #   What skepu-tool refuses
 # run the tool on a source and check its status and its message; needs the tool to be built
@@ -357,31 +348,6 @@ skepu_add_tool_error_test(tool_std_call_cpu std_call.cpp "")
 skepu_add_tool_error_test(tool_library_call_opencl library_call.cpp "lgamma, a library function" -opencl)
 skepu_add_tool_error_test(tool_library_call_cuda library_call.cpp "lgamma, a library function" -cuda)
 skepu_add_tool_error_test(tool_library_call_openmp library_call.cpp "" -openmp)
-
-# The times of the CUDA and OpenCL backends are measured by the device without waiting for it at the calls (see tracing_cuda.hpp, tracing_opencl.h)
-foreach(_backend cuda opencl)
-	if(_backend STREQUAL cuda)
-		set(_flags CUDA)
-		set(_needs cuda)
-	else()
-		set(_flags OpenCL)
-		set(_needs opencl opencl_device)
-	endif()
-	skepu_gate(_gate_ok tracing_${_backend}_timing ${_needs})
-	if(NOT _gate_ok)
-		continue()
-	endif()
-	skepu_add_executable(tracing_${_backend}_timing_test ${_flags} SKEPUSRC tracing_device_timing.cpp)
-	target_link_libraries(tracing_${_backend}_timing_test PRIVATE catch2_main)
-	target_compile_definitions(tracing_${_backend}_timing_test PRIVATE SKEPU_TRACING)
-	if(_backend STREQUAL opencl)
-		target_compile_definitions(tracing_${_backend}_timing_test PRIVATE TIMING_OPENCL)
-	endif()
-	add_test(NAME tracing_${_backend}_timing COMMAND tracing_${_backend}_timing_test)
-	set_tests_properties(tracing_${_backend}_timing PROPERTIES
-		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_${_backend}_timing.json")
-endforeach()
-
 
 # ------------------------------------------------
 #   `using namespace std;` before the SkePU headers

@@ -71,18 +71,8 @@ skepu_add_test(skepu_external)
 #   Gradient checks, Adam, predict/evaluate and a synthetic training run (no data files needed)
 # ------------------------------------------------
 
-# With the precompiler: the same tests on the other backends. The backend is selected with the
-# environment variable SKEPU_TEST_BACKEND (the test program runs on the sequential backend otherwise).
+# The program runs on the default backend of the build; SKEPU_TEST_BACKEND (CPU, OpenMP, OpenCL, ...) selects another.
 skepu_add_test(dnn EXCLUDE hybrid_opencl hybrid_cuda DOUBLES)
-if(TEST dnn_cpu)
-	set_property(TEST dnn_cpu APPEND PROPERTY ENVIRONMENT "SKEPU_TEST_BACKEND=CPU")
-endif()
-if(TEST dnn_openmp)
-	set_property(TEST dnn_openmp APPEND PROPERTY ENVIRONMENT "SKEPU_TEST_BACKEND=OpenMP")
-endif()
-if(TEST dnn_opencl)
-	set_property(TEST dnn_opencl APPEND PROPERTY ENVIRONMENT "SKEPU_TEST_BACKEND=OpenCL")
-endif()
 
 # Regression test on the logs of the MNIST / CIFAR-10 / signal examples. Cases whose data sets
 # are missing from examples/data are skipped; see dnn_regression/README.md.

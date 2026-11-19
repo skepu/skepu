@@ -16,7 +16,7 @@ namespace skepu
 		template<typename MapOverlapFunc, typename CUDAKernel, typename CLKernel>
 		template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 		void MapOverlap3D<MapOverlapFunc, CUDAKernel, CLKernel>
-		::mapOverlapSingleThread_CL(size_t deviceID, Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+		::mapOverlapSingleThread_CL(size_t deviceID, size_t row0, size_t out_rows, Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
@@ -24,9 +24,25 @@ namespace skepu
 			const size_t in_size_i  = arg.size_i();
 			const size_t in_size_j  = arg.size_j();
 			const size_t in_size_k  = arg.size_k();
-			const size_t out_size_i = res.size_i();
+			const size_t total_out_i = res.size_i();
+			const size_t out_size_i = out_rows; // the rows of the output that this device computes, from row0
 			const size_t out_size_j = res.size_j();
 			const size_t out_size_k = res.size_k();
+			
+			// Mirror mode: only the rows of this slice that have the whole overlap are computed. For the random numbers they are numbered one after the other,
+			// from the first computed row of the first device, and the numbers of the elements that are not computed are skipped after those of the last device.
+			const size_t mirror_lo = std::max<size_t>(row0, this->m_overlap[0]);
+			const size_t mirror_hi = std::min<size_t>(row0 + out_size_i, total_out_i > this->m_overlap[0] ? total_out_i - this->m_overlap[0] : 0);
+			const size_t computed_rows = this->m_mirror_mode ? (mirror_hi > mirror_lo ? mirror_hi - mirror_lo : 0) : out_size_i;
+			const size_t computed = computed_rows * (this->m_mirror_mode ? (out_size_j - 2 * this->m_overlap[1]) * (out_size_k - 2 * this->m_overlap[2]) : out_size_j * out_size_k);
+			const bool last_slice = row0 + out_size_i == total_out_i;
+			const size_t skipped = this->m_mirror_mode ? total_out_i * (out_size_j * out_size_k) - (total_out_i - 2 * this->m_overlap[0]) * ((out_size_j - 2 * this->m_overlap[1]) * (out_size_k - 2 * this->m_overlap[2])) : 0;
+			if (computed == 0)
+			{
+				if (last_slice && skipped > 0)
+					this->template prepareRandom<MapOverlapFunc::randomCount>(skipped);
+				return;
+			}
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
 			
 			// Sets the pad and edge policy values that are sent to the kernel
@@ -35,7 +51,7 @@ namespace skepu
 			
 			auto elwiseMemP = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress(), in_size_i * in_size_j * in_size_k, device, true)...);
 			// in mirror mode and with the update modes Red and Black some elements are not computed: the output keeps their values, so it is copied to the device
-			auto outMemP = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getParent().getAddress(), out_size_i * out_size_j * out_size_k, device, this->m_mirror_mode || p != Parity::None)...);
+			auto outMemP = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getParent().getAddress() + row0 * out_size_j * out_size_k, out_size_i * out_size_j * out_size_k, device, this->m_mirror_mode || p != Parity::None)...);
 			auto anyMemP = std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(),
 				get<AI>(std::forward<CallArgs>(args)...).getParent().size(), device, hasReadAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity]))...);
 			
@@ -85,12 +101,10 @@ namespace skepu
 				<< "[" << numThreads[0] << " x " << numThreads[1] << " x " << numThreads[2] << "]" 
 				<< ", numBlocks = " << "[" << numBlocks[0] << " x " << numBlocks[1] << " x " << numBlocks[2] << "], shmem = " << shared_mem);
 					
-			// in mirror mode only the inner elements are computed, they get the numbers one after the other; the stream is advanced over all the elements
-			const size_t computed = this->m_mirror_mode ? (out_size_i - 2 * this->m_overlap[0]) * (out_size_j - 2 * this->m_overlap[1]) * (out_size_k - 2 * this->m_overlap[2]) : out_size_i * out_size_j * out_size_k;
 			size_t threads = std::min<size_t>(computed, numBlocks[0] * numBlocks[1] * numBlocks[2] * numThreads[0] * numThreads[1] * numThreads[2]);
 			auto random = this->template prepareRandom_CL<MapOverlapFunc::randomCount>(computed, threads);
-			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j * out_size_k - computed);
+			if (last_slice && skipped > 0)
+				this->template prepareRandom<MapOverlapFunc::randomCount>(skipped);
 			auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
 			
 			CLKernel::mapOverlap3D(
@@ -107,8 +121,9 @@ namespace skepu
 				in_size_i, in_size_j, in_size_k, 
 				shared_i, shared_j, shared_k,
 				(int)(this->isPool ? 1 : 0), edge, pad,
-				get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin(),
-				parity_cl(p),
+				get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin() + row0,
+				parity_cl(p, row0),
+				row0, total_out_i,
 				shared_mem
 			);
 			
@@ -116,7 +131,8 @@ namespace skepu
 			SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
 			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
-			SKEPU_TRACE_CALL(trace_handle, "MapOverlap 3D", this, {out_size_i, out_size_j, out_size_k},
+			if (row0 == 0) // one call of the skeleton, not one per device
+				SKEPU_TRACE_CALL(trace_handle, "MapOverlap 3D", this, {total_out_i, out_size_j, out_size_k},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 				{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 				{get<AI>(std::forward<CallArgs>(args)...).getObjectID()...},
@@ -135,74 +151,14 @@ namespace skepu
 		void MapOverlap3D<MapOverlapFunc, CUDAKernel, CLKernel>
 		::mapOverlapMultipleThread_CL(size_t numDevices, Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
+			// every device gets the whole input, so the edges and the halo are exact, and computes a slice of the rows of the output
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
-			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			const size_t in_rows   = arg.size_i();
-			const size_t in_cols   = arg.size_j();
-			const size_t in_peaks  = arg.size_k();
-			const size_t out_rows  = res.size_i();
-			const size_t out_cols  = res.size_j();
-			const size_t out_peaks = res.size_k();
-			const size_t numRowsPerSlice = out_rows / numDevices;
-			const size_t restRows = out_rows % numDevices;
-			const size_t maxThreads = this->m_selected_spec->GPUThreads();
+			const size_t rows = res.size_i();
+			const size_t rowsPerSlice = rows / numDevices;
+			const size_t restRows = rows % numDevices;
 			
-			// Need to get new values from other devices so that the overlap between devices is up to date.
-			// Bad for performance since whole vector needs to be copied, fix so that only overlap is fetched and updated.
-			arg.updateHostAndInvalidateDevice();
-			/*
-			SKEPU_TRACE_START_EVENT(trace_handle);
-			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			for (size_t i = 0; i < numDevices; ++i)
-			{
-				Device_CL *device = this->m_environment->m_devices_CL[i];
-				const size_t outRows = numRowsPerSlice + ((i == numDevices - 1) ? restRows : 0);
-				const size_t inRows = outRows + 2 * this->m_overlap_y; // no matter which device, number of input rows is same.
-				
-				auto elwiseMemP = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + i * numRowsPerSlice * in_cols, inRows, in_cols, device, true)...);
-				auto outMemP    = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + i * numRowsPerSlice * out_cols, outRows, out_cols, device, p != Parity::None)...);
-				
-				size_t numBlocks[2], numThreads[2];
-				numThreads[0] = std::min<size_t>(out_cols, 16);
-				numThreads[1] = std::min(out_rows, maxThreads / 16);
-				numBlocks[0] = (size_t)((out_cols + numThreads[0] - 1) / numThreads[0]) * numThreads[0];
-				numBlocks[1] = (size_t)((outRows + numThreads[1] - 1) / numThreads[1]) * numThreads[1];
-				
-				const size_t sharedRows = numThreads[1] + this->m_overlap_y * 2;
-				const size_t sharedCols = numThreads[0] + this->m_overlap_x * 2;
-				const size_t sharedMemSize =  sharedRows * sharedCols * sizeof(T);
-				const size_t stride = numThreads[0] + this->m_overlap_x * 2;
-			
-				auto anyMemP = std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(),
-					get<AI>(std::forward<CallArgs>(args)...).getParent().size(), device, hasReadAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity]))...);
-				
-				CLKernel::mapOverlap3D(
-					i, numThreads, numBlocks,
-					std::get<OI>(outMemP)...,
-					std::get<EI-OutArity>(elwiseMemP)...,
-					std::make_tuple(&get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-InArity-OutArity>(anyMemP))...,
-					get<CI>(std::forward<CallArgs>(args)...)...,
-					get<0>(std::forward<CallArgs>(args)...).getParent().size_info(),
-					outRows, out_cols,
-					this->m_overlap_y, this->m_overlap_x,
-					in_cols, sharedRows, sharedCols,
-					get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin(),
-					sharedMemSize
-				);
-				
-				// Make sure the data is marked as changed by the device
-				SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
-				SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
-			}
-			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
-			SKEPU_TRACE_CALL(trace_handle, "MapOverlap 3D", this, {size_i, size_j, size_k},
-				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
-				{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
-				{get<AI>(std::forward<CallArgs>(args)...).getObjectID()...},
-				tracing::scalar_labels(get<CI>(std::forward<CallArgs>(args)...)...),
-				this->template randomID<MapOverlapFunc::randomCount>()
-			);
-			*/
+				this->mapOverlapSingleThread_CL(i, i * rowsPerSlice, rowsPerSlice + ((i == numDevices - 1) ? restRows : 0), p, pack_indices<OI...>(), pack_indices<EI...>(), pack_indices<AI...>(), pack_indices<CI...>(), std::forward<CallArgs>(args)...);
 		}
 		
 		
@@ -218,13 +174,10 @@ namespace skepu
 			// a device needs at least one row: no more devices than there are rows to split
 			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, get<0>(std::forward<CallArgs>(args)...).size_i())});
 			
-			if (numDevices > 1 && this->m_mirror_mode)
-				SKEPU_ERROR("MapOverlap 3D with the edge mode None and an input of the size of the output (mirror mode) does not work on multiple OpenCL devices; use one device");
-			
 #ifndef SKEPU_DEBUG_FORCE_MULTI_GPU_IMPL
 			
 			if (numDevices <= 1)
-				return this->mapOverlapSingleThread_CL(0, p, oi, ei, ai, ci, std::forward<CallArgs>(args)...);
+				return this->mapOverlapSingleThread_CL(0, 0, get<0>(std::forward<CallArgs>(args)...).size_i(), p, oi, ei, ai, ci, std::forward<CallArgs>(args)...);
 			else
 			
 #endif // SKEPU_DEBUG_FORCE_MULTI_GPU_IMPL

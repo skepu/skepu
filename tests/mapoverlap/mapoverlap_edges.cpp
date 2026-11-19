@@ -89,6 +89,13 @@ float update_mapoverlap(skepu::Region1D<float> r)
 
 auto update = skepu::MapOverlap(update_mapoverlap);
 
+float update_mapoverlap_2d(skepu::Region2D<float> r)
+{
+	return (r(-1, 0) + r(1, 0) + r(0, -1) + r(0, 1)) / 4;
+}
+
+auto update_2d = skepu::MapOverlap(update_mapoverlap_2d);
+
 TEST_CASE("mapoverlap_in_place: MapOverlap in place")
 {
 	const size_t size{100};
@@ -122,6 +129,70 @@ TEST_CASE("mapoverlap_in_place: MapOverlap in place")
 		for (size_t i = 0; i < size; ++i)
 			CHECK(domain(i) == Approx(expected[i]));
 	});
+}
+
+TEST_CASE("mapoverlap_in_place: iterated red-black sweeps, vector and matrix")
+{
+	update.setOverlap(1);
+	update.setEdgeMode(skepu::Edge::Duplicate);
+	update.setUpdateMode(skepu::UpdateMode::RedBlack);
+	update_2d.setOverlap(1, 1);
+	update_2d.setEdgeMode(skepu::Edge::Duplicate);
+	update_2d.setUpdateMode(skepu::UpdateMode::RedBlack);
+	
+	// the black pass of a sweep uses the elements that the red pass has computed
+	for (size_t n : {7, 20, 33})
+	{
+		std::vector<float> expected(n);
+		skepu::Vector<float> v(n);
+		for (size_t i = 0; i < n; ++i)
+			v(i) = expected[i] = (float)((i * 7) % 11);
+		
+		auto at = [&](long i) { return expected[std::min<long>(std::max<long>(i, 0), n - 1)]; };
+		for (int step = 0; step < 5; ++step)
+		{
+			for (size_t parity : {1, 0})
+				for (size_t i = parity; i < n; i += 2)
+					expected[i] = (at(i - 1) + at(i + 1)) / 2;
+			update(v, v);
+		}
+		
+		v.flush();
+		for (size_t i = 0; i < n; ++i)
+		{
+			INFO("vector " << n << ", i " << i);
+			CHECK(v(i) == Approx(expected[i]));
+		}
+	}
+	
+	for (auto dims : std::vector<std::pair<size_t, size_t>>{{4, 6}, {9, 8}, {16, 5}, {33, 7}})
+	{
+		const long rows = dims.first, cols = dims.second;
+		std::vector<float> expected(rows * cols);
+		skepu::Matrix<float> m(rows, cols);
+		for (long i = 0; i < rows; ++i)
+			for (long j = 0; j < cols; ++j)
+				m(i, j) = expected[i * cols + j] = (float)((i * 5 + j * 3) % 13);
+		
+		auto at = [&](long i, long j) { return expected[std::min<long>(std::max<long>(i, 0), rows - 1) * cols + std::min<long>(std::max<long>(j, 0), cols - 1)]; };
+		for (int step = 0; step < 5; ++step)
+		{
+			for (long parity : {1, 0})
+				for (long i = 0; i < rows; ++i)
+					for (long j = 0; j < cols; ++j)
+						if ((i + j) % 2 == parity)
+							expected[i * cols + j] = (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)) / 4;
+			update_2d(m, m);
+		}
+		
+		m.flush();
+		for (long i = 0; i < rows; ++i)
+			for (long j = 0; j < cols; ++j)
+			{
+				INFO("matrix " << rows << "x" << cols << ", at " << i << "," << j);
+				CHECK(m(i, j) == Approx(expected[i * cols + j]));
+			}
+	}
 }
 }
 

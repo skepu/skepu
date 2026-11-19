@@ -20,6 +20,12 @@ skepu_add_test(print_format BACKENDS sequential)
 skepu_add_test(swap ALSO opencl_multi)
 
 # ------------------------------------------------
+#   The device copies of a container that is written in slices and read as a whole
+# ------------------------------------------------
+
+skepu_add_test(device_coherence)
+
+# ------------------------------------------------
 #   skepu::external flushes the containers it reads
 # ------------------------------------------------
 

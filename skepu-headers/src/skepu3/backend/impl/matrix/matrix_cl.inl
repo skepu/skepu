@@ -48,7 +48,7 @@ namespace skepu
 			}
 			result = m_deviceMemPointers_CL.insert(m_deviceMemPointers_CL.begin(), std::make_pair(key,temp));
 		}
-		else if (copy && !result->second->m_initialized) // we check for case when space is allocated but data was not copied, Multi-GPU case
+		else if (copy && (!result->second->m_initialized || backend::device_copy_is_stale(m_deviceMemPointers_CL, result->second))) // space allocated but data not copied (multi-GPU), or another allocation of this container has newer data
 		{
 #ifdef SKEPU_TRACING
 			result->second->m_label = this->getLabel();

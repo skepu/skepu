@@ -119,13 +119,23 @@ namespace skepu
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 			// Divide the elements amongst the devices
-			const size_t size = arg.size() - startIdx;
+			const size_t overlap = (size_t)this->m_overlap[0];
+			const bool mirror = this->m_mirror_mode;
+			const bool edgeNone = this->m_edge == Edge::None && !mirror;
+			// Mirror mode: only the elements that have the whole overlap in the input are computed, the others keep their values; each device gets
+			// a slice of those, and the input that it needs on each side, so that no edge is reached. 'first' is the index of the first element.
+			const size_t first = mirror ? std::max(startIdx, overlap) : startIdx;
+			// edge mode None: the output has no element for the first and last ones of the input
+			const size_t size = mirror ? arg.size() - overlap - first : arg.size() - startIdx - (edgeNone ? 2 * overlap : 0);
 			const size_t numElemPerSlice = size / numDevices;
 			const size_t rest = size % numDevices;
-			const size_t overlap = (size_t)this->m_overlap[0];
+			if (mirror && arg.size() <= first + overlap)
+				return;
+			if (mirror)
+				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost()); // the elements that are not computed are those on the host
 			
 			// Sets the pad and edge policy values that are sent to the kernel
-			const int _poly = static_cast<int>(this->m_edge);
+			const int _poly = mirror ? static_cast<int>(Edge::Duplicate) : static_cast<int>(this->m_edge);
 			const T _pad = (this->m_edge == Edge::Pad) ? this->m_pad : T{};
 			
 			// Constructs a wrap vector, which is used if cyclic edge policy is specified.
@@ -159,12 +169,16 @@ namespace skepu
 				wrap_mem_p.copyHostToDevice();
 				
 				// Copy elemets to device and set other kernel parameters depending on which device it is, first, last or a middle device.
-				if (i == 0)                 { out_offset = std::min(overlap, startIdx); n = numElem + overlap * 2; }
+				// the kernel of edge mode None reads the region of an element from the input element of the same index on
+				if (mirror)                 { out_offset = overlap; n = numElem + overlap * 2; }
+				else if (edgeNone)          { out_offset = 0; n = numElem + overlap * 2; }
+				else if (i == 0)            { out_offset = std::min(overlap, startIdx); n = out_offset + numElem + overlap; }
 				else if (i == numDevices-1) { out_offset = overlap; n = numElem + overlap; }
 				else                        { out_offset = overlap; n = numElem + overlap * 2; }
 				
 				size_t out_numelements = numElem;
-				auto in_mem_p = arg.updateDevice_CL(arg.getAddress() + startIdx + i * numElemPerSlice - out_offset, n, device, true);
+				const size_t sliceStart = first + i * numElemPerSlice; // the index of the first element of the slice
+				auto in_mem_p = arg.updateDevice_CL(arg.getAddress() + sliceStart - out_offset, n, device, true);
 				
 				// Setup parameters
 				const size_t numThreads = std::min<size_t>(this->m_selected_spec->GPUThreads(), n);
@@ -172,7 +186,7 @@ namespace skepu
 				const size_t sharedMemSize = sizeof(T) * (numThreads + 2 * overlap);
 				
 				// Allocate memory for output.
-				auto outMemP = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + startIdx + i * numElemPerSlice, numElem, device, p != Parity::None)...);
+				auto outMemP = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + sliceStart, numElem, device, p != Parity::None)...);
 				auto anyMemP = std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...)
 					.getAddress(), get<AI>(std::forward<CallArgs>(args)...).getParent().size(), device, hasReadAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity]))...);
 					
@@ -190,8 +204,8 @@ namespace skepu
 					get<0>(std::forward<CallArgs>(args)...).getParent().size_info(),
 					&wrap_mem_p,
 					n, overlap, out_offset, out_numelements, _poly, _pad,
-					get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin(),
-					parity_cl(p, startIdx + i * numElemPerSlice),
+					get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin() + sliceStart - startIdx, // the index of the first element of the slice
+					parity_cl(p, sliceStart),
 					sharedMemSize
 				);
 				
@@ -199,6 +213,9 @@ namespace skepu
 				SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
 				SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
 			}
+			// mirror mode: the numbers of the elements that are not computed are skipped, after those of the computed ones
+			if (mirror)
+				this->template prepareRandom<MapOverlapFunc::randomCount>(arg.size() - startIdx - size);
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap 1D", this, {size},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -227,10 +244,10 @@ namespace skepu
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
 			// a device needs at least one row: no more devices than there are rows to split
-			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, arg.size())});
-			
-			if (numDevices > 1 && this->m_mirror_mode)
-				SKEPU_ERROR("MapOverlap 1D with the edge mode None and an input of the size of the output (mirror mode) does not work on multiple OpenCL devices; use one device");
+			// and each of them at least the overlap, for the halo of its neighbours
+			const size_t overlapElems = (size_t)this->m_overlap[0];
+			const size_t splitElems = arg.size() - startIdx - ((this->m_edge == Edge::None && arg.size() - startIdx > 2 * overlapElems) ? 2 * overlapElems : 0);
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, splitElems / std::max<size_t>(1, overlapElems))});
 			
 #ifndef SKEPU_DEBUG_FORCE_MULTI_GPU_IMPL
 			if (numDevices <= 1)
@@ -453,18 +470,20 @@ namespace skepu
 			}
 			
 			// Sets the pad and edge policy values that are sent to the kernel
-			const int _poly = static_cast<int>(this->m_edge);
+			const int _poly = this->m_mirror_mode ? 4 /* SKEPU_EDGE_MIRROR of the kernel */ : static_cast<int>(this->m_edge);
 			const T _pad = (this->m_edge == Edge::Pad) ? this->m_pad : T{};
 			
 			const size_t numRowsPerSlice = numrows / numDevices;
 			const size_t numElemPerSlice = numRowsPerSlice * rowWidth;
+			const size_t outWidth = res.total_cols(); // shorter than the input with the edge mode None
+			const size_t outElemPerSlice = numRowsPerSlice * outWidth;
 			const size_t restRows = numrows % numDevices;
 			
 			//Need to get new values from other devices so that the overlap between devices is up to date.
 			//Bad for performance since whole vector needs to be copied, fix so that only overlap is fetched and updated.
 		//	inputBegin.getParent().updateHostAndInvalidateDevice();
 			
-			std::vector<T> wrap(overlap * 2 * numrows);
+			std::vector<T> wrap(std::max<size_t>(1, overlap * 2 * numrows));
 			
 			if (this->m_edge == Edge::Cyclic)
 			{
@@ -494,7 +513,7 @@ namespace skepu
 				const size_t numRows = numRowsPerSlice + ((i == numDevices - 1) ? restRows : 0);
 				
 				// Copy wrap vector to device.
-				wrap_mem_p[i] = new DeviceMemPointer_CL<T>(&wrap[i * numRowsPerSlice * overlap * 2], &wrap[i * numRowsPerSlice * overlap * 2], numRowsPerSlice * overlap * 2, device);
+				wrap_mem_p[i] = new DeviceMemPointer_CL<T>(&wrap[i * numRowsPerSlice * overlap * 2], &wrap[i * numRowsPerSlice * overlap * 2], std::max<size_t>(1, numRows * overlap * 2), device);
 #ifdef SKEPU_TRACING
 				wrap_mem_p[i]->m_label = "Internal (overlap-wrap)";
 				wrap_mem_p[i]->m_container_id = UniqueIdentifier::generate();
@@ -502,7 +521,7 @@ namespace skepu
 				
 				// Copy elements to device and allocate output memory.
 				in_mem_p[i]  = arg.updateDevice_CL(arg.getAddress() + i * numElemPerSlice, numRows, rowWidth, device, false);
-				outMemP[i] = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + i * numElemPerSlice, numRows, rowWidth, device, p != Parity::None)...);
+				outMemP[i] = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + i * outElemPerSlice, numRows, outWidth, device, this->m_mirror_mode || p != Parity::None)...); // mirror mode: the elements that are not computed keep their values
 			}
 			
 			size_t out_offset = 0;
@@ -530,8 +549,9 @@ namespace skepu
 				auto anyMemP = std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(),
 					get<AI>(std::forward<CallArgs>(args)...).getParent().size(), device, hasReadAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity]))...);
 					
-				size_t threads = std::min<size_t>(numElems, numBlocks * numThreads); // handle multiple devices
-				auto random = this->template prepareRandom_CL<MapOverlapFunc::randomCount>(numElems, threads);
+				const size_t outElems = numRows * (this->m_mirror_mode ? outWidth - 2 * overlap : outWidth); // the numbers are for the elements that are computed
+				size_t threads = std::min<size_t>(outElems, numBlocks * numThreads); // handle multiple devices
+				auto random = this->template prepareRandom_CL<MapOverlapFunc::randomCount>(outElems, threads);
 				auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
 				
 				CLKernel::mapOverlapMatrixRowWise(
@@ -554,9 +574,11 @@ namespace skepu
 				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 			}
 			
-			// to properly de-allocate the memory
+			// mirror mode: the numbers of the elements that are not computed are skipped, after those of the computed ones
+			if (this->m_mirror_mode)
+				this->template prepareRandom<MapOverlapFunc::randomCount>(numrows * 2 * overlap);
 			for (size_t i = 0; i < numDevices; ++i)
-				SKEPU_EXPAND(delete std::get<OI>(outMemP[i]));
+				delete wrap_mem_p[i];
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap RowWise", this, {colWidth, rowWidth},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -578,10 +600,8 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapOverlap 1D Matrix: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
-			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
-			
-			if (numDevices > 1 && this->m_mirror_mode)
-				SKEPU_ERROR("MapOverlap 1D with the edge mode None and an input of the size of the output (mirror mode) does not work on multiple OpenCL devices; use one device");
+			// a device needs at least one row
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, numrows)});
 			
 #ifndef SKEPU_DEBUG_FORCE_MULTI_GPU_IMPL
 			if (numDevices <= 1)
@@ -725,9 +745,19 @@ namespace skepu
 			const size_t overlap = (size_t)this->m_overlap[0];
 			const size_t colWidth = arg.total_rows();
 			const size_t numCols = arg.total_cols();
-			const size_t numRowsPerSlice = colWidth / numDevices;
+			// Edge mode None, also in mirror mode: the rows that are computed are those that have the whole overlap in the input, and a device gets a
+			// slice of them and the rows of the input that it needs on each side, like a device in the middle with the other edge modes.
+			const bool none = this->m_edge == Edge::None;
+			const bool mirror = this->m_mirror_mode;
+			const size_t outShift = mirror ? overlap : 0; // the first computed row in the output
+			if (none && colWidth <= 2 * overlap)
+				return;
+			const size_t computedRows = none ? colWidth - 2 * overlap : colWidth;
+			const size_t numRowsPerSlice = computedRows / numDevices;
 			const size_t numElemPerSlice = numRowsPerSlice * numCols;
-			const size_t restRows = colWidth % numDevices;
+			const size_t restRows = computedRows % numDevices;
+			if (mirror)
+				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost()); // the elements that are not computed are those on the host
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
 			const size_t maxBlocks = this->m_selected_spec->GPUBlocks();
 			
@@ -783,11 +813,12 @@ namespace skepu
 				
 				size_t overlapElems = overlap*numCols;
 				
-				if (i == 0)                 in_mem_p[i] = arg.updateDevice_CL(arg.getAddress() + i * numElemPerSlice,                numRows + overlap,     numCols, device, false);
+				if (none)                   in_mem_p[i] = arg.updateDevice_CL(arg.getAddress() + i * numElemPerSlice,                numRows + overlap * 2, numCols, device, false);
+				else if (i == 0)            in_mem_p[i] = arg.updateDevice_CL(arg.getAddress() + i * numElemPerSlice,                numRows + overlap,     numCols, device, false);
 				else if (i == numDevices-1) in_mem_p[i] = arg.updateDevice_CL(arg.getAddress() + i * numElemPerSlice - overlapElems, numRows + overlap,     numCols, device, false);
 				else                        in_mem_p[i] = arg.updateDevice_CL(arg.getAddress() + i * numElemPerSlice - overlapElems, numRows + overlap * 2, numCols, device, false);
 				
-				outMemP[i] = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + i * numElemPerSlice, numRows, numCols, device, p != Parity::None)...);
+				outMemP[i] = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + i * numElemPerSlice + outShift * numCols, numRows, numCols, device, p != Parity::None)...);
 				
 				// wrap vector, don't copy just allocates space on OpenCL device.
 				wrapStartDev_mem_p[i] = new DeviceMemPointer_CL<T>(&wrapStartDev[0], &wrapStartDev[0], wrapStartDev.size(), device);
@@ -802,6 +833,23 @@ namespace skepu
 			const int _poly = static_cast<int>(this->m_edge);
 			const T _pad = (this->m_edge == Edge::Pad) ? this->m_pad : T{};
 			
+			// The number of an element is its position in the column-major order of the output, as with one device; the part of a device is not
+			// a part of that order, so each device gets the numbers of its elements from those of all of them.
+			auto allRandom = this->template prepareRandom_CL<MapOverlapFunc::randomCount>(computedRows * numCols, computedRows * numCols);
+			auto randomOfDevice = [&](size_t firstRow, size_t rows, size_t threads)
+			{
+				if constexpr (MapOverlapFunc::randomCount != SKEPU_NO_RANDOM)
+				{
+					std::remove_reference_t<decltype(allRandom)> own(rows * numCols);
+					for (size_t col = 0; col < numCols; ++col)
+						for (size_t row = 0; row < rows; ++row)
+							own[col * rows + row] = allRandom[col * computedRows + firstRow + row];
+					return own;
+				}
+				else
+					return this->template prepareRandom_CL<MapOverlapFunc::randomCount>(rows * numCols, threads);
+			};
+			
 			// we will divide the computation row-wise... copy data and do operation
 			for (size_t i = 0; i < numDevices; i++)
 			{
@@ -811,7 +859,13 @@ namespace skepu
 				size_t in_offset, overlapElems = overlap * numCols;
 				
 				// Copy elemets to device and set other kernel parameters depending on which device it is, first, last or a middle device.
-				if (i == 0)
+				if (none)
+				{
+					_deviceType[i] = 0;
+					in_mem_p[i] = arg.updateDevice_CL(arg.getAddress() + i * numElemPerSlice, numRows + 2 * overlap, numCols, device, true);
+					in_offset = overlapElems;
+				}
+				else if (i == 0)
 				{
 					_deviceType[i] = -1;
 					
@@ -849,8 +903,8 @@ namespace skepu
 				auto anyMemP = std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(),
 					get<AI>(std::forward<CallArgs>(args)...).getParent().size(), device, hasReadAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity]))...);
 					
-				size_t threads = std::min<size_t>(numElems, numBlocks * numThreads); // handle multiple devices
-				auto random = this->template prepareRandom_CL<MapOverlapFunc::randomCount>(numElems, threads);
+				size_t threads = numElems;
+				auto random = randomOfDevice(i * numRowsPerSlice, numRows, threads);
 				auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
 				
 				CLKernel::mapOverlapMatrixColWiseMulti(
@@ -865,8 +919,8 @@ namespace skepu
 					numElems, overlap, in_offset,
 					numElems, _poly, _deviceType[i], _pad,
 					blocksPerCol[i], numCols, numRows,
-					get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin(),
-					parity_cl(p, i * numRowsPerSlice),
+					get<0>(std::forward<CallArgs>(args)...).getParent().indexOrigin() + outShift + i * numRowsPerSlice, // the index of the first row of the slice
+					parity_cl(p, outShift + i * numRowsPerSlice),
 					sharedMemSize
 				);
 				
@@ -874,6 +928,10 @@ namespace skepu
 				SKEPU_EXPAND(std::get<AI-InArity-OutArity>(anyMemP)->changeDeviceData(hasWriteAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity])));
 				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 			}
+			
+			// mirror mode: the numbers of the elements that are not computed are skipped, after those of the computed ones
+			if (mirror)
+				this->template prepareRandom<MapOverlapFunc::randomCount>(colWidth * numCols - computedRows * numCols);
 			
 			// Properly de-allocate the memory
 			for (size_t i = 0; i < numDevices; ++i)
@@ -908,10 +966,10 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapOverlap 1D Matrix: size = " << arg.size() << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
-			const size_t numDevices = std::min(this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size());
-			
-			if (numDevices > 1 && this->m_mirror_mode)
-				SKEPU_ERROR("MapOverlap 1D with the edge mode None and an input of the size of the output (mirror mode) does not work on multiple OpenCL devices; use one device");
+			// a device needs at least the overlap rows: the threads of a column load the halo; with the edge mode None, of the rows that are computed
+			const size_t rows = arg.total_rows(), overlapRows = (size_t)this->m_overlap[0];
+			const size_t splitRows = (this->m_edge == Edge::None ? (rows > 2 * overlapRows ? rows - 2 * overlapRows : 1) : rows) / std::max<size_t>(1, overlapRows);
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, splitRows)});
 			
 #ifndef SKEPU_DEBUG_FORCE_MULTI_GPU_IMPL
 			

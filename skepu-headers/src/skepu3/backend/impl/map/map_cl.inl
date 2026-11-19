@@ -30,11 +30,10 @@ namespace skepu
 			{
 				Device_CL *device = this->m_environment->m_devices_CL[i];
 				const size_t numElem = numElemPerSlice + ((i == numDevices-1) ? rest : 0);
-				const size_t baseIndex = startIdx + i * numElemPerSlice;
 
-				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[EI]), device, false));
+				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + (startIdx + strided_slice_offset(this->m_strides[EI], i * numElemPerSlice, numElem, size)), numElem * abs(this->m_strides[EI]), device, false));
 				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(), get<AI>(std::forward<CallArgs>(args)...).size(), device, false));
-				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[OI]), device, false));
+				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + (startIdx + strided_slice_offset(this->m_strides[OI], i * numElemPerSlice, numElem, size)), numElem * abs(this->m_strides[OI]), device, false));
 			}
 
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: numDevices " << numDevices);
@@ -53,12 +52,13 @@ namespace skepu
 				SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: label = '" << this->getLabel() << "'  device " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 
 				// Copies the elements to the device
-				auto elwiseMemP = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[EI]), device, true)...);
+				auto elwiseMemP = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<EI>(std::forward<CallArgs>(args)...).getAddress() + (startIdx + strided_slice_offset(this->m_strides[EI], i * numElemPerSlice, numElem, size)), numElem * abs(this->m_strides[EI]), device, true)...);
 				auto anyMemP    = std::make_tuple(cl_helpers::proxyArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), device, hasReadAccess(MapFunc::anyAccessMode[AI-arity-outArity]), std::tuple_element_t<AI-arity-outArity, typename MapFunc::ProxyTags>{}, size, std::get<0>(get<0>(std::forward<CallArgs>(args)...).getParent().size_info()))...);
-				auto outMemP    = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + baseIndex, numElem * abs(this->m_strides[OI]), device, abs(this->m_strides[OI]) != 1 /* upload if not unit stride */)...);
+				auto outMemP    = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + (startIdx + strided_slice_offset(this->m_strides[OI], i * numElemPerSlice, numElem, size)), numElem * abs(this->m_strides[OI]), device, abs(this->m_strides[OI]) != 1 /* upload if not unit stride */)...);
 
-				size_t threads = std::min<size_t>(size, numBlocks * numThreads);
-				auto random = this->template prepareRandom_CL<MapFunc::randomCount>(size, threads);
+				// the slice of this device: its numbers follow those of the previous devices
+				size_t threads = std::min<size_t>(numElem, numBlocks * numThreads);
+				auto random = this->template prepareRandom_CL<MapFunc::randomCount>(numElem, threads);
 				auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
 
 				CLKernel::map(

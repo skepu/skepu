@@ -525,6 +525,14 @@ namespace skepu
 		return ((i + j + k + l) % 2) == static_cast<size_t>(p);
 	}
 
+	// The offset into a strided argument of the memory of the elements first..first+count of a Map of 'total' elements. With a negative
+	// stride the elements go backwards through the memory: the first element is at the end.
+	inline constexpr size_t strided_slice_offset(int stride, size_t first, size_t count, size_t total)
+	{
+		const size_t magnitude = stride < 0 ? -stride : stride;
+		return (stride < 0 ? total - first - count : first) * magnitude;
+	}
+
 	// The parity argument of the OpenCL MapOverlap kernels: -1 for all the elements, else the parity of the sum of the indices that the
 	// kernel tests. The kernel counts from the start of the part (e.g. the slice of a device) it works on, which begins at a sum of
 	// indices that is 'offset'.

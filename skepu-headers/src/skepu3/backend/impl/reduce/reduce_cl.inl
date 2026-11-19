@@ -272,6 +272,10 @@ namespace skepu
 				
 				arg.getParent().updateDevice_CL(arg.getAddress() + i * numElemPerSlice, numElem, device, false);
 				outMemP[i] = new DeviceMemPointer_CL<T>(&result[i], numBlocks[i], device);
+#ifdef SKEPU_TRACING
+				outMemP[i]->m_label = "Internal (reduce-temp)";
+				outMemP[i]->m_container_id = UniqueIdentifier::generate();
+#endif
 			}
 
 			SKEPU_TRACE_START_EVENT(trace_handle);

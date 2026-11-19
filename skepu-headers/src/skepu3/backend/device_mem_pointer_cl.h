@@ -50,6 +50,18 @@ namespace skepu
 			// marks first initialization, useful when want to separate actual OpenCL allocation and memory copy (HTD) such as when using mulit-GPU OpenCL.
 			mutable bool m_initialized = false;
 
+			// Which data of a container is the newest, among the device allocations of the container that overlap: the number of the last write of a
+			// skeleton (m_changeSerial) and the number that the allocation was up to date at (m_syncSerial). An allocation is stale when another one
+			// that overlaps it was written after that.
+			static size_t& writeSerial() { static size_t serial = 0; return serial; }
+			mutable size_t m_syncSerial = 0;
+			size_t m_changeSerial = 0;
+			bool overlaps(const DeviceMemPointer_CL<T> &other) const
+			{
+				return m_effectiveHostDataPointer < other.m_effectiveHostDataPointer + other.m_effectiveNumElements
+					&& other.m_effectiveHostDataPointer < m_effectiveHostDataPointer + m_effectiveNumElements;
+			}
+
 			T* m_effectiveHostDataPointer;
 			T* m_hostDataPointer;
 			size_t m_numElements;
@@ -221,6 +233,7 @@ template <typename T>
 #endif
 
 		m_initialized = true;
+		m_syncSerial = writeSerial();
 	//	m_deviceDataHasChanged = false;
 		}
 
@@ -267,6 +280,7 @@ template <typename T>
 #endif
 
 			m_initialized = true;
+			m_syncSerial = writeSerial();
 			m_deviceDataHasChanged = false;
 		}
 
@@ -333,7 +347,22 @@ template <typename T>
 				SKEPU_DEBUG_TEXT_LEVEL1("CHANGE_DEVICE_DATA OpenCL");
 				m_deviceDataHasChanged = true;
 				m_initialized = true;
+				m_changeSerial = m_syncSerial = ++writeSerial();
 			}
+		}
+
+		// Whether an allocation of a container is out of date because another allocation of the same container, which overlaps it (a slice on
+		// another device, or the whole container), has been written by a skeleton since the allocation was up to date.
+		template<typename Allocations, typename T>
+		bool device_copy_is_stale(const Allocations &all, const DeviceMemPointer_CL<T> *self)
+		{
+			for (const auto &entry : all)
+			{
+				const DeviceMemPointer_CL<T> *other = entry.second;
+				if (other != self && other->m_changeSerial > self->m_syncSerial && other->overlaps(*self))
+					return true;
+			}
+			return false;
 		}
 
 		template<typename T>
