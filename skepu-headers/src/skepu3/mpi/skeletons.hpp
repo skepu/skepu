@@ -228,7 +228,10 @@ namespace skepu
 			{
 				static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching Map function");
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+				{
+					mpi::detail::use_blocks(args...);
 					return this->distributed(typename make_pack_indices<numArgs, 0>::type{}, std::forward<CallArgs>(args)...);
+				}
 				else
 					return Base::operator()(std::forward<CallArgs>(args)...);
 			}
@@ -411,7 +414,10 @@ namespace skepu
 			Scalar<T> operator()(Container<T> &arg)
 			{
 				if constexpr (is_distributed_container<Container<T>>::value)
+				{
+					arg.use_blocks();
 					return this->distributed(arg);
+				}
 				else
 					return Base::operator()(arg);
 			}
@@ -420,6 +426,7 @@ namespace skepu
 			template<typename V, typename M, typename = std::enable_if_t<is_distributed_container<V>::value && is_distributed_container<M>::value>>
 			V &operator()(V &res, M &arg)
 			{
+				mpi::detail::use_blocks(res, arg);
 				mpi::trace::CallScope trace_scope("Reduce 1D-Partial");
 				const size_t rows = arg.total_rows(), cols = arg.total_cols();
 				const mpi::BlockDistribution distribution{rows, mpi::size()};
@@ -475,7 +482,7 @@ namespace skepu
 
 		private:
 			// Each process reduces its tile, and the partial results are combined in the order of the processes, by
-			// every process (so that all have the same result, also for a function that is not commutative).
+			// every process (so that all have the same result).
 			// The start value is the first operand of the whole reduction, and is not part of the partial results.
 			template<typename Container>
 			Scalar<T> distributed(Container &arg)
@@ -561,7 +568,10 @@ namespace skepu
 				if constexpr (arity > 0)
 				{
 					if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+					{
+						mpi::detail::use_blocks(args...);
 						return this->distributed(typename make_pack_indices<numArgs, 0>::type{}, std::forward<CallArgs>(args)...);
+					}
 					else
 						return Base::operator()(std::forward<CallArgs>(args)...);
 				}
@@ -569,6 +579,7 @@ namespace skepu
 				{
 					// There are no containers that give the elements: the indices of the default size are distributed
 					static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching MapReduce function");
+					mpi::detail::use_blocks(args...);
 					return this->distributed_indices(typename make_pack_indices<numArgs, 0>::type{}, std::forward<CallArgs>(args)...);
 				}
 			}
@@ -826,7 +837,10 @@ namespace skepu
 			{
 				static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching MapPairs function");
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+				{
+					mpi::detail::use_blocks(args...);
 					return this->distributed(typename make_pack_indices<numArgs, 0>::type{}, std::forward<CallArgs>(args)...);
+				}
 				else
 					return Base::operator()(std::forward<CallArgs>(args)...);
 			}
@@ -1076,7 +1090,10 @@ namespace skepu
 			{
 				static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching MapPairsReduce function");
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+				{
+					mpi::detail::use_blocks(args...);
 					return this->distributed(typename make_pack_indices<numArgs, 0>::type{}, std::forward<CallArgs>(args)...);
+				}
 				else
 					return Base::operator()(std::forward<CallArgs>(args)...);
 			}
@@ -1303,6 +1320,7 @@ namespace skepu
 				if constexpr (is_distributed_container<Container<T>>::value)
 				{
 					static_assert(!std::is_same<Container<T>, Vector<T>>::value, "A Reduce with two functions of a distributed vector does not work yet: use one function");
+					arg.use_blocks();
 					return this->distributed(arg);
 				}
 				else
@@ -1416,7 +1434,10 @@ namespace skepu
 			Container<T> &operator()(Container<T> &res, In &&arg)
 			{
 				if constexpr (is_distributed_container<Container<T>>::value && is_distributed_container<In>::value)
+				{
+					mpi::detail::use_blocks(res, arg);
 					return this->distributed(res, arg);
+				}
 				else
 					return Base::operator()(res, std::forward<In>(arg));
 			}

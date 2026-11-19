@@ -138,10 +138,12 @@ namespace skepu
 			size_t n = 0;
 			int p = 1;
 			size_t unit = 1;
+			// Every process has all of it (a small container): count(r) is n and offset(r) is 0 for every process
+			bool replicated = false;
 
 			// Indices of the first dimension
-			size_t count(int r) const { return n / p + ((size_t)r < n % p ? 1 : 0); }
-			size_t offset(int r) const { return (n / p) * r + std::min((size_t)r, n % p); }
+			size_t count(int r) const { return replicated ? n : n / p + ((size_t)r < n % p ? 1 : 0); }
+			size_t offset(int r) const { return replicated ? 0 : (n / p) * r + std::min((size_t)r, n % p); }
 
 			// Elements
 			size_t elements(int r) const { return count(r) * unit; }
@@ -163,6 +165,17 @@ namespace skepu
 			}
 		};
 
+		// A container of at most this many elements is replicated: every process has all of it (SKEPU_MPI_REPLICATE_BELOW, the same on every process)
+		inline size_t replicate_threshold()
+		{
+			static const size_t threshold = []
+			{
+				const char *value = std::getenv("SKEPU_MPI_REPLICATE_BELOW");
+				return value ? (size_t)std::strtoull(value, nullptr, 10) : (size_t)1024;
+			}();
+			return threshold;
+		}
+
 		// ------------------------------------------------------------------
 		// Communication
 		// ------------------------------------------------------------------
@@ -171,6 +184,11 @@ namespace skepu
 		template<typename T>
 		void allgather(const T *mine, T *whole, const BlockDistribution &d)
 		{
+			if (d.replicated)
+			{
+				std::copy(mine, mine + d.total(), whole); // every process has it
+				return;
+			}
 			auto counts = d.counts(), displs = d.displacements();
 			MPI_Allgatherv(mine, counts[rank()], datatype<T>(), whole, counts.data(), displs.data(), datatype<T>(), comm());
 		}
@@ -179,6 +197,16 @@ namespace skepu
 		template<typename T>
 		void scatter_from_root(const T *whole, T *mine, const BlockDistribution &d)
 		{
+			if (d.replicated)
+			{
+				if (d.total() > 0)
+				{
+					if (rank() == 0)
+						std::copy(whole, whole + d.total(), mine);
+					MPI_Bcast(mine, checked_count(d.total(), "broadcast"), datatype<T>(), 0, comm());
+				}
+				return;
+			}
 			auto counts = d.counts(), displs = d.displacements();
 			MPI_Scatterv(whole, counts.data(), displs.data(), datatype<T>(), mine, counts[rank()], datatype<T>(), 0, comm());
 		}
@@ -187,6 +215,12 @@ namespace skepu
 		template<typename T>
 		void gather_to_root(const T *mine, T *whole, const BlockDistribution &d)
 		{
+			if (d.replicated)
+			{
+				if (rank() == 0)
+					std::copy(mine, mine + d.total(), whole);
+				return;
+			}
 			auto counts = d.counts(), displs = d.displacements();
 			MPI_Gatherv(mine, counts[rank()], datatype<T>(), whole, counts.data(), displs.data(), datatype<T>(), 0, comm());
 		}

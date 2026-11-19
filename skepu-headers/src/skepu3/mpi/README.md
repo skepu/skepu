@@ -37,8 +37,7 @@ of processes.
 * The skeleton instances are wrappers of the node-level skeletons: `skepu::backend::Map`, `Reduce1D`. Setters
   can be chained, as for the node-level skeletons.
 * A *Reduce* combines the partial results of the processes in the order of the processes, on every process, so
-  all processes have the same value and a function that is not commutative works. A *start value* is the first
-  operand of the whole reduction.
+  all processes have the same value. A *start value* is the first operand of the whole reduction.
 
 ### The namespace
 
@@ -57,7 +56,7 @@ Supported, with the node-level backends sequential, OpenMP, OpenCL and OpenMP+Op
 * the containers `Vector`, `Matrix`, `Tensor3`, `Tensor4` (distributed by blocks of the first dimension), and `external`;
 * `Map`, `MapReduce` (with element-wise arguments or over the indices of a default size), `Reduce` (a whole container, the
   rows or columns of a matrix, two functions), `Scan`, `MapPairs`, `MapPairsReduce`, `MapOverlap` in 1D (vectors and matrices), 2D, 3D and 4D,
-  and `MapPool` in 2D, 3D and 4D;
+  and `MapPool` in 1D, 2D, 3D and 4D;
 * random numbers in the skeletons: the elements get the numbers of a single node.
 
 A random access argument (`Vec`, `Mat`, `MatCol`, `Ten3`, `Ten4`) is gathered to every process, and is only read,
@@ -98,7 +97,7 @@ on the clock of rank 0. See `skepu3/mpi/trace.hpp` and `visualizer/TRACE_FORMAT.
 A tile is a part of a container, so the kernels must number its elements as in the whole container. The node-level
 containers have an index origin (`indexOrigin`, `linearIndexOrigin`) that the host code adds to the index, and
 the OpenCL launches add it to the index base of the kernel (which is separate from the offset of the data). As in
-a single-node program, the GPU backends assume that a reduction function is commutative, and need the host code to
+a single-node program, a reduction function must be commutative and associative, and the GPU backends need the host code to
 write containers in `skepu::external` and to `flush()` before reading elements.
 
 ### Tests
@@ -106,8 +105,7 @@ write containers in `skepu::external` and to `flush()` before reading elements.
 `tests/mpi/compare.sh` builds a program for one node and for MPI with the same backend flags (none, `-openmp`, `-opencl`,
 `-openmp -opencl`), and compares the output on several numbers of processes. The programs in `tests/mpi/` are written for
 one node: `prototype`, `containers`, `mapreduce`, `mapreduce_index`, `mappairs`, `mappairsreduce`, `reduce_matrix`, `scan`,
-`mapoverlap`, `mapoverlap_mirror` (and `mapoverlap_mirror_1d`, `_3d`, `_4d`), `mapoverlap_updatemode`, `mapoverlap_matrix1d`, `mappool`, `random`, `api`, `matrow`, `trace_map` (with `trace.sh` and `check_trace.py`) (not with the hybrid backend, whose node-level
-MapReduce has no MatRow). `noncommutative`, `noncommutative_scan` and `random_overlap` are for some of the backends only (see
-their first lines). A few things that a single-node program needs in order to work with the GPU backends: C-style casts in
+`mapoverlap`, `mapoverlap_mirror` (and `mapoverlap_mirror_1d`, `_3d`, `_4d`), `mapoverlap_updatemode`, `mapoverlap_matrix1d`, `mappool`, `mappool_1d`, `copy`, `swap`, `random`, `api`, `matrow`, `trace_map` (with `trace.sh` and `check_trace.py`) (not with the hybrid backend, whose node-level
+MapReduce has no MatRow). `random_overlap` is for some of the backends only (see its first lines). A few things that a single-node program needs in order to work with the GPU backends: C-style casts in
 user functions (`(int)x`), `Random` parameters by reference and right after the index, host writes in `skepu::external`, and
 `flush()` before host reads.

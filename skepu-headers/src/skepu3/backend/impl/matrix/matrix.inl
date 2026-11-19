@@ -603,6 +603,7 @@ void Matrix<T>::swap(Matrix<T>& from)
 
   std::swap(this->m_rows, from.m_rows);
   std::swap(this->m_cols, from.m_cols);
+  std::swap(this->m_index_origin, from.m_index_origin);
   std::swap(this->m_data, from.m_data);
   std::swap(this->m_deallocEnabled, from.m_deallocEnabled);
   std::swap(this->m_valid, from.m_valid);

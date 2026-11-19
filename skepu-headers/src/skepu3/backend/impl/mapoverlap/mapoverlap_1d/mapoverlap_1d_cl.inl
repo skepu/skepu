@@ -617,7 +617,7 @@ namespace skepu
 			if (colWidth > maxThreads)
 			{
 				int tmp = getThreadNumber_CL<T>(colWidth, maxThreads, deviceID);
-				if (tmp == -1 || blocksPerCol * numcols > maxBlocks)
+				if (tmp == -1 || (size_t)tmp * numcols > maxBlocks)
 					SKEPU_ERROR("Col width is larger than maximum thread size: " << colWidth << " " << maxThreads);
 				
 				blocksPerCol = tmp;

@@ -141,6 +141,17 @@ namespace skepu
 			this->swap(c);
 		}
 
+		// Copy assignment: the tensor gets the shape and the elements of the other
+		Tensor3& operator=(const Tensor3& other)
+		{
+			if (this != &other)
+			{
+				Tensor3 copy(other);
+				this->swap(copy);
+			}
+			return *this;
+		}
+
 		// Move assignment: the tensors exchange their memory, nothing is copied (so that std::swap works)
 		Tensor3& operator=(Tensor3&& other)
 		{
@@ -485,6 +496,17 @@ namespace skepu
 		m_stride_1(0), m_stride_2(0), m_stride_3(0)
 		{
 			this->swap(c);
+		}
+
+		// Copy assignment: the tensor gets the shape and the elements of the other
+		Tensor4& operator=(const Tensor4& other)
+		{
+			if (this != &other)
+			{
+				Tensor4 copy(other);
+				this->swap(copy);
+			}
+			return *this;
 		}
 
 		Tensor4& operator=(Tensor4&& other)

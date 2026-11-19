@@ -1,3 +1,5 @@
+#define SKEPU_ENABLE_EXCEPTIONS
+
 #include "../../external/catch2/catch.hpp"
 
 #include <skepu>
@@ -102,5 +104,48 @@ TEST_CASE("MapOverlap 1D on matrices with rows and columns longer than a thread 
 					}
 				CHECK(wrong == 0);
 			}
+	}
+}
+
+// A column is cut into thread blocks of equal length: a height with only large divisors (a prime above the size of a block) gives as many blocks
+// as it has rows, in each column. If that is more blocks than the backend launches the call must fail: it used to compute only some of the columns.
+TEST_CASE("MapOverlap 1D column-wise with a height that needs more thread blocks than the backend has")
+{
+	const long overlap = 1;
+	const size_t rows = 257, cols = 600;
+	skepu::Matrix<int> in(rows, cols);
+	for (size_t i = 0; i < rows; ++i)
+		for (size_t j = 0; j < cols; ++j)
+			in(i, j) = input_value(i, j);
+	in.invalidateDeviceData();
+	skepu::Matrix<int> out(rows, cols, -12345);
+
+	window.setOverlap(overlap);
+	window.setOverlapMode(skepu::Overlap::ColWise);
+	window.setEdgeMode(skepu::Edge::Duplicate);
+	bool failed = false;
+	try
+	{
+		window(out, in);
+		out.updateHost();
+	}
+	catch (...)
+	{
+		failed = true;
+	}
+
+	if (!failed)
+	{
+		size_t wrong = 0;
+		for (size_t j = 0; j < cols; ++j)
+		{
+			std::vector<int> line(rows);
+			for (size_t i = 0; i < rows; ++i)
+				line[i] = input_value(i, j);
+			const std::vector<int> expected = expected_line(line, overlap, skepu::Edge::Duplicate, 0);
+			for (size_t i = 0; i < rows; ++i)
+				wrong += out(i, j) != expected[i];
+		}
+		CHECK(wrong == 0);
 	}
 }

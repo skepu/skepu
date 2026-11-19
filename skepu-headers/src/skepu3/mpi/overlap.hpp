@@ -120,6 +120,22 @@ namespace skepu
 				auto block = container_traits<Container>::make(ext);
 				T *out = block.getAddress();
 
+				// The block is consecutive rows of the buffer, with no edges and no padding in the other dimensions: one copy
+				if (ranges.size() == 1 && row_shift >= (long)ranges[0].first && row_shift + (long)ext.d[0] <= (long)ranges[0].second)
+				{
+					bool plain = true;
+					for (int k = 1; k < in.rank; ++k)
+						plain = plain && col_pad[k] == 0;
+					if (plain)
+					{
+						size_t unit = 1;
+						for (int k = 1; k < in.rank; ++k)
+							unit *= in.d[k];
+						std::copy(rows.begin() + (size_t)(row_shift - (long)ranges[0].first) * unit, rows.begin() + ((size_t)(row_shift - (long)ranges[0].first) + ext.d[0]) * unit, out);
+						return block;
+					}
+				}
+
 				// Where the rows of the ranges are in the buffer
 				std::vector<size_t> range_offset(ranges.size() + 1, 0);
 				for (size_t i = 0; i < ranges.size(); ++i)
@@ -464,13 +480,24 @@ namespace skepu
 
 				// The rows that this process has of the input, to the others
 				auto &tile = input.tile_for_read();
+
+				// Pool windows that start at the first row of the tile, and rows that nobody needs from another process: the node-level
+				// skeleton works on the tile itself, which it may have on a device
+				const size_t out_count = out_distribution.count(me);
+				if (geometry.pool && out_count > 0 && needed[me].size() == 1 && needed[me][0].first == in_distribution.offset(me) && rows_are_local(needed, in_distribution))
+				{
+					call_overlap<outArity, anyArity>(call, tile, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
+					mark_results<outArity>(std::make_index_sequence<outArity>{}, std::forward<CallArgs>(args)...);
+					return first_out;
+				}
+
 				const T *tile_data = nullptr;
 				if (input.local_size() > 0)
 				{
 					tile.updateHost();
 					tile_data = tile.getAddress();
 				}
-				const std::vector<T> rows = exchange_rows(tile_data, in_distribution.unit, in_distribution, needed, "halo exchange", {input.getObjectID()});
+				const std::vector<T> rows = exchange_rows(tile_data, in_distribution.unit, in_distribution, needed, geometry.pool ? "row exchange" : "halo exchange", {input.getObjectID()});
 
 				// a pass of the update modes Red and Black does not compute all the elements of the output: they keep their values
 				if (pass != UpdateMode::Normal)
@@ -602,6 +629,7 @@ namespace skepu
 			{
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
 				{
+					mpi::detail::use_blocks(args...);
 					this->checkUpdateMode(MapOverlapFunc::randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
 					return this->distribute(std::forward<CallArgs>(args)...);
 				}
@@ -725,6 +753,7 @@ namespace skepu
 			{
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
 				{
+					mpi::detail::use_blocks(args...);
 					this->checkUpdateMode(MapOverlapFunc::randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
 					return this->distribute(std::forward<CallArgs>(args)...);
 				}
@@ -811,6 +840,7 @@ namespace skepu
 			{
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
 				{
+					mpi::detail::use_blocks(args...);
 					this->checkUpdateMode(MapOverlapFunc::randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
 					return this->distribute(std::forward<CallArgs>(args)...);
 				}
@@ -891,6 +921,7 @@ namespace skepu
 			{
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
 				{
+					mpi::detail::use_blocks(args...);
 					this->checkUpdateMode(MapOverlapFunc::randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
 					return this->distribute(std::forward<CallArgs>(args)...);
 				}
@@ -944,6 +975,82 @@ namespace skepu
 		};
 
 		template<typename MapOverlapFunc, typename CUDAKernel, typename CLKernel>
+		class MapPool1D : public ::skepu_node::backend::MapPool1D<MapOverlapFunc, CUDAKernel, CLKernel>
+		{
+			using Base = ::skepu_node::backend::MapPool1D<MapOverlapFunc, CUDAKernel, CLKernel>;
+			static constexpr size_t outArity = MapOverlapFunc::outArity;
+			static constexpr size_t anyArity = std::tuple_size<typename MapOverlapFunc::ContainerArgs>::value;
+
+		public:
+			using Base::Base;
+
+			SKEPU_CHAIN_SKELETON_SETTERS(Base)
+			SKEPU_CHAIN(setPoolSize, Base)
+			SKEPU_CHAIN(setPoolSizeAndStride, Base)
+			SKEPU_CHAIN(setStride, Base)
+
+			template<typename... CallArgs>
+			decltype(auto) operator()(CallArgs&&... args)
+			{
+				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+				{
+					mpi::detail::use_blocks(args...);
+					return this->distribute(std::forward<CallArgs>(args)...);
+				}
+				else
+					return Base::operator()(std::forward<CallArgs>(args)...);
+			}
+
+		private:
+			int random_id()
+			{
+#ifdef SKEPU_TRACING
+				return this->template randomID<MapOverlapFunc::randomCount>();
+#else
+				return 0;
+#endif
+			}
+
+			template<typename... CallArgs>
+			auto &distribute(CallArgs&&... args)
+			{
+				mpi::trace::CallScope trace_scope("MapPool 1D");
+				auto &result = this->distribute_untraced(std::forward<CallArgs>(args)...);
+				trace_scope.work_finished();
+				mpi_detail::trace_overlap<outArity, anyArity>(trace_scope, this, this->random_id(), std::forward<CallArgs>(args)...);
+				return result;
+			}
+
+			template<typename... CallArgs>
+			auto &distribute_untraced(CallArgs&&... args)
+			{
+				if constexpr (MapOverlapFunc::usesPRNG)
+				{
+					// the elements of the output are used in the order of the memory
+					auto &first_out = get<0>(std::forward<CallArgs>(args)...);
+					mpi_detail::PrngShift shift(this->m_prng, first_out.local_offset() * MapOverlapFunc::randomCount, first_out.size() * MapOverlapFunc::randomCount);
+					return this->run_distributed(std::forward<CallArgs>(args)...);
+				}
+				else
+					return this->run_distributed(std::forward<CallArgs>(args)...);
+			}
+
+			template<typename... CallArgs>
+			auto &run_distributed(CallArgs&&... args)
+			{
+				using Element = typename std::decay_t<decltype(get<outArity>(std::forward<CallArgs>(args)...))>::value_type;
+				mpi_detail::WindowGeometry geometry;
+				geometry.pool = true;
+				geometry.overlap = mpi_detail::overlap_array(this->getPoolSize());
+				geometry.stride = {1, 1, 1, 1};
+				const std::array<long, 4> stride = mpi_detail::overlap_array(this->getStride());
+				geometry.stride[0] = stride[0];
+				return mpi_detail::distributed_window<outArity, anyArity>(
+					[this](auto &... a) { mpi::trace::work([&] { Base::operator()(a...); }); }, [](Edge) {}, geometry, Element{}, std::forward<CallArgs>(args)...);
+			}
+		};
+
+		template<typename MapOverlapFunc, typename CUDAKernel, typename CLKernel>
 		class MapPool2D : public ::skepu_node::backend::MapPool2D<MapOverlapFunc, CUDAKernel, CLKernel>
 		{
 			using Base = ::skepu_node::backend::MapPool2D<MapOverlapFunc, CUDAKernel, CLKernel>;
@@ -962,7 +1069,10 @@ namespace skepu
 			decltype(auto) operator()(CallArgs&&... args)
 			{
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+				{
+					mpi::detail::use_blocks(args...);
 					return this->distribute(std::forward<CallArgs>(args)...);
+				}
 				else
 					return Base::operator()(std::forward<CallArgs>(args)...);
 			}
@@ -1036,7 +1146,10 @@ namespace skepu
 			decltype(auto) operator()(CallArgs&&... args)
 			{
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+				{
+					mpi::detail::use_blocks(args...);
 					return this->distribute(std::forward<CallArgs>(args)...);
+				}
 				else
 					return Base::operator()(std::forward<CallArgs>(args)...);
 			}
@@ -1110,7 +1223,10 @@ namespace skepu
 			decltype(auto) operator()(CallArgs&&... args)
 			{
 				if constexpr (mpi_detail::any_distributed<CallArgs...>::value)
+				{
+					mpi::detail::use_blocks(args...);
 					return this->distribute(std::forward<CallArgs>(args)...);
+				}
 				else
 					return Base::operator()(std::forward<CallArgs>(args)...);
 			}

@@ -76,3 +76,23 @@ TEST_CASE("Tensor4 swap")
 	CHECK(t2.size_k() == 3);
 	CHECK(t2.size_l() == 2);
 }
+
+
+TEST_CASE("Index origin: swap and move")
+{
+	skepu::Matrix<float> m1(4, 3), m2(5, 3);
+	m1.setIndexOrigin(7);
+	m1.swap(m2);
+	CHECK(m1.indexOrigin() == 0);
+	CHECK(m2.indexOrigin() == 7);
+	skepu::Matrix<float> moved(std::move(m2));
+	CHECK(moved.indexOrigin() == 7);
+	CHECK(moved.size_i() == 4);
+
+	skepu::Vector<float> v1(4), v2(5);
+	v1.setIndexOrigin(9);
+	v1.swap(v2);
+	CHECK(v2.indexOrigin() == 9);
+	skepu::Vector<float> vmoved(std::move(v2));
+	CHECK(vmoved.indexOrigin() == 9);
+}

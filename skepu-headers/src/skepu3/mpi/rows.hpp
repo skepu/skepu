@@ -71,6 +71,21 @@ namespace skepu
 
 			using RowRange = std::pair<size_t, size_t>; // [first, last) rows of the input, in the first dimension
 
+			// Does every process have the rows that it needs (needed[r] for the process r): nothing has to be communicated. Every process knows
+			// what all of them need, so they all get the same answer.
+			template<typename Distribution>
+			bool rows_are_local(const std::vector<std::vector<RowRange>> &needed, const Distribution &distribution)
+			{
+				for (int r = 0; r < mpi::size(); ++r)
+				{
+					const size_t first = distribution.offset(r), last = first + distribution.count(r);
+					for (const RowRange &range : needed[r])
+						if (range.first < range.second && (range.first < first || range.second > last))
+							return false;
+				}
+				return true;
+			}
+
 			// Every process gets the rows that it needs (needed[r] for the process r), from the processes that have them. The
 			// result is the rows of the ranges of this process, one after the other, in the order of the ranges.
 			// 'distribution' says which rows each process has in 'tile': offset(r) and count(r)
@@ -87,6 +102,23 @@ namespace skepu
 					const size_t a = std::max(range.first, first), b = std::min(range.second, last);
 					return a < b ? RowRange{a, b} : RowRange{0, 0};
 				};
+
+				if (rows_are_local(needed, distribution))
+				{
+					size_t total_rows = 0;
+					for (const RowRange &range : needed[me])
+						total_rows += range.second - range.first;
+					std::vector<T> rows(total_rows * unit > 0 ? total_rows * unit : 1);
+					size_t at = 0;
+					for (const RowRange &range : needed[me])
+						if (range.first < range.second)
+						{
+							const T *from = tile + (range.first - my_first) * unit;
+							std::copy(from, from + (range.second - range.first) * unit, rows.begin() + at);
+							at += (range.second - range.first) * unit;
+						}
+					return rows;
+				}
 
 				// What this process sends to each process: the rows of its part that the other needs
 				std::vector<int> send_counts(p, 0), send_displs(p, 0), receive_counts(p, 0), receive_displs(p, 0);

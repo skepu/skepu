@@ -27,8 +27,9 @@ namespace skepu
 
 		Vector(std::initializer_list<T> l)
 		{
+			this->request_replicated(); // the same list on every process
 			this->init(l.size());
-			std::copy(l.begin() + this->local_offset(), l.begin() + this->local_offset() + this->local_size(), this->tile().getAddress());
+			std::copy(l.begin() + this->held_offset(), l.begin() + this->held_offset() + this->held_size(), this->tile().getAddress());
 			this->tile_written(); // the elements are not the value of the initialization
 		}
 
@@ -36,7 +37,7 @@ namespace skepu
 		Vector(T *const ptr, size_type num, bool /*deallocEnabled*/ = true)
 		{
 			this->init(num);
-			std::copy(ptr + this->local_offset(), ptr + this->local_offset() + this->local_size(), this->tile().getAddress());
+			std::copy(ptr + this->held_offset(), ptr + this->held_offset() + this->held_size(), this->tile().getAddress());
 			this->tile_written(); // the elements are not the value of the initialization
 		}
 
@@ -44,6 +45,8 @@ namespace skepu
 		Vector(Vector &&) noexcept = default;
 		Vector &operator=(const Vector &) = default;
 		Vector &operator=(Vector &&) noexcept = default;
+
+		void swap(Vector &other) noexcept { std::swap(*this, other); }
 
 		void init(size_type num) { this->init(num, T()); }
 
@@ -63,14 +66,15 @@ namespace skepu
 			this->setup(num, 1, {{num, 0, 0, 0}});
 			if (this->in_external_call())
 				return this->init_in_external_call(val);
-			if (this->local_size() > 0)
-				this->tile().init(this->local_size(), val);
+			if (this->held_size() > 0)
+				this->tile().init(this->held_size(), val);
 			this->tile_ready();
 			this->known_fill(val);
 		}
 
 	protected:
 		void reshape_from_extents(const typename Core::Extents &e) override { this->init(e[0]); }
+		void init_tile(size_type count) override { this->tile().init(count, T()); }
 		const char *kind() const override { return "Vector"; }
 
 	public:

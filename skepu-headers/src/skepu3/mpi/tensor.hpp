@@ -30,7 +30,7 @@ namespace skepu
 		Tensor3(T *const ptr, size_type si, size_type sj, size_type sk, bool /*deallocEnabled*/ = true)
 		{
 			this->init(si, sj, sk);
-			std::copy(ptr + this->local_offset(), ptr + this->local_offset() + this->local_size(), this->tile().getAddress());
+			std::copy(ptr + this->held_offset(), ptr + this->held_offset() + this->held_size(), this->tile().getAddress());
 			this->tile_written(); // the elements are not the value of the initialization
 		}
 
@@ -38,6 +38,8 @@ namespace skepu
 		Tensor3(Tensor3 &&) noexcept = default;
 		Tensor3 &operator=(const Tensor3 &) = default;
 		Tensor3 &operator=(Tensor3 &&) noexcept = default;
+
+		void swap(Tensor3 &other) noexcept { std::swap(*this, other); }
 
 		void init(size_type si, size_type sj, size_type sk) { this->init(si, sj, sk, T()); }
 
@@ -48,18 +50,19 @@ namespace skepu
 			this->setup(si, sj * sk, {{si, sj, sk, 0}});
 			if (this->in_external_call())
 				return this->init_in_external_call(val);
-			if (this->local_size() > 0)
-				this->tile().init(this->local_first_dimension(), sj, sk, val);
+			if (this->held_size() > 0)
+				this->tile().init(this->held_first_dimension(), sj, sk, val);
 			this->tile_ready();
 			this->known_fill(val);
 		}
 
 	protected:
 		void reshape_from_extents(const typename Core::Extents &e) override { this->init(e[0], e[1], e[2]); }
+		void init_tile(size_type count) override { this->tile().init(count, this->m_size_j, this->m_size_k, T()); }
 		const char *kind() const override { return "Tensor3"; }
 
 	public:
-		size_type size_i() const { return this->distribution().n; }
+		size_type size_i() const { return this->first_dimension(); }
 		size_type size_j() const { return this->m_size_j; }
 		size_type size_k() const { return this->m_size_k; }
 
@@ -112,7 +115,7 @@ namespace skepu
 		Tensor4(T *const ptr, size_type si, size_type sj, size_type sk, size_type sl, bool /*deallocEnabled*/ = true)
 		{
 			this->init(si, sj, sk, sl);
-			std::copy(ptr + this->local_offset(), ptr + this->local_offset() + this->local_size(), this->tile().getAddress());
+			std::copy(ptr + this->held_offset(), ptr + this->held_offset() + this->held_size(), this->tile().getAddress());
 			this->tile_written(); // the elements are not the value of the initialization
 		}
 
@@ -120,6 +123,8 @@ namespace skepu
 		Tensor4(Tensor4 &&) noexcept = default;
 		Tensor4 &operator=(const Tensor4 &) = default;
 		Tensor4 &operator=(Tensor4 &&) noexcept = default;
+
+		void swap(Tensor4 &other) noexcept { std::swap(*this, other); }
 
 		void init(size_type si, size_type sj, size_type sk, size_type sl) { this->init(si, sj, sk, sl, T()); }
 
@@ -131,18 +136,19 @@ namespace skepu
 			this->setup(si, sj * sk * sl, {{si, sj, sk, sl}});
 			if (this->in_external_call())
 				return this->init_in_external_call(val);
-			if (this->local_size() > 0)
-				this->tile().init(this->local_first_dimension(), sj, sk, sl, val);
+			if (this->held_size() > 0)
+				this->tile().init(this->held_first_dimension(), sj, sk, sl, val);
 			this->tile_ready();
 			this->known_fill(val);
 		}
 
 	protected:
 		void reshape_from_extents(const typename Core::Extents &e) override { this->init(e[0], e[1], e[2], e[3]); }
+		void init_tile(size_type count) override { this->tile().init(count, this->m_size_j, this->m_size_k, this->m_size_l, T()); }
 		const char *kind() const override { return "Tensor4"; }
 
 	public:
-		size_type size_i() const { return this->distribution().n; }
+		size_type size_i() const { return this->first_dimension(); }
 		size_type size_j() const { return this->m_size_j; }
 		size_type size_k() const { return this->m_size_k; }
 		size_type size_l() const { return this->m_size_l; }
