@@ -48,7 +48,7 @@ std::vector<std::vector<int>> generate_expected(skepu::Matrix<int>& input, std::
     outsize[0] = 1 + (input.total_rows() - std::get<0>(poolSize)) / std::get<0>(stride);
     outsize[1] = 1 + (input.total_cols() - std::get<1>(poolSize)) / std::get<1>(stride);
     res.resize(outsize[0]);
-    for (int row = 0; row < res.size(); ++row)
+    for (int row = 0; row < int(res.size()); ++row)
         res[row].resize(outsize[1]);
 
     skepu::Pool2D<int> region{input, std::get<0>(poolSize), std::get<1>(poolSize), skepu::Edge::None, 0};
@@ -66,8 +66,8 @@ template <typename T>
 void compare(skepu::Matrix<T>& actual, std::vector<std::vector<T>>& expected)
 {
     actual.flush();
-    for (int row = 0; row < actual.total_rows(); ++row)
-        for (int col = 0; col < actual.total_cols(); ++col)
+    for (int row = 0; row < int(actual.total_rows()); ++row)
+        for (int col = 0; col < int(actual.total_cols()); ++col)
         {
             INFO("Checking at (" + std::to_string(row) + ", " + std::to_string(col) + "), comparing " + std::to_string(actual(row, col)) + " and " + std::to_string(expected[row][col]));
             if constexpr (std::is_floating_point<T>::value)
@@ -94,8 +94,8 @@ TEST_CASE("mappool_2d: Fundamentals")
             std::vector<std::vector<int>> expected;
             skepu::external(skepu::read(input), [&]{
                 int val = 0;
-                for (int row = 0; row < input.total_rows(); ++row)
-                    for (int col = 0; col < input.total_cols(); ++col)
+                for (int row = 0; row < int(input.total_rows()); ++row)
+                    for (int col = 0; col < int(input.total_cols()); ++col)
                             input(row, col) = ++val;
             }, skepu::write(input));
 
@@ -124,8 +124,8 @@ TEST_CASE("mappool_2d: Stride sizes")
             std::vector<std::vector<int>> expected;
             skepu::external(skepu::read(input), [&]{
                 int val = 0;
-                for (int row = 0; row < input.total_rows(); ++row)
-                    for (int col = 0; col < input.total_cols(); ++col)
+                for (int row = 0; row < int(input.total_rows()); ++row)
+                    for (int col = 0; col < int(input.total_cols()); ++col)
                             input(row, col) = ++val;
             }, skepu::write(input));
 
@@ -153,8 +153,8 @@ TEST_CASE("mappool_2d: Pool sizes")
             skepu::Matrix<int> actual(input.total_rows() / i, input.total_cols() / j, "Output", 0);
             skepu::external(skepu::read(input), [&]{
                 int val = 0;
-                for (int row = 0; row < input.total_rows(); ++row)
-                    for (int col = 0; col < input.total_cols(); ++col)
+                for (int row = 0; row < int(input.total_rows()); ++row)
+                    for (int col = 0; col < int(input.total_cols()); ++col)
                             input(row, col) = ++val;
             }, skepu::write(input));
             
@@ -198,7 +198,7 @@ std::pair<std::vector<std::vector<int>>, std::vector<std::vector<float>>> genera
     outsize[1] = input.total_cols() / std::get<1>(poolSize);
     res.resize(outsize[0]);
     res2.resize(outsize[0]);
-    for (int row = 0; row < res.size(); ++row)
+    for (int row = 0; row < int(res.size()); ++row)
     {
         res[row].resize(outsize[1]);
         res2[row].resize(outsize[1]);
@@ -233,8 +233,8 @@ TEST_CASE("mappool_2d: Multi return")
             std::pair<std::vector<std::vector<int>>, std::vector<std::vector<float>>> expected;
             skepu::external(skepu::read(input), [&]{
                 int val = 0;
-                for (int row = 0; row < input.total_rows(); ++row)
-                    for (int col = 0; col < input.total_cols(); ++col)
+                for (int row = 0; row < int(input.total_rows()); ++row)
+                    for (int col = 0; col < int(input.total_cols()); ++col)
                             input(row, col) = ++val;
             }, skepu::write(input));
 
@@ -297,10 +297,10 @@ vector3<int> generate_expected(skepu::Tensor3<int>& input, std::tuple<int, int, 
     outsize[1] = 1 + (input.size_j() - std::get<1>(poolSize)) / std::get<1>(stride);
     outsize[2] = 1 + (input.size_k() - std::get<2>(poolSize)) / std::get<2>(stride);
     res.resize(outsize[0]);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
     {
         res[i].resize(outsize[1]);
-        for (int j = 0; j < res[i].size(); ++j)
+        for (int j = 0; j < int(res[i].size()); ++j)
             res[i][j].resize(outsize[2]);
     }
 
@@ -320,9 +320,9 @@ template <typename T>
 void compare(skepu::Tensor3<T>& actual, vector3<T>& expected)
 {
     actual.flush();
-    for (int i = 0; i < actual.size_i(); ++i)
-        for (int j = 0; j < actual.size_j(); ++j)
-            for (int k = 0; k < actual.size_k(); ++k)
+    for (int i = 0; i < int(actual.size_i()); ++i)
+        for (int j = 0; j < int(actual.size_j()); ++j)
+            for (int k = 0; k < int(actual.size_k()); ++k)
             {
                 INFO("Checking at (" + std::to_string(i) + ", " + std::to_string(j) + ", " + std::to_string(k) + "), comparing " + std::to_string(actual(i, j, k)) + " and " + std::to_string(expected[i][j][k]));
                 if constexpr (std::is_floating_point<T>::value)
@@ -388,9 +388,9 @@ TEST_CASE("mappool_3d: Stride sizes")
                 vector3<int> expected;
                 skepu::external(skepu::read(input), [&]{
                     int val = 0;
-                    for (int i = 0; i < input.size_i(); ++i)
-                        for (int j = 0; j < input.size_j(); ++j)
-                            for (int k = 0; k < input.size_k(); ++k)
+                    for (int i = 0; i < int(input.size_i()); ++i)
+                        for (int j = 0; j < int(input.size_j()); ++j)
+                            for (int k = 0; k < int(input.size_k()); ++k)
                                 input(i, j, k) = ++val;
                 }, skepu::write(input));
 
@@ -419,9 +419,9 @@ TEST_CASE("mappool_3d: Pool sizes")
                 skepu::Tensor3<int> actual(input.size_i() / i, input.size_j() / j, input.size_k() / k, "output", 0);
                 skepu::external(skepu::read(input), [&]{
                     int val = 0;
-                    for (int i = 0; i < input.size_i(); ++i)
-                        for (int j = 0; j < input.size_j(); ++j)
-                            for (int k = 0; k < input.size_k(); ++k)
+                    for (int i = 0; i < int(input.size_i()); ++i)
+                        for (int j = 0; j < int(input.size_j()); ++j)
+                            for (int k = 0; k < int(input.size_k()); ++k)
                                 input(i, j, k) = ++val;
                 }, skepu::write(input));
                 
@@ -472,11 +472,11 @@ std::pair<vector3<int>, vector3<float>> generate_expected_2(skepu::Tensor3<int>&
     outsize[2] = 1 + (input.size_k() - std::get<2>(poolSize)) / std::get<2>(stride);
     res.resize(outsize[0]);
     res2.resize(outsize[0]);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
     {
         res[i].resize(outsize[1]);
         res2[i].resize(outsize[1]);
-        for (int j = 0; j < res[i].size(); ++j)
+        for (int j = 0; j < int(res[i].size()); ++j)
         {
             res[i][j].resize(outsize[2]);
             res2[i][j].resize(outsize[2]);
@@ -516,9 +516,9 @@ TEST_CASE("mappool_3d: Multi return")
                     std::pair<vector3<int>, vector3<float>> expected;
                     skepu::external(skepu::read(input), [&]{
                         int val = 0;
-                        for (int i = 0; i < input.size_i(); ++i)
-                            for (int j = 0; j < input.size_j(); ++j)
-                                for (int k = 0; k < input.size_k(); ++k)
+                        for (int i = 0; i < int(input.size_i()); ++i)
+                            for (int j = 0; j < int(input.size_j()); ++j)
+                                for (int k = 0; k < int(input.size_k()); ++k)
                                     input(i, j, k) = ++val;
                     }, skepu::write(input));
 
@@ -591,13 +591,13 @@ vector4<int> generate_expected(skepu::Tensor4<int>& input, std::tuple<int, int, 
     outsize[2] = 1 + (input.size_k() - std::get<2>(poolSize)) / std::get<2>(stride);
     outsize[3] = 1 + (input.size_l() - std::get<3>(poolSize)) / std::get<3>(stride);
     res.resize(outsize[0]);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
     {
         res[i].resize(outsize[1]);
-        for (int j = 0; j < res[i].size(); ++j)
+        for (int j = 0; j < int(res[i].size()); ++j)
         {
             res[i][j].resize(outsize[2]);
-            for (int k = 0; k < res[i][j].size(); ++k)
+            for (int k = 0; k < int(res[i][j].size()); ++k)
                 res[i][j][k].resize(outsize[3]);
         }
     }
@@ -619,10 +619,10 @@ template <typename T>
 void compare(skepu::Tensor4<T>& actual, std::vector<std::vector<std::vector<std::vector<T>>>>& expected)
 {
     actual.flush();
-    for (int i = 0; i < actual.size_i(); ++i)
-        for (int j = 0; j < actual.size_j(); ++j)
-            for (int k = 0; k < actual.size_k(); ++k)
-                for (int l = 0; l < actual.size_l(); ++l)
+    for (int i = 0; i < int(actual.size_i()); ++i)
+        for (int j = 0; j < int(actual.size_j()); ++j)
+            for (int k = 0; k < int(actual.size_k()); ++k)
+                for (int l = 0; l < int(actual.size_l()); ++l)
                 {
                     INFO("Checking at (" + std::to_string(i) + ", " + std::to_string(j) + ", " + std::to_string(k) + ", " + std::to_string(l) + "), comparing " + std::to_string(actual(i, j, k, l)) + " and " + std::to_string(expected[i][j][k][l]));
                     if constexpr (std::is_floating_point<T>::value)
@@ -692,10 +692,10 @@ TEST_CASE("mappool_4d: Stride sizes")
                     vector4<int> expected;
                     skepu::external(skepu::read(input), [&]{
                         int val = 0;
-                        for (int i = 0; i < input.size_i(); ++i)
-                            for (int j = 0; j < input.size_j(); ++j)
-                                for (int k = 0; k < input.size_k(); ++k)
-                                    for (int l = 0; l < input.size_l(); ++l)
+                        for (int i = 0; i < int(input.size_i()); ++i)
+                            for (int j = 0; j < int(input.size_j()); ++j)
+                                for (int k = 0; k < int(input.size_k()); ++k)
+                                    for (int l = 0; l < int(input.size_l()); ++l)
                                         input(i, j, k, l) = ++val;
                     }, skepu::write(input));
 
@@ -725,10 +725,10 @@ TEST_CASE("mappool_4d: Pool sizes")
                     skepu::Tensor4<int> actual(input.size_i() / i, input.size_j() / j, input.size_k() / k, input.size_l() / l, "output", 0);
                     skepu::external(skepu::read(input), [&]{
                         int val = 0;
-                        for (int i = 0; i < input.size_i(); ++i)
-                            for (int j = 0; j < input.size_j(); ++j)
-                                for (int k = 0; k < input.size_k(); ++k)
-                                    for (int l = 0; l < input.size_l(); ++l)
+                        for (int i = 0; i < int(input.size_i()); ++i)
+                            for (int j = 0; j < int(input.size_j()); ++j)
+                                for (int k = 0; k < int(input.size_k()); ++k)
+                                    for (int l = 0; l < int(input.size_l()); ++l)
                                         input(i, j, k, l) = ++val;
                     }, skepu::write(input));
                     
@@ -784,15 +784,15 @@ std::pair<vector4<int>, vector4<float>> generate_expected_2(skepu::Tensor4<int>&
     outsize[3] = 1 + (input.size_l() - std::get<3>(poolSize)) / std::get<3>(stride);
     res.resize(outsize[0]);
     res2.resize(outsize[0]);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
     {
         res[i].resize(outsize[1]);
         res2[i].resize(outsize[1]);
-        for (int j = 0; j < res[i].size(); ++j)
+        for (int j = 0; j < int(res[i].size()); ++j)
         {
             res[i][j].resize(outsize[2]);
             res2[i][j].resize(outsize[2]);
-            for (int k = 0; k < res[i][j].size(); ++k)
+            for (int k = 0; k < int(res[i][j].size()); ++k)
             {
                 res[i][j][k].resize(outsize[3]);
                 res2[i][j][k].resize(outsize[3]);
@@ -835,10 +835,10 @@ TEST_CASE("mappool_4d: Multi return")
                     std::pair<vector4<int>, vector4<float>> expected;
                     skepu::external(skepu::read(input), [&]{
                         int val = 0;
-                        for (int i = 0; i < input.size_i(); ++i)
-                            for (int j = 0; j < input.size_j(); ++j)
-                                for (int k = 0; k < input.size_k(); ++k)
-                                    for (int l = 0; l < input.size_l(); ++l)
+                        for (int i = 0; i < int(input.size_i()); ++i)
+                            for (int j = 0; j < int(input.size_j()); ++j)
+                                for (int k = 0; k < int(input.size_k()); ++k)
+                                    for (int l = 0; l < int(input.size_l()); ++l)
                                         input(i, j, k, l) = ++val;
                     }, skepu::write(input));
 
@@ -909,7 +909,7 @@ std::vector<std::vector<int>> generate_expected(skepu::Matrix<int>& input, skepu
     out_size[0] = actual.size_i();
     out_size[1] = actual.size_j();
     res.resize(out_size[0]);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
         res[i].resize(out_size[1]);
 
     skepu::Pool2D<int> region{input, std::get<0>(poolSize), std::get<1>(poolSize), skepu::Edge::None, 0};
@@ -926,8 +926,8 @@ std::vector<std::vector<int>> generate_expected(skepu::Matrix<int>& input, skepu
 void compare(skepu::Matrix<int>& actual, std::vector<std::vector<int>>& expected)
 {
     actual.flush();
-    for (int i = 0; i < actual.size_i(); ++i)
-        for (int j = 0; j < actual.size_j(); ++j)
+    for (int i = 0; i < int(actual.size_i()); ++i)
+        for (int j = 0; j < int(actual.size_j()); ++j)
         {
             INFO("Checking at (" + std::to_string(i) + ", " + std::to_string(j) + "), comparing " + std::to_string(actual(i, j)) + " and " + std::to_string(expected[i][j]));
             CHECK(actual(i, j) == expected[i][j]);
@@ -947,8 +947,8 @@ TEST_CASE("mappool_2d_small_output: Fundamentals")
             skepu::Matrix<int> input(in_size_i, in_size_j, 1);
             skepu::external(skepu::read(input), [&]{
                 int val = 0;
-                for (int i = 0; i < input.size_i(); ++i)
-                    for (int j = 0; j < input.size_j(); ++j)
+                for (int i = 0; i < int(input.size_i()); ++i)
+                    for (int j = 0; j < int(input.size_j()); ++j)
                         input(i, j) = ++val;
             }, skepu::write(input));
 
@@ -1005,10 +1005,10 @@ vector3<int> generate_expected(skepu::Tensor3<int>& input, skepu::Tensor3<int>& 
     out_size[1] = actual.size_j();
     out_size[2] = actual.size_k();
     res.resize(out_size[0]);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
     {
         res[i].resize(out_size[1]);
-        for (int j = 0; j < res[i].size(); ++j)
+        for (int j = 0; j < int(res[i].size()); ++j)
             res[i][j].resize(out_size[2]);
     }
 
@@ -1027,9 +1027,9 @@ vector3<int> generate_expected(skepu::Tensor3<int>& input, skepu::Tensor3<int>& 
 void compare(skepu::Tensor3<int>& actual, vector3<int>& expected)
 {
     actual.flush();
-    for (int i = 0; i < actual.size_i(); ++i)
-        for (int j = 0; j < actual.size_j(); ++j)
-            for (int k = 0; k < actual.size_k(); ++k)
+    for (int i = 0; i < int(actual.size_i()); ++i)
+        for (int j = 0; j < int(actual.size_j()); ++j)
+            for (int k = 0; k < int(actual.size_k()); ++k)
             {
                 INFO("Checking at (" + std::to_string(i) + ", " + std::to_string(j) + ", " + std::to_string(k) + "), comparing " + std::to_string(actual(i, j, k)) + " and " + std::to_string(expected[i][j][k]));
                 CHECK(actual(i, j, k) == expected[i][j][k]);
@@ -1050,9 +1050,9 @@ TEST_CASE("mappool_3d_small_output: Fundamentals")
                 skepu::Tensor3<int> input(in_size_i, in_size_j, in_size_k, "input", 1);
                 skepu::external(skepu::read(input), [&]{
                     int val = 0;
-                    for (int i = 0; i < input.size_i(); ++i)
-                        for (int j = 0; j < input.size_j(); ++j)
-                            for (int k = 0; k < input.size_k(); ++k)
+                    for (int i = 0; i < int(input.size_i()); ++i)
+                        for (int j = 0; j < int(input.size_j()); ++j)
+                            for (int k = 0; k < int(input.size_k()); ++k)
                                 input(i, j, k) = ++val;
                 }, skepu::write(input));
 
@@ -1113,13 +1113,13 @@ vector4<int> generate_expected(skepu::Tensor4<int>& input, skepu::Tensor4<int>& 
     out_size[2] = actual.size_k();
     out_size[3] = actual.size_l();
     res.resize(out_size[0]);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
     {
         res[i].resize(out_size[1]);
-        for (int j = 0; j < res[i].size(); ++j)
+        for (int j = 0; j < int(res[i].size()); ++j)
         {
             res[i][j].resize(out_size[2]);
-            for (int k = 0; k < res[i][j].size(); ++k)
+            for (int k = 0; k < int(res[i][j].size()); ++k)
                 res[i][j][k].resize(out_size[3]);
         }
     }
@@ -1140,10 +1140,10 @@ vector4<int> generate_expected(skepu::Tensor4<int>& input, skepu::Tensor4<int>& 
 void compare(skepu::Tensor4<int>& actual, vector4<int>& expected)
 {
     actual.flush();
-    for (int i = 0; i < actual.size_i(); ++i)
-        for (int j = 0; j < actual.size_j(); ++j)
-            for (int k = 0; k < actual.size_k(); ++k)
-                for (int l = 0; l < actual.size_l(); ++l)
+    for (int i = 0; i < int(actual.size_i()); ++i)
+        for (int j = 0; j < int(actual.size_j()); ++j)
+            for (int k = 0; k < int(actual.size_k()); ++k)
+                for (int l = 0; l < int(actual.size_l()); ++l)
                 {
                     INFO("Checking at (" + std::to_string(i) + ", " + std::to_string(j) + ", " + std::to_string(k) + ", " + std::to_string(l) + "), comparing " + std::to_string(actual(i, j, k, l)) + " and " + std::to_string(expected[i][j][k][l]));
                     CHECK(actual(i, j, k, l) == expected[i][j][k][l]);
@@ -1168,10 +1168,10 @@ TEST_CASE("mappool_4d_small_output: Fundamentals")
                     skepu::Tensor4<int> input(in_size_i, in_size_j, in_size_k, in_size_l, "input", 1);
                     skepu::external(skepu::read(input), [&]{
                         int val = 0;
-                        for (int i = 0; i < input.size_i(); ++i)
-                            for (int j = 0; j < input.size_j(); ++j)
-                                for (int k = 0; k < input.size_k(); ++k)
-                                    for (int l = 0; l < input.size_l(); ++l)
+                        for (int i = 0; i < int(input.size_i()); ++i)
+                            for (int j = 0; j < int(input.size_j()); ++j)
+                                for (int k = 0; k < int(input.size_k()); ++k)
+                                    for (int l = 0; l < int(input.size_l()); ++l)
                                         input(i, j, k, l) = ++val;
                     }, skepu::write(input));
 

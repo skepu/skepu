@@ -68,7 +68,7 @@ namespace skepu
 					((jj + this->size_j) % this->size_j);
 				return data[offset];
 			case Edge::Pad:
-				if ((0 <= ii && ii < size_i) && (0 <= jj && jj < size_j))
+				if ((0 <= ii && size_t(ii) < size_i) && (0 <= jj && size_t(jj) < size_j))
 					return data[ii * this->stride + jj];
 				else return this->pad;
 			case Edge::Duplicate:
@@ -85,9 +85,9 @@ namespace skepu
 		:	oi(arg_oi), oj(arg_oj),
 			size_i(mat.size_i()), size_j(mat.size_j()),
 			stride(this->size_j),
+			data(mat.getAddress()),
 			edge(arg_edge),
-			pad(arg_pad),
-			data(mat.getAddress())
+			pad(arg_pad)
 		{}
 
 // For CUDA kernel
@@ -98,9 +98,9 @@ namespace skepu
 		:	oi(arg_oi), oj(arg_oj),
 			size_i(0), size_j(0), // unused
 			stride(arg_stride),
-			edge(Edge::None),
+			idx{0,0},
 			data(arg_data),
-			idx{0,0}
+			edge(Edge::None)
 		{}
 
 		// Called by test code.
@@ -110,9 +110,9 @@ namespace skepu
 		:	oi(arg_oi), oj(arg_oj),
 			size_i(arg_size_i), size_j(arg_size_j),
 			stride(arg_stride),
-			edge(Edge::None),
+			idx{0,0},
 			data(arg_data),
-			idx{0,0}
+			edge(Edge::None)
 		{}
 	};
 	
@@ -147,8 +147,8 @@ namespace skepu
 					((kk + this->size_k) % this->size_k);
 				return data[offset];
 			case Edge::Pad:
-				if ((0 <= ii && ii < size_i) && (0 <= jj && jj < size_j) &&
-						(0 <= kk && kk < size_k))
+				if ((0 <= ii && size_t(ii) < size_i) && (0 <= jj && size_t(jj) < size_j) &&
+						(0 <= kk && size_t(kk) < size_k))
 					return data[ii * this->stride1 + jj * this->stride2 + kk];
 				else return this->pad;
 			case Edge::Duplicate:
@@ -165,12 +165,12 @@ namespace skepu
 		Region3D(Tensor3<T> const& ten, int arg_oi, int arg_oj, int arg_ok, Edge arg_edge, T arg_pad)
 		:	oi(arg_oi), oj(arg_oj), ok(arg_ok),
 			size_i(ten.size_i()), size_j(ten.size_j()), size_k(ten.size_k()),
+			m_offset{0,0,0},
 			stride1(ten.m_stride_1),
 			stride2(ten.m_stride_2),
-			m_offset{0,0,0},
+			data(ten.getAddress()),
 			edge(arg_edge),
-			pad(arg_pad),
-			data(ten.getAddress())
+			pad(arg_pad)
 		{}
 			
 		// For CUDA kernel
@@ -180,11 +180,12 @@ namespace skepu
 		Region3D(int arg_oi, int arg_oj, int arg_ok, size_t arg_stride1, size_t arg_stride2, T *arg_data)
 		:	oi(arg_oi), oj(arg_oj), ok(arg_ok),
 			size_i(0), size_j(0), size_k(0), // unused
-			stride1(arg_stride1), stride2(arg_stride2),
 			m_offset{0,0,0},
-			edge(Edge::None),
+			stride1(arg_stride1),
+			stride2(arg_stride2),
+			idx{0,0,0},
 			data(arg_data),
-			idx{0,0,0}
+			edge(Edge::None)
 		{}
 
 		// Called by test code.
@@ -193,11 +194,12 @@ namespace skepu
 				 size_t arg_stride1, size_t arg_stride2, T *arg_data)
 		:	oi(arg_oi), oj(arg_oj), ok(arg_ok),
 			size_i(arg_size_i), size_j(arg_size_j), size_k(arg_size_k),
-			stride1(arg_stride1), stride2(arg_stride2),
 			m_offset{0,0,0},
-			edge(Edge::None),
+			stride1(arg_stride1),
+			stride2(arg_stride2),
+			idx{0,0,0},
 			data(arg_data),
-			idx{0,0,0}
+			edge(Edge::None)
 		{}
 	};
 	
@@ -272,13 +274,16 @@ namespace skepu
 		size_t arg_offset_i = 0, size_t arg_offset_j = 0, size_t arg_offset_k = 0, size_t arg_offset_l = 0)
 		:	oi(arg_oi), oj(arg_oj), ok(arg_ok), ol(arg_ol),
 			size_i(ten.size_i()), size_j(ten.size_j()), size_k(ten.size_k()), size_l(ten.size_l()),
+			offset_i(arg_offset_i),
+			offset_j(arg_offset_j),
+			offset_k(arg_offset_k),
+			offset_l(arg_offset_l),
 			stride1(ten.m_stride_1),
 			stride2(ten.m_stride_2),
 			stride3(ten.m_stride_3),
+			data(ten.getAddress()),
 			edge(arg_edge),
-			pad(arg_pad),
-			offset_i(arg_offset_i), offset_j(arg_offset_j), offset_k(arg_offset_k), offset_l(arg_offset_l), 
-			data(ten.getAddress())
+			pad(arg_pad)
 		{}
 
 		// Called by test code.
@@ -287,10 +292,12 @@ namespace skepu
 				 size_t arg_stride1, size_t arg_stride2, size_t arg_stride3, T *arg_data)
 		:	oi(arg_oi), oj(arg_oj), ok(arg_ok), ol(arg_ol),
 			size_i(arg_size_i), size_j(arg_size_j), size_k(arg_size_k), size_l(arg_size_l),
-			stride1(arg_stride1), stride2(arg_stride2), stride3(arg_stride3),
-			edge(Edge::None),
+			stride1(arg_stride1),
+			stride2(arg_stride2),
+			stride3(arg_stride3),
+			idx{0,0,0,0},
 			data(arg_data),
-			idx{0,0,0,0}
+			edge(Edge::None)
 		{}
 	};
 
@@ -543,7 +550,7 @@ namespace skepu
 			return data[ii * this->stride + jj];
 		}
 		
-	Pool2D(Matrix<T> const& mat, int arg_si, int arg_sj, Edge arg_edge, T arg_pad)
+	Pool2D(Matrix<T> const& mat, int arg_si, int arg_sj, [[maybe_unused]] Edge arg_edge, [[maybe_unused]] T arg_pad)
 	:	si(arg_si), sj(arg_sj),
 		stride(mat.size_j()),
 		data(mat.getAddress())
@@ -580,7 +587,7 @@ namespace skepu
             return data[ii * this->stride1 + jj * this->stride2 + kk];
         }
 		
-        Pool3D(Tensor3<T> const& ten, int arg_si, int arg_sj, int arg_sk, Edge arg_edge, T arg_pad)
+        Pool3D(Tensor3<T> const& ten, int arg_si, int arg_sj, int arg_sk, [[maybe_unused]] Edge arg_edge, [[maybe_unused]] T arg_pad)
         :	si(arg_si), sj(arg_sj), sk(arg_sk),
             stride1(ten.m_stride_1),
             stride2(ten.m_stride_2),
@@ -620,8 +627,8 @@ namespace skepu
 			return data[ii * this->stride1 + jj * this->stride2 + kk * this->stride3 + ll];
 		}
 	
-	Pool4D(Tensor4<T> const& ten, int arg_si, int arg_sj, int arg_sk, int arg_sl, Edge arg_edge, T arg_pad,
-	size_t arg_offset_i = 0, size_t arg_offset_j = 0, size_t arg_offset_k = 0, size_t arg_offset_l = 0)
+	Pool4D(Tensor4<T> const& ten, int arg_si, int arg_sj, int arg_sk, int arg_sl, [[maybe_unused]] Edge arg_edge, [[maybe_unused]] T arg_pad,
+	[[maybe_unused]] size_t arg_offset_i = 0, [[maybe_unused]] size_t arg_offset_j = 0, [[maybe_unused]] size_t arg_offset_k = 0, [[maybe_unused]] size_t arg_offset_l = 0)
 	:	si(arg_si), sj(arg_sj), sk(arg_sk), sl(arg_sl),
 		stride1(ten.m_stride_1),
 		stride2(ten.m_stride_2),

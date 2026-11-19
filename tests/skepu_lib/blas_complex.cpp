@@ -23,7 +23,7 @@ using SC = std::complex<double>;
 
 static C make(size_t i, size_t salt) { return C{blas_check::val(i, salt), blas_check::val(i * 3 + 1, salt + 7)}; }
 static SC std_of(C z) { return SC(z.re, z.im); }
-static bool near(C got, SC want) { return std::abs(std_of(got) - want) <= 1e-4 * std::max(1.0, std::abs(want)); }
+[[maybe_unused]] static bool near(C got, SC want) { return std::abs(std_of(got) - want) <= 1e-4 * std::max(1.0, std::abs(want)); }
 static bool near(SC got, SC want) { return std::abs(got - want) <= 1e-4 * std::max(1.0, std::abs(want)); }
 
 static void fill(Vector<C> &v, size_t salt) { for (size_t i = 0; i < v.size(); ++i) v[i] = make(i, salt); }

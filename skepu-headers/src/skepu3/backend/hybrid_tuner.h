@@ -39,10 +39,6 @@ namespace skepu
 				// Tuple with uniform arguments (can be empty)
 				typename Skeleton::UniformArgs uniformArgs;
 				
-				// Reserve memory for the maximum input size in advance
-				reserve_all_in_tuple(resultArg,  max);
-				reserve_all_in_tuple(elwiseArgs, max);
-				
 				ExecutionTimeModel* cpuModel = new ExecutionTimeModel();
 				ExecutionTimeModel* gpuModel = new ExecutionTimeModel();
 				
@@ -51,9 +47,6 @@ namespace skepu
 				for (size_t i = min, prev_i = 0; i <= max; prev_i = i, i += stepSize)
 				{
 					std::cout << "Make measurement on size: " << i << std::endl;
-					resize_all_in_tuple(resultArg,  i, instance, true);
-					resize_all_in_tuple(elwiseArgs, i, instance);
-					resize_all_in_tuple(containerArgs, i, instance);
 					
 					BackendSpec cpuSpec(skepu::Backend::Type::OpenMP);
 					cpuSpec.setCPUThreads(numThreads-1); // One will be used for GPU
@@ -143,7 +136,7 @@ namespace skepu
 #else
 			
 			template<typename S>
-			void hybridTune(S& instance, size_t numThreads = HYBRID_TUNE_CPU_THREADS, size_t numDevices = 1, size_t minSize = HYBRID_ARG_SIZE_MIN, size_t maxSize = HYBRID_ARG_SIZE_MAX)
+			void hybridTune([[maybe_unused]] S& instance, [[maybe_unused]] size_t numThreads = HYBRID_TUNE_CPU_THREADS, [[maybe_unused]] size_t numDevices = 1, [[maybe_unused]] size_t minSize = HYBRID_ARG_SIZE_MIN, [[maybe_unused]] size_t maxSize = HYBRID_ARG_SIZE_MAX)
 			{
 				// Do nothing
 			}

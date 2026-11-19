@@ -137,8 +137,8 @@ TEST_CASE("mpr_multi_return: MapPairsReduce with variadic return")
 	skepu::Vector<int> v1(Vsize, 3), h1(Hsize, 7);
 	skepu::Vector<int> resV1(Vsize), resV2(Vsize), resH1(Hsize), resH2(Hsize);
 
-	for (int i = 0; i < Vsize; ++i) v1(i) = i+1;
-	for (int i = 0; i < Hsize; ++i) h1(i) = (i+1)*10;
+	for (size_t i = 0; i < Vsize; ++i) v1(i) = i+1;
+	for (size_t i = 0; i < Hsize; ++i) h1(i) = (i+1)*10;
 
 	// Column-wise: one result for each element of h1, from all the elements of v1
 	pairs.setReduceMode(skepu::ReduceMode::ColWise);

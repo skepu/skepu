@@ -35,7 +35,7 @@ namespace skepu
 #endif
 		{}
 
-		RandomImpl(State state, int uses)
+		RandomImpl(State state, [[maybe_unused]] int uses)
 		: m_state{state}
 #ifdef SKEPU_PRNG_VERIFY_FORWARD
 		, m_valid_uses{uses}
@@ -113,7 +113,6 @@ namespace skepu
 	private:
 		State m_state;
 		size_t m_next_iterations = 0;
-		size_t m_current_iterations = 0;
 		void *m_target_instance;
 	
 #ifdef SKEPU_TRACING
@@ -125,7 +124,7 @@ namespace skepu
 
 	public:
 
-		PRNG(State seed = SKEPU_RAND_DEFAULT_SEED, std::string label = "PRNG stream")
+		PRNG(State seed = SKEPU_RAND_DEFAULT_SEED, [[maybe_unused]] std::string label = "PRNG stream")
 #ifndef SKEPU_DEBUG_PRNG
 		: m_state{(seed << 32) + 0x330E}
 #else
@@ -211,7 +210,6 @@ namespace skepu
 			size_t sub_chunk = atomic_chunk_count / copies;
 			size_t sub_rest = atomic_chunk_count % copies;
 			size_t chunk = sub_chunk * atomic_size;
-			size_t rest = sub_rest * atomic_size;
 
 			/*
 			std::cout << "size: " << size << "\n";

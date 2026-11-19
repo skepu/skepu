@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_Flatten_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_Flatten_HPP;
 
 
 float flatten_uf(float x) { return x; }
@@ -83,5 +83,5 @@ namespace skepu::dnn
 	}
 }
 
-static skepu::PrecompilerMarker endOf_Flatten_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_Flatten_HPP;
 #endif // SKEPU_PRECOMPILED

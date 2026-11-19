@@ -2,7 +2,7 @@
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
 
-static skepu::PrecompilerMarker startOf_ML_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_ML_HPP;
 
 #define SKEPU_DNN_NO_PRETRAINED_PARAMS "NO PRETRAINED PARAMS"
 #define DNN_CONST /*const&*/
@@ -27,5 +27,5 @@ static skepu::PrecompilerMarker startOf_ML_HPP;
 #endif // SKEPU_PRECOMPILED
 
 
-static skepu::PrecompilerMarker endOf_ML_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_ML_HPP;
 #endif // SKEPU_PRECOMPILED

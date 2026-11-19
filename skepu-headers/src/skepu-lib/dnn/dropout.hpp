@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_Dropout_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_Dropout_HPP;
 
 template <typename T> skepu::multiple<T, char> dropout_masked_uf(skepu::Random<1> &rand, T el, float rate)
 {
@@ -112,5 +112,5 @@ namespace skepu::dnn
 	}
 }
 
-static skepu::PrecompilerMarker endOf_Dropout_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_Dropout_HPP;
 #endif // SKEPU_PRECOMPILED

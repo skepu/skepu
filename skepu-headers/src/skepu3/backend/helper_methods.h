@@ -21,7 +21,7 @@ namespace skepu
 		/*!
 		 * Method to remove leading and trailing spaces from a string.
 		 */
-		static const std::string trimSpaces(const std::string& pString, const std::string& pWhitespace = " \t")
+		inline const std::string trimSpaces(const std::string& pString, const std::string& pWhitespace = " \t")
 		{
 			const size_t beginStr = pString.find_first_not_of(pWhitespace);
 			if (beginStr == std::string::npos)

@@ -48,7 +48,7 @@ namespace skepu
 				return;
 			}
 			
-			T start[3*overlap], end[3*overlap];
+			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			// Sync with device data
 			arg.updateHost();
@@ -176,7 +176,7 @@ namespace skepu
 			pack_expand((get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(), 0)...);
 			
 			const int overlap = this->m_overlap[0];
-			T start[3*overlap], end[3*overlap];
+			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			const T *inputBegin = arg.getAddress() + gpuRows*rowWidth;
 			const T *inputEnd = inputBegin + cpuRows*rowWidth;

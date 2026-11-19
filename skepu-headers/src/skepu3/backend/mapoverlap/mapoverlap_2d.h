@@ -153,7 +153,7 @@ namespace skepu
 				checkOutputMatrixSizes(expected_size_i, expected_size_j, i+1, rest...);
 			}
 
-			void checkOutputMatrixSizes(size_t expected_size_i, size_t expected_size_j, size_t i){}
+			void checkOutputMatrixSizes([[maybe_unused]] size_t expected_size_i, [[maybe_unused]] size_t expected_size_j, [[maybe_unused]] size_t i){}
 
 			template<size_t... OI, typename... CallArgs>
 			void checkMatrixSizes(pack_indices<OI...>, CallArgs&&... args)
@@ -226,8 +226,8 @@ namespace skepu
 				}
 
 				// Remove later
-				auto &res = get<0>(std::forward<CallArgs>(args)...);
-				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
+				[[maybe_unused]] auto &res = get<0>(std::forward<CallArgs>(args)...);
+				[[maybe_unused]] auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 				// End remove
 
 				this->selectBackend(get<0>(std::forward<CallArgs>(args)...).size());

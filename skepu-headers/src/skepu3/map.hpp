@@ -60,7 +60,7 @@ namespace skepu
 			DEBUG_TEXT_LEVEL1("Native C++ Map: size = " << size);
 
 			auto out = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[OI])...);
-			auto in  = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[EI])...);
+			[[maybe_unused]] auto in  = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[EI])...);
 
 			if (disjunction((std::get<OI>(out).size() < size)...))
 				SKEPU_ERROR("Non-matching output container sizes");

@@ -356,7 +356,7 @@ namespace skepu
 
 	constexpr static bool index_parity(Parity p, size_t i, size_t j = 0, size_t k = 0, size_t l = 0)
 	{
-		return ((i + j + k + l) % 2) == static_cast<int>(p);
+		return ((i + j + k + l) % 2) == static_cast<size_t>(p);
 	}
 
 	// The parity argument of the OpenCL MapOverlap kernels: -1 for all the elements, else the parity of the sum of the indices that the
@@ -470,7 +470,7 @@ namespace skepu
 			return ss.str();
 		}
 
-		void setSourceLoc(std::string&& file_name, std::string&& file_content_hash, int line_nr)
+		void setSourceLoc([[maybe_unused]] std::string&& file_name, [[maybe_unused]] std::string&& file_content_hash, [[maybe_unused]] int line_nr)
 		{
 #ifdef SKEPU_TRACING
 			this->m_file_name = file_name;
@@ -488,7 +488,7 @@ namespace skepu
 
 		void setBackend(BackendSpec) {}
 		void resetBackend() {}
-		std::string selectBackend(size_t size = 0)
+		std::string selectBackend([[maybe_unused]] size_t size = 0)
 		{
 			return "N/A";
 		}
@@ -499,7 +499,7 @@ namespace skepu
 		}
 
 		template<typename... Args>
-		void tune(Args&&... args) { }
+		void tune([[maybe_unused]] Args&&... args) { }
 
 		void setPRNG(PRNG &prng, size_t iterations = 1)
 		{
@@ -524,7 +524,7 @@ namespace skepu
 		}
 
 		template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
-		PRNG::Placeholder prepareRandom(size_t size = 0, size_t copies = 0)
+		PRNG::Placeholder prepareRandom([[maybe_unused]] size_t size = 0, [[maybe_unused]] size_t copies = 0)
 		{
 			return {};
 		}
@@ -843,7 +843,7 @@ namespace skepu
 
 		template<typename Index, typename Rnd, typename... CallArgs,
 			REQUIRES(is_skepu_index<Index>::value && indexed && !randomized)>
-		static Ret forward(Func func, Index i, Rnd &&r, CallArgs&&... args)
+		static Ret forward(Func func, Index i, [[maybe_unused]] Rnd &&r, CallArgs&&... args)
 		{
 			return func(i, std::forward<CallArgs>(args)...);
 		}
@@ -852,7 +852,7 @@ namespace skepu
 
 		template<typename Index, typename Rnd, typename... CallArgs,
 			REQUIRES(is_skepu_index<Index>::value && !indexed && !randomized)>
-		static Ret forward(Func func, Index, Rnd &&r, CallArgs&&... args)
+		static Ret forward(Func func, Index, [[maybe_unused]] Rnd &&r, CallArgs&&... args)
 		{
 			return func(std::forward<CallArgs>(args)...);
 		}

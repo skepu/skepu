@@ -96,7 +96,7 @@ int main()
 	skepu::Matrix<int> random_matrix(13, 5);
 	skepu::randomize::uniform(random_matrix, -5, 5);
 	skepu::Matrix<float> random_real(6, 7);
-	skepu::randomize::uniform(random_real, 0, 10);
+	skepu::randomize::uniform(random_real, 0.f, 10.f);
 	random_real.flush();
 	double sum = 0;
 	for (size_t i = 0; i < random_real.size(); ++i)

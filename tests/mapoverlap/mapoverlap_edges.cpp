@@ -98,7 +98,7 @@ TEST_CASE("mapoverlap_in_place: MapOverlap in place")
 	// and as long as the result container is not also passed as a random-access input
 
 	skepu::Vector<float> domain(size, 0);
-	skepu::randomize::uniform(domain, 0, 2);
+	skepu::randomize::uniform(domain, 0.f, 2.f);
 	domain.flush();   // the elements are read on the host below
 	
 	// The result on the host: the red elements (the odd ones) first, then the black ones (the even ones), each from the latest values

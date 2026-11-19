@@ -50,16 +50,16 @@
 #if __cplusplus >= 202002L
 #include <source_location>
 #define SKEPU_USE_STD_SOURCE_LOCATION
-#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM , const std::source_location loc = std::source_location::current()
-#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM_INNER , const std::source_location loc
+#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM , [[maybe_unused]] const std::source_location loc = std::source_location::current()
+#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM_INNER , [[maybe_unused]] const std::source_location loc
 #define SKEPU_EXTERNAL_SOURCE_LOCATION_FORWARD_ARG , loc
 #define SKEPU_EXTERNAL_SOURCE_LOCATION_ARGS loc.file_name(), loc.line()
 #define SKEPU_EXTERNAL_SOURCE_LOCATION_FILE loc.file_name()
 #define SKEPU_EXTERNAL_SOURCE_LOCATION_LINE loc.line()
 #else
 // Before C++20 the compiler provides the call location: __builtin_FILE and __builtin_LINE as default arguments, as for SKEPU_CALL_SITE_PARAM
-#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM , const char *skepu_loc_file = __builtin_FILE(), int skepu_loc_line = __builtin_LINE()
-#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM_INNER , const char *skepu_loc_file, int skepu_loc_line
+#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM , [[maybe_unused]] const char *skepu_loc_file = __builtin_FILE(), [[maybe_unused]] int skepu_loc_line = __builtin_LINE()
+#define SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM_INNER , [[maybe_unused]] const char *skepu_loc_file, [[maybe_unused]] int skepu_loc_line
 #define SKEPU_EXTERNAL_SOURCE_LOCATION_FORWARD_ARG , skepu_loc_file, skepu_loc_line
 #define SKEPU_EXTERNAL_SOURCE_LOCATION_ARGS skepu_loc_file, skepu_loc_line
 #define SKEPU_EXTERNAL_SOURCE_LOCATION_FILE skepu_loc_file
@@ -76,7 +76,7 @@ namespace skepu
 {
 	namespace backend
 	{
-		struct SkeletonBase;
+		class SkeletonBase;
 	}
 
 	namespace tracing
@@ -474,14 +474,45 @@ namespace skepu
 			void place(TraceID id, std::string const& file, int line);
 			// The build of an OpenCL kernel for a device: `instance` and `label` are the skeleton instance whose kernel it is (null and a name of
 			// its own for a kernel of the library), `qualifier` says which one of its kernels (empty if it has one). A failed build is recorded too.
-			void compile(unsigned long start, unsigned long end, TraceID instance, std::string const& label, std::string const& qualifier, std::string const& device,
-				std::string const& options, size_t source_bytes, bool ok, std::string const& error);
-			void transfer(EventHandle &h, TraceID id, std::string const& label, int line, size_t elements, std::string direction, std::string backend);
-			void element_access(TraceID id, TraceID source_id, size_t index, std::string const& label, std::string const& file, int line);
+			void compile(
+				unsigned long start,
+				unsigned long end,
+				TraceID instance,
+				std::string const& label,
+				std::string const& qualifier,
+				std::string const& device,
+				std::string const& options,
+				size_t source_bytes,
+				bool ok,
+				std::string const& error);
+			void transfer(
+				EventHandle &h,
+				TraceID id,
+				std::string const& label,
+				int line,
+				size_t elements,
+				std::string direction,
+				std::string backend);
+			void element_access(
+				TraceID id,
+				TraceID source_id,
+				size_t index,
+				std::string const& label,
+				std::string const& file,
+				int line);
 			// The elements of one container were copied to another (copy constructor and assignment of a container): a
 			// data dependence that is not a skeleton call. (A move moves the id with the data and has no event.)
-			void copy(EventHandle &h, TraceID source_id, TraceID destination_id, std::string const& label, size_t elements);
-			void scalar_io(std::vector<TraceID> const& ids, std::string const& label, std::string const& file, int line);
+			void copy(
+				EventHandle &h,
+				TraceID source_id,
+				TraceID destination_id,
+				std::string const& label,
+				size_t elements);
+			void scalar_io(
+				std::vector<TraceID> const& ids,
+				std::string const& label,
+				std::string const& file,
+				int line);
 			// The value of a scalar (the result of a reduction, a norm, a container element that the program read), when it is made: a number
 			// for a type of arithmetic (nothing for the others). A scalar that is made from another one has the same id, and then the later value wins.
 			template<typename T>
@@ -529,17 +560,18 @@ namespace skepu
 
 			template<template<typename> typename C1, template<typename> typename C2, typename T1, typename T2>
 			void virtual_dataset(
-			    std::string const& label,
-			    C1<T1> &data1, C2<T2> &data2
-				SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM
-			);
+				std::string const& label,
+				C1<T1> &data1,
+				C2<T2> &data2
+				SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM);
 
 			template<template<typename> typename C1, template<typename> typename C2, typename T1, typename T2>
 			void virtual_dataset(
-			    std::string const& label,
-			    C1<T1> &data1, C2<T2> &data2,
-			    std::string const& file, int line
-			);
+				std::string const& label,
+				C1<T1> &data1,
+				C2<T2> &data2,
+				std::string const& file,
+				int line);
 
 #ifdef SKEPU_TRACING
 			// The MPI backend (skepu3/mpi/trace.hpp). Every process has a tracer. The events of the node-level library (the
@@ -567,8 +599,10 @@ namespace skepu
 			// A region marked by skepu-tool (see AutoRegion) is in the trace only if it has at least two events. The events of one with fewer are unchanged, except
 			// that they belong to the enclosing region
 			void beginAutoRegion(std::string const& label, std::string const& file, int line);
-			void region(std::string const& label,
-				std::function<void(void)> &&work_func SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM);
+			void region(
+				std::string const& label,
+				std::function<void(void)> &&work_func
+				SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM);
 
 		private:
 			void push_capture(std::function<void()> &&capture, CaptureKind kind = CaptureKind::Node);

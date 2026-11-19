@@ -30,10 +30,10 @@ namespace skepu
 {
 	// TENSOR 3
 	
-	template<typename T> class Region3D;
-	template<typename T> class Region4D;
-	template<typename T> class Pool3D;
-	template<typename T> class Pool4D;
+	template<typename T> struct Region3D;
+	template<typename T> struct Region4D;
+	template<typename T> struct Pool3D;
+	template<typename T> struct Pool4D;
 	
 	template<typename T>
 	class Tensor3;
@@ -107,36 +107,36 @@ namespace skepu
 		friend class Tensor3Iterator<T>;
 		
 		explicit Tensor3()
-		: m_size_i(0), m_size_j(0), m_size_k(0),
-		m_stride_1(0), m_stride_2(0),
-		Vector<T>{}
+		: Vector<T>{},
+		m_size_i(0), m_size_j(0), m_size_k(0),
+		m_stride_1(0), m_stride_2(0)
 		{}
 			
 		explicit Tensor3(size_type si, size_type sj, size_type sk, std::string label = "", const T& val = T())
-		: m_size_i(si), m_size_j(sj), m_size_k(sk),
-		m_stride_1(sj * sk), m_stride_2(sk),
-		Vector<T>(si * sj * sk, label, val)
+		: Vector<T>(si * sj * sk, label, val),
+		m_size_i(si), m_size_j(sj), m_size_k(sk),
+		m_stride_1(sj * sk), m_stride_2(sk)
 		{}
 			
 		// Construct from pointer
 		Tensor3(T * const ptr, size_type si, size_type sj, size_type sk, bool deallocEnabled = true)
-		: m_size_i(si), m_size_j(sj), m_size_k(sk),
-		m_stride_1(sj * sk), m_stride_2(sk),
-		Vector<T>(ptr, si * sj * sk, deallocEnabled)
+		: Vector<T>(ptr, si * sj * sk, deallocEnabled),
+		m_size_i(si), m_size_j(sj), m_size_k(sk),
+		m_stride_1(sj * sk), m_stride_2(sk)
 		{}
 		
 		// Copy constructor	
 		Tensor3(const Tensor3& c)
-		: m_size_i(c.m_size_i), m_size_j(c.m_size_j), m_size_k(c.m_size_k),
-		m_stride_1(c.m_stride_1), m_stride_2(c.m_stride_2),
-		Vector<T>(c)
+		: Vector<T>(c),
+		m_size_i(c.m_size_i), m_size_j(c.m_size_j), m_size_k(c.m_size_k),
+		m_stride_1(c.m_stride_1), m_stride_2(c.m_stride_2)
 		{}
 		
 		// Move constructor	
 		Tensor3(Tensor3&& c)
-		: m_size_i(0), m_size_j(0), m_size_k(0),
-		m_stride_1(0), m_stride_2(0),
-		Vector<T>()
+		: Vector<T>(),
+		m_size_i(0), m_size_j(0), m_size_k(0),
+		m_stride_1(0), m_stride_2(0)
 		{
 			this->swap(c);
 		}
@@ -275,11 +275,11 @@ namespace skepu
 				<< "×" << ten.size_j()
 				<< "×" << ten.size_k() << "]:\n";
 			
-			for (int j = 0; j < ten.size_j(); ++j)
+			for (size_t j = 0; j < ten.size_j(); ++j)
 			{
-				for (int i = 0; i < ten.size_i(); ++i)
+				for (size_t i = 0; i < ten.size_i(); ++i)
 				{
-					for (int k = 0; k < ten.size_k(); ++k)
+					for (size_t k = 0; k < ten.size_k(); ++k)
 					{
 						auto val = ten(i,j,k);
 						os << std::setw(5) << val << " ";
@@ -291,8 +291,8 @@ namespace skepu
 			return os << "\n";
 		}
 		
-		friend class Region3D<T>;
-		friend class Pool3D<T>;
+		friend struct Region3D<T>;
+		friend struct Pool3D<T>;
 		
 	private:
 		
@@ -453,36 +453,36 @@ namespace skepu
 		friend class Tensor4Iterator<T>;
 		
 		explicit Tensor4()
-		: m_size_i(0), m_size_j(0), m_size_k(0), m_size_l(0),
-		m_stride_1(0), m_stride_2(0), m_stride_3(0),
-		Vector<T>()
+		: Vector<T>(),
+		m_size_i(0), m_size_j(0), m_size_k(0), m_size_l(0),
+		m_stride_1(0), m_stride_2(0), m_stride_3(0)
 		{}
 		
 		explicit Tensor4(size_type si, size_type sj, size_type sk, size_type sl, std::string label = "", const T& val = T())
-		: m_size_i(si), m_size_j(sj), m_size_k(sk), m_size_l(sl),
-		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl),
-		Vector<T>(si * sj * sk * sl, label, val)
+		: Vector<T>(si * sj * sk * sl, label, val),
+		m_size_i(si), m_size_j(sj), m_size_k(sk), m_size_l(sl),
+		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl)
 		{}
 			
 		// Construct from pointer
 		Tensor4(T * const ptr, size_type si, size_type sj, size_type sk, size_type sl, bool deallocEnabled = true)
-		: m_size_i(si), m_size_j(sj), m_size_k(sk), m_size_l(sl),
-		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl),
-		Vector<T>(ptr, si * sj * sk * sl, deallocEnabled)
+		: Vector<T>(ptr, si * sj * sk * sl, deallocEnabled),
+		m_size_i(si), m_size_j(sj), m_size_k(sk), m_size_l(sl),
+		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl)
 		{}
 		
 		// Copy constructor	
 		Tensor4(const Tensor4& c)
-		: m_size_i(c.m_size_i), m_size_j(c.m_size_j), m_size_k(c.m_size_k), m_size_l(c.m_size_l),
-		m_stride_1(c.m_stride_1), m_stride_2(c.m_stride_2), m_stride_3(c.m_stride_3),
-		Vector<T>(c)
+		: Vector<T>(c),
+		m_size_i(c.m_size_i), m_size_j(c.m_size_j), m_size_k(c.m_size_k), m_size_l(c.m_size_l),
+		m_stride_1(c.m_stride_1), m_stride_2(c.m_stride_2), m_stride_3(c.m_stride_3)
 		{}
 		
 		// Move constructor	
 		Tensor4(Tensor4&& c)
-		: m_size_i(0), m_size_j(0), m_size_k(0), m_size_l(0),
-		m_stride_1(0), m_stride_2(0), m_stride_3(0),
-		Vector<T>()
+		: Vector<T>(),
+		m_size_i(0), m_size_j(0), m_size_k(0), m_size_l(0),
+		m_stride_1(0), m_stride_2(0), m_stride_3(0)
 		{
 			this->swap(c);
 		}
@@ -643,8 +643,8 @@ namespace skepu
 			return os << "\n";
 		}
 		
-		friend class Region4D<T>;
-		friend class Pool4D<T>;
+		friend struct Region4D<T>;
+		friend struct Pool4D<T>;
 		
 	private:
 		

@@ -55,28 +55,29 @@ void printParamList(std::ostream &o, UserFunction &Func, bool isCuda = false)
 
 	if (Func.indexed1D)
 	{
-		o << "skepu::Index1D " << Func.indexParam->name;
+		o << "[[maybe_unused]] skepu::Index1D " << Func.indexParam->name;
 		first = false;
 	}
 	else if (Func.indexed2D)
 	{
-		o << "skepu::Index2D " << Func.indexParam->name;
+		o << "[[maybe_unused]] skepu::Index2D " << Func.indexParam->name;
 		first = false;
 	}
 	else if (Func.indexed3D)
 	{
-		o << "skepu::Index3D " << Func.indexParam->name;
+		o << "[[maybe_unused]] skepu::Index3D " << Func.indexParam->name;
 		first = false;
 	}
 	else if (Func.indexed4D)
 	{
-		o << "skepu::Index4D " << Func.indexParam->name;
+		o << "[[maybe_unused]] skepu::Index4D " << Func.indexParam->name;
 		first = false;
 	}
 
 	if (UserFunction::RandomParam *param = Func.randomParam)
 	{
 		if (!first) { o << ", "; }
+		o << "[[maybe_unused]] ";
 		o << "skepu::Random<" << param->randomCount << "> ";
 		if (param->isLValueReference) o << "& ";
 		if (param->isRValueReference) o << "&& ";
@@ -87,6 +88,7 @@ void printParamList(std::ostream &o, UserFunction &Func, bool isCuda = false)
 	if (UserFunction::RegionParam *param = Func.regionParam)
 	{
 		if (!first) { o << ", "; }
+		o << "[[maybe_unused]] ";
 		std::string fullTypename = param->fullTypeName;
 		if (isCuda)
 			replaceTextInString(fullTypename, "Region4D", "Region4DCU");
@@ -97,6 +99,7 @@ void printParamList(std::ostream &o, UserFunction &Func, bool isCuda = false)
 	for (UserFunction::Param& param : Func.elwiseParams)
 	{
 		if (!first) { o << ", "; }
+		o << "[[maybe_unused]] ";
 		o << param.resolvedTypeName << " " << param.name;
 		first = false;
 	}
@@ -104,6 +107,7 @@ void printParamList(std::ostream &o, UserFunction &Func, bool isCuda = false)
 	for (UserFunction::RandomAccessParam& param : Func.anyContainerParams)
 	{
 		if (!first) { o << ", "; }
+		o << "[[maybe_unused]] ";
 		o << param.fullTypeName << " " << param.name;
 		first = false;
 	}
@@ -111,6 +115,7 @@ void printParamList(std::ostream &o, UserFunction &Func, bool isCuda = false)
 	for (UserFunction::Param& param : Func.anyScalarParams)
 	{
 		if (!first) { o << ", "; }
+		o << "[[maybe_unused]] ";
 		o << param.resolvedTypeName << " " << param.name;
 		first = false;
 	}
@@ -497,18 +502,21 @@ void generateUserFunctionStruct(UserFunction &UF, std::string InstanceName, clan
 	SSSkepuFunctorStruct << "> ProxyTags;\n";
 
 	// Access modes
-	SSSkepuFunctorStruct << "constexpr static skepu::AccessMode anyAccessMode[] = {\n";
-	for (auto param : UF.anyContainerParams)
+	if (!UF.anyContainerParams.empty())
 	{
-		SSSkepuFunctorStruct << "skepu::AccessMode::";
-		if (param.accessMode == AccessMode::Read)
-			SSSkepuFunctorStruct << "Read, ";
-		else if (param.accessMode == AccessMode::Write)
-			SSSkepuFunctorStruct << "Write, ";
-		else if (param.accessMode == AccessMode::ReadWrite)
-			SSSkepuFunctorStruct << "ReadWrite, ";
+		SSSkepuFunctorStruct << "constexpr static skepu::AccessMode anyAccessMode[] = {\n";
+		for (auto param : UF.anyContainerParams)
+		{
+			SSSkepuFunctorStruct << "skepu::AccessMode::";
+			if (param.accessMode == AccessMode::Read)
+				SSSkepuFunctorStruct << "Read, ";
+			else if (param.accessMode == AccessMode::Write)
+				SSSkepuFunctorStruct << "Write, ";
+			else if (param.accessMode == AccessMode::ReadWrite)
+				SSSkepuFunctorStruct << "ReadWrite, ";
+		}
+		SSSkepuFunctorStruct << "};\n\n";
 	}
-	SSSkepuFunctorStruct << "};\n\n";
 
 	SSSkepuFunctorStruct << "using Ret = " << UF.resolvedReturnTypeName << ";\n\n";
 	if (UF.multipleReturnTypes.size() == 0 && UF.rawReturnTypeName != UF.resolvedReturnTypeName && (std::find(usingDecls.begin(), usingDecls.end(), UF.rawReturnTypeName) == usingDecls.end()))

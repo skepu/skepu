@@ -11,8 +11,8 @@
 #include <chrono>
 
 // Debugging colors
-#define RED "\e[1;31m"
-#define RESET "\e[0m"
+#define RED "\033[1;31m"
+#define RESET "\033[0m"
 
 inline std::string colorRed(std::string const& s)
 {

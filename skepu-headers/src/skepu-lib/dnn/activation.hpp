@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_Activation_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_Activation_HPP;
 
 
 float sigmoid_uf(float x)
@@ -278,5 +278,5 @@ namespace skepu::dnn::impl
 	};
 }
 
-static skepu::PrecompilerMarker endOf_Activation_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_Activation_HPP;
 #endif // SKEPU_PRECOMPILED

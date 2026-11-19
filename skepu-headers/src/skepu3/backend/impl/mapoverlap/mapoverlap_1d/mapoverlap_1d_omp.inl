@@ -43,7 +43,7 @@ namespace skepu
 			
 			if (this->m_edge != Edge::None)
 			{
-				T start[3*overlap], end[3*overlap];
+				std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 
 #pragma omp parallel for schedule(runtime)
 				for (size_t i = 0; i < overlap; ++i)
@@ -152,7 +152,7 @@ namespace skepu
 			
 			int overlap = this->m_overlap[0];
 			size_t size = arg.size();
-			T start[3*overlap], end[3*overlap];
+			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			size_t rowWidth = arg.total_cols();
 			size_t colWidth = arg.total_rows();
@@ -281,7 +281,7 @@ namespace skepu
 			
 			int overlap = this->m_overlap[0];
 			size_t size = arg.size();
-			T start[3*overlap], end[3*overlap];
+			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			size_t rowWidth = arg.total_cols();
 			size_t colWidth = arg.total_rows();

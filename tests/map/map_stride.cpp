@@ -40,7 +40,7 @@ TEST_CASE("Map with stride access")
 	
 	r.flush();
 	for (size_t i = 0; i < N; ++i)
-		CHECK(r(i*2) == (i*4*100 + i*3));
+		CHECK(r(i*2) == int(i*4*100 + i*3));
 	
 	
 	// MAPREDUCE, POSITIVE STRIDES
@@ -65,8 +65,8 @@ TEST_CASE("Map with stride access")
 	r2.flush();
 	for (size_t i = 0; i < N; ++i)
 	{
-		CHECK(rb(i*2) == (i*4*100 + i*3));
-		CHECK(r2(i) == (i*4*100 - i*3));
+		CHECK(rb(i*2) == int(i*4*100 + i*3));
+		CHECK(r2(i) == int(i*4*100 - i*3));
 	}
 	
 	
@@ -78,7 +78,7 @@ TEST_CASE("Map with stride access")
 	
 	rc.flush();
 	for (size_t i = 0; i < N; ++i)
-		CHECK(rc(i*2) == ((N-i-1)*4*100 + (N-i-1)*3));
+		CHECK(rc(i*2) == int((N-i-1)*4*100 + (N-i-1)*3));
 	
 }
 
@@ -100,5 +100,5 @@ TEST_CASE("Preserve non-accessed data in output containers")
 	
 	r.flush();
 	for (size_t i = 0; i < N; ++i)
-		CHECK(r(i*2+1) == (i*2+1)*7+3);
+		CHECK(r(i*2+1) == int((i*2+1)*7+3));
 }

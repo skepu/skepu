@@ -68,7 +68,7 @@ namespace skepu
 				this->m_user_spec = nullptr;
 			}
 
-			void setLabel(std::string&& label)
+			void setLabel([[maybe_unused]] std::string&& label)
 			{
 #ifdef SKEPU_TRACING
 				this->m_label = label;
@@ -121,7 +121,7 @@ namespace skepu
 				return this->m_selected_spec ? std::min(this->m_selected_spec->devices(), available) : available;
 			}
 
-			void setSourceLoc(std::string&& file_name, std::string&& file_content_hash, int line_nr)
+			void setSourceLoc([[maybe_unused]] std::string&& file_name, [[maybe_unused]] std::string&& file_content_hash, [[maybe_unused]] int line_nr)
 			{
 #ifdef SKEPU_TRACING
 				this->m_file_name = file_name;
@@ -171,7 +171,7 @@ namespace skepu
 		protected:
 			// Builds the skeleton's OpenCL kernels, unless it needs double precision and no OpenCL device has it (the build would fail, and the skeleton does not run there)
 			template<typename CLKernel>
-			void prepareOpenCL(bool needsDouble)
+			void prepareOpenCL([[maybe_unused]] bool needsDouble)
 			{
 #ifdef SKEPU_OPENCL
 				this->m_needs_double = needsDouble;
@@ -237,7 +237,7 @@ namespace skepu
 			}
 
 			template<size_t randomCount, REQUIRES(randomCount == SKEPU_NO_RANDOM)>
-			PRNG::Placeholder prepareRandom(size_t size = 0, size_t copies = 0, size_t atomic_size = 0)
+			PRNG::Placeholder prepareRandom([[maybe_unused]] size_t size = 0, [[maybe_unused]] size_t copies = 0, [[maybe_unused]] size_t atomic_size = 0)
 			{
 				return {};
 			}

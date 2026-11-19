@@ -1,6 +1,8 @@
 #ifndef MAPOVERLAP_1D_H
 #define MAPOVERLAP_1D_H
 
+#include <memory>
+
 #include "skepu3/backend/mapoverlap/mapoverlap_par.h"
 
 namespace skepu
@@ -238,7 +240,7 @@ namespace skepu
 				checkOutputVectorSizes(expectedSize, i+1, rest...);
 			}
 
-			void checkOutputVectorSizes(size_t const& expectedSize, size_t const& i){}
+			void checkOutputVectorSizes([[maybe_unused]] size_t const& expectedSize, [[maybe_unused]] size_t const& i){}
 
 			template<size_t... OI, size_t... EI, typename... CallArgs>
 			void checkVectorSizes(pack_indices<OI...>, pack_indices<EI...>, CallArgs&&... args)
@@ -329,7 +331,7 @@ namespace skepu
 				checkOutputMatrixSizes(expectedSizeRow, expectedSizeCol, i+1, callMetadata, rest...);
 			}
 
-			void checkOutputMatrixSizes(size_t const& expectedSizeRow, size_t const& expectedSizeCol, size_t const& i, std::string const& callMetadata){}
+			void checkOutputMatrixSizes([[maybe_unused]] size_t const& expectedSizeRow, [[maybe_unused]] size_t const& expectedSizeCol, [[maybe_unused]] size_t const& i, [[maybe_unused]] std::string const& callMetadata){}
 
 			template<size_t... OI, size_t... EI, typename... CallArgs>
 			void checkMatrixSizes(size_t const& expectedInputRows, size_t const& expectedInputCols, std::string const& callMetadata,
@@ -378,8 +380,8 @@ namespace skepu
 			auto backendDispatch(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-				size_t inputRows = arg.total_rows();
-				size_t inputCols = arg.total_cols();
+				[[maybe_unused]] size_t inputRows = arg.total_rows();
+				[[maybe_unused]] size_t inputCols = arg.total_cols();
 
 				auto& firstOutput = get<0>(std::forward<CallArgs>(args)...);
 				size_t firstOutputRows = firstOutput.total_rows();
@@ -398,8 +400,8 @@ namespace skepu
 					return get<0>(std::forward<CallArgs>(args)...);
 				}
 
-				size_t size_i = get<0>(std::forward<CallArgs>(args)...).size_i();
-				size_t size_j = get<0>(std::forward<CallArgs>(args)...).size_j();
+				[[maybe_unused]] size_t size_i = get<0>(std::forward<CallArgs>(args)...).size_i();
+				[[maybe_unused]] size_t size_j = get<0>(std::forward<CallArgs>(args)...).size_j();
 
 				this->selectBackend(get<OutArity>(std::forward<CallArgs>(args)...).size());
 

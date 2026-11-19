@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_SequentialModel_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_SequentialModel_HPP;
 #include <map>
 
 
@@ -799,5 +799,5 @@ namespace skepu::dnn
 	}
 }
 
-static skepu::PrecompilerMarker endOf_SequentialModel_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_SequentialModel_HPP;
 #endif // SKEPU_PRECOMPILED

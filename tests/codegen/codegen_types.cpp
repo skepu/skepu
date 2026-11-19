@@ -130,12 +130,12 @@ auto sumthin = skepu::Map<2>([](MyType<float> a, MyType<float> b) -> MyType<floa
 });
 */
 
-[[skepu::userconstant]] constexpr float
+[[skepu::userconstant]] [[maybe_unused]] constexpr float
 	CENTER_X = -.5f,
 	CENTER_Y = 0.f,
 	SCALE = 2.5f;
 
-[[skepu::userconstant]] constexpr size_t
+[[skepu::userconstant]] [[maybe_unused]] constexpr size_t
 	MAX_ITERS = 1000;
 
 size_t mandelbrot_f(skepu::Index2D index, float height, float width)

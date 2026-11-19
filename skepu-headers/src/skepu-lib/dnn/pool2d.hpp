@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_Pool2D_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_Pool2D_HPP;
 
 
 float pool_max_masked_backward_uf(
@@ -364,5 +364,5 @@ namespace skepu::dnn
 	}
 }
 
-static skepu::PrecompilerMarker endOf_Pool2D_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_Pool2D_HPP;
 #endif // SKEPU_PRECOMPILED

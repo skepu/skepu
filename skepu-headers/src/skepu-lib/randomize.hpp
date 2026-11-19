@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOfRandomizeHPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOfRandomizeHPP;
 
 #include <cmath>
 #include <cstdint>
@@ -219,7 +219,7 @@ namespace randomize {
 	void uniform(C &container, detail::value_of<C> min, detail::value_of<C> max SKEPU_CALL_SITE_PARAM)
 	{
 		SKEPU_TRACE_API("randomize.uniform");
-		using T = detail::value_of<C>;
+		using T [[maybe_unused]] = detail::value_of<C>;
 		const size_t span = detail::range_span((long long)min, (long long)max);
 		auto skel = skepu::Map<0>(detail::uniform_integer_uf<T>);
 		skel.setLabel("randomize::uniform");
@@ -271,7 +271,7 @@ namespace randomize {
 	void bernoulli(C &container, double p SKEPU_CALL_SITE_PARAM)
 	{
 		SKEPU_TRACE_API("randomize.bernoulli");
-		using T = detail::value_of<C>;
+		using T [[maybe_unused]] = detail::value_of<C>;
 		if (!(p >= 0 && p <= 1))
 			SKEPU_ERROR("skepu::randomize::bernoulli: the probability is not from 0 to 1");
 		const unsigned long long threshold = (unsigned long long)(p * 4611686018427387904.0); // p * 2^62
@@ -286,7 +286,7 @@ namespace randomize {
 	void poisson(C &container, double lambda SKEPU_CALL_SITE_PARAM)
 	{
 		SKEPU_TRACE_API("randomize.poisson");
-		using T = detail::value_of<C>;
+		using T [[maybe_unused]] = detail::value_of<C>;
 		if (!(lambda >= 0 && lambda <= 50))
 			SKEPU_ERROR("skepu::randomize::poisson: the mean is not from 0 to 50");
 		const int limit = (int)(lambda + 10 * std::sqrt(lambda) + 20);
@@ -298,5 +298,5 @@ namespace randomize {
 
 }}
 
-static skepu::PrecompilerMarker endOfRandomizeHPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOfRandomizeHPP;
 #endif // SKEPU_PRECOMPILED

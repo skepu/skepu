@@ -29,7 +29,7 @@ namespace skepu
 			updateHostAndInvalidateDevice(std::forward<Args>(args)...);
 		}
 
-		inline void reserve(size_t size) {}
+		inline void reserve([[maybe_unused]] size_t size) {}
 
 		template<typename T, typename... Args>
 		inline void reserve(size_t size, skepu::Matrix<T> &arg, Args&&... args);
@@ -42,13 +42,13 @@ namespace skepu
 		}
 
 		template<typename T, typename... Args>
-		inline void reserve(size_t size, skepu::Matrix<T> &arg, Args&&... args)
+		inline void reserve(size_t size, [[maybe_unused]] skepu::Matrix<T> &arg, Args&&... args)
 		{
 		//	arg.reserve(size);
 			reserve(size, std::forward<Args>(args)...);
 		}
 
-		inline void resize(size_t size) {}
+		inline void resize([[maybe_unused]] size_t size) {}
 
 		template<typename T, typename... Args>
 		inline void resize(size_t size, skepu::Matrix<T> &arg, Args&&... args);

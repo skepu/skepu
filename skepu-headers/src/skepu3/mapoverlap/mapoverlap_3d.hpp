@@ -115,7 +115,7 @@ namespace skepu
 				checkOutputTensor3Sizes(expected_size_i, expected_size_j, expected_size_k, i+1, rest...);
 			}
 
-			void checkOutputTensor3Sizes(size_t expected_size_i, size_t expected_size_j, size_t expected_size_k, size_t i){}
+			void checkOutputTensor3Sizes([[maybe_unused]] size_t expected_size_i, [[maybe_unused]] size_t expected_size_j, [[maybe_unused]] size_t expected_size_k, [[maybe_unused]] size_t i){}
 
 			template<size_t... OI, typename... CallArgs>
 			void checkTensor3Sizes(pack_indices<OI...>, CallArgs&&... args)

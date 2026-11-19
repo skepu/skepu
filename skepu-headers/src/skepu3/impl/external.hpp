@@ -159,7 +159,7 @@ external(
 template<typename OP>
 void inline
 external(
-    std::string label,
+    [[maybe_unused]] std::string label,
     OP && op
     SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM) noexcept
 {
@@ -171,7 +171,7 @@ external(
 template<typename ... ContR, typename OP>
 void inline
 external(
-    std::string label,
+    [[maybe_unused]] std::string label,
     std::tuple<label::read, ContR...> cr,
     OP && op
     SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM) noexcept
@@ -187,7 +187,7 @@ external(
 template<typename OP, typename ... ContW>
 void inline
 external(
-    std::string label,
+    [[maybe_unused]] std::string label,
     OP && op,
     std::tuple<label::write, ContW...> cw
     SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM) noexcept
@@ -203,7 +203,7 @@ external(
 template<typename ... ContR, typename OP, typename ... ContW>
 void inline
 external(
-	std::string label,
+	[[maybe_unused]] std::string label,
 	std::tuple<label::read, ContR...> cr,
 	OP && op,
 	std::tuple<label::write, ContW...> cw

@@ -137,7 +137,7 @@ struct scalar_wrapper
 template<typename... Ts>
 struct scalar_wrapper<skepu::multiple<Ts...>>
 {
-	using type = skepu::multiple<skepu::Scalar<Ts>...>;;
+	using type = skepu::multiple<skepu::Scalar<Ts>...>;
 };
 
 template<typename T>

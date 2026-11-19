@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_Conv1D_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_Conv1D_HPP;
 
 // 1D convolution and pooling for sequence/signal data.
 //
@@ -206,5 +206,5 @@ namespace skepu::dnn
 	}
 }
 
-static skepu::PrecompilerMarker endOf_Conv1D_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_Conv1D_HPP;
 #endif // SKEPU_PRECOMPILED

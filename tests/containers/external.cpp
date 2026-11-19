@@ -46,7 +46,7 @@ struct is_skepu_container<container_stub &>
 
 TEST_CASE("One container is flushed")
 {
-	container_stub c{false};
+	container_stub c{false, false};
 
 	REQUIRE_FALSE(c.flushed);
 	REQUIRE_NOTHROW(
@@ -59,8 +59,8 @@ TEST_CASE("One container is flushed")
 
 TEST_CASE("Two containers are flushed")
 {
-	container_stub c1{false};
-	container_stub c2{false};
+	container_stub c1{false, false};
+	container_stub c2{false, false};
 
 	REQUIRE_FALSE(c1.flushed);
 	REQUIRE_FALSE(c2.flushed);
@@ -75,8 +75,8 @@ TEST_CASE("Two containers are flushed")
 
 TEST_CASE("Write only containers are not flushed")
 {
-	container_stub c1{false};
-	container_stub c2{false};
+	container_stub c1{false, false};
+	container_stub c2{false, false};
 
 	REQUIRE_FALSE(c1.flushed);
 	REQUIRE_FALSE(c2.flushed);

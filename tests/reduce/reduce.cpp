@@ -50,8 +50,8 @@ TEST_CASE("reduce: Reduce fundamentals")
 	
 	skepu::Matrix<float> m(size / 2, size / 2);
 	skepu::Vector<float> v(size), rv(size / 2);
-	skepu::randomize::uniform(m, 0, 10);
-	skepu::randomize::uniform(v, 0, 10);
+	skepu::randomize::uniform(m, 0.f, 10.f);
+	skepu::randomize::uniform(v, 0.f, 10.f);
 
 	// With containers
 	float r = sum(v);
@@ -109,7 +109,7 @@ TEST_CASE("startval: Initial value in reductions")
 	}
 	
 	CHECK(static_cast<bool>(test_sum(v1) == 499500));
-	CHECK(static_cast<bool>(test_max(v1) == N-1));
+	CHECK(static_cast<bool>(test_max(v1) == int(N-1)));
 	CHECK(static_cast<bool>(test_min(v1) == 0));
 	
 	

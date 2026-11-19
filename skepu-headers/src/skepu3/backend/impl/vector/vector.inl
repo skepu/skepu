@@ -83,9 +83,9 @@ namespace skepu
 	template <typename T>
 	inline Vector<T>::Vector()
 	:	m_data(nullptr),
+		m_valid(false),
 		m_size(0),
 		m_deallocEnabled(false),
-		m_valid(false),
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
@@ -106,9 +106,9 @@ namespace skepu
 	 */
 	template <typename T>
 	inline Vector<T>::Vector(const Vector& c)
-	:	m_size(c.m_size),
+	:	m_valid(true),
+		m_size(c.m_size),
 		m_deallocEnabled(true),
-		m_valid(true),
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
@@ -125,9 +125,9 @@ namespace skepu
 	template <typename T>
 	inline Vector<T>::Vector(Vector&& move):
 		m_data(nullptr),
+		m_valid(false),
 		m_size(0),
 		m_deallocEnabled(false),
-		m_valid(false),
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
@@ -138,9 +138,9 @@ namespace skepu
 	
 	template <typename T>
 	inline Vector<T>::Vector(std::initializer_list<T> l)
-	:	m_size(l.size()),
+	:	m_valid(true),
+		m_size(l.size()),
 		m_deallocEnabled(true),
-		m_valid(true),
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
@@ -159,9 +159,9 @@ namespace skepu
 	 */
 	template <typename T>
 	inline Vector<T>::Vector(T * const ptr, size_type size, bool deallocEnabled)
-	:	m_size (size),
+	:	m_valid(true),
+		m_size (size),
 		m_deallocEnabled(deallocEnabled),
-		m_valid(true),
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
@@ -186,9 +186,9 @@ namespace skepu
 	 */
 	template <typename T>
 	inline Vector<T>::Vector(size_type num, const T& val)
-	:	m_size(num),
+	:	m_valid(true),
+		m_size(num),
 		m_deallocEnabled(true),
-		m_valid(true),
 		m_noValidDeviceCopy(true),
 		m_object_id(UniqueIdentifier::generate())
 	{
@@ -198,11 +198,11 @@ namespace skepu
 
 	template <typename T>
 	inline Vector<T>::Vector(size_type num, std::string label, const T& val)
-	:	m_size(num),
-		m_label(new std::string(label)),
+	:	m_valid(true),
+		m_size(num),
 		m_deallocEnabled(true),
-		m_valid(true),
 		m_noValidDeviceCopy(true),
+		m_label(new std::string(label)),
 		m_object_id(UniqueIdentifier::generate())
 	{
 		DEBUG_TEXT_LEVEL1("Vector: Constructor with label and " << num << " elements");
@@ -263,7 +263,9 @@ namespace skepu
 	  {
 	    // memory that the vector does not own: its life ends
 	    if (this->m_data)
+	    {
 	      SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+	    }
 	    DEBUG_TEXT_LEVEL1("Vector: Note, did not deallocate data.");
 	  }
 
@@ -461,7 +463,9 @@ namespace skepu
 			backend::allocateHostMemory<T>(m_data, m_size);
 			m_deallocEnabled = true;
 			if (first)
+			{
 				SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__);
+			}
 		}
 		else
 		{
@@ -624,7 +628,7 @@ namespace skepu
 	 *  Then release all device allocations if deallocDevice is `true`.
 	 */
 	template <typename T>
-	void Vector<T>::flush(FlushMode mode)
+	void Vector<T>::flush([[maybe_unused]] FlushMode mode)
 	{
 #ifdef SKEPU_OPENCL
 		this->flush_CL(mode);

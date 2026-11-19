@@ -155,27 +155,27 @@ TEST_CASE("proxies: Container proxy sizes in user function")
 	
 	skel1_p(dummy, vec);
 	dummy.flush();
-	CHECK(dummy(0) == vec.size() + A);
+	CHECK(dummy(0) == int(vec.size() + A));
 	
 	skel2_p(dummy, mat);
 	dummy.flush();
-	CHECK(dummy(0) == mat.total_rows() * 100 + mat.total_cols() + A);
+	CHECK(dummy(0) == int(mat.total_rows() * 100 + mat.total_cols() + A));
 	
 	skel2_pr(dummy, mat); // matrow
 	dummy.flush();
-	CHECK(dummy(0) == mat.total_cols() + A);
+	CHECK(dummy(0) == int(mat.total_cols() + A));
 	
 	skel2_pc(dummy, mat); // matcol
 	dummy.flush();
-	CHECK(dummy(0) == mat.total_rows() + A);
+	CHECK(dummy(0) == int(mat.total_rows() + A));
 	
 	skel3_p(dummy, ten3);
 	dummy.flush();
-	CHECK(dummy(0) == ten3.size_i() * 10000 + ten3.size_j() * 100 + ten3.size_k() + A);
+	CHECK(dummy(0) == int(ten3.size_i() * 10000 + ten3.size_j() * 100 + ten3.size_k() + A));
 	
 	skel4_p(dummy, ten4);
 	dummy.flush();
-	CHECK(dummy(0) == ten4.size_i() * 1000000 + ten4.size_j() * 10000 + ten4.size_k() * 100 + ten4.size_l() + A);
+	CHECK(dummy(0) == int(ten4.size_i() * 1000000 + ten4.size_j() * 10000 + ten4.size_k() * 100 + ten4.size_l() + A));
 	
 }
 

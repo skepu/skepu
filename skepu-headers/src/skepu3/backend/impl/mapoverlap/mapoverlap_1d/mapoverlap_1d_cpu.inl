@@ -33,9 +33,9 @@ namespace skepu
 			
 			if (this->m_edge != Edge::None)
 			{
-				T start[3*overlap], end[3*overlap];
+				std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 				
-				for (size_t i = 0; i < overlap; ++i)
+				for (size_t i = 0; i < size_t(overlap); ++i)
 				{
 					switch (this->m_edge)
 					{
@@ -56,13 +56,13 @@ namespace skepu
 					}
 				}
 				
-				for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
+				for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
 					start[i] = arg(j);
 				
-				for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
+				for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
 					end[i] = arg(j + size - 2*overlap);
 				
-				for (size_t i = 0; i < overlap; ++i)
+				for (size_t i = 0; i < size_t(overlap); ++i)
 				{
 					if (p == Parity::None || index_parity(p, i))
 					{
@@ -132,7 +132,7 @@ namespace skepu
 			
 			const int overlap = this->m_overlap[0];
 			const size_t size = arg.size();
-			T start[3*overlap], end[3*overlap];
+			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			const size_t rowWidth = arg.total_cols();
 			const size_t colWidth = arg.total_rows();
@@ -141,7 +141,6 @@ namespace skepu
 			const T *inputBegin = arg.getAddress();
 			const T *inputEnd = inputBegin + size;
 			
-			size_t final_size = arg.total_cols() * colWidth;
 			// one number for each element of the output; in mirror mode the elements near the edges are not computed and their numbers are skipped
 			const size_t out_total = get<0>(std::forward<CallArgs>(args)...).total_rows() * get<0>(std::forward<CallArgs>(args)...).total_cols();
 			const size_t computed = this->m_mirror_mode ? (get<0>(std::forward<CallArgs>(args)...).total_rows() - 2 * overlap) * get<0>(std::forward<CallArgs>(args)...).total_cols() : out_total;
@@ -155,7 +154,7 @@ namespace skepu
 				
 				if (this->m_edge != Edge::None)
 				{
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < size_t(overlap); ++i)
 					{
 						switch (this->m_edge)
 						{
@@ -176,13 +175,13 @@ namespace skepu
 						}
 					}
 					
-					for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
+					for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
 						start[i] = inputBegin[j*stride];
 					
-					for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
+					for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
 						end[i] = inputEnd[(j - 2*overlap + 1)*stride];
 					
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < size_t(overlap); ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -259,10 +258,10 @@ namespace skepu
 			
 			const int overlap = this->m_overlap[0];
 			size_t size = arg.size();
-			T start[3*overlap], end[3*overlap];
+			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			size_t rowWidth = arg.total_cols();
-			size_t colWidth = arg.total_rows();
+			[[maybe_unused]] size_t colWidth = arg.total_rows();
 			size_t stride = 1;
 			
 			const T *inputBegin = arg.getAddress();
@@ -282,7 +281,7 @@ namespace skepu
 				
 				if (this->m_edge != Edge::None)
 				{
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < size_t(overlap); ++i)
 					{
 						switch (this->m_edge)
 						{
@@ -303,13 +302,13 @@ namespace skepu
 						}
 					}
 					
-					for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
+					for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
 						start[i] = inputBegin[j];
 					
-					for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
+					for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
 						end[i] = inputEnd[j - 2*overlap];
 					
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < size_t(overlap); ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{

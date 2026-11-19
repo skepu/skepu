@@ -102,11 +102,11 @@ template<typename T>
 Matrix<T>::Matrix()
 : m_rows(0), m_cols(0),
   m_dataChanged(false),
-  m_transpose_matrix(0),
   m_noValidDeviceCopy(true),
-  m_valid(false),
   m_deallocEnabled(false),
-	m_object_id(UniqueIdentifier::generate())
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(false),
+  m_transpose_matrix(0)
 {
   DEBUG_TEXT_LEVEL1("Matrix: Constructor to an empty state");
 }
@@ -129,9 +129,9 @@ Matrix<T>::Matrix(typename Matrix<T>::size_type _rows, typename Matrix<T>::size_
 : m_rows(_rows), m_cols(_cols),
   m_dataChanged(false),
   m_noValidDeviceCopy(true),
-  m_valid(true),
   m_deallocEnabled(true),
-	m_object_id(UniqueIdentifier::generate())
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(true)
 {
   DEBUG_TEXT_LEVEL1("Matrix: Constructor with " << _rows << " x " << _cols << " (total " << this->size() << ") elements and default value " << val);
   this->init(_rows, _cols, val);
@@ -146,12 +146,12 @@ Matrix<T>::Matrix(typename Matrix<T>::size_type _rows, typename Matrix<T>::size_
 template<typename T>
 Matrix<T>::Matrix(typename Matrix<T>::size_type _rows, typename Matrix<T>::size_type _cols, std::string label, const T& val)
 : m_rows(_rows), m_cols(_cols),
-  m_label(label),
   m_dataChanged(false),
   m_noValidDeviceCopy(true),
-  m_valid(true),
   m_deallocEnabled(true),
-	m_object_id(UniqueIdentifier::generate())
+  m_label(label),
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(true)
 {
   DEBUG_TEXT_LEVEL1("Matrix: Constructor with " << _rows << " x " << _cols << " (total " << this->size() << ") elements and default value " << val);
   this->init(_rows, _cols, val);
@@ -167,9 +167,9 @@ inline Matrix<T>::Matrix(T * const ptr, typename Matrix<T>::size_type _rows, typ
 : m_rows(_rows), m_cols(_cols),
   m_dataChanged(false),
   m_noValidDeviceCopy(true),
-  m_valid(true),
   m_deallocEnabled(deallocEnabled),
-	m_object_id(UniqueIdentifier::generate())
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(true)
 {
   DEBUG_TEXT_LEVEL1("Matrix: Constructor from existing pointer with " << _rows << " x " << _cols << " (total " << this->size() << ") elements");
   
@@ -196,11 +196,11 @@ inline Matrix<T>::Matrix(T * const ptr, typename Matrix<T>::size_type _rows, typ
 template<typename T>
 Matrix<T>::Matrix(const Matrix<T>& copy)
 : m_rows(copy.m_rows), m_cols(copy.m_cols),
-  m_noValidDeviceCopy(true),
-  m_valid(true),
-  m_deallocEnabled(true),
   m_dataChanged(false),
-	m_object_id(UniqueIdentifier::generate())
+  m_noValidDeviceCopy(true),
+  m_deallocEnabled(true),
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(true)
 {
   DEBUG_TEXT_LEVEL1("Matrix: Copy constructor with " << this->m_rows << " x " << this->m_cols << " (total " << this->size() << ") elements");
    this->init(copy.m_rows, copy.m_cols);
@@ -224,11 +224,11 @@ Matrix<T>::Matrix(Matrix<T>&& move): Matrix<T>()
 template <typename T>
 inline Matrix<T>::Matrix(std::initializer_list<T> l)
 :	m_rows(sqrt(l.size())), m_cols(sqrt(l.size())),
-  m_noValidDeviceCopy(true),
-  m_valid(true),
-  m_deallocEnabled(true),
   m_dataChanged(false),
-	m_object_id(UniqueIdentifier::generate())
+  m_noValidDeviceCopy(true),
+  m_deallocEnabled(true),
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(true)
 {
   DEBUG_TEXT_LEVEL1("Matrix: Constructor from initializer list with " << this->m_rows << "x" << this->m_cols << " elements");
   this->init(this->m_rows, this->m_cols);
@@ -291,7 +291,9 @@ Matrix<T>::~Matrix()
   {
     // memory that the matrix does not own: its life ends
     if (this->m_data)
+    {
       SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+    }
     DEBUG_TEXT_LEVEL1("Matrix: Note, did not deallocate data.");
   }
 
@@ -322,7 +324,9 @@ Matrix<T>& Matrix<T>::operator=(const Matrix<T>& other)
       backend::allocateHostMemory<T>(m_data, other.m_rows * other.m_cols);
       m_deallocEnabled = true;
       if (first)
+      {
          SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__);
+      }
    }
    m_rows = other.m_rows;
    m_cols = other.m_cols;
@@ -633,7 +637,7 @@ void Matrix<T>::swap(Matrix<T>& from)
  *  Then release all device allocations if deallocDevice is `true`.
  */
 template <typename T>
-void Matrix<T>::flush(FlushMode mode)
+void Matrix<T>::flush([[maybe_unused]] FlushMode mode)
 {
 #ifdef SKEPU_OPENCL
    this->flush_CL(mode);

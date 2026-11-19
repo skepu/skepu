@@ -6,7 +6,7 @@
 #include <fstream>
 #include <vector>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_Layer_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_Layer_HPP;
 
 
 namespace skepu::dnn::impl
@@ -190,5 +190,5 @@ namespace skepu::dnn::impl
 	};
 }
 
-static skepu::PrecompilerMarker endOf_Layer_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_Layer_HPP;
 #endif // SKEPU_PRECOMPILED

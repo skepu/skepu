@@ -39,7 +39,7 @@ namespace
 		return sum;
 	}
 
-	float stencil1d(skepu::Region1D<float> r)
+	[[maybe_unused]] float stencil1d(skepu::Region1D<float> r)
 	{
 		return r(-1) + r(0) + r(1);
 	}

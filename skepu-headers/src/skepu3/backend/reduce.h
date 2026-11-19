@@ -213,7 +213,7 @@ namespace skepu
 
 				this->selectBackend(size);
 
-				VectorIterator<T> it = res.begin();
+				[[maybe_unused]] VectorIterator<T> it = res.begin();
 				Matrix<T> &arg_tr = (this->m_mode == ReduceMode::ColWise) ? arg.transpose(*this->m_selected_spec) : arg;
 
 				switch (this->m_selected_spec->activateBackend())

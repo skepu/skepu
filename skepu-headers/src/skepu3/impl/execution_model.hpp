@@ -85,7 +85,7 @@ namespace skepu
 		 * Simple linear regression implemented based on: https://en.wikipedia.org/wiki/Simple_linear_regression#Fitting_the_regression_line
 		 */
 		void fitModel() {
-			int numPoints = m_entries.size();
+			const size_t numPoints = m_entries.size();
 			if(numPoints < 2)
 				SKEPU_ERROR("Must have at least two points for a polynomial fit!");
 			

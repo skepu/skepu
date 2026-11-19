@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_Dense_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_Dense_HPP;
 
 
 float fully_connected_batched_uf(
@@ -318,5 +318,5 @@ namespace skepu::dnn
 	}
 }
 
-static skepu::PrecompilerMarker endOf_Dense_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_Dense_HPP;
 #endif // SKEPU_PRECOMPILED

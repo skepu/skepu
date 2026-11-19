@@ -95,7 +95,7 @@ namespace skepu
 				checkOutputVectorSizes(expectedSize, i+1, rest...);
 			}
 
-			void checkOutputVectorSizes(size_t expectedSize, size_t i){}
+			void checkOutputVectorSizes([[maybe_unused]] size_t expectedSize, [[maybe_unused]] size_t i){}
 
 			template<size_t... OI, size_t... EI, typename... CallArgs>
 			void checkVectorSizes(pack_indices<OI...>, pack_indices<EI...>, CallArgs&&... args)
@@ -152,7 +152,7 @@ namespace skepu
 				{
 					std::vector<T> start(3*overlap), end(3*overlap);
 
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < size_t(overlap); ++i)
 					{
 						switch (this->m_edge)
 						{
@@ -173,13 +173,13 @@ namespace skepu
 						}
 					}
 
-					for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
+					for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
 						start[i] = arg[j];
 
-					for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
+					for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
 						end[i] = arg[j + size - 2*overlap];
 
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < size_t(overlap); ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -264,7 +264,7 @@ namespace skepu
 				checkOutputMatrixSizes(expectedSizeRow, expectedSizeCol, i+1, callMetadata, rest...);
 			}
 
-			void checkOutputMatrixSizes(size_t expectedSizeRow, size_t expectedSizeCol, size_t i, std::string const& callMetadata){}
+			void checkOutputMatrixSizes([[maybe_unused]] size_t expectedSizeRow, [[maybe_unused]] size_t expectedSizeCol, [[maybe_unused]] size_t i, [[maybe_unused]] std::string const& callMetadata){}
 
 			template<size_t... OI, size_t... EI, typename... CallArgs>
 			void checkMatrixSizes(size_t expectedInputRows, size_t expectedInputCols, std::string const& callMetadata,
@@ -307,8 +307,8 @@ namespace skepu
 			void apply_colwise(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 			{
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-				size_t inputRows = arg.total_rows();
-				size_t inputCols = arg.total_cols();
+				[[maybe_unused]] size_t inputRows = arg.total_rows();
+				[[maybe_unused]] size_t inputCols = arg.total_cols();
 
 				auto& firstOutput = get<0>(std::forward<CallArgs>(args)...);
 				size_t firstOutputRows = firstOutput.total_rows();
@@ -352,7 +352,7 @@ namespace skepu
 
 					if (this->m_edge != Edge::None)
 					{
-						for (size_t i = 0; i < overlap; ++i)
+						for (size_t i = 0; i < size_t(overlap); ++i)
 						{
 							switch (this->m_edge)
 							{
@@ -373,13 +373,13 @@ namespace skepu
 							}
 						}
 
-						for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
+						for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
 							start[i] = inputBegin[j*stride];
 
-						for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
+						for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
 							end[i] = inputEnd[(j - 2*overlap + 1)*stride];
 
-						for (size_t i = 0; i < overlap; ++i)
+						for (size_t i = 0; i < size_t(overlap); ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{
@@ -439,8 +439,8 @@ namespace skepu
 			void apply_rowwise(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 			{
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-				size_t inputRows = arg.total_rows();
-				size_t inputCols = arg.total_cols();
+				[[maybe_unused]] size_t inputRows = arg.total_rows();
+				[[maybe_unused]] size_t inputCols = arg.total_cols();
 
 				auto& firstOutput = get<0>(std::forward<CallArgs>(args)...);
 				size_t firstOutputRows = firstOutput.total_rows();
@@ -482,7 +482,7 @@ namespace skepu
 
 					if (this->m_edge != Edge::None)
 					{
-						for (size_t i = 0; i < overlap; ++i)
+						for (size_t i = 0; i < size_t(overlap); ++i)
 						{
 							switch (this->m_edge)
 							{
@@ -503,13 +503,13 @@ namespace skepu
 							}
 						}
 
-						for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
+						for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
 							start[i] = inputBegin[j];
 
-						for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
+						for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
 							end[i] = inputEnd[j - 2*overlap];
 
-						for (size_t i = 0; i < overlap; ++i)
+						for (size_t i = 0; i < size_t(overlap); ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{

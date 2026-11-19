@@ -52,7 +52,7 @@ int main()
 	// a container that is named while its event waits
 	{
 		AUTO("named");
-		const auto id = skepu::UniqueIdentifier::generate();
+		[[maybe_unused]] const auto id = skepu::UniqueIdentifier::generate();
 		SKEPU_TRACE_ALLOCATION(id, "old name", __LINE__);
 		SKEPU_TRACE_RELABEL(id, "new name");
 	}

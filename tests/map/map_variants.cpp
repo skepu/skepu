@@ -61,14 +61,14 @@ TEST_CASE("map_index: Map, indexed 1D")
   skepu::external(skepu::read(ra), [&]
 	{
 		for (size_t i = 0; i < size; ++i)
-			CHECK(ra(i) == i);
+			CHECK(ra(i) == int(i));
 	});
 	
 	skel_1d_b(rb, v);
 	skepu::external(skepu::read(rb), [&]
 	{
 		for (size_t i = 0; i < size; ++i)
-			CHECK(rb(i) == i);
+			CHECK(rb(i) == int(i));
 	});
 	
 	skel_1d_c(rb, 590); // just check that it runs correctly
@@ -101,7 +101,7 @@ TEST_CASE("map_index: Map, indexed 2D")
 	{
 		for (size_t i = 0; i < size_i; ++i)
 			for (size_t j = 0; j < size_j; ++j)
-				CHECK(ra(i, j) == (i + j));
+				CHECK(ra(i, j) == int(i + j));
 	});
 	
 	skel_2d_b(rb, m);
@@ -109,7 +109,7 @@ TEST_CASE("map_index: Map, indexed 2D")
 	{
 		for (size_t i = 0; i < size_i; ++i)
 			for (size_t j = 0; j < size_j; ++j)
-				CHECK(rb(i, j) == (i + j));
+				CHECK(rb(i, j) == int(i + j));
 	});
 	
 	skel_2d_c(rb, 590); // just check that it runs correctly
@@ -143,7 +143,7 @@ TEST_CASE("map_index: Map, indexed 3D")
 		for (size_t i = 0; i < size_i; ++i)
 			for (size_t j = 0; j < size_j; ++j)
 				for (size_t k = 0; k < size_k; ++k)
-					CHECK(ra(i, j, k) == (i + j + k));
+					CHECK(ra(i, j, k) == int(i + j + k));
 	});
 	
 	skel_3d_b(rb, t3);
@@ -152,7 +152,7 @@ TEST_CASE("map_index: Map, indexed 3D")
 		for (size_t i = 0; i < size_i; ++i)
 			for (size_t j = 0; j < size_j; ++j)
 				for (size_t k = 0; k < size_k; ++k)
-					CHECK(rb(i, j, k) == (i + j + k));
+					CHECK(rb(i, j, k) == int(i + j + k));
 	});
 	
 	skel_3d_c(rb, 590); // just check that it runs correctly
@@ -187,7 +187,7 @@ TEST_CASE("map_index: Map, indexed 4D")
 			for (size_t j = 0; j < size_j; ++j)
 				for (size_t k = 0; k < size_k; ++k)
 					for (size_t l = 0; l < size_l; ++l)
-						CHECK(ra(i, j, k, l) == (i + j + k + l));
+						CHECK(ra(i, j, k, l) == int(i + j + k + l));
 	});
 	
 	skel_4d_b(rb, t4);
@@ -197,7 +197,7 @@ TEST_CASE("map_index: Map, indexed 4D")
 			for (size_t j = 0; j < size_j; ++j)
 				for (size_t k = 0; k < size_k; ++k)
 					for (size_t l = 0; l < size_l; ++l)
-						CHECK(rb(i, j, k, l) == (i + j + k + l));
+						CHECK(rb(i, j, k, l) == int(i + j + k + l));
 	});
 	
 	skel_4d_c(rb, 590); // just check that it runs correctly
@@ -396,8 +396,8 @@ TEST_CASE("mvmult: Matrix vector multiplication")
 	skepu::Matrix<float> m(N,N);
 	skepu::Vector<float> v(N), res(N), expected(N);
 
-	skepu::randomize::uniform(m, 0, RAND_MAX);
-	skepu::randomize::uniform(v, 0, RAND_MAX);
+	skepu::randomize::uniform(m, 0.f, 1.f);
+	skepu::randomize::uniform(v, 0.f, 1.f);
 	m.flush();   // directMV reads the elements on the host
 	v.flush();
 

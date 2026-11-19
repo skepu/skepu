@@ -383,7 +383,9 @@ namespace skepu
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SparseMatrix result(dense.size_i(), dense.size_j(), offsets, cols, values);
 			if (result.nnz() > 0)
+			{
 				SKEPU_TRACE_EXTERNAL(trace_handle, "SparseMatrix::from_dense", skepu_site_file, skepu_site_line, {result.m_values.getObjectID()}, {dense.getObjectID()});
+			}
 			return result;
 		}
 

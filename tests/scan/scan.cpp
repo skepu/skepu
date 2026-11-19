@@ -17,7 +17,7 @@ TEST_CASE("Scan fundamentals")
 	const size_t size{100};
 
 	skepu::Vector<float> v(size), r(size);
-	skepu::randomize::uniform(v, 0, 10);
+	skepu::randomize::uniform(v, 0.f, 10.f);
 
 	skepu::io::cout << "v: " << v << "\n";
 

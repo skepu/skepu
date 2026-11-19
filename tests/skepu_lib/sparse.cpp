@@ -25,7 +25,7 @@ using skepu::Matrix;
 float row_times_x(skepu::Index1D row, skepu::SparseMat<float> A, skepu::Vec<float> x)
 {
 	float sum = 0;
-	for (size_t k = A.row_offsets[row.i]; k < A.row_offsets[row.i + 1]; ++k)
+	for (auto k = A.row_offsets[row.i]; k < A.row_offsets[row.i + 1]; ++k)
 		sum += A.data[k] * x(A.col_indices[k]);
 	return sum;
 }
@@ -81,7 +81,7 @@ static SparseMatrix<float> sparse_of(const std::vector<double> &dense, size_t ro
 	return SparseMatrix<float>::from_coo(rows, cols, entries);
 }
 
-static std::vector<double> dense_of(SparseMatrix<float> &A)
+[[maybe_unused]] static std::vector<double> dense_of(SparseMatrix<float> &A)
 {
 	std::vector<double> dense(A.rows() * A.cols(), 0.0);
 	for (size_t r = 0; r < A.rows(); ++r)

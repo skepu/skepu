@@ -21,7 +21,7 @@ namespace skepu
 			return get_all_addresses_tuple_helper(indices, tuple);
 		}
 
-		inline void scalar_labels_helper(std::vector<TraceID> &labels) {}
+		inline void scalar_labels_helper([[maybe_unused]] std::vector<TraceID> &labels) {}
 
 		template<typename First, typename... Rest>
 		void scalar_labels_helper(std::vector<TraceID> &labels, First, Rest... rest)
@@ -438,7 +438,10 @@ namespace skepu
 #endif
 
 
-		inline void Tracer::allocation(TraceID id, std::string const& label, int line)
+		inline void Tracer::allocation(
+			[[maybe_unused]] TraceID id,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -451,7 +454,10 @@ namespace skepu
 #endif
 		}
 
-		inline void Tracer::relabel(TraceID id, std::string const& label, bool instance)
+		inline void Tracer::relabel(
+			[[maybe_unused]] TraceID id,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] bool instance)
 		{
 #ifdef SKEPU_TRACING
 			// the events are written in order, and a container is named right after its declaration: the
@@ -474,7 +480,10 @@ namespace skepu
 #endif
 		}
 
-		inline void Tracer::place(TraceID id, std::string const& file, int line)
+		inline void Tracer::place(
+			[[maybe_unused]] TraceID id,
+			[[maybe_unused]] std::string const& file,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 			auto capture = [this, id, file, line]{
@@ -508,16 +517,16 @@ namespace skepu
 #endif
 
 		inline void Tracer::compile(
-			unsigned long start,
-			unsigned long end,
-			TraceID instance,
-			std::string const& label,
-			std::string const& qualifier,
-			std::string const& device,
-			std::string const& options,
-			size_t source_bytes,
-			bool ok,
-			std::string const& error)
+			[[maybe_unused]] unsigned long start,
+			[[maybe_unused]] unsigned long end,
+			[[maybe_unused]] TraceID instance,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] std::string const& qualifier,
+			[[maybe_unused]] std::string const& device,
+			[[maybe_unused]] std::string const& options,
+			[[maybe_unused]] size_t source_bytes,
+			[[maybe_unused]] bool ok,
+			[[maybe_unused]] std::string const& error)
 		{
 #ifdef SKEPU_TRACING
 			this->record(Type::COMPILE,
@@ -549,7 +558,10 @@ namespace skepu
 		}
 #endif
 
-		inline void Tracer::deallocation(TraceID id, std::string const& label, int line)
+		inline void Tracer::deallocation(
+			[[maybe_unused]] TraceID id,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -562,7 +574,13 @@ namespace skepu
 #endif
 		}
 
-		inline void Tracer::element_access(TraceID id, TraceID source_id, size_t index, std::string const& label, std::string const& file, int line)
+		inline void Tracer::element_access(
+			[[maybe_unused]] TraceID id,
+			[[maybe_unused]] TraceID source_id,
+			[[maybe_unused]] size_t index,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] std::string const& file,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -612,7 +630,7 @@ namespace skepu
 #endif
 
 		template<typename T>
-		inline void Tracer::scalar_value(TraceID id, T value)
+		inline void Tracer::scalar_value([[maybe_unused]] TraceID id, [[maybe_unused]] T value)
 		{
 #ifdef SKEPU_TRACING
 			if constexpr (std::is_arithmetic<T>::value)
@@ -628,7 +646,12 @@ namespace skepu
 #endif
 		}
 
-		inline void Tracer::copy(EventHandle &h, TraceID source_id, TraceID destination_id, std::string const& label, size_t elements)
+		inline void Tracer::copy(
+			[[maybe_unused]] EventHandle &h,
+			[[maybe_unused]] TraceID source_id,
+			[[maybe_unused]] TraceID destination_id,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] size_t elements)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -644,13 +667,13 @@ namespace skepu
 		}
 
 		inline void Tracer::transfer(
-		    EventHandle &h,
-			TraceID id,
-			std::string const& label,
-			int line,
-			size_t elements,
-			std::string direction,
-			std::string backend)
+		    [[maybe_unused]] EventHandle &h,
+			[[maybe_unused]] TraceID id,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] int line,
+			[[maybe_unused]] size_t elements,
+			[[maybe_unused]] std::string direction,
+			[[maybe_unused]] std::string backend)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -741,7 +764,9 @@ namespace skepu
 		}
 #endif
 
-		inline void Tracer::push_capture(std::function<void()> &&capture, CaptureKind kind)
+		inline void Tracer::push_capture(
+			[[maybe_unused]] std::function<void()> &&capture,
+			[[maybe_unused]] CaptureKind kind)
 		{
 #ifdef SKEPU_TRACING
 			if (this->m_lean && kind != CaptureKind::Raw)
@@ -774,16 +799,16 @@ namespace skepu
 		}
 
 		inline void Tracer::call(
-			EventHandle &h,
-			std::string pattern,
-			backend::SkeletonBase *skel_instance,
-			std::vector<size_t> &&elements,
-			std::vector<TraceID> &&elwise_outputs,
-			std::vector<TraceID> &&elwise_inputs,
-			std::vector<TraceID> &&proxy_inputs,
-			std::vector<TraceID> &&scalar_inputs,
-			TraceID prng,
-			Parameters const *extra)
+			[[maybe_unused]] EventHandle &h,
+			[[maybe_unused]] std::string pattern,
+			[[maybe_unused]] backend::SkeletonBase *skel_instance,
+			[[maybe_unused]] std::vector<size_t> &&elements,
+			[[maybe_unused]] std::vector<TraceID> &&elwise_outputs,
+			[[maybe_unused]] std::vector<TraceID> &&elwise_inputs,
+			[[maybe_unused]] std::vector<TraceID> &&proxy_inputs,
+			[[maybe_unused]] std::vector<TraceID> &&scalar_inputs,
+			[[maybe_unused]] TraceID prng,
+			[[maybe_unused]] Parameters const *extra)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -851,15 +876,15 @@ namespace skepu
 		}
 
 		inline void Tracer::call(
-			std::string pattern,
-			backend::SkeletonBase *skel_instance,
-			std::vector<size_t> &&elements,
-			std::vector<TraceID> &&elwise_outputs,
-			std::vector<TraceID> &&elwise_inputs,
-			std::vector<TraceID> &&proxy_inputs,
-			std::vector<TraceID> &&scalar_inputs,
-			TraceID prng,
-			std::function<void(void)> &work_func)
+			[[maybe_unused]] std::string pattern,
+			[[maybe_unused]] backend::SkeletonBase *skel_instance,
+			[[maybe_unused]] std::vector<size_t> &&elements,
+			[[maybe_unused]] std::vector<TraceID> &&elwise_outputs,
+			[[maybe_unused]] std::vector<TraceID> &&elwise_inputs,
+			[[maybe_unused]] std::vector<TraceID> &&proxy_inputs,
+			[[maybe_unused]] std::vector<TraceID> &&scalar_inputs,
+			[[maybe_unused]] TraceID prng,
+			[[maybe_unused]] std::function<void(void)> &work_func)
 		{
 #ifdef SKEPU_TRACING
 			auto h = this->startEvent();
@@ -868,12 +893,12 @@ namespace skepu
 #endif
 		}
 
-		inline void Tracer::external(EventHandle &h,
-			std::string const& label,
-			std::string const& file,
-			int line,
-			std::vector<TraceID> &&outputs,
-			std::vector<TraceID> &&inputs
+		inline void Tracer::external([[maybe_unused]] EventHandle &h,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] std::string const& file,
+			[[maybe_unused]] int line,
+			[[maybe_unused]] std::vector<TraceID> &&outputs,
+			[[maybe_unused]] std::vector<TraceID> &&inputs
 		)
 		{
 #ifdef SKEPU_TRACING
@@ -892,7 +917,11 @@ namespace skepu
 #endif
 		}
 		
-		inline void Tracer::scalar_io(std::vector<TraceID> const& ids, std::string const& label, std::string const& file, int line)
+		inline void Tracer::scalar_io(
+			[[maybe_unused]] std::vector<TraceID> const& ids,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] std::string const& file,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -984,7 +1013,10 @@ namespace skepu
 		}
 
  		template<typename C>
-		inline void Tracer::data_snapshot(C &data, std::string const& file, int line)
+		inline void Tracer::data_snapshot(
+			[[maybe_unused]] C &data,
+			[[maybe_unused]] std::string const& file,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 		    static std::atomic<int> counter{0};
@@ -1028,9 +1060,9 @@ namespace skepu
 
 		template<template<typename> typename C1, template<typename> typename C2, typename T1, typename T2>
 		inline void Tracer::virtual_dataset(
-		    std::string const& label,
-		    C1<T1> &data1, C2<T2> &data2,
-		    std::string const& file, int line
+		    [[maybe_unused]] std::string const& label,
+		    [[maybe_unused]] C1<T1> &data1, [[maybe_unused]] C2<T2> &data2,
+		    [[maybe_unused]] std::string const& file, [[maybe_unused]] int line
 		)
 		{
 #ifdef SKEPU_TRACING
@@ -1055,7 +1087,10 @@ namespace skepu
 			this->beginRegion(label, std::string(SKEPU_EXTERNAL_SOURCE_LOCATION_FILE), SKEPU_EXTERNAL_SOURCE_LOCATION_LINE);
 		}
 
-		inline void Tracer::beginRegion(std::string const& label, std::string const& file, int line)
+		inline void Tracer::beginRegion(
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] std::string const& file,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -1063,7 +1098,10 @@ namespace skepu
 #endif
 		}
 
-		inline void Tracer::beginAutoRegion(std::string const& label, std::string const& file, int line)
+		inline void Tracer::beginAutoRegion(
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] std::string const& file,
+			[[maybe_unused]] int line)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -1079,7 +1117,12 @@ namespace skepu
 		}
 
 #ifdef SKEPU_TRACING
-		inline void Tracer::replayBeginRegion(std::string label, std::string file, int line, unsigned long time, bool automatic)
+		inline void Tracer::replayBeginRegion(
+			std::string label,
+			std::string file,
+			int line,
+			unsigned long time,
+			bool automatic)
 		{
 			nlohmann::json entry;
 			entry[Schema::Keys::TYPE]  = Schema::Values::Types::REGION;
@@ -1170,7 +1213,10 @@ namespace skepu
 		}
 #endif
 
-		inline void Tracer::region(std::string const& label, std::function<void(void)> &&work_func SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM_INNER)
+		inline void Tracer::region(
+			std::string const& label,
+			std::function<void(void)> &&work_func
+			SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM_INNER)
 		{
 			this->beginRegion(label SKEPU_EXTERNAL_SOURCE_LOCATION_FORWARD_ARG);
 			struct End { Tracer &tracer; ~End() { tracer.endRegion(); } } end{*this};   // also if work_func throws
@@ -1284,7 +1330,7 @@ namespace skepu
 	// variable, with the name of the variable. It does nothing if the program is not traced.
 	// The place that skepu-tool gives (the file and line of the declaration, in the program as the programmer wrote it) is the place of the allocation event.
 	template<typename Container>
-	void trace_label(Container &container, const char *label, const char *file = nullptr, int line = 0)
+	void trace_label([[maybe_unused]] Container &container, [[maybe_unused]] const char *label, [[maybe_unused]] const char *file = nullptr, [[maybe_unused]] int line = 0)
 	{
 #ifdef SKEPU_TRACING
 		if (!container.hasLabel())

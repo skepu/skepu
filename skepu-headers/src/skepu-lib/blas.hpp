@@ -1,7 +1,7 @@
 #pragma once
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOfBlasHPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOfBlasHPP;
 
 #include <limits>
 #include <skepu-lib/complex.hpp>
@@ -1967,7 +1967,7 @@ template<typename TA, typename TB, typename TC, typename TS = scalar_type<TA, TB
 TC csrmm_uf(skepu::Index2D index, TC c, const skepu::SparseMat<TA> A, const skepu::Mat<TB> B, TS alpha, TS beta, int conjugate)
 {
 	TS sum = 0;
-	for (SKEPU_BLAS_SIZE_TYPE_UF k = A.row_offsets[index.row]; k < A.row_offsets[index.row + 1]; ++k)
+	for (auto k = A.row_offsets[index.row]; k < A.row_offsets[index.row + 1]; ++k)
 		sum += (conjugate ? skepu::complex::conj(A.data[k]) : A.data[k]) * B(A.col_indices[k], index.col);
 	const TS zero = 0;
 	return (beta == zero) ? alpha * sum : alpha * sum + beta * c;
@@ -2015,5 +2015,5 @@ void csrmm(
 #undef SKEPU_BLAS_SIZE_TYPE_UF
 }}
 
-static skepu::PrecompilerMarker endOfBlasHPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOfBlasHPP;
 #endif // SKEPU_PRECOMPILED

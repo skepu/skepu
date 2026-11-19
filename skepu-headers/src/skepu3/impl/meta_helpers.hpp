@@ -264,7 +264,7 @@ struct is_arg_ptr_to_constant_impl<0, First, Rest...>
 : bool_constant<std::is_const<typename std::remove_pointer<First>::type>::value> { };
 
 template<size_t I, typename UserFunctionStruct, typename Ret, typename... Args>
-constexpr bool is_arg_ptr_to_constant_f(Ret(*func)(Args...))
+constexpr bool is_arg_ptr_to_constant_f([[maybe_unused]] Ret(*func)(Args...))
 {
 	return is_arg_ptr_to_constant_impl<I + (UserFunctionStruct::indexed ? 1 : 0), Args...>::value;
 }

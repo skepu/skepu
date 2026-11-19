@@ -205,7 +205,7 @@ template<typename R, typename std::enable_if<!is_skepu_complex<R>::value, bool>:
 	__host__ __device__
 #endif
 inline
-R imag(R x)
+R imag([[maybe_unused]] R x)
 {
   return 0;
 }

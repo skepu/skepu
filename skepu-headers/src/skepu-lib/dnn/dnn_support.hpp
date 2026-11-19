@@ -5,7 +5,7 @@
 
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
-static skepu::PrecompilerMarker startOf_DNN_Support_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker startOf_DNN_Support_HPP;
 
 
 float cross_entropy_batched_uf(
@@ -509,5 +509,5 @@ static auto &dnn_debug = debugSink;
 #endif
 }
 
-static skepu::PrecompilerMarker endOf_DNN_Support_HPP;
+[[maybe_unused]] static skepu::PrecompilerMarker endOf_DNN_Support_HPP;
 #endif // SKEPU_PRECOMPILED

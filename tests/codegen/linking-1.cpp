@@ -13,7 +13,7 @@ T arr(skepu::Index1D row, const skepu::Mat<T> m, const skepu::Vec<T> v)
 
 auto mvprod = skepu::Map<0>(arr<float>);
 
-int main(int argc, char *argv[])
+int main()
 {
 	size_t size = 2048;
 	skepu::BackendSpec spec{skepu::Backend::Type::CPU};
@@ -21,8 +21,8 @@ int main(int argc, char *argv[])
 	
 	skepu::Matrix<float> m(size, size);
 	skepu::Vector<float> v(size), r(size);
-	skepu::randomize::uniform(m, 3, 9);
-	skepu::randomize::uniform(v, 0, 9);
+	skepu::randomize::uniform(m, 3.f, 9.f);
+	skepu::randomize::uniform(v, 0.f, 9.f);
 	
 	mvprod(r, m, v);
 

@@ -21,8 +21,8 @@ TEST_CASE("MapPairs fundamentals 1")
 
 	skepu::external([&]()
 	{
-		for(int i = 0; i < Vsize; ++i) v1(i) = i+1;
-		for(int i = 0; i < Hsize; ++i) h1(i) = (i+1)*10;
+		for(size_t i = 0; i < Vsize; ++i) v1(i) = i+1;
+		for(size_t i = 0; i < Hsize; ++i) h1(i) = (i+1)*10;
 	}, skepu::write(v1, h1));
 
 	skepu::Matrix<int> res(Vsize, Hsize);
@@ -32,7 +32,7 @@ TEST_CASE("MapPairs fundamentals 1")
 	{
 		for (size_t i = 0; i < Vsize; ++i)
 			for (size_t j = 0; j < Hsize; ++j)
-				CHECK(res(i, j) == (i+1) * (j+1) * 10);
+				CHECK(res(i, j) == int((i+1) * (j+1) * 10));
 	});
 
 //	skepu::io::cout << "\ntest 1 res: " << res;

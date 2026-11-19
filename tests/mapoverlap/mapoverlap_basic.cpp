@@ -105,12 +105,12 @@ std::vector<std::vector<int>> generateExpected(skepu::Matrix<int>& input, int ou
     input.flush();
     std::vector<std::vector<int>> res;
     res.resize(out_size_i);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
         res[i].resize(out_size_j);
 
 
     const size_t elements_in_region = (std::get<0>(overlap) * 2 + 1) * (std::get<1>(overlap) * 2 + 1);
-    int data[elements_in_region];
+    std::vector<int> data(elements_in_region);
 
     skepu::Region2D<int> region(std::get<0>(overlap), std::get<1>(overlap),
                                 input.size_i(), input.size_j(),
@@ -129,8 +129,8 @@ std::vector<std::vector<int>> generateExpected(skepu::Matrix<int>& input, int ou
         offset.col = (input.size_j() - out_size_j) / 2;
     }
 
-    for (int i = 0; i < res.size(); ++i)
-        for (int j = 0; j < res[i].size(); ++j)
+    for (int i = 0; i < int(res.size()); ++i)
+        for (int j = 0; j < int(res[i].size()); ++j)
         {
             int pos = 0;
             for (int oi = -std::get<0>(overlap); oi <= std::get<0>(overlap); ++oi)
@@ -138,8 +138,8 @@ std::vector<std::vector<int>> generateExpected(skepu::Matrix<int>& input, int ou
                 {
                     int ii = i + oi + offset.row;
                     int jj = j + oj + offset.col;
-                    if (ii < 0 || ii > input.size_i() - 1 ||
-                        jj < 0 || jj > input.size_j() - 1)
+                    if (ii < 0 || ii >= int(input.size_i()) ||
+                        jj < 0 || jj >= int(input.size_j()))
                     {
                         switch (edge)
                         {
@@ -172,8 +172,8 @@ std::vector<std::vector<int>> generateExpected(skepu::Matrix<int>& input, int ou
 void compare(skepu::Matrix<int>& actual, std::vector<std::vector<int>>& expected)
 {
     actual.flush();
-    for (int i = 0; i < actual.size_i(); ++i)
-        for (int j = 0; j < actual.size_j(); ++j)
+    for (int i = 0; i < int(actual.size_i()); ++i)
+        for (int j = 0; j < int(actual.size_j()); ++j)
         {
             INFO("Checking at (" + std::to_string(i) + ", " + std::to_string(j) + "), comparing " + std::to_string(actual(i, j)) + " and " + std::to_string(expected[i][j]));
             CHECK(actual(i, j) == expected[i][j]);
@@ -202,8 +202,8 @@ TEST_CASE("mapoverlap_2d_expanding: Expanding MapOverlap 2D")
                                        actual(out_size_i + out_size_offset, out_size_j + out_size_offset);
                     skepu::external(skepu::read(input), [&]{
                         int val = 0;
-                        for (int i = 0; i < input.size_i(); ++i)
-                            for (int j = 0; j < input.size_j(); ++j)
+                        for (int i = 0; i < int(input.size_i()); ++i)
+                            for (int j = 0; j < int(input.size_j()); ++j)
                                 input(i, j) = ++val;
                     }, skepu::write(input));
 
@@ -315,20 +315,20 @@ std::vector<std::vector<std::vector<std::vector<int>>>> generateExpected(skepu::
     input.flush();
     std::vector<std::vector<std::vector<std::vector<int>>>> res;
     res.resize(out_size_i);
-    for (int i = 0; i < res.size(); ++i)
+    for (int i = 0; i < int(res.size()); ++i)
     {
         res[i].resize(out_size_j);
-        for (int j = 0; j < res[i].size(); ++j)
+        for (int j = 0; j < int(res[i].size()); ++j)
         {
             res[i][j].resize(out_size_k);
-            for (int k = 0; k < res[i][j].size(); ++k)
+            for (int k = 0; k < int(res[i][j].size()); ++k)
                 res[i][j][k].resize(out_size_l);
         }
     }
 
 
     const size_t elements_in_region = (std::get<0>(overlap) * 2 + 1) * (std::get<1>(overlap) * 2 + 1) * (std::get<2>(overlap) * 2 + 1) * (std::get<3>(overlap) * 2 + 1);
-    int data[elements_in_region];
+    std::vector<int> data(elements_in_region);
 
     skepu::Region4D<int> region(std::get<0>(overlap), std::get<1>(overlap), std::get<2>(overlap), std::get<3>(overlap),
                                 input.size_i(), input.size_j(), input.size_k(), input.size_l(),
@@ -353,10 +353,10 @@ std::vector<std::vector<std::vector<std::vector<int>>>> generateExpected(skepu::
         offset.l = (input.size_l() - out_size_l) / 2;
     }
 
-    for (int i = 0; i < res.size(); ++i)
-        for (int j = 0; j < res[i].size(); ++j)
-            for (int k = 0; k < res[i][j].size(); ++k)
-                for (int l = 0; l < res[i][j][k].size(); ++l)
+    for (int i = 0; i < int(res.size()); ++i)
+        for (int j = 0; j < int(res[i].size()); ++j)
+            for (int k = 0; k < int(res[i][j].size()); ++k)
+                for (int l = 0; l < int(res[i][j][k].size()); ++l)
                 {
                     int pos = 0;
                     for (int oi = -std::get<0>(overlap); oi <= std::get<0>(overlap); ++oi)
@@ -368,10 +368,10 @@ std::vector<std::vector<std::vector<std::vector<int>>>> generateExpected(skepu::
                                     int jj = j + oj + offset.j;
                                     int kk = k + ok + offset.k;
                                     int ll = l + ol + offset.l;
-                                    if (ii < 0 || ii > input.size_i() - 1 ||
-                                        jj < 0 || jj > input.size_j() - 1 ||
-                                        kk < 0 || kk > input.size_k() - 1 ||
-                                        ll < 0 || ll > input.size_l() - 1)
+                                    if (ii < 0 || ii >= int(input.size_i()) ||
+                                        jj < 0 || jj >= int(input.size_j()) ||
+                                        kk < 0 || kk >= int(input.size_k()) ||
+                                        ll < 0 || ll >= int(input.size_l()))
                                     {
                                         switch (edge)
                                         {
@@ -408,10 +408,10 @@ std::vector<std::vector<std::vector<std::vector<int>>>> generateExpected(skepu::
 void compare(skepu::Tensor4<int>& actual, std::vector<std::vector<std::vector<std::vector<int>>>>& expected)
 {
     actual.flush();
-    for (int i = 0; i < actual.size_i(); ++i)
-        for (int j = 0; j < actual.size_j(); ++j)
-            for (int k = 0; k < actual.size_k(); ++k)
-                for (int l = 0; l < actual.size_l(); ++l)
+    for (int i = 0; i < int(actual.size_i()); ++i)
+        for (int j = 0; j < int(actual.size_j()); ++j)
+            for (int k = 0; k < int(actual.size_k()); ++k)
+                for (int l = 0; l < int(actual.size_l()); ++l)
                 {
                     INFO("Checking at (" + std::to_string(i) + ", " + std::to_string(j) + ", " + std::to_string(k) + ", " + std::to_string(l) + "), comparing " +
                          std::to_string(actual(i, j, k, l)) + " and " + std::to_string(expected[i][j][k][l]));
@@ -445,10 +445,10 @@ TEST_CASE("mapoverlap_4d_expanding: Expanding MapOverlap 4D")
                                                     actual(out_size_i + out_size_offset, out_size_j + out_size_offset, out_size_k + out_size_offset, out_size_l + out_size_offset);
                                     skepu::external(skepu::read(input), [&]{
                                         int val = 0;
-                                        for (int i = 0; i < input.size_i(); ++i)
-                                            for (int j = 0; j < input.size_j(); ++j)
-                                                for (int k = 0; k < input.size_k(); ++k)
-                                                    for (int l = 0; l < input.size_l(); ++l)
+                                        for (int i = 0; i < int(input.size_i()); ++i)
+                                            for (int j = 0; j < int(input.size_j()); ++j)
+                                                for (int k = 0; k < int(input.size_k()); ++k)
+                                                    for (int l = 0; l < int(input.size_l()); ++l)
                                                         input(i, j, k, l) = ++val;
                                     }, skepu::write(input));
 
@@ -520,7 +520,7 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 1D")
     skel_1d(output_none, input);
     skepu::external(skepu::read(output_none), [&]{
         int expected = 0;
-        for (int i = 0; i < output_none.size(); ++i)
+        for (int i = 0; i < int(output_none.size()); ++i)
             {
                 INFO("MapOverlap1D none, index: " + std::to_string(i));
                 CHECK(output_none(i) == expected++);
@@ -549,8 +549,8 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 1D RowWise")
     skepu::Matrix<int> output_none(size, size - 2);
     skel_1d(output_none, input);
     skepu::external(skepu::read(output_none), [&]{
-        for (int i = 0; i < output_none.size_i(); ++i)
-            for (int j = 0; j < output_none.size_j(); ++j)
+        for (int i = 0; i < int(output_none.size_i()); ++i)
+            for (int j = 0; j < int(output_none.size_j()); ++j)
             {
                 INFO("MapOverlap2D RoWwise none , index: (" + std::to_string(i) + ", " + std::to_string(j) + ")");
                 CHECK(output_none(i, j) == j);
@@ -579,8 +579,8 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 1D ColWise")
     skepu::Matrix<int> output_none(size - 2, size);
     skel_1d(output_none, input);
     skepu::external(skepu::read(output_none), [&]{
-        for (int i = 0; i < output_none.size_i(); ++i)
-            for (int j = 0; j < output_none.size_j(); ++j)
+        for (int i = 0; i < int(output_none.size_i()); ++i)
+            for (int j = 0; j < int(output_none.size_j()); ++j)
             {
                 INFO("MapOverlap1D ColWise none , index: (" + std::to_string(i) + ", " + std::to_string(j) + ")");
                 CHECK(output_none(i, j) == i);
@@ -610,8 +610,8 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 2D")
     skel_2d(output_none, input, size - 2);
     skepu::external(skepu::read(output_none), [&]{
         int expected = 0;
-        for (int i = 0; i < output_none.size_i(); ++i)
-            for (int j = 0; j < output_none.size_j(); ++j)
+        for (int i = 0; i < int(output_none.size_i()); ++i)
+            for (int j = 0; j < int(output_none.size_j()); ++j)
             {
                 INFO("MapOverlap2D none , index: (" + std::to_string(i) + ", " + std::to_string(j) + ")");
                 CHECK(output_none(i, j) == expected++);
@@ -642,9 +642,9 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 3D")
     skel_3d(output_none, input, size - 2);
     skepu::external(skepu::read(output_none), [&]{
         int expected = 0;
-        for (int i = 0; i < output_none.size_i(); ++i)
-            for (int j = 0; j < output_none.size_j(); ++j)
-                for (int k = 0; k < output_none.size_k(); ++k)
+        for (int i = 0; i < int(output_none.size_i()); ++i)
+            for (int j = 0; j < int(output_none.size_j()); ++j)
+                for (int k = 0; k < int(output_none.size_k()); ++k)
                 {
                     INFO("MapOverlap3D none, index: (" + std::to_string(i) + ", " + std::to_string(j) + ", " + std::to_string(k) + ")");
                     CHECK(output_none(i, j, k) == expected++);
@@ -676,10 +676,10 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 4D")
     skel_4d(output_none, input, size - 2);
     skepu::external(skepu::read(output_none), [&]{
         int expected = 0;
-        for (int i = 0; i < output_none.size_i(); ++i)
-            for (int j = 0; j < output_none.size_j(); ++j)
-                for (int k = 0; k < output_none.size_k(); ++k)
-                    for (int l = 0; l < output_none.size_l(); ++l)
+        for (int i = 0; i < int(output_none.size_i()); ++i)
+            for (int j = 0; j < int(output_none.size_j()); ++j)
+                for (int k = 0; k < int(output_none.size_k()); ++k)
+                    for (int l = 0; l < int(output_none.size_l()); ++l)
                     {
                         INFO("MapOverlap4D none, index: (" + std::to_string(i) + ", " + std::to_string(j) + ", " + std::to_string(k) + ", " + std::to_string(l) + ")");
                         CHECK(output_none(i, j, k, l) == expected++);

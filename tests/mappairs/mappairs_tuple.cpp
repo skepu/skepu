@@ -18,8 +18,8 @@ TEST_CASE("Test 1")
 
 	skepu::Vector<int> v1(Vsize, 3), h1(Hsize, 7);
 
-	for (int i = 0; i < Vsize; ++i) v1(i) = i+1;
-	for (int i = 0; i < Hsize; ++i) h1(i) = (i+1)*10;
+	for (size_t i = 0; i < Vsize; ++i) v1(i) = i+1;
+	for (size_t i = 0; i < Hsize; ++i) h1(i) = (i+1)*10;
 
 	skepu::external(
 		skepu::read(v1, h1),
