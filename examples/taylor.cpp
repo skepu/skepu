@@ -3,6 +3,7 @@
  */
  
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
 
@@ -16,17 +17,13 @@ float nth_term(skepu::Index1D index, float x)
 
 int main(int argc, char *argv[])
 {
-  if (argc < 4)
-  {
-    skepu::io::cout << "Usage: " << argv[0] << " x-value number-of-terms backend\n";
-    exit(1);
-  }
+  skepu::args::Parser args(argc, argv, "Taylor series");
 
-  float x = atof(argv[1]);
+  float x = args.get<float>("x-value");
   if (x <= 0) { skepu::io::cout << "Enter x-value larger than 0\n"; exit(1); }
-  size_t N = std::stoul(argv[2]);
-  auto spec = skepu::BackendSpec{argv[3]};
-  skepu::setGlobalBackendSpec(spec);
+  size_t N = args.get<size_t>("number-of-terms");
+  args.backend().setAsGlobal();
+  args.done();
 
   auto taylor = skepu::MapReduce<0>(nth_term, skepu::util::add<float>);
   taylor.setDefaultSize(N);

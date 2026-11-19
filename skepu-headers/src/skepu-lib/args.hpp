@@ -12,7 +12,10 @@
 //   auto frames = args.named<size_t>("frames", 0, "the number of frames"); // --frames 6 or --frames=6
 //   bool adam   = args.flag("adam", "use the Adam optimizer");              // --adam
 //
-//   auto spec = args.backend();   // the backend, as a positional argument or --backend NAME (-b NAME); sets it as the global backend
+//   auto spec = args.backend();   // the backend, as a positional argument or --backend NAME (-b NAME)
+//   spec.setAsGlobal();           // for the skeletons that are not given a backend of their own
+//
+//   args.done();                  // the declarations are complete
 //
 // The positional arguments come first on the command line, then the options and the flags. A declaration returns its value at once; declarations are made
 // in positional order. Declaring a name again gives the same argument and the value read the first time (also after backend()), so a function can take the
@@ -23,8 +26,8 @@
 // (skepu_mpi_abort under MPI). --help (-h) prints the usage, built from the declarations, and exits with status 0. With SKEPU_ARGS_THROW defined the parser
 // throws skepu::args::Exit instead, with the text in what() and the status.
 //
-// The declarations are complete when backend() or done() is called, or, as a last resort, when the parser is destroyed. So backend() should be the last
-// declaration (done(), if the program has no backend). Messages are printed with skepu::io::cout, that is, by the first process of an MPI program only.
+// The declarations are complete when done() is called, or, as a last resort, when the parser is destroyed (an unknown option is then found only when the
+// program has run). Messages are printed with skepu::io::cout, that is, by the first process of an MPI program only.
 
 #include <cctype>
 #include <cerrno>
@@ -276,16 +279,14 @@ public:
 					fail("the backend must be cpu, openmp, opencl, cuda or hybrid, not '" + name + "'");
 				spec = skepu::BackendSpec{lower};
 			}
-			skepu::setGlobalBackendSpec(spec);
 		}
-		done();
 		m_backend = spec;
 		m_backend_made = true;
 		return spec;
 	}
 
 	// The declarations are complete: prints the usage and exits if --help was given, and stops with an error if there
-	// is an unknown option or an argument too many. (backend() does this too.)
+	// is an unknown option or an argument too many.
 	void done()
 	{
 		if (m_finished) return;
@@ -334,8 +335,8 @@ private:
 	Entry &declare(Entry::Kind kind, const std::string &name, std::type_index type_id, const std::string &type, const std::string &help, const std::string &default_text)
 	{
 		if (m_finished)
-			SKEPU_ERROR("skepu::args: the argument '" << name << "' is declared after the declarations were completed (backend() or done())");
-		m_entries.push_back(Entry{kind, name, type, help, default_text, type_id});
+			SKEPU_ERROR("skepu::args: the argument '" << name << "' is declared after the declarations were completed (done())");
+		m_entries.push_back(Entry{kind, name, type, help, default_text, type_id, false, {}});
 		return m_entries.back();
 	}
 

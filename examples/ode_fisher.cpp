@@ -21,7 +21,7 @@
 // The type of the numbers is set once, by Real; everything else is a template of it. The parameters of the equation are user
 // constants.
 //
-//   Usage: ode_fisher size end_time backend [tolerance]
+//   Usage: ode_fisher size end_time backend [--tolerance T]
 
 #include <algorithm>
 #include <cmath>
@@ -29,6 +29,7 @@
 #include <utility>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
 
@@ -137,17 +138,12 @@ void fisher(size_t size, T end_time, T tolerance)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " size end_time backend [tolerance]\n";
-		exit(1);
-	}
-
-	const size_t size = atoi(argv[1]);
-	const Real end_time = atof(argv[2]);
-	auto spec = skepu::BackendSpec{argv[3]};
-	skepu::setGlobalBackendSpec(spec);
-	const Real tolerance = argc > 4 ? atof(argv[4]) : 1e-4;
+	skepu::args::Parser args(argc, argv, "Reaction-diffusion equation with an adaptive Runge-Kutta method");
+	const size_t size = args.get<size_t>("size");
+	const Real end_time = args.get<Real>("end_time");
+	const Real tolerance = args.named<Real>("tolerance", 1e-4, "the error tolerance of the step size control");
+	args.backend().setAsGlobal();
+	args.done();
 
 	fisher<Real>(size, end_time, tolerance);
 	return 0;

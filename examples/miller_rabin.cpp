@@ -1,4 +1,5 @@
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/io.hpp>
 
@@ -85,14 +86,10 @@ static int pi(int n)
 
 int main(int argc, char *argv[])
 {
-  if (argc < 2)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " backend\n";
-		exit(1);
-	}
+  skepu::args::Parser args(argc, argv, "Miller-Rabin primality test");
   
-	auto spec = skepu::BackendSpec{argv[1]};
-	skepu::setGlobalBackendSpec(spec);
+	args.backend().setAsGlobal();
+	args.done();
   
   int expected[] = {4, 25, 168, 1229, 9592, 78498, 664579};
 

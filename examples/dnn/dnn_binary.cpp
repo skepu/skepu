@@ -3,7 +3,7 @@
 // The data preparation is SkePU too: the images of the two classes are counted with a MapReduce (so that every process knows the
 // count) and copied to new tensors in a skepu::external section; the binary labels are 0 for the first class and 1 for the second.
 //
-// Usage: dnn_binary batch_size learning_rate epochs backend [train_samples] [test_samples]
+// Usage: dnn_binary batch_size learning_rate epochs backend [--train-samples N] [--test-samples N]
 //   train_samples / test_samples: use only the first N images of the two classes (0 = all)
 //
 // Sequential build (no precompiler):
@@ -15,6 +15,7 @@
 #define SKEPU_ENABLE_EXCEPTIONS
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/ml.hpp>
@@ -58,20 +59,17 @@ binary_class(skepu::Tensor4<float> &images, skepu::Vector<mnist::label_t> &label
 
 int main(int argc, char *argv[])
 {
-	if (argc < 6)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " batch_size learning_rate epochs backend [train_samples] [test_samples]\n";
-		return 1;
-	}
-
-	const size_t batch_size = atoi(argv[1]);
-	const float learning_rate = atof(argv[2]);
-	const size_t epochs = atoi(argv[3]);
-	auto spec = skepu::BackendSpec{argv[4]};
+	skepu::args::Parser args(argc, argv, "Binary classification of two MNIST classes");
+	const size_t batch_size = args.get<size_t>("batch_size");
+	const float learning_rate = args.get<float>("learning_rate");
+	const size_t epochs = args.get<size_t>("epochs");
+	const std::string backend_name = args.get<std::string>("backend");
+	const size_t max_train = args.named<size_t>("train-samples", 0, "use only the first training samples");
+	const size_t max_test  = args.named<size_t>("test-samples", 0, "use only the first test samples");
+	args.done();
+	auto spec = skepu::BackendSpec{backend_name};
 	spec.setCPUThreads(8);
 	skepu::setGlobalBackendSpec(spec);
-	const size_t max_train = (argc > 5) ? atoi(argv[5]) : 0;
-	const size_t max_test  = (argc > 6) ? atoi(argv[6]) : 0;
 
 	using namespace skepu::dnn;
 	auto model = SequentialModel(Dimensions{batch_size, 28, 28, 1})
@@ -116,7 +114,7 @@ int main(int argc, char *argv[])
 		<< train_images->size_i() << " x " << train_images->size_j() << " x "
 		<< train_images->size_k() << " x " << train_images->size_l() << "\n";
 
-	const std::string name = "mnist_bce_" + std::to_string(batch_size) + argv[4];
+	const std::string name = "mnist_bce_" + std::to_string(batch_size) + backend_name;
 	model.configure(Loss::BinaryCrossEntropy, Opt::SGD);
 	model.fit(*train_images, *train_labels, epochs, learning_rate, 0.1, name, true);
 

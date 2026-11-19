@@ -1,6 +1,7 @@
 #include <iostream>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/filter.hpp>
 
@@ -54,19 +55,13 @@ void WritePngFileMatrix(skepu::Matrix<Pixel> &imageData, std::string filePath)
 
 int main(int argc, char* argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << "[blur|edge] input-image output-image blur-sigma [backend]\n";
-		exit(1);
-	}
-	
-	std::string mode(argv[1]);
-	std::string inputFileName(argv[2]);
-	std::string outputFileName(argv[3]);
-	const float blur_sigma = atof(argv[4]);
-	skepu::BackendSpec spec;
-	if (argc > 5) spec = skepu::BackendSpec{argv[5]};
-	skepu::setGlobalBackendSpec(spec);
+	skepu::args::Parser args(argc, argv, "Blur or edge detection of an image");
+	const std::string mode = args.get<std::string>("mode");
+	const std::string inputFileName = args.get<std::string>("input-image");
+	const std::string outputFileName = args.get<std::string>("output-image");
+	const float blur_sigma = args.get<float>("blur-sigma");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	auto intensity       = skepu::Map(skepu::filter::intensity_kernel);
 	auto convolution     = skepu::MapOverlap(skepu::filter::convolution_kernel);

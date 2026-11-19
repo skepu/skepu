@@ -28,6 +28,7 @@ application for data-parallel computations.
 #include <cstdlib>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/filter.hpp>
 
@@ -113,16 +114,12 @@ size_t mandelbrot_f(skepu::Index2D index, float height, float width)
 
 int main(int argc, char* argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " width height backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Mandelbrot set");
 	
-	const size_t width = std::stoul(argv[1]);
-	const size_t height = std::stoul(argv[2]);
-	auto spec = skepu::BackendSpec{argv[3]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t width = args.get<size_t>("width");
+	const size_t height = args.get<size_t>("height");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	skepu::Matrix<size_t> iterations(height, width);
 	

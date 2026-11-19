@@ -7,6 +7,7 @@
  */
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
@@ -31,20 +32,16 @@ T ppmcc(skepu::Vector<T> &x, skepu::Vector<T> &y)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 3)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " input_size backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Pearson correlation coefficient");
 
-	const size_t size = std::stoul(argv[1]);
-	auto spec = skepu::BackendSpec{argv[2]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t size = args.get<size_t>("input_size");
+	args.backend().setAsGlobal();
+	args.done();
 
 	// Vector operands
 	skepu::Vector<T> x(size), y(size);
-	skepu::randomize::uniform(x, 1, 3);
-	skepu::randomize::uniform(y, 2, 4);
+	skepu::randomize::uniform(x, 1.f, 3.f);
+	skepu::randomize::uniform(y, 2.f, 4.f);
 
 	skepu::io::cout << "X: " << x << "\nY: " << y << "\n";
 

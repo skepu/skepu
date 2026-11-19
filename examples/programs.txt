@@ -18,7 +18,7 @@ dotproduct                 mpi       $(SIZE_BACKEND) $(RUN_BACKEND)
 edgedetect                 -         edge data/goose.png $(RUN_DIR)/result_edgedetect 2 $(RUN_BACKEND)
 fusion_patterns            -
 haar_transform             -         65536 0.05 4 $(RUN_BACKEND)
-heat_diffusion             -         2 64 100 $(RUN_BACKEND) redblack
+heat_diffusion             -         2 64 100 $(RUN_BACKEND) --mode redblack
 horner                     mpi       3 1 2 3 4 $(SIZE_BACKEND) $(RUN_BACKEND)
 image_manip                -         $(RUN_BACKEND)
 mandelbrot                 mpi       256 256 $(RUN_BACKEND)

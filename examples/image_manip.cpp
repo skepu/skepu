@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/filter.hpp>
@@ -117,15 +118,15 @@ skepu::Matrix<GrayscaleExtended> edgedetect(skepu::Matrix<RGBExtended> &image)
 	
 	// Final computation
 	distance_grey(output, tempA, output);
-	return std::move(output);
+	return output;
 }
 
 
 int main(int argc, char* argv[])
 {
-	skepu::BackendSpec spec;
-	if (argc > 1) spec = skepu::BackendSpec{argv[1]};
-	skepu::setGlobalBackendSpec(spec);
+	skepu::args::Parser args(argc, argv, "Image manipulation with filters");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	auto quantify   = skepu::Map<1>(skepu::filter::quantify_ex);
 	auto invert     = skepu::Map<1>(skepu::filter::invert_ex);

@@ -32,6 +32,7 @@
 #include <cstdlib>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
 #include <skepu-lib/util.hpp>
@@ -138,15 +139,12 @@ void cut_into_slices(skepu::Matrix<double> &u, std::vector<skepu::Matrix<signed 
 
 int main(int argc, char *argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " n slices backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Ozaki-scheme matrix multiplication");
 
-	const size_t n = atoi(argv[1]);
-	const size_t slices = atoi(argv[2]);
-	auto products_backend = skepu::BackendSpec{argv[3]};
+	const size_t n = args.get<size_t>("n");
+	const size_t slices = args.get<size_t>("slices");
+	auto products_backend = args.backend();   // not the global backend: the other operations use the default one
+	args.done();
 
 	// The doubles are for the CPU backend: an OpenCL device does not have to have them
 	auto cpu = skepu::BackendSpec{"cpu"};

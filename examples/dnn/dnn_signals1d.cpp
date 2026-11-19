@@ -4,7 +4,7 @@
 // Four classes of noisy periodic waveforms (sine, square, sawtooth, triangle) with random period,
 // phase and amplitude. Phase and period invariance make this a natural fit for convolutions.
 //
-// Usage: dnn_signals1d model batch_size learning_rate epochs backend [train_samples] [test_samples] [--adam]
+// Usage: dnn_signals1d model batch_size learning_rate epochs backend [--train-samples N] [--test-samples N] [--adam]
 //   model: conv1d | mlp (fully connected baseline)
 //
 // Sequential build (no precompiler):
@@ -16,6 +16,7 @@
 #define SKEPU_ENABLE_EXCEPTIONS
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/ml.hpp>
 #include <skepu-lib/randomize.hpp>
@@ -70,32 +71,18 @@ static void generate(skepu::Tensor4<float> &x, skepu::Tensor4<float> &y, skepu::
 
 int main(int argc, char *argv[])
 {
-	Opt optimizer = Opt::SGD;
-	{
-		int kept = 0;
-		for (int i = 0; i < argc; ++i)
-		{
-			if (std::string(argv[i]) == "--adam") optimizer = Opt::Adam;
-			else if (std::string(argv[i]) == "--sgd") optimizer = Opt::SGD;
-			else argv[kept++] = argv[i];
-		}
-		argc = kept;
-	}
-
-	if (argc < 6)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " model(conv1d|mlp) batch_size learning_rate epochs backend [train_samples] [test_samples] [--adam]\n";
-		return 1;
-	}
-
-	const std::string model_name = argv[1];
-	const size_t batch_size = atoi(argv[2]);
-	const float learning_rate = atof(argv[3]);
-	const int epochs = atoi(argv[4]);
-	skepu::BackendSpec spec{argv[5]};
-	skepu::setGlobalBackendSpec(spec);
-	const size_t n_train = (argc > 6) ? atoi(argv[6]) : 4000;
-	const size_t n_test  = (argc > 7) ? atoi(argv[7]) : 1000;
+	skepu::args::Parser args(argc, argv, "Training a network on generated signals");
+	const std::string model_name = args.get<std::string>("model");   // conv1d or mlp
+	const size_t batch_size = args.get<size_t>("batch_size");
+	const float learning_rate = args.get<float>("learning_rate");
+	const int epochs = args.get<int>("epochs");
+	const size_t n_train = args.named<size_t>("train-samples", 4000, "the number of training samples");
+	const size_t n_test  = args.named<size_t>("test-samples", 1000, "the number of test samples");
+	const bool adam = args.flag("adam", "the Adam optimizer");
+	args.flag("sgd", "the SGD optimizer (the default)");
+	const Opt optimizer = adam ? Opt::Adam : Opt::SGD;
+	args.backend().setAsGlobal();
+	args.done();
 
 	skepu::PRNG rng(42); // the stream of the data
 	skepu::Tensor4<float> train_x(n_train, 1, SIGNAL_LENGTH, 1, "train signals"), train_y(n_train, 1, 1, NUM_CLASSES, "train labels");

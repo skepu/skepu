@@ -227,6 +227,9 @@ namespace skepu
 			return this->m_CPUThreads;
 		}
 
+		// Makes this the backend of the skeletons that are not given one (see setGlobalBackendSpec)
+		void setAsGlobal() const;
+
 		void setCPUThreads(size_t threads)
 		{
 			this->m_CPUThreads = threads;
@@ -375,6 +378,11 @@ namespace skepu
 	inline void setGlobalBackendSpec(const BackendSpec &spec)
 	{
 		internalGlobalBackendSpecAccessor() = spec;
+	}
+
+	inline void BackendSpec::setAsGlobal() const
+	{
+		setGlobalBackendSpec(*this);
 	}
 
 	inline void restoreDefaultGlobalBackendSpec()

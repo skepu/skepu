@@ -1,8 +1,8 @@
 // Builds a SkePU-DNN model from a model file, trains it on MNIST, saves it (structure and trained
 // parameters) and loads it again to check that the loaded model gives the same test accuracy.
 //
-// Usage: dnn_model_file model_file batch_size learning_rate epochs backend [train_samples] [test_samples] [saved_model_file]
-//   e.g. dnn_model_file models/mnist_cnn.dnn 32 0.05 2 cpu 3200 640 trained.dnn
+// Usage: dnn_model_file model_file batch_size learning_rate epochs backend [--train-samples N] [--test-samples N] [--saved-model FILE]
+//   e.g. dnn_model_file models/mnist_cnn.dnn 32 0.05 2 cpu --train-samples 3200 --test-samples 640 --saved-model trained.dnn
 //
 // Sequential build (no precompiler):
 //   clang++ -std=c++20 -O2 -I ../../skepu-headers/src -Wno-attributes dnn_model_file.cpp -o dnn_model_file
@@ -12,6 +12,7 @@
 #define SKEPU_ENABLE_EXCEPTIONS
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/ml.hpp>
 
@@ -28,20 +29,16 @@ static skepu::Tensor4<float> onehot(skepu::Vector<mnist::label_t> &labels, size_
 
 int main(int argc, char *argv[])
 {
-	if (argc < 6)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " model_file batch_size learning_rate epochs backend [train_samples] [test_samples] [saved_model_file]\n";
-		return 1;
-	}
-	const std::string model_file = argv[1];
-	const size_t batch_size = atoi(argv[2]);
-	const float learning_rate = atof(argv[3]);
-	const int epochs = atoi(argv[4]);
-	skepu::BackendSpec spec{argv[5]};
-	skepu::setGlobalBackendSpec(spec);
-	const size_t max_train = (argc > 6) ? atoi(argv[6]) : 0;
-	const size_t max_test  = (argc > 7) ? atoi(argv[7]) : 0;
-	const std::string saved_file = (argc > 8) ? argv[8] : "trained.dnn";
+	skepu::args::Parser args(argc, argv, "Training a network that is read from a model file");
+	const std::string model_file = args.get<std::string>("model_file");
+	const size_t batch_size = args.get<size_t>("batch_size");
+	const float learning_rate = args.get<float>("learning_rate");
+	const int epochs = args.get<int>("epochs");
+	const size_t max_train = args.named<size_t>("train-samples", 0, "use only the first training samples");
+	const size_t max_test  = args.named<size_t>("test-samples", 0, "use only the first test samples");
+	const std::string saved_file = args.named<std::string>("saved-model", "trained.dnn", "where the trained model is written");
+	args.backend().setAsGlobal();
+	args.done();
 
 	const std::string data_path = "../data/mnist/";
 	skepu::Tensor4<float> train_images = mnist::parse_mnist_images(data_path + "train-images.idx3-ubyte", 0, 1.0);

@@ -119,7 +119,8 @@ int main(int argc, char *argv[])
 	const std::string name   = args.named<std::string>("function", "rastrigin", "the test function to minimize");
 	const unsigned long seed = args.named<unsigned long>("seed", 1, "the seed of the random numbers");
 	const float tolerance    = args.named<float>("tolerance", 1e-6f, "stop when the best value is below this");
-	args.backend();
+	args.backend().setAsGlobal();
+	args.done();
 
 	const std::string names[] = {"sphere", "rastrigin", "ackley", "rosenbrock"};
 	const float bounds[] = {5.12f, 5.12f, 32.768f, 5.f}; // the search space is [-bound, bound] in every dimension

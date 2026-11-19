@@ -2,6 +2,7 @@
 // region; turn on Advanced > Fusion analysis to see the groups, and the reason why the other calls are not in one.
 // (The program computes nothing of use: its calls are made to show the patterns.)
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 
 // The user functions that cannot be lambdas: pools, stencils, random access and random numbers.
@@ -47,11 +48,9 @@ float noise_uf(skepu::Random<1> &r, float a)
 
 int main(int argc, char *argv[])
 {
-	if (argc > 1)
-	{
-		auto spec = skepu::BackendSpec{argv[1]};
-		skepu::setGlobalBackendSpec(spec);
-	}
+	skepu::args::Parser args(argc, argv, "Skeleton calls that can be fused, and the patterns that cannot");
+	args.backend().setAsGlobal();
+	args.done();
 
 	{ SKEPU_TRACE_SCOPE("Fusible");
 		// Three Maps in a row, each reading only the result of the one before.
@@ -129,7 +128,6 @@ int main(int argc, char *argv[])
 		// A Map (ReLU) into a MapPool with windows that do not overlap (stride = window): no element is
 		// computed twice, so this is as cheap as a Map into a Map. With overlapping windows it would recompute.
 		{ SKEPU_TRACE_SCOPE("Map into MapPool");
-			size_t n = 90112;
 			skepu::Tensor4<float> x(8, 44, 44, 8, "X");
 			skepu::Tensor4<float> relu_out(8, 44, 44, 8, "Activations");
 			skepu::Tensor4<float> pooled(8, 22, 22, 8, "Pooled");
@@ -144,7 +142,6 @@ int main(int argc, char *argv[])
 		// A Map (brightness) into a 3x3 stencil. Fusing is possible, but the stencil reads each element nine times:
 		// the fused call would compute the Map nine times for each element, trading memory traffic for work.
 		{ SKEPU_TRACE_SCOPE("Map into MapOverlap (recomputes)");
-			size_t n = 94208;
 			skepu::Matrix<float> image(228, 228, "Image");
 			skepu::Matrix<float> bright(228, 228, "Brightened");
 			skepu::Matrix<float> edges(228, 228, "Edges");
@@ -159,7 +156,6 @@ int main(int argc, char *argv[])
 		// A Map over one of the vectors of a MapPairs. MapPairs reads each element of it for every element of the other
 		// vector, so the fused call computes the Map that many times.
 		{ SKEPU_TRACE_SCOPE("Map into MapPairs (recomputes)");
-			size_t n = 98304;
 			skepu::Vector<float> raw_a(512, "Raw A");
 			skepu::Vector<float> a(512, "A");
 			skepu::Vector<float> b(160, "B");
@@ -173,7 +169,6 @@ int main(int argc, char *argv[])
 		// The matrix of a MapPairs, scaled element by element: the matrix is never stored.
 		//   fused:  auto f = skepu::MapPairs<1, 1>(add) >> skepu::Map(reciprocal);
 		{ SKEPU_TRACE_SCOPE("MapPairs into Map");
-			size_t n = 102400;
 			skepu::Vector<float> u(512, "U");
 			skepu::Vector<float> v(132, "V");
 			skepu::Matrix<float> sums(132, 512, "Sums");
@@ -224,7 +219,7 @@ int main(int argc, char *argv[])
 			auto add_one = skepu::Map([](float a) { return a + 1.0f; });
 			auto scale_two = skepu::Map([](float a) { return 2.0f * a; });
 			add_one(t, x);
-			float first = t[0];
+			[[maybe_unused]] float first = t[0];
 			scale_two(y, t);
 		}
 
@@ -316,7 +311,6 @@ int main(int argc, char *argv[])
 		// Only a Map can be fused into the call that reads its output; the stencil's result is not a stream
 		// of independent elements (and would have to be computed with its halo).
 		{ SKEPU_TRACE_SCOPE("MapOverlap into Map");
-			size_t n = 147456;
 			skepu::Matrix<float> image(280, 280, "Image");
 			skepu::Matrix<float> blurred(280, 280, "Blurred");
 			skepu::Matrix<float> mask(280, 280, "Mask");

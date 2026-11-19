@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 
 #define RAND_MAX_LOC 100
@@ -96,8 +97,6 @@ auto coulombPotential = skepu::Map<1>(coulombPotential_f);
 
 void coulombic(skepu::Matrix<float> &energy_out, skepu::Vector<Atom> &atombuf, skepu::BackendSpec *spec = nullptr)
 {
-	size_t atomcount = atombuf.size();
-	
 	if (spec)
 		coulombPotential.setBackend(*spec);
 		
@@ -108,15 +107,12 @@ void coulombic(skepu::Matrix<float> &energy_out, skepu::Vector<Atom> &atombuf, s
 
 int main(int argc, char* argv[])
 {
-	if (argc < 3)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " input_size backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Coulombic potential on a grid");
 	
-	const size_t atomcount = std::stoul(argv[1]);
-	auto spec = skepu::BackendSpec{argv[2]};
-	skepu::setGlobalBackendSpec(spec); // (also for the initialization: data that a GPU backend has written cannot be used directly by another one)
+	const size_t atomcount = args.get<size_t>("input_size");
+	auto spec = args.backend();
+	spec.setAsGlobal(); // (also for the initialization: data that a GPU backend has written cannot be used directly by another one)
+	args.done();
 	
 	skepu::Vector<Atom> atoms(atomcount);
 	skepu::Matrix<float> energy_out(matrixSize, matrixSize);

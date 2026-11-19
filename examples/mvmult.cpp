@@ -2,6 +2,7 @@
 #include <cmath>
 #include <algorithm>
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
 
@@ -41,21 +42,17 @@ void directMV(skepu::Vector<T> &v, skepu::Matrix<T> &m, skepu::Vector<T> &res)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " rows cols backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Matrix-vector multiplication");
 	
-	size_t rows = atoi(argv[1]);
-	size_t cols = atoi(argv[2]);
-	auto spec = skepu::BackendSpec{argv[3]};
-	skepu::setGlobalBackendSpec(spec);
+	size_t rows = args.get<size_t>("rows");
+	size_t cols = args.get<size_t>("cols");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	skepu::Vector<float> v(cols), r(rows), r2(rows);
 	skepu::Matrix<float> m(rows, cols);
-	skepu::randomize::uniform(m, 3, 9);
-	skepu::randomize::uniform(v, 0, 9);
+	skepu::randomize::uniform(m, 3.f, 9.f);
+	skepu::randomize::uniform(v, 0.f, 9.f);
 	
 	skepu::io::cout << "v: " << v << "\n";
 	skepu::io::cout << "m: " << m << "\n";

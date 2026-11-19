@@ -3,6 +3,7 @@
 #include <vector>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
 
@@ -45,17 +46,13 @@ float drop_small(float difference, float threshold)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 5)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " size threshold pool backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Haar wavelet transform with thresholding");
 
-	const size_t n = atoi(argv[1]);
-	const float threshold = atof(argv[2]);
-	const size_t pool = atoi(argv[3]);
-	auto spec = skepu::BackendSpec{argv[4]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t n = args.get<size_t>("size");
+	const float threshold = args.get<float>("threshold");
+	const size_t pool = args.get<size_t>("pool");
+	args.backend().setAsGlobal();
+	args.done();
 
 	if (n < 2 || (n & (n - 1)) != 0)
 	{

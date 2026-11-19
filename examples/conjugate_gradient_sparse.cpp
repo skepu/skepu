@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
 #include <skepu-lib/blas.hpp>
@@ -74,15 +75,11 @@ size_t conjugate_gradient(skepu::SparseMatrix<T> &A, skepu::Vector<T> BLAS_CONST
 
 int main(int argc, char *argv[])
 {
-	if (argc < 3)
-	{
-		skepu::external([&]{ std::cout << "Usage: " << argv[0] << " size backend\n"; });
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Conjugate gradient solver for a sparse system");
 
-	const size_t n = atoi(argv[1]);
-	auto spec = skepu::BackendSpec{argv[2]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t n = args.get<size_t>("size");
+	args.backend().setAsGlobal();
+	args.done();
 
 	using T = float;
 	const size_t N = n;
@@ -104,7 +101,7 @@ int main(int argc, char *argv[])
 	auto R = skepu::SparseMatrix<T>::from_coo(N, N, places);
 	R.setLabel("R");
 
-	skepu::randomize::uniform(b, 0, 10); // PRNG
+	skepu::randomize::uniform(b, 0.f, 10.f); // PRNG
 	skepu::randomize::uniform(R.values()); // PRNG (the values of the entries are a Vector)
 
 	skepu::SparseMatrix<T> A;

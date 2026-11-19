@@ -121,21 +121,23 @@ float persistence = args.get<float>("persistence", 0.5f);        // with a defau
 auto frames      = args.named<size_t>("frames", 0, "the number of frames"); // --frames 6 or --frames=6
 bool adam        = args.flag("adam", "use the Adam optimizer");  // --adam
 
-skepu::BackendSpec spec = args.backend();   // a positional argument or --backend NAME (-b NAME); set as the global backend
+skepu::BackendSpec spec = args.backend();   // a positional argument or --backend NAME (-b NAME)
+spec.setAsGlobal();                         // for the skeletons that are not given a backend of their own
+
+args.done();                                // the declarations are complete
 ```
 
 Several positional arguments can be declared at once, for structured bindings:
 `auto [rows, cols] = args.get<size_t, size_t>("rows", "cols");`. The positional arguments come first on the command
 line and the options after them. A value is read completely or it is an error (`abc` is not read as 0).
 A name that is declared again is the same argument, and gives the value that was read the first time (also after
-`backend()`), so that a function can take the parser and read the arguments it needs; another type or default value for
+`done()`), so that a function can take the parser and read the arguments it needs; another type or default value for
 the name is an error.
 
 The parser ends the program when the command line is wrong, with a message and the usage, which is made from the
 declarations, and exits with status 1; `--help` prints the usage and exits with status 0. The unknown options and
-arguments too many are found when the declarations are complete, which is at `backend()` (so it should be the last
-declaration), at `done()` for a program without a backend, or, as a last resort, when the parser is destroyed. The
-messages are printed by the first process of an MPI program only.
+arguments too many are found when the declarations are complete, which is at `done()` or, as a last resort, when the
+parser is destroyed (that is, after the program has run). The messages are printed by the first process of an MPI program only.
 
 ## Time Measurement Utilities
 

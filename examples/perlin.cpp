@@ -252,7 +252,8 @@ int main(int argc, char *argv[])
 	args.get<unsigned long>("seed");   // (make_noise reads this one, and the output file, from the parser)
 	const size_t frames        = args.named<size_t>("frames", 0, "make this many frames (a Tensor3) instead of one texture");
 	args.named<std::string>("out", "", "write the texture to PREFIX.png (the frames to PREFIX0000.png, ...)");
-	args.backend();
+	args.backend().setAsGlobal();
+	args.done();
 
 	if (height < 1 || width < 1 || octaves < 1 || persistence <= 0 || base_frequency <= 0)
 	{

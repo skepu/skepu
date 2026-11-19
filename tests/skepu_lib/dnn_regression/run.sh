@@ -40,13 +40,13 @@ mkdir -p "$build_dir"
 
 # name | example program | data needed (directory in examples/data, or - for none) | arguments
 cases=(
-	"mnist_mlp_sgd|dnn_mnist10|mnist|mlp 32 0.1 2 cpu 6000 1000"
-	"mnist_cnn_sgd|dnn_mnist10|mnist|cnn 32 0.05 1 cpu 1600 330"
-	"mnist_conv1d_adam|dnn_mnist10|mnist|conv1d 32 0.001 1 cpu 3200 330 --adam"
-	"signals_conv1d_adam|dnn_signals1d|-|conv1d 32 0.003 2 cpu 1600 330 --adam"
-	"cifar_small_adam|dnn_cifar10|cifar-10-batches-bin|small 32 0.001 1 cpu 1600 330 --adam"
-	"cifar_gray_adam|dnn_cifar10|cifar-10-batches-bin|small 32 0.001 1 cpu 1600 330 --adam --gray"
-	"binary_mnist_sgd|dnn_binary|mnist|16 0.05 2 cpu 160 32"
+	"mnist_mlp_sgd|dnn_mnist10|mnist|mlp 32 0.1 2 cpu --train-samples 6000 --test-samples 1000"
+	"mnist_cnn_sgd|dnn_mnist10|mnist|cnn 32 0.05 1 cpu --train-samples 1600 --test-samples 330"
+	"mnist_conv1d_adam|dnn_mnist10|mnist|conv1d 32 0.001 1 cpu --train-samples 3200 --test-samples 330 --adam"
+	"signals_conv1d_adam|dnn_signals1d|-|conv1d 32 0.003 2 cpu --train-samples 1600 --test-samples 330 --adam"
+	"cifar_small_adam|dnn_cifar10|cifar-10-batches-bin|small 32 0.001 1 cpu --train-samples 1600 --test-samples 330 --adam"
+	"cifar_gray_adam|dnn_cifar10|cifar-10-batches-bin|small 32 0.001 1 cpu --train-samples 1600 --test-samples 330 --adam --gray"
+	"binary_mnist_sgd|dnn_binary|mnist|16 0.05 2 cpu --train-samples 160 --test-samples 32"
 )
 
 # Lines of the example output that are compared

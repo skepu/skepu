@@ -1,4 +1,5 @@
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
 
@@ -17,17 +18,13 @@ float riemann(skepu::Index1D index, float start, float end, size_t samples, floa
 
 int main(int argc, char *argv[])
 {
-	if (argc < 5)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " start end samples backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Riemann sum of a function");
 	
-	const float start = atof(argv[1]);
-	const float end = atof(argv[2]);
-	const size_t samples = atoi(argv[3]);
-	auto spec = skepu::BackendSpec{argv[4]};
-	skepu::setGlobalBackendSpec(spec);
+	const float start = args.get<float>("start");
+	const float end = args.get<float>("end");
+	const size_t samples = args.get<size_t>("samples");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	skepu::io::cout << "Integral from " << start << " to " << end << " in " << samples << " samples...\n";
 	

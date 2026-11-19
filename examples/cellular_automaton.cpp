@@ -1,4 +1,5 @@
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 
 #define ENABLE_1D_EXAMPLE 1
@@ -33,18 +34,14 @@ int automaton2D(skepu::Region2D<int> r, skepu::Mat<int> updateRules)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 5)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " dim size iterations init-alive-ratio backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Cellular automaton (Game of Life) on a grid");
 	
-	const float dim = atof(argv[1]);
-	const float size = atof(argv[2]);
-	const float iters = atof(argv[3]);
-	const float aliveRatio = atof(argv[4]);
-	auto spec = skepu::BackendSpec{argv[5]};
-	skepu::setGlobalBackendSpec(spec);
+	const float dim = args.get<float>("dim");
+	const float size = args.get<float>("size");
+	const float iters = args.get<float>("iterations");
+	const float aliveRatio = args.get<float>("init-alive-ratio");
+	args.backend().setAsGlobal();
+	args.done();
 
 	auto init_random = skepu::Map<0>(init_random_f);
 	skepu::PRNG prng;

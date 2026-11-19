@@ -2,6 +2,7 @@
 #include <cmath>
 #include <algorithm>
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
 
@@ -42,21 +43,17 @@ void directMM(skepu::Matrix<T> &lhs, skepu::Matrix<T> &rhs, skepu::Matrix<T> &re
 
 int main(int argc, char *argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " height width inner backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Matrix-matrix multiplication with row and column proxies");
 	
-	size_t height = atoi(argv[1]);
-	size_t width = atoi(argv[2]);
-	size_t inner = atoi(argv[3]);
-	auto spec = skepu::BackendSpec{argv[4]};
-	skepu::setGlobalBackendSpec(spec);
+	size_t height = args.get<size_t>("height");
+	size_t width = args.get<size_t>("width");
+	size_t inner = args.get<size_t>("inner");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	skepu::Matrix<float> lhs(height, inner), rhs(inner, width), res(height, width), res2(height, width);
-	skepu::randomize::uniform(lhs, 3, 9);
-	skepu::randomize::uniform(rhs, 0, 9);
+	skepu::randomize::uniform(lhs, 3.f, 9.f);
+	skepu::randomize::uniform(rhs, 0.f, 9.f);
 	
 	skepu::external(skepu::read(lhs,rhs),[&]
 	{

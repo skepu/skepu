@@ -1,6 +1,6 @@
 // CIFAR-10 classification with the SkePU DNN library.
 //
-// Usage: dnn_cifar10 model batch_size learning_rate epochs backend [train_samples] [test_samples] [--adam] [--gray]
+// Usage: dnn_cifar10 model batch_size learning_rate epochs backend [--train-samples N] [--test-samples N] [--adam] [--gray]
 //   model: small | big
 //   --gray: a "DNN+X" program: the images are converted to grayscale by a MapPool skeleton before the network sees them (the
 //           preprocessing is SkePU code on the same containers as the network, 32x32x1 images, no copies to the host)
@@ -19,6 +19,7 @@
 #define SKEPU_ENABLE_EXCEPTIONS
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/benchmark.hpp>
 #include <skepu-lib/ml.hpp>
@@ -45,34 +46,19 @@ static skepu::Tensor4<float> *to_grayscale(skepu::Tensor4<float> &images, const 
 
 int main(int argc, char *argv[])
 {
-	Opt optimizer = Opt::SGD;
-	bool gray = false;
-	{
-		int kept = 0;
-		for (int i = 0; i < argc; ++i)
-		{
-			if (std::string(argv[i]) == "--adam") optimizer = Opt::Adam;
-			else if (std::string(argv[i]) == "--gray") gray = true;
-			else if (std::string(argv[i]) == "--sgd") optimizer = Opt::SGD;
-			else argv[kept++] = argv[i];
-		}
-		argc = kept;
-	}
-
-	if (argc < 6)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " model(small|big) batch_size learning_rate epochs backend [train_samples] [test_samples] [--adam] [--gray]\n";
-		return 1;
-	}
-
-	const std::string model_name = argv[1];
-	const size_t batch_size = atoi(argv[2]);
-	const float learning_rate = atof(argv[3]);
-	const int epochs = atoi(argv[4]);
-	skepu::BackendSpec spec{argv[5]};
-	skepu::setGlobalBackendSpec(spec);
-	const size_t max_train = (argc > 6) ? atoi(argv[6]) : 0;
-	const size_t max_test  = (argc > 7) ? atoi(argv[7]) : 0;
+	skepu::args::Parser args(argc, argv, "Training a network on CIFAR-10");
+	const std::string model_name = args.get<std::string>("model");   // small or big
+	const size_t batch_size = args.get<size_t>("batch_size");
+	const float learning_rate = args.get<float>("learning_rate");
+	const int epochs = args.get<int>("epochs");
+	const size_t max_train = args.named<size_t>("train-samples", 0, "use only the first training samples");
+	const size_t max_test  = args.named<size_t>("test-samples", 0, "use only the first test samples");
+	const bool adam = args.flag("adam", "the Adam optimizer");
+	args.flag("sgd", "the SGD optimizer (the default)");
+	const bool gray = args.flag("gray", "convert the images to grayscale");
+	const Opt optimizer = adam ? Opt::Adam : Opt::SGD;
+	args.backend().setAsGlobal();
+	args.done();
 
 	const std::string data_path = "../data/cifar-10-batches-bin/";
 	std::vector<std::string> train_files;

@@ -279,7 +279,7 @@ The SkePU distribution comes with a selection of example programs:
 
 - **Heat diffusion** (`heat_diffusion`): relaxation to the steady state in 1 to 4 dimensions, with a
   double-buffered (Jacobi) or an in-place red-black (Gauss--Seidel) update, selected on the command line
-  (`heat_diffusion dim size iterations backend [normal|redblack] [tolerance]`); it prints the largest change per
+  (`heat_diffusion dim size iterations backend [--mode normal|redblack] [--tolerance T]`); it prints the largest change per
   iteration to compare their convergence
 
 - **Horner** (`horner`)

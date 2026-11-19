@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/filter.hpp>
 
@@ -145,17 +146,17 @@ disparity_calc(
 	skepu::Matrix<skepu::filter::GrayscalePixel> out_img(left_img.size_i(), left_img.size_j());
 
 	// Initialize disparity map to minimum value (black)
-	for (int i = 0; i < out_img.size_i(); i++)
+	for (int i = 0; i < int(out_img.size_i()); i++)
 	{
-		for (int j = 0; j < out_img.size_j(); j++)
+		for (int j = 0; j < int(out_img.size_j()); j++)
 		{
 			out_img(i, j).intensity = std::numeric_limits<unsigned char>::min();
 		}
 	}
 
-	for (int i = PADDING; i < left_img.size_i() - PADDING; i++)
+	for (int i = PADDING; i < int(left_img.size_i()) - PADDING; i++)
 	{
-		for (int j = PADDING + NUM_DISPARITIES; j < left_img.size_j() - PADDING; j++)
+		for (int j = PADDING + NUM_DISPARITIES; j < int(left_img.size_j()) - PADDING; j++)
 		{
 			int min_sad = std::numeric_limits<int>::max();
 			int min_disparity = 0;
@@ -245,17 +246,13 @@ disparity_calc_skepuized(
 
 int main(int argc, char* argv[])
 {
-	if (argc < 5)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " left-image.png right-image.png output-file.png backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Stereo disparity estimation");
 
-	std::string left_file(argv[1]);
-	std::string right_file(argv[2]);
-	std::string out_file(argv[3]);
-	skepu::BackendSpec spec = skepu::BackendSpec{argv[4]};
-	skepu::setGlobalBackendSpec(spec);
+	std::string left_file = args.get<std::string>("left-image.png");
+	std::string right_file = args.get<std::string>("right-image.png");
+	std::string out_file = args.get<std::string>("output-file.png");
+	args.backend().setAsGlobal();
+	args.done();
 
 	// Use RGB matrices temporarily for reading and processing
 	skepu::Matrix<skepu::filter::RGBPixel> temp_left_rgb, temp_right_rgb;

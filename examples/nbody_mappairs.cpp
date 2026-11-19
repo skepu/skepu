@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 
 // Particle data structure that is used as an element type.
@@ -163,17 +164,14 @@ void nbody(skepu::Vector<Particle> &particles, size_t iterations)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " particles iterations backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "N-body simulation with MapPairs");
 
 	// Handle arguments
-	const size_t np = std::stoul(argv[1]);
-	const size_t iterations = std::stoul(argv[2]);
-	auto spec = skepu::BackendSpec{argv[3]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t np = args.get<size_t>("particles");
+	const size_t iterations = args.get<size_t>("iterations");
+	auto spec = args.backend();
+	spec.setAsGlobal();
+	args.done();
 
 	// Particle vector
 	skepu::Vector<Particle> particles(np);

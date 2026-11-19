@@ -12,6 +12,7 @@
 #include <tuple>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
 #include <skepu-lib/blas.hpp>
@@ -76,15 +77,11 @@ static skepu::SparseMatrix<T> random_sparse(size_t n, size_t per_row)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 3)
-	{
-		skepu::external([&]{ std::cout << "Usage: " << argv[0] << " size backend\n"; });
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "A tour of the BLAS interface");
 
-	const size_t n = atoi(argv[1]);
-	auto spec = skepu::BackendSpec{argv[2]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t n = args.get<size_t>("size");
+	args.backend().setAsGlobal();
+	args.done();
 	const size_t half = n / 2;
 
 	// ------------------------------------------------------------ the data

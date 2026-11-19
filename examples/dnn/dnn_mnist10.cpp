@@ -1,6 +1,6 @@
 // Full 10-digit MNIST classification with the SkePU DNN library.
 //
-// Usage: dnn_mnist10 model batch_size learning_rate epochs backend [train_samples] [test_samples] [--adam]
+// Usage: dnn_mnist10 model batch_size learning_rate epochs backend [--train-samples N] [--test-samples N] [--adam]
 //   model:  mlp | cnn | conv1d (image rows as a 28-step sequence of 28 channels)
 //   --adam: use the Adam optimizer instead of SGD (use a smaller learning rate, e.g. 0.001)
 //   backend: cpu | openmp | opencl | cuda ...
@@ -14,6 +14,7 @@
 #define SKEPU_ENABLE_EXCEPTIONS
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/ml.hpp>
 #include <skepu-lib/dnn/csv_io.hpp>
@@ -32,33 +33,18 @@ labels_to_onehot(skepu::Vector<mnist::label_t> &labels, size_t count, size_t num
 
 int main(int argc, char *argv[])
 {
-	// Optional flags
-	Opt optimizer = Opt::SGD;
-	{
-		int kept = 0;
-		for (int i = 0; i < argc; ++i)
-		{
-			if (std::string(argv[i]) == "--adam") optimizer = Opt::Adam;
-			else if (std::string(argv[i]) == "--sgd") optimizer = Opt::SGD;
-			else argv[kept++] = argv[i];
-		}
-		argc = kept;
-	}
-
-	if (argc < 6)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " model(mlp|cnn|conv1d) batch_size learning_rate epochs backend [train_samples] [test_samples] [--adam]\n";
-		return 1;
-	}
-
-	const std::string model_name = argv[1];
-	const size_t batch_size = atoi(argv[2]);
-	const float learning_rate = atof(argv[3]);
-	const int epochs = atoi(argv[4]);
-	skepu::BackendSpec spec{argv[5]};
-	skepu::setGlobalBackendSpec(spec);
-	const size_t max_train = (argc > 6) ? atoi(argv[6]) : 0;
-	const size_t max_test  = (argc > 7) ? atoi(argv[7]) : 0;
+	skepu::args::Parser args(argc, argv, "Training a network on MNIST");
+	const std::string model_name = args.get<std::string>("model");   // mlp, cnn or conv1d
+	const size_t batch_size = args.get<size_t>("batch_size");
+	const float learning_rate = args.get<float>("learning_rate");
+	const int epochs = args.get<int>("epochs");
+	const size_t max_train = args.named<size_t>("train-samples", 0, "use only the first training samples");
+	const size_t max_test  = args.named<size_t>("test-samples", 0, "use only the first test samples");
+	const bool adam = args.flag("adam", "the Adam optimizer");
+	args.flag("sgd", "the SGD optimizer (the default)");
+	const Opt optimizer = adam ? Opt::Adam : Opt::SGD;
+	args.backend().setAsGlobal();
+	args.done();
 
 	const size_t num_classes = 10;
 

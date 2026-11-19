@@ -3,6 +3,7 @@
 #include <sstream>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/filter.hpp>
 
@@ -54,18 +55,12 @@ void WritePngFileMatrix(skepu::Matrix<Pixel> &imageData, std::string filePath)
 
 int main(int argc, char* argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << "input-image output-image radius [backend]\n";
-		exit(1);
-	}
-	
-	std::string inputFileName = argv[1];
-	std::string outputFileName = argv[2];
-	const int radius = atoi(argv[3]);
-	skepu::BackendSpec spec;
-	if (argc > 4) spec = skepu::BackendSpec{argv[4]};
-	skepu::setGlobalBackendSpec(spec);
+	skepu::args::Parser args(argc, argv, "Median filter of an image");
+	const std::string inputFileName = args.get<std::string>("input-image");
+	const std::string outputFileName = args.get<std::string>("output-image");
+	const int radius = args.get<int>("radius");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	auto calculateMedian = skepu::MapOverlap(skepu::filter::median_kernel);
 	calculateMedian.setEdgeMode(skepu::Edge::Duplicate);

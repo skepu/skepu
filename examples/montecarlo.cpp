@@ -1,4 +1,5 @@
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/io.hpp>
 
@@ -13,16 +14,11 @@ int monte_carlo_sample(skepu::Random<2> &random)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 2)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " samples backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Monte Carlo estimate of pi");
 	
-	const size_t samples = atol(argv[1]);
-	auto spec = skepu::BackendSpec{argv[2]};
-//	spec.setCPUPartitionRatio(0.5);
-	skepu::setGlobalBackendSpec(spec);
+	const size_t samples = args.get<size_t>("samples");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	skepu::io::cout << "Samples: " << samples << "\n";
 
@@ -33,10 +29,6 @@ int main(int argc, char *argv[])
 	montecarlo.setDefaultSize(samples);
 
 	double pi = (double)montecarlo() / samples * 4;
-	
-	double pi2 = (double)montecarlo() / samples * 4;	
-	
-	double pi3 = (double)montecarlo() / samples * 4;	
 	
   skepu::io::cout << pi << "\n";
 	

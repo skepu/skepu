@@ -125,6 +125,23 @@ TEST_CASE("args: the backend, as a positional argument or an option")
 	skepu::restoreDefaultGlobalBackendSpec();
 }
 
+TEST_CASE("args: the backend is the global backend only when it is set")
+{
+	skepu::restoreDefaultGlobalBackendSpec();
+	const auto before = skepu::internalGlobalBackendSpecAccessor().getType();
+	const auto given = before == skepu::Backend::Type::CPU ? skepu::Backend::Type::OpenMP : skepu::Backend::Type::CPU;
+	const std::string name = given == skepu::Backend::Type::CPU ? "cpu" : "openmp";
+	CommandLine line({name});
+	skepu::args::Parser args(line.argc(), line.argv());
+	auto spec = args.backend();
+	args.done();
+	CHECK(spec.getType() == given);
+	CHECK(skepu::internalGlobalBackendSpecAccessor().getType() == before);
+	spec.setAsGlobal();
+	CHECK(skepu::internalGlobalBackendSpecAccessor().getType() == given);
+	skepu::restoreDefaultGlobalBackendSpec();
+}
+
 TEST_CASE("args: a wrong command line is an error with a message")
 {
 	auto n_and_x = [](skepu::args::Parser &args) { args.get<int>("n"); args.get<float>("x", 1.f); };
@@ -162,6 +179,10 @@ TEST_CASE("args: a wrong command line is an error with a message")
 	std::tie(status, message) = exit_of({"1", "--rate", "2", "4"}, [](skepu::args::Parser &args) { args.get<int>("n"); args.named<int>("rate", 0); }); // the options come last
 	CHECK(status == 1);
 
+	std::tie(status, message) = exit_of({"1", "cpu", "--fames", "6"}, [](skepu::args::Parser &args) { args.get<int>("n"); args.backend(); args.done(); });
+	CHECK(status == 1);
+	CHECK(message.find("unknown option --fames") != std::string::npos);
+
 	std::tie(status, message) = exit_of({"1", "fortran"}, [](skepu::args::Parser &args) { args.get<int>("n"); args.backend(); });
 	CHECK(status == 1);
 	CHECK(message.find("the backend must be") != std::string::npos);
@@ -176,6 +197,7 @@ TEST_CASE("args: --help prints the usage, made from the declarations")
 		args.named<size_t>("frames", 0, "number of frames");
 		args.flag("adam", "use Adam");
 		args.backend();
+		args.done();
 	});
 	CHECK(status == 0);
 	CHECK(message.find("A test program") != std::string::npos);
@@ -193,12 +215,13 @@ TEST_CASE("args: a name that is declared again is the same argument")
 	auto n_again = args.get<size_t>("n"); // not the next positional argument
 	auto m = args.get<int>("m", 0);
 	auto m_again = args.get<int>("m", 0);
-	auto frames = args.named<size_t>("frames", 0);
+	[[maybe_unused]] auto frames = args.named<size_t>("frames", 0);
 	auto out = args.named<std::string>("out", "");
 	bool adam = args.flag("adam");
 	bool other = args.flag("other");
 	args.backend();
-	// after backend(): the arguments that are known are still there, so a function can take the parser and read what it needs
+	args.done();
+	// after done(): the arguments that are known are still there, so a function can take the parser and read what it needs
 	CHECK(n == 7);
 	CHECK(n_again == 7);
 	CHECK(m == 8);
@@ -222,7 +245,7 @@ TEST_CASE("args: a value that is not on the command line is its default, also wh
 	skepu::args::Parser args(line.argc(), line.argv());
 	auto n = args.get<int>("n");
 	auto x = args.get<float>("x", 2.5f);
-	auto frames = args.named<int>("frames", 3);
+	[[maybe_unused]] auto frames = args.named<int>("frames", 3);
 	args.done();
 	CHECK(n == 7);
 	CHECK(x == 2.5f);

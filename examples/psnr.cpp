@@ -4,6 +4,7 @@
 */
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
@@ -42,16 +43,12 @@ float psnr(skepu::Matrix<int> &img, skepu::Matrix<int> noise)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " rows cols backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Peak signal-to-noise ratio of a noisy image");
 	
-	const size_t rows = std::stoul(argv[1]);
-	const size_t cols = std::stoul(argv[2]);
-	auto spec = skepu::BackendSpec{argv[3]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t rows = args.get<size_t>("rows");
+	const size_t cols = args.get<size_t>("cols");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	skepu::Matrix<int> img(rows, cols), noise(rows, cols);
 	
