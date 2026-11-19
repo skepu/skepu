@@ -70,6 +70,7 @@
 #endif // SKEPU_PRECOMPILED
 
 #include "skepu3/impl/container_helpers.hpp"
+#include "skepu3/impl/external_chunks.hpp"
 
 #ifdef SKEPU_MPI
 # undef skepu

@@ -105,17 +105,18 @@ namespace skepu
 				}
 			}
 
-			// The block of the input that the node-level skeleton needs for some output rows, as a node-level container: ext_d0 rows,
-			// the first of which is the row row_shift of the input (a row beyond the edges is made with the edge mode), and in
-			// the other dimensions col_pad elements more on each side than the input (made with the edge mode).
+			// The block of the input that the node-level skeleton needs for some output rows, as a node-level container: ext_d0 rows, the
+			// first of which is the row row_shift of the input. In the other dimensions element x of the block is element x - col_pad[k] of
+			// the input, and the extent is the input's plus col_pad[k] on each side, or col_extent[k] if given. Elements beyond the edges
+			// are made with the edge mode.
 			template<typename Container, typename T>
 			typename container_traits<Container>::Node extended_block(const Shape &in, size_t ext_d0, long row_shift, const std::array<long, 4> &col_pad,
-				Edge edge, T pad, const std::vector<RowRange> &ranges, const std::vector<T> &rows)
+				Edge edge, T pad, const std::vector<RowRange> &ranges, const std::vector<T> &rows, const std::array<size_t, 4> *col_extent = nullptr)
 			{
 				Shape ext = in;
 				ext.d[0] = ext_d0;
 				for (int k = 1; k < in.rank; ++k)
-					ext.d[k] = in.d[k] + 2 * col_pad[k];
+					ext.d[k] = col_extent ? (*col_extent)[k] : in.d[k] + 2 * col_pad[k];
 
 				auto block = container_traits<Container>::make(ext);
 				T *out = block.getAddress();
@@ -125,7 +126,7 @@ namespace skepu
 				{
 					bool plain = true;
 					for (int k = 1; k < in.rank; ++k)
-						plain = plain && col_pad[k] == 0;
+						plain = plain && col_pad[k] == 0 && ext.d[k] == in.d[k];
 					if (plain)
 					{
 						size_t unit = 1;
@@ -189,8 +190,8 @@ namespace skepu
 
 			// The argument of the node-level skeleton for an argument of the call: the tile of a result, the extended block for
 			// the input, the whole container for a random access one
-			template<size_t I, size_t outArity, size_t anyArity, typename Block, typename Arg>
-			decltype(auto) overlap_argument(Block &block, Arg &&arg)
+			template<size_t I, size_t outArity, size_t anyArity, typename Block, typename Views, typename Arg>
+			decltype(auto) overlap_argument(Block &block, Views &views, Arg &&arg)
 			{
 				if constexpr (is_distributed_container<Arg>::value)
 				{
@@ -201,34 +202,57 @@ namespace skepu
 					else
 					{
 						static_assert(I < outArity + 1 + anyArity, "A distributed container is not a valid uniform argument");
-						return arg.replicated_view();
+						return (std::get<I - outArity - 1>(views));
 					}
 				}
 				else
 					return std::forward<Arg>(arg);
 			}
 
-			template<size_t outArity, size_t anyArity, typename Block, typename Call, size_t... I, typename... CallArgs>
-			void call_overlap(Call &call, Block &block, std::index_sequence<I...>, CallArgs&&... args)
+			template<size_t outArity, size_t anyArity, typename Block, typename Views, typename Call, size_t... I, typename... CallArgs>
+			void call_overlap(Call &call, Block &block, Views &views, std::index_sequence<I...>, CallArgs&&... args)
 			{
-				std::tuple<decltype(overlap_argument<I, outArity, anyArity>(block, get<I>(std::forward<CallArgs>(args)...)))...> local(
-					overlap_argument<I, outArity, anyArity>(block, get<I>(std::forward<CallArgs>(args)...))...);
+				std::tuple<decltype(overlap_argument<I, outArity, anyArity>(block, views, get<I>(std::forward<CallArgs>(args)...)))...> local(
+					overlap_argument<I, outArity, anyArity>(block, views, get<I>(std::forward<CallArgs>(args)...))...);
 				std::apply(call, local);
 			}
 
-			// A call on the tiles of the containers (what a skeleton does when the processes do not need data of each other)
-			template<size_t outArity, size_t anyArity, typename Call, size_t... I, typename... CallArgs>
-			void call_on_tiles(Call &call, std::index_sequence<I...>, CallArgs&&... args)
+			// The arguments of a call on the tiles of the containers (what a skeleton does when the processes do not need data of each other)
+			template<size_t outArity, size_t anyArity, size_t... I, typename... CallArgs>
+			auto tile_arguments(std::index_sequence<I...>, CallArgs&&... args)
 			{
-				std::tuple<decltype(local_argument<I, outArity, 1, anyArity>(get<I>(std::forward<CallArgs>(args)...)))...> local(
+				return std::tuple<decltype(local_argument<I, outArity, 1, anyArity>(get<I>(std::forward<CallArgs>(args)...)))...>(
 					local_argument<I, outArity, 1, anyArity>(get<I>(std::forward<CallArgs>(args)...))...);
-				std::apply(call, local);
 			}
 
 			template<size_t outArity, size_t... I, typename... CallArgs>
 			void mark_results(std::index_sequence<I...>, CallArgs&&... args)
 			{
 				SKEPU_EXPAND(get<I>(std::forward<CallArgs>(args)...).tile_written());
+			}
+
+			// The random access containers as node-level containers: the gather is collective, so every process makes the views at the start of the
+			// call, also a process without rows that does not call the node-level skeleton
+			template<typename Arg>
+			decltype(auto) random_access_view(Arg &&arg)
+			{
+				if constexpr (is_distributed_container<std::remove_reference_t<Arg>>::value)
+					return arg.replicated_view();
+				else
+					return std::forward<Arg>(arg);
+			}
+
+			template<size_t outArity, size_t... J, typename... CallArgs>
+			auto random_access_views_impl(std::index_sequence<J...>, CallArgs&&... args)
+			{
+				return std::tuple<decltype(random_access_view(get<outArity + 1 + J>(std::forward<CallArgs>(args)...)))...>(
+					random_access_view(get<outArity + 1 + J>(std::forward<CallArgs>(args)...))...);
+			}
+
+			template<size_t outArity, size_t anyArity, typename... CallArgs>
+			auto random_access_views(CallArgs&&... args)
+			{
+				return random_access_views_impl<outArity>(std::make_index_sequence<anyArity>{}, std::forward<CallArgs>(args)...);
 			}
 
 			// Whether a call of a skeleton with an overlap is in mirror mode: the edge mode None and an input of the size of the output
@@ -273,8 +297,8 @@ namespace skepu
 			}
 
 			// The argument of the node-level skeleton in mirror mode: the blocks for the results, the block for the input
-			template<size_t I, size_t outArity, size_t anyArity, typename Outs, typename Block, typename Arg>
-			decltype(auto) mirror_argument(Outs &outs, Block &block, Arg &&arg)
+			template<size_t I, size_t outArity, size_t anyArity, typename Outs, typename Block, typename Views, typename Arg>
+			decltype(auto) mirror_argument(Outs &outs, Block &block, Views &views, Arg &&arg)
 			{
 				if constexpr (is_distributed_container<Arg>::value)
 				{
@@ -285,18 +309,18 @@ namespace skepu
 					else
 					{
 						static_assert(I < outArity + 1 + anyArity, "A distributed container is not a valid uniform argument");
-						return arg.replicated_view();
+						return (std::get<I - outArity - 1>(views));
 					}
 				}
 				else
 					return std::forward<Arg>(arg);
 			}
 
-			template<size_t outArity, size_t anyArity, typename Outs, typename Block, typename Call, size_t... I, typename... CallArgs>
-			void call_mirror(Call &call, Outs &outs, Block &block, std::index_sequence<I...>, CallArgs&&... args)
+			template<size_t outArity, size_t anyArity, typename Outs, typename Block, typename Views, typename Call, size_t... I, typename... CallArgs>
+			void call_mirror(Call &call, Outs &outs, Block &block, Views &views, std::index_sequence<I...>, CallArgs&&... args)
 			{
-				std::tuple<decltype(mirror_argument<I, outArity, anyArity>(outs, block, get<I>(std::forward<CallArgs>(args)...)))...> local(
-					mirror_argument<I, outArity, anyArity>(outs, block, get<I>(std::forward<CallArgs>(args)...))...);
+				std::tuple<decltype(mirror_argument<I, outArity, anyArity>(outs, block, views, get<I>(std::forward<CallArgs>(args)...)))...> local(
+					mirror_argument<I, outArity, anyArity>(outs, block, views, get<I>(std::forward<CallArgs>(args)...))...);
 				std::apply(call, local);
 			}
 
@@ -364,8 +388,8 @@ namespace skepu
 			// The mirror mode of a MapOverlap: the process computes the rows [a, b) of the interior that it has (the rows [o, n - o) of
 			// the output), from the rows [a - o, b + o) of the input, with the edge mode None and an output block that has the size of
 			// the input block, so that the node-level skeleton is in mirror mode too. Then the rows of the block are copied back into the tile.
-			template<size_t outArity, size_t anyArity, typename T, typename Call, typename... CallArgs>
-			auto &distributed_mirror(Call call, const WindowGeometry &geometry, UpdateMode pass, CallArgs&&... args)
+			template<size_t outArity, size_t anyArity, typename T, typename Call, typename Views, typename... CallArgs>
+			auto &distributed_mirror(Call call, const WindowGeometry &geometry, UpdateMode pass, Views &views, CallArgs&&... args)
 			{
 				auto &first_out = get<0>(std::forward<CallArgs>(args)...);
 				auto &input = get<outArity>(std::forward<CallArgs>(args)...);
@@ -415,7 +439,7 @@ namespace skepu
 					// the rows of the output block are counted from the row 'mine.first - o' of the output
 					if (pass != UpdateMode::Normal)
 						geometry.set_update_mode(node_update_mode(pass, mine.first - (size_t)o));
-					call_mirror<outArity, anyArity>(call, outs, block, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
+					call_mirror<outArity, anyArity>(call, outs, block, views, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
 					if (pass != UpdateMode::Normal)
 						geometry.set_update_mode(geometry.update_mode);
 					copy_back_mirror(std::make_index_sequence<outArity>{}, outs, mine, out_distribution.offset(me), o, std::forward<CallArgs>(args)...);
@@ -431,6 +455,7 @@ namespace skepu
 			template<size_t outArity, size_t anyArity, typename T, typename Call, typename SetEdge, typename... CallArgs>
 			auto &distributed_window_pass(Call call, SetEdge set_edge, const WindowGeometry &geometry, UpdateMode pass, T pad, CallArgs&&... args)
 			{
+				auto views = random_access_views<outArity, anyArity>(std::forward<CallArgs>(args)...);
 				auto &first_out = get<0>(std::forward<CallArgs>(args)...);
 				auto &input = get<outArity>(std::forward<CallArgs>(args)...);
 				using InputContainer = std::decay_t<decltype(input)>;
@@ -444,7 +469,7 @@ namespace skepu
 				for (int k = 0; k < in_shape.rank && mirror; ++k)
 					mirror = in_shape.d[k] == out_shape.d[k];
 				if (mirror)
-					return distributed_mirror<outArity, anyArity, T>(call, geometry, pass, std::forward<CallArgs>(args)...);
+					return distributed_mirror<outArity, anyArity, T>(call, geometry, pass, views, std::forward<CallArgs>(args)...);
 
 				for (int k = 0; k < in_shape.rank; ++k)
 				{
@@ -458,6 +483,10 @@ namespace skepu
 					}
 					else
 					{
+						// Only the first axis is distributed. The node-level skeleton checks the other axes on each block: input and output may
+						// differ there, as the channels of a convolution do.
+						if (k > 0)
+							continue;
 						const bool expect_larger = (edge == Edge::None) && overlap[k] > 0;
 						const size_t expected = out_shape.d[k] + (expect_larger ? 2 * overlap[k] : 0);
 						if (in_shape.d[k] != expected)
@@ -486,7 +515,7 @@ namespace skepu
 				const size_t out_count = out_distribution.count(me);
 				if (geometry.pool && out_count > 0 && needed[me].size() == 1 && needed[me][0].first == in_distribution.offset(me) && rows_are_local(needed, in_distribution))
 				{
-					call_overlap<outArity, anyArity>(call, tile, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
+					call_overlap<outArity, anyArity>(call, tile, views, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
 					mark_results<outArity>(std::make_index_sequence<outArity>{}, std::forward<CallArgs>(args)...);
 					return first_out;
 				}
@@ -520,8 +549,19 @@ namespace skepu
 						ext_d0 = count + 2 * overlap[0];
 						row_shift = (edge == Edge::None) ? (long)first : (long)first - overlap[0];
 					}
-					auto block = extended_block<InputContainer>(in_shape, ext_d0, row_shift, (!geometry.pool && edge != Edge::None) ? overlap : no_pad,
-						edge, pad, needed[me], rows);
+					// With an edge mode the block is a "valid" input for the node-level skeleton with the edge mode None: the output extent plus
+					// the overlap on each side. Output element 0 is at input element (in - out) / 2 (region_offset), so an input of another size
+					// (the backward pass of a convolution) is shifted. An axis without overlap is indexed as it is.
+					std::array<long, 4> col_before = no_pad;
+					std::array<size_t, 4> col_extent{{in_shape.d[0], in_shape.d[1], in_shape.d[2], in_shape.d[3]}};
+					if (!geometry.pool && edge != Edge::None)
+						for (int k = 1; k < in_shape.rank; ++k)
+							if (overlap[k] > 0)
+							{
+								col_before[k] = overlap[k] - ((long)in_shape.d[k] - (long)out_shape.d[k]) / 2;
+								col_extent[k] = out_shape.d[k] + 2 * (size_t)overlap[k];
+							}
+					auto block = extended_block<InputContainer>(in_shape, ext_d0, row_shift, col_before, edge, pad, needed[me], rows, &col_extent);
 
 					// The node-level skeleton works on the extended block without handling the edges
 					if (!geometry.pool)
@@ -529,7 +569,7 @@ namespace skepu
 					// the node-level skeleton counts the rows of the output from 0, and the first row of the output of this process is 'first'
 					if (pass != UpdateMode::Normal)
 						geometry.set_update_mode(node_update_mode(pass, first));
-					call_overlap<outArity, anyArity>(call, block, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
+					call_overlap<outArity, anyArity>(call, block, views, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
 					if (pass != UpdateMode::Normal)
 						geometry.set_update_mode(geometry.update_mode);
 					if (!geometry.pool)
@@ -715,10 +755,12 @@ namespace skepu
 				// in mirror mode, and with the update modes Red and Black, some elements of the output keep their values: the tiles of the results must have them
 				if (mpi_detail::is_mirror_call(this->getEdgeMode(), first_out, input) || this->getUpdateMode() != UpdateMode::Normal)
 					mpi_detail::make_tiles_valid(std::make_index_sequence<outArity>{}, std::forward<CallArgs>(args)...);
+				// the arguments are made on every process: this brings the random access containers to the processes without rows too
+				auto local = mpi_detail::tile_arguments<outArity, anyArity>(std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
 				if (first_out.local_size() > 0)
 				{
 					auto call = [this](auto &... a) { mpi::trace::work([&] { Base::operator()(a...); }); };
-					mpi_detail::call_on_tiles<outArity, anyArity>(call, std::make_index_sequence<sizeof...(CallArgs)>{}, std::forward<CallArgs>(args)...);
+					std::apply(call, local);
 				}
 				mpi_detail::mark_results<outArity>(std::make_index_sequence<outArity>{}, std::forward<CallArgs>(args)...);
 				return first_out;

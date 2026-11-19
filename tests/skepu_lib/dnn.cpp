@@ -3,7 +3,7 @@
 //  * finite-difference gradient checks of every layer type (Dense, Conv2D, Conv1D, MaxPooling2D/1D,
 //    Flatten, activations) through the full backward pass,
 //  * the Adam optimizer step against a host reference,
-//  * predict() and evaluate() on datasets that are not a multiple of the batch size,
+//  * predict() and evaluate() on datasets that are not a multiple of the batch size, on tensors and on a Dataset,
 //  * a small synthetic end-to-end training run (Conv1D) that must reach a minimum accuracy.
 //
 // None of these need data files. For regression tests on MNIST and CIFAR-10 logs, see dnn_regression/.
@@ -571,68 +571,144 @@ TEST_CASE("DNN pretrained(csv): Dense parameters are read from a file, weights t
 	std::filesystem::remove(path);
 }
 
-TEST_CASE("DNN data set preparation: take, as_sequence, chw_to_hwc, channel_stats and standardize", "[fp64]")
+// The samples of two tensors as a Dataset: the rows that a part asks for are copied from the tensors
+static Dataset<float> dataset_of(skepu::Tensor4<float> &x, skepu::Tensor4<float> &y)
+{
+	Dataset<float> data;
+	data.samples = x.size_i();
+	data.label_size = y.size_l();
+	data.fill = [&x, &y](size_t first, skepu::Chunk4D<float> cx, skepu::Chunk4D<float> cy)
+	{
+		x.flush();
+		y.flush();
+		const size_t x_size = x.size_j() * x.size_k() * x.size_l(), y_size = y.size_j() * y.size_k() * y.size_l();
+		std::copy_n(x.getAddress() + (first + cx.origin_i()) * x_size, cx.size(), cx.data());
+		std::copy_n(y.getAddress() + (first + cy.origin_i()) * y_size, cy.size(), cy.data());
+	};
+	return data;
+}
+
+static skepu::dnn::impl::SequentialModel<float> small_classifier(size_t batch)
+{
+	return SequentialModel(Dimensions{batch, 1, 1, 6})
+		<< Dense(5).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::TanH)
+		<< Dense(3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax);
+}
+
+TEST_CASE("DNN Dataset: evaluate and subset give what the tensors give, also when the size is not a multiple of the batch size")
 {
 	use_sequential_cpu();
-	// 4 images of 2 x 3 pixels with 2 channels, the value is 100 * sample + 10 * channel + 3 * row + column
-	skepu::Tensor4<float> chw(4, 2, 2, 3, "chw");
-	for (size_t i = 0; i < 4; ++i)
-		for (size_t c = 0; c < 2; ++c)
-			for (size_t r = 0; r < 2; ++r)
-				for (size_t col = 0; col < 3; ++col)
-					chw(i, c, r, col) = 100.f * i + 10.f * c + 3.f * r + col;
+	const size_t B = 4, N = 11;
+	skepu::Tensor4<float> x(N, 1, 1, 6), y(N, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	auto data = dataset_of(x, y);
 
-	auto hwc = skepu::dnn::chw_to_hwc(chw);
-	REQUIRE(hwc.size_i() == 4); REQUIRE(hwc.size_j() == 2); REQUIRE(hwc.size_k() == 3); REQUIRE(hwc.size_l() == 2);
-	hwc.updateHost();
-	for (size_t i = 0; i < 4; ++i)
-		for (size_t r = 0; r < 2; ++r)
-			for (size_t col = 0; col < 3; ++col)
-				for (size_t c = 0; c < 2; ++c)
-					REQUIRE(hwc(i, r, col, c) == chw(i, c, r, col));
+	auto model = small_classifier(B);
+	model.init();
+	model.init_parameters();
+	model.configure(Loss::CategoricalCrossEntropy, Opt::SGD);
 
-	auto first = skepu::dnn::take(hwc, 3);
-	REQUIRE(first.size_i() == 3); REQUIRE(first.size_l() == 2);
-	first.updateHost();
-	REQUIRE(first(2, 1, 2, 1) == hwc(2, 1, 2, 1));
-	REQUIRE_THROWS(skepu::dnn::take(hwc, 5));
+	skepu::Matrix<int> from_tensors(3, 3, "confusion of the tensors", 0), from_dataset(3, 3, "confusion of the data set", 0);
+	auto tensors = model.evaluate(x, y, &from_tensors);
+	auto dataset = model.evaluate(data, &from_dataset);
+	REQUIRE((float)std::get<0>(dataset) == Approx((float)std::get<0>(tensors)).epsilon(1e-6));
+	REQUIRE((float)std::get<1>(dataset) == Approx((float)std::get<1>(tensors)).epsilon(1e-6));
+	for (size_t i = 0; i < 3; ++i)
+		for (size_t j = 0; j < 3; ++j)
+			REQUIRE(from_dataset(i, j) == from_tensors(i, j));
 
-	skepu::Tensor4<float> images(5, 3, 4, 1, "images");
-	for (size_t i = 0; i < 5; ++i)
-		for (size_t r = 0; r < 3; ++r)
-			for (size_t col = 0; col < 4; ++col)
-				images(i, r, col, 0) = 100.f * i + 10.f * r + col;
-	auto seq = skepu::dnn::as_sequence(images, 4);
-	REQUIRE(seq.size_i() == 4); REQUIRE(seq.size_j() == 1); REQUIRE(seq.size_k() == 3); REQUIRE(seq.size_l() == 4);
-	seq.updateHost();
-	REQUIRE(seq(3, 0, 2, 1) == images(3, 2, 1, 0));
-	REQUIRE(skepu::dnn::as_sequence(images).size_i() == 5);
-	REQUIRE_THROWS(skepu::dnn::as_sequence(hwc));
-
-	// Statistics: channel 0 is 0..5 (+100 i), channel 1 is 10..15 (+100 i); after standardize each channel has mean 0, deviation 1
-	auto stats = skepu::dnn::channel_stats(hwc);
-	stats.mean.updateHost(); stats.stddev.updateHost();
-	double sum0 = 0, sum1 = 0, sq0 = 0, sq1 = 0;
-	const double count = 4 * 2 * 3;
-	for (size_t i = 0; i < 4; ++i)
-		for (size_t r = 0; r < 2; ++r)
-			for (size_t col = 0; col < 3; ++col)
-			{
-				sum0 += hwc(i, r, col, 0); sum1 += hwc(i, r, col, 1);
-				sq0 += hwc(i, r, col, 0) * (double)hwc(i, r, col, 0); sq1 += hwc(i, r, col, 1) * (double)hwc(i, r, col, 1);
-			}
-	REQUIRE(stats.mean(0) == Approx(sum0 / count));
-	REQUIRE(stats.mean(1) == Approx(sum1 / count));
-	REQUIRE(stats.stddev(0) == Approx(std::sqrt(sq0 / count - (sum0 / count) * (sum0 / count))));
-	REQUIRE(stats.stddev(1) == Approx(std::sqrt(sq1 / count - (sum1 / count) * (sum1 / count))));
-
-	skepu::dnn::standardize(hwc, stats);
-	auto after = skepu::dnn::channel_stats(hwc);
-	after.mean.updateHost(); after.stddev.updateHost();
-	for (size_t c = 0; c < 2; ++c)
+	// A subset is the samples [3, 3 + 6): the tensors of those samples give the same
+	skepu::Tensor4<float> sub_x(6, 1, 1, 6), sub_y(6, 1, 1, 3);
+	for (size_t i = 0; i < 6; ++i)
 	{
-		REQUIRE(after.mean(c) == Approx(0).margin(1e-4));
-		REQUIRE(after.stddev(c) == Approx(1).epsilon(1e-4));
+		for (size_t l = 0; l < 6; ++l) sub_x(i, 0, 0, l) = x(3 + i, 0, 0, l);
+		for (size_t l = 0; l < 3; ++l) sub_y(i, 0, 0, l) = y(3 + i, 0, 0, l);
+	}
+	auto of_subset = model.evaluate(data.subset(3, 6));
+	auto of_copy = model.evaluate(sub_x, sub_y);
+	REQUIRE((float)std::get<0>(of_subset) == Approx((float)std::get<0>(of_copy)).epsilon(1e-6));
+	REQUIRE((float)std::get<1>(of_subset) == Approx((float)std::get<1>(of_copy)).epsilon(1e-6));
+	REQUIRE_THROWS(data.subset(8, 5));
+}
+
+TEST_CASE("DNN Dataset: fit on a data set and on its tensors train the same model")
+{
+	use_sequential_cpu();
+	const size_t B = 4, N = 21;
+	skepu::Tensor4<float> x(N, 1, 1, 6), y(N, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	auto data = dataset_of(x, y);
+
+	auto by_tensors = small_classifier(B), by_dataset = small_classifier(B);
+	for (auto *model : {&by_tensors, &by_dataset})
+	{
+		model->init();
+		model->configure(Loss::CategoricalCrossEntropy, Opt::SGD);
+	}
+	by_tensors.fit(x, y, 3, 0.1f, 0.2f, "tensors", false);
+	by_dataset.fit(data, 3, 0.1f, 0.2f, "data set", false);
+
+	auto a = by_tensors.evaluate(x, y), b = by_dataset.evaluate(x, y);
+	REQUIRE((float)std::get<0>(a) == Approx((float)std::get<0>(b)).epsilon(1e-6));
+	REQUIRE((float)std::get<1>(a) == Approx((float)std::get<1>(b)).epsilon(1e-6));
+}
+
+TEST_CASE("DNN tensors with another shape of a sample than the model input are read in order")
+{
+	use_sequential_cpu();
+	// the samples are (2, 3, 1) images; the model takes them as (1, 2, 3)
+	const size_t B = 4, N = 9;
+	skepu::Tensor4<float> images(N, 2, 3, 1), sequences(N, 1, 2, 3), y(N, 1, 1, 3);
+	fill_random(images, -1, 1); fill_labels(y);
+	for (size_t i = 0; i < N; ++i)
+		for (size_t r = 0; r < 2; ++r)
+			for (size_t c = 0; c < 3; ++c)
+				sequences(i, 0, r, c) = images(i, r, c, 0);
+
+	auto model = SequentialModel(Dimensions{B, 1, 2, 3}) << Flatten()
+		<< Dense(3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax);
+	model.init();
+	model.init_parameters();
+	model.configure(Loss::CategoricalCrossEntropy, Opt::SGD);
+	auto a = model.evaluate(images, y), b = model.evaluate(sequences, y);
+	REQUIRE((float)std::get<0>(a) == Approx((float)std::get<0>(b)).epsilon(1e-6));
+	REQUIRE((float)std::get<1>(a) == Approx((float)std::get<1>(b)).epsilon(1e-6));
+}
+
+TEST_CASE("DNN predict(Dataset, sink): every sample is delivered once, with the prediction of predict(tensors)")
+{
+	use_sequential_cpu();
+	const size_t B = 4, N = 11;
+	skepu::Tensor4<float> x(N, 1, 1, 6), y(N, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	auto data = dataset_of(x, y);
+
+	auto model = small_classifier(B);
+	model.init();
+	model.init_parameters();
+
+	std::vector<int> delivered(N, 0), predicted(N, -1);
+	model.predict(data, [&](skepu::Chunk4D<const float> p)
+	{
+		for (size_t i = p.origin_i(); i < p.origin_i() + p.size_i(); ++i)
+		{
+			size_t best = 0;
+			for (size_t c = 1; c < p.size_l(); ++c)
+				if (p(i, 0, 0, c) > p(i, 0, 0, best)) best = c;
+			++delivered[i];
+			predicted[i] = (int)best;
+		}
+	});
+
+	auto reference = model.predict(x);
+	reference.updateHost();
+	for (size_t i = 0; i < N; ++i)
+	{
+		REQUIRE(delivered[i] == 1);
+		size_t best = 0;
+		for (size_t c = 1; c < 3; ++c)
+			if (reference(i, 0, 0, c) > reference(i, 0, 0, best)) best = c;
+		REQUIRE(predicted[i] == (int)best);
 	}
 }
 

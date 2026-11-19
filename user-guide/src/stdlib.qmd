@@ -191,6 +191,12 @@ and "valid" mode; other settings are rejected with an error. `evaluate` gives th
 `predict` the predictions, and `save` and `load_model` write and read a model, with its
 weights, as a plain-text file (`examples/dnn/models/`).
 
+A data set that is not in tensors is a `skepu::dnn::Dataset`: its number of samples, the size of a label, and a function
+`fill(first, x, y)` that fills the model's batch buffers (`x` and `y` are chunks of them, see `skepu::external_chunks`) with
+the samples that start at `first`. `fit`, `evaluate` and `predict` take one in place of the tensors, and call the function
+for each batch, on every process of an MPI program for the rows that it owns: each process reads its own samples only. The
+format of the data is the program's: `examples/dnn/mnist.hpp` and `cifar10.hpp` are loaders of that kind (examples, not part of the library).
+
 The labels of a classification are the `n x 1 x 1 x C` tensors of one-hot vectors that the models
 are trained on. `skepu::dnn::one_hot(classes, C)` makes them from a vector (or tensor) of class
 numbers, `one_hot(labels, classes)` fills a tensor that is there (from the first `n` classes), and
@@ -201,18 +207,16 @@ elements, and `one_hot` stops with an error if a class is not an integer from `0
 Because the tensors are ordinary SkePU data-containers and every step of a model is a skeleton call, a
 network combines with other SkePU code ("DNN+X" programs): the pre- and post-processing of the data
 runs on the same containers, on the same backends and without copies to the host in between. In
-`examples/dnn/dnn_cifar10.cpp` the images are standardized per channel by a `MapReduce` and a `Map`, and with
-`--gray` converted to grayscale by a `MapPool` before the network is trained on them; `dnn_binary.cpp` counts and
+`examples/dnn/dnn_cifar10.cpp` the per-channel statistics of the training set are made by `MapReduce` skeletons in one pass over
+the data set, and the images are standardized with them as they are read; `dnn_binary.cpp` counts and
 filters the classes of a data set, and `dnn_signals1d.cpp` generates its data with `skepu::randomize` and a `Map`.
 
-The preparation of a data set is covered by skeleton calls too: `take(images, n)` (the first `n` samples),
-`as_sequence(images, n)` (images as sequences for the 1D layers), `chw_to_hwc(images)` (the channels-first layout of
-many data sources to that of the layers), and `channel_stats(images)` with `standardize(images, stats)` for the
-per-channel normalization. The statistics are results of reductions, so every process of an MPI program has them.
+The preparation of a data set belongs to the program, and the library has no functions for it: `dnn_binary.cpp` takes the first
+samples of tensors with a `Map`.
 
 Examples, using the MNIST and CIFAR-10 data
-sets and synthetic data, are `examples/dnn/dnn_mnist10.cpp`, `dnn_binary.cpp`, `dnn_cifar10.cpp`, `dnn_signals1d.cpp`,
-`dnn_artificial.cpp` and `dnn_model_file.cpp`.
+sets and synthetic data, are `examples/dnn/dnn_mnist10.cpp`, `dnn_binary.cpp`, `dnn_cifar10.cpp`, `dnn_signals1d.cpp`
+and `dnn_artificial.cpp`. `dnn_mnist10.cpp` also takes a model file as its model, and saves and reloads the trained model (`--save`).
 
 [^13]: This is not a formal standard as decided by a standardization
     organization, but just the SkePU equivalent of the standard library

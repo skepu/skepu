@@ -4,7 +4,7 @@
 // Each sample is a random integer class c in [0, classes), given to the network as a single input value;
 // the target is the one-hot vector of c. A small MLP learns this mapping.
 //
-// Usage: dnn_artificial batch_size learning_rate epochs backend [--classes N] [--train-samples N]
+// Usage: dnn_artificial batch_size learning_rate epochs [backend] [--classes N] [--train N]
 //
 // Sequential build (no precompiler):
 //   clang++ -std=c++20 -O2 -I ../../skepu-headers/src -Wno-attributes dnn_artificial.cpp -o dnn_artificial
@@ -28,12 +28,12 @@ float random_class_uf(skepu::Random<1> &rand, int classes)
 
 int main(int argc, char *argv[])
 {
-	skepu::args::Parser args(argc, argv, "Training a network on generated data");
+	skepu::args::Parser args(argc, argv, "Toy classification on data generated on the device: no data files");
 	const size_t batch_size = args.get<size_t>("batch_size");
 	const float learning_rate = args.get<float>("learning_rate");
 	const int epochs = args.get<int>("epochs");
 	const int classes = args.named<int>("classes", 5, "the number of classes");
-	const size_t n_train = args.named<size_t>("train-samples", 1024, "the number of training samples");
+	const size_t n_train = args.named<size_t>("train", 1024, "the number of training samples");
 	args.backend().setAsGlobal();
 	args.done();
 	const size_t n_test = 256;

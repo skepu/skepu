@@ -79,6 +79,11 @@ int accuracy_uf(skepu::Slice3D<float> y, skepu::Slice3D<float> s)
 	}
 	return arg_y == arg_s ? 1 : 0;
 }
+// the index of a scalar MapReduce over slices is the number of the slice in the whole container; the first `skip` slices are left out
+float cross_entropy_after_uf(skepu::Index1D index, skepu::Slice3D<float> y, skepu::Slice3D<float> s, size_t skip)
+{
+	return index.i < skip ? 0.f : cross_entropy_uf(y, s);
+}
 float plus_float(float a, float b) { return a + b; }
 int plus_int(int a, int b) { return a + b; }
 
@@ -161,6 +166,7 @@ auto softmax_sum = skepu::Map<0>(softmax_sum_uf);
 auto softmax_norm = skepu::Map<1>(softmax_norm_uf);
 auto loss_sum = skepu::MapReduce(cross_entropy_uf, plus_float);     // scalar result: no output container in the call
 auto correct_count = skepu::MapReduce(accuracy_uf, plus_int);
+auto loss_sum_after = skepu::MapReduce(cross_entropy_after_uf, plus_float);
 auto softmax_ce_grad = skepu::Map(softmax_ce_grad_uf);
 auto dense_dw = skepu::MapReduce(dense_dw_uf, plus_float);          // partial: the output container comes first in the call
 auto dense_db = skepu::MapReduce(dense_db_uf, plus_float);
@@ -238,6 +244,8 @@ int main(int argc, char *argv[])
 	show("P2 probabilities", checksum(probs));
 	show("P3 loss", -loss_sum(y, probs) / B);
 	show("P3 accuracy", correct_count(y, probs) / (double)B);
+	show("P3 loss after 3", -loss_sum_after(y, probs, (size_t)3) / B);
+	show("P3 loss after B", -loss_sum_after(y, probs, B) / B);
 
 	// P4: gradients of the dense layer. The outputs are replicated: each process adds up the samples that it has, and the partial sums are combined.
 	skepu::Tensor4<float> delta(B, 1, 1, O, "delta");

@@ -4,8 +4,7 @@
 // Four classes of noisy periodic waveforms (sine, square, sawtooth, triangle) with random period,
 // phase and amplitude. Phase and period invariance make this a natural fit for convolutions.
 //
-// Usage: dnn_signals1d model batch_size learning_rate epochs backend [--train-samples N] [--test-samples N] [--adam]
-//   model: conv1d | mlp (fully connected baseline)
+// Usage: dnn_signals1d model batch_size learning_rate epochs [backend] [--train N] [--test N] [--adam]
 //
 // Sequential build (no precompiler):
 //   clang++ -std=c++20 -O2 -I ../../skepu-headers/src -Wno-attributes dnn_signals1d.cpp -o dnn_signals1d
@@ -71,16 +70,14 @@ static void generate(skepu::Tensor4<float> &x, skepu::Tensor4<float> &y, skepu::
 
 int main(int argc, char *argv[])
 {
-	skepu::args::Parser args(argc, argv, "Training a network on generated signals");
-	const std::string model_name = args.get<std::string>("model");   // conv1d or mlp
+	skepu::args::Parser args(argc, argv, "Classification of synthetic waveforms (sine, square, sawtooth, triangle). The model is conv1d or mlp (a baseline)");
+	const std::string model_name = args.get<std::string>("model");
 	const size_t batch_size = args.get<size_t>("batch_size");
 	const float learning_rate = args.get<float>("learning_rate");
 	const int epochs = args.get<int>("epochs");
-	const size_t n_train = args.named<size_t>("train-samples", 4000, "the number of training samples");
-	const size_t n_test  = args.named<size_t>("test-samples", 1000, "the number of test samples");
-	const bool adam = args.flag("adam", "the Adam optimizer");
-	args.flag("sgd", "the SGD optimizer (the default)");
-	const Opt optimizer = adam ? Opt::Adam : Opt::SGD;
+	const size_t n_train = args.named<size_t>("train", 4000, "the number of training signals");
+	const size_t n_test = args.named<size_t>("test", 1000, "the number of test signals");
+	const Opt optimizer = args.flag("adam", "use Adam instead of SGD (with a smaller learning rate, e.g. 0.003)") ? Opt::Adam : Opt::SGD;
 	args.backend().setAsGlobal();
 	args.done();
 

@@ -250,6 +250,20 @@ for k in range(1, P):
     if any(e["type"] == "snapshot" for e in files[k]["data"]):
         fail("rank %d has a snapshot event" % k)
 
+# a MapOverlap call does not touch the host copy of its containers (a check that the output is not an input must not gather them)
+run = []
+for e in full:
+    if e["type"] == "communication" and e["seq"] == 0:
+        if e["reason"].startswith("host access"):
+            run.append(e)
+        continue
+    if e["type"] == "skeleton_call" and e["pattern"].startswith("MapOverlap"):
+        ids = set(e["outputs"]) | set(e.get("elwise_inputs", [])) | set(e.get("proxy_inputs", []))
+        for c in run:
+            if ids & set(c["object_ids"]):
+                fail("call %d (%s): the container %s is gathered by a host access before the call" % (e["seq"], e["pattern"], c["object_ids"]))
+    run = []
+
 # the number of events: the same for every call
 per_call = {}
 for k in range(P):

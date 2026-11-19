@@ -785,7 +785,9 @@ namespace skepu
 				{
 					trace_scope.work_begin();
 					Base::setApplyStartValue(mpi::rank() == 0);
+					Base::setDefaultOrigin(layout.mine().first); // the index of the function is the number of the slice in the whole container
 					partial = std::apply([this](auto &... a) -> Ret { return Base::operator()(a...); }, local);
+					Base::setDefaultOrigin(0);
 					Base::setApplyStartValue(true);
 					trace_scope.work_finish();
 				}

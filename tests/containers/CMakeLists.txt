@@ -25,6 +25,12 @@ skepu_add_test(swap ALSO opencl_multi)
 
 skepu_add_test(external BACKENDS sequential cpu)
 
+# ------------------------------------------------
+#   skepu::external_chunks on one node; the MPI version is tests/mpi/external_chunks.cpp
+# ------------------------------------------------
+
+skepu_add_test(external_chunks BACKENDS sequential cpu)
+
 
 # ------------------------------------------------
 #   A probe of the data coherence with both CUDA and OpenCL in the program (not a test: see the source)

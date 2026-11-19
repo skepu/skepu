@@ -10,9 +10,11 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <memory>
 #include <algorithm>
 
 #include <skepu>
+#include <skepu-lib/ml.hpp>
 
 namespace mnist {
 	using label_t = int;//size_t;
@@ -69,22 +71,6 @@ inline void parse_mnist_header(std::ifstream &ifs, mnist_header &header)
 		detail::mnist_error("file error");
 }
 
-inline void parse_mnist_image(
-	std::ifstream &ifs,
-  const mnist_header &header,
-	skepu::Tensor4<float_t> &dst,
-	size_t image_index_offset,
-  float_t scale_min, float_t scale_max
-)
-{
-  std::vector<uint8_t> image_vec(header.num_rows * header.num_cols);
-	ifs.read(reinterpret_cast<char *>(&image_vec[0]), header.num_rows * header.num_cols);
-
-  for (uint32_t y = 0; y < header.num_rows; y++)
-    for (uint32_t x = 0; x < header.num_cols; x++)
-      dst(image_index_offset, y, x, 0) = (image_vec[y * header.num_cols + x] / float_t(255)) * (scale_max - scale_min) + scale_min;
-}
-
 }  // namespace detail
 
 /**
@@ -115,14 +101,16 @@ inline skepu::Vector<Label> parse_mnist_labels(const std::string &label_file) {
     detail::mnist_error("MNIST label-file format error");
 
 	skepu::Vector<Label> labels(num_items, "MNIST-labels");
-	skepu::external("Parse MNIST labels", [&]
+	// every part reads the labels of its own rows: the file has one byte for each, after 8 bytes of header
+	skepu::external_chunks("Parse MNIST labels", [&](skepu::Chunk1D<Label> chunk)
 	{
-	  for (uint32_t i = 0; i < num_items; i++)
-		{
-	    uint8_t label;
-	    ifs.read(reinterpret_cast<char *>(&label), 1);
-	    labels(i) = static_cast<Label>(label);
-	  }
+		std::vector<uint8_t> bytes(chunk.size_i());
+		ifs.seekg(8 + chunk.origin_i());
+		ifs.read(reinterpret_cast<char *>(bytes.data()), bytes.size());
+		if (ifs.fail())
+			detail::mnist_error("file error");
+		for (size_t i = 0; i < bytes.size(); ++i)
+			chunk.data()[i] = static_cast<Label>(bytes[i]);
 	}, skepu::write(labels));
 	return labels;
 }
@@ -167,15 +155,83 @@ inline skepu::Tensor4<float> parse_mnist_images(
   detail::parse_mnist_header(ifs, header);
 
 	skepu::Tensor4<float> images(header.num_items, header.num_rows, header.num_cols, 1, "MNIST-images");
-	skepu::external("Parse MNIST images", [&]
+	// every part reads the images of its own rows: the file has rows x cols bytes for each, after 16 bytes of header
+	skepu::external_chunks("Parse MNIST images", [&](skepu::Chunk4D<float> chunk)
 	{
-	  for (uint32_t i = 0; i < header.num_items; i++)
-			detail::parse_mnist_image(ifs, header, images, i, scale_min, scale_max);
+		const size_t pixels = (size_t)header.num_rows * header.num_cols;
+		std::vector<uint8_t> bytes(chunk.size_i() * pixels);
+		ifs.seekg(16 + chunk.origin_i() * pixels);
+		ifs.read(reinterpret_cast<char *>(bytes.data()), bytes.size());
+		if (ifs.fail())
+			detail::mnist_error("file error");
+		for (size_t k = 0; k < bytes.size(); ++k)
+			chunk.data()[k] = (bytes[k] / float_t(255)) * (scale_max - scale_min) + scale_min;
 	}, skepu::write(images));
 	return images;
 }
 
 
+
+
+/**
+ * MNIST as a Dataset: each part reads its own samples of a batch from the files when the batch is needed. The images are scaled
+ * to [scale_min, scale_max] and fill the model's input in order; the labels are one-hot.
+ *
+ * @param max_samples [in]  use only the first samples (0: all)
+ **/
+inline skepu::dnn::Dataset<float> dataset(
+	const std::string &image_file, const std::string &label_file,
+	float_t scale_min, float_t scale_max, size_t max_samples = 0, size_t classes = 10)
+{
+  if (scale_min >= scale_max)
+    detail::mnist_error("scale_max must be greater than scale_min");
+
+  auto images = std::make_shared<std::ifstream>(image_file.c_str(), std::ios::in | std::ios::binary);
+  auto labels = std::make_shared<std::ifstream>(label_file.c_str(), std::ios::in | std::ios::binary);
+  if (images->bad() || images->fail())
+    detail::mnist_error("failed to open file:" + image_file);
+  if (labels->bad() || labels->fail())
+    detail::mnist_error("failed to open file:" + label_file);
+
+  detail::mnist_header header;
+  detail::parse_mnist_header(*images, header);
+
+  uint32_t magic_number, num_items;
+  labels->read(reinterpret_cast<char *>(&magic_number), 4);
+  labels->read(reinterpret_cast<char *>(&num_items), 4);
+  if (detail::is_little_endian()) {
+    detail::reverse_endian(&magic_number);
+    detail::reverse_endian(&num_items);
+  }
+  if (magic_number != 0x00000801 || num_items != header.num_items)
+    detail::mnist_error("MNIST label-file format error, or not as many labels as images");
+
+  skepu::dnn::Dataset<float> result;
+  result.samples = max_samples > 0 ? std::min<size_t>(max_samples, header.num_items) : header.num_items;
+  result.label_size = classes;
+  const size_t pixels = (size_t)header.num_rows * header.num_cols;
+  result.fill = [images, labels, pixels, scale_min, scale_max, classes](size_t first, skepu::Chunk4D<float> x, skepu::Chunk4D<float> y)
+  {
+    const size_t at = first + x.origin_i();
+    std::vector<uint8_t> image_bytes(x.size_i() * pixels), label_bytes(x.size_i());
+    images->seekg(16 + at * pixels);
+    images->read(reinterpret_cast<char *>(image_bytes.data()), image_bytes.size());
+    labels->seekg(8 + at);
+    labels->read(reinterpret_cast<char *>(label_bytes.data()), label_bytes.size());
+    if (images->fail() || labels->fail())
+      detail::mnist_error("file error");
+    for (size_t k = 0; k < image_bytes.size(); ++k)
+      x.data()[k] = (image_bytes[k] / float_t(255)) * (scale_max - scale_min) + scale_min;
+    std::fill(y.data(), y.data() + y.size(), 0.f);
+    for (size_t i = 0; i < label_bytes.size(); ++i)
+    {
+      if (label_bytes[i] >= classes)
+        detail::mnist_error("a label is not below the number of classes");
+      y.data()[i * classes + label_bytes[i]] = 1.f;
+    }
+  };
+  return result;
+}
 
 
 }  // namespace mnist

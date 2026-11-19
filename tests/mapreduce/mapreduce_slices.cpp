@@ -38,6 +38,8 @@ float dot(skepu::Slice1D<float> a, skepu::Slice1D<float> b)
 	return sum;
 }
 int positive_rows(skepu::Slice1D<float> a) { return a(0) > 0 ? 1 : 0; }
+// the index of the function is the number of the slice
+float weighted_first(skepu::Index1D index, skepu::Slice1D<float> a, size_t skip) { return index.i < skip ? 0.f : (float)(index.i + 1) * a(0); }
 
 // skeleton instances are named and global: the precompiler does not take an anonymous instance (a temporary, or one in a macro such as CHECK)
 auto weight_gradient = skepu::MapReduce(dw, plus);
@@ -47,6 +49,7 @@ auto row_products = skepu::MapReduce(row_dot, plus);
 auto corner_sum = skepu::MapReduce(matrix_trace_part, plus);
 auto dot_sum = skepu::MapReduce(dot, plus);
 auto positive_count = skepu::MapReduce(positive_rows, plus_int);
+auto weighted_sum = skepu::MapReduce(weighted_first, plus);
 
 template<typename C>
 static void fill(C &c, int seed)
@@ -171,6 +174,23 @@ TEST_CASE("MapReduce over slices into one value")
 	const int counted = positive_count(a);
 	CHECK(dotted == expected);
 	CHECK(counted == positive);
+}
+
+TEST_CASE("MapReduce over slices into one value: the index is the number of the slice")
+{
+	const size_t N = 37;
+	skepu::Matrix<float> a(N, 3);
+	for (size_t i = 0; i < N; ++i)
+		for (size_t j = 0; j < 3; ++j)
+			a(i, j) = (float)((i * 5 + j) % 7) - 3;
+	for (size_t skip : {(size_t)0, (size_t)1, (size_t)20, N})
+	{
+		float expected = 0;
+		for (size_t i = skip; i < N; ++i)
+			expected += (float)(i + 1) * a(i, 0);
+		const float sum = weighted_sum(a, skip);
+		CHECK(sum == expected);
+	}
 }
 
 TEST_CASE("MapReduce over slices: the numbers of slices must agree")

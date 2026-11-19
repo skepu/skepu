@@ -119,8 +119,8 @@ namespace skepu
 			size_t size = this->default_size_i;
 			if constexpr (sliceCount > 0)
 			{
-				// the reduction is over the slices of the slice arguments (the index of the call, if the function has one, is not that of a container)
-				static_assert(!indexed, "A MapReduce with slice arguments and no output container returns one value: the function has no index");
+				// the reduction is over the slices of the slice arguments; an index of the function is the number of the slice
+				static_assert(!indexed || defaultDim::value == 1, "A MapReduce with slice arguments and no output container has an Index1D: the number of the slice");
 				size = slice_extent<0>(pack_indices<AI...>{}, std::forward<CallArgs>(args)...);
 			}
 			else

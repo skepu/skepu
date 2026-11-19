@@ -1,10 +1,6 @@
 // Full 10-digit MNIST classification with the SkePU DNN library.
 //
-// Usage: dnn_mnist10 model batch_size learning_rate epochs backend [--train-samples N] [--test-samples N] [--adam]
-//   model:  mlp | cnn | conv1d (image rows as a 28-step sequence of 28 channels)
-//   --adam: use the Adam optimizer instead of SGD (use a smaller learning rate, e.g. 0.001)
-//   backend: cpu | openmp | opencl | cuda ...
-//   train_samples / test_samples: optionally use only the first N samples (0 = all)
+// Usage: dnn_mnist10 model batch_size learning_rate epochs [backend] [--train N] [--test N] [--adam] [--save FILE]
 //
 // Sequential build (no precompiler):
 //   clang++ -std=c++20 -O2 -I ../../skepu-headers/src -Wno-attributes dnn_mnist10.cpp -o dnn_mnist10
@@ -17,32 +13,22 @@
 #include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/ml.hpp>
-#include <skepu-lib/dnn/csv_io.hpp>
 
-#include <skepu-lib/dnn/mnist.hpp>
+#include "mnist.hpp"
 
 using namespace skepu::dnn;
 
-static skepu::Tensor4<float>
-labels_to_onehot(skepu::Vector<mnist::label_t> &labels, size_t count, size_t num_classes)
-{
-	skepu::Tensor4<float> result(count, 1, 1, num_classes, "labels-onehot", 0.f);
-	skepu::dnn::one_hot(result, labels); // (the first count labels)
-	return result;
-}
-
 int main(int argc, char *argv[])
 {
-	skepu::args::Parser args(argc, argv, "Training a network on MNIST");
-	const std::string model_name = args.get<std::string>("model");   // mlp, cnn or conv1d
+	skepu::args::Parser args(argc, argv, "MNIST classification. The model is mlp, cnn, conv1d or a model file (models/mnist_cnn.dnn)");
+	const std::string model_name = args.get<std::string>("model");
 	const size_t batch_size = args.get<size_t>("batch_size");
 	const float learning_rate = args.get<float>("learning_rate");
 	const int epochs = args.get<int>("epochs");
-	const size_t max_train = args.named<size_t>("train-samples", 0, "use only the first training samples");
-	const size_t max_test  = args.named<size_t>("test-samples", 0, "use only the first test samples");
-	const bool adam = args.flag("adam", "the Adam optimizer");
-	args.flag("sgd", "the SGD optimizer (the default)");
-	const Opt optimizer = adam ? Opt::Adam : Opt::SGD;
+	const size_t max_train = args.named<size_t>("train", 0, "use only the first N training samples (0: all)");
+	const size_t max_test = args.named<size_t>("test", 0, "use only the first N test samples (0: all)");
+	const Opt optimizer = args.flag("adam", "use Adam instead of SGD (with a smaller learning rate, e.g. 0.001)") ? Opt::Adam : Opt::SGD;
+	const std::string save_file = args.named<std::string>("save", "", "save the model to FILE, load it again and check its test accuracy");
 	args.backend().setAsGlobal();
 	args.done();
 
@@ -78,19 +64,11 @@ int main(int argc, char *argv[])
 			<< Dense(num_classes).weights(Init::Xavier_uniform).biases(Init::Zero).activation(Act::SoftMax);
 	};
 
+	// Each process reads its own rows of every batch
 	const std::string data_path = "../data/mnist/";
-	skepu::Tensor4<float> train_images = mnist::parse_mnist_images(data_path + "train-images.idx3-ubyte", 0, 1.0);
-	skepu::Tensor4<float> test_images  = mnist::parse_mnist_images(data_path + "t10k-images.idx3-ubyte", 0, 1.0);
-	skepu::Vector<mnist::label_t> train_labels_raw = mnist::parse_mnist_labels(data_path + "train-labels.idx1-ubyte");
-	skepu::Vector<mnist::label_t> test_labels_raw  = mnist::parse_mnist_labels(data_path + "t10k-labels.idx1-ubyte");
-
-	const size_t n_train = (max_train > 0) ? std::min<size_t>(max_train, train_images.size_i()) : train_images.size_i();
-	const size_t n_test  = (max_test  > 0) ? std::min<size_t>(max_test,  test_images.size_i())  : test_images.size_i();
-
-	skepu::Tensor4<float> train_x = (model_name == "conv1d") ? skepu::dnn::as_sequence(train_images, n_train, "train sequences") : skepu::dnn::take(train_images, n_train, "train images");
-	skepu::Tensor4<float> test_x  = (model_name == "conv1d") ? skepu::dnn::as_sequence(test_images, n_test, "test sequences") : skepu::dnn::take(test_images, n_test, "test images");
-	skepu::Tensor4<float> train_y = labels_to_onehot(train_labels_raw, n_train, num_classes);
-	skepu::Tensor4<float> test_y  = labels_to_onehot(test_labels_raw, n_test, num_classes);
+	const auto train = mnist::dataset(data_path + "train-images.idx3-ubyte", data_path + "train-labels.idx1-ubyte", 0, 1.0, max_train, num_classes);
+	const auto test  = mnist::dataset(data_path + "t10k-images.idx3-ubyte", data_path + "t10k-labels.idx1-ubyte", 0, 1.0, max_test, num_classes);
+	const size_t n_train = train.samples, n_test = test.samples;
 
 	skepu::io::cout << "Training on " << n_train << " samples, testing on " << n_test << " samples\n";
 
@@ -100,17 +78,27 @@ int main(int argc, char *argv[])
 		model.configure(Loss::CategoricalCrossEntropy, optimizer);
 		skepu::io::cout << model.summary();
 
-		model.fit(train_x, train_y, epochs, learning_rate, 0.1, "mnist10", true);
+		model.fit(train, epochs, learning_rate, 0.1, "mnist10", true);
 
 		skepu::Matrix<int> confusion(num_classes, num_classes, "Confusion Matrix", 0);
-		auto score = model.evaluate(test_x, test_y, &confusion);
+		auto score = model.evaluate(test, &confusion);
 		skepu::io::cout << "Test loss: " << std::get<0>(score) << " Test accuracy: " << std::get<1>(score) << "\n";
 		skepu::io::cout << "Confusion matrix (rows: actual, columns: predicted):\n" << confusion << "\n";
+
+		// Save, load again (the loaded model is ready for inference) and compare
+		if (!save_file.empty())
+		{
+			model.save(save_file);
+			auto loaded = load_model(save_file, batch_size);
+			loaded.configure(Loss::CategoricalCrossEntropy, optimizer);
+			auto loaded_score = loaded.evaluate(test);
+			skepu::io::cout << "Test accuracy of the model loaded from " << save_file << ": " << std::get<1>(loaded_score) << "\n";
+		}
 	};
 
 	if (model_name == "mlp") run(build_mlp());
 	else if (model_name == "cnn") run(build_cnn());
 	else if (model_name == "conv1d") run(build_conv1d());
-	else { skepu::io::cout << "Unknown model '" << model_name << "'\n"; return 1; }
+	else run(load_model(model_name, batch_size)); // anything else is the name of a model file
 	return 0;
 }

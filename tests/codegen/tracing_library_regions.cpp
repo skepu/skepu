@@ -48,9 +48,9 @@ TEST_CASE("Calls of the library functions are regions at the lines of the calls"
 	skepu::blas::axpy(8, 2.f, x, 1, y, 1);
 	const int uniform_line = __LINE__ + 1;
 	skepu::randomize::uniform(x, 0.f, 1.f);
-	skepu::Tensor4<float> data(4, 2, 2, 1, "data", 1.f);
-	const int take_line = __LINE__ + 1;
-	auto first = skepu::dnn::take(data, 2);
+	skepu::Tensor4<float> scores(4, 1, 1, 2, "scores", 1.f);
+	const int argmax_line = __LINE__ + 1;
+	auto first = skepu::dnn::argmax(scores);
 	skepu::Vector<int> classes(4, 1);
 	const int one_hot_line = __LINE__ + 1;
 	auto labels = skepu::dnn::one_hot(classes, 3);   // calls the overload that fills a tensor: no region of its own
@@ -66,7 +66,7 @@ TEST_CASE("Calls of the library functions are regions at the lines of the calls"
 	};
 	REQUIRE(one("blas.axpy") == axpy_line);
 	REQUIRE(one("randomize.uniform") == uniform_line);
-	REQUIRE(one("dnn.take") == take_line);
+	REQUIRE(one("dnn.argmax") == argmax_line);
 	REQUIRE(one("dnn.one_hot") == one_hot_line);
 }
 

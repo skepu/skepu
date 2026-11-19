@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -168,8 +169,11 @@ float flatmap_uf(float a) { return a; }
 
 auto skel_flatmap = skepu::Map(flatmap_uf);
 
-int copy_int_uf(int a) { return a; }
-auto skel_copy_int = skepu::Map(copy_int_uf);
+// The items before `skip` become 0: the sums of a batch that overlaps the previous one count only the new items
+float mask_before_float_uf(skepu::Index1D index, float a, size_t skip) { return index.i >= skip ? a : 0.f; }
+int mask_before_int_uf(skepu::Index1D index, int a, size_t skip) { return index.i >= skip ? a : 0; }
+auto skel_mask_before_float = skepu::Map<1>(mask_before_float_uf);
+auto skel_mask_before_int = skepu::Map<1>(mask_before_int_uf);
 
 // The loss and the accuracy of a batch are a Map (per-sample values) followed by a Reduce. They could also be one
 // MapReduce<0> each, e.g. skepu::MapReduce<0>(cross_entropy_batched_uf, sum_uf<float>), which avoids the temporary
@@ -281,6 +285,12 @@ namespace detail {
 	}
 
 	template<typename T>
+	float one_hot_element_of_tensor(skepu::Index4D index, skepu::Ten4<T> classes)
+	{
+		return ((int)classes(index.i, 0, 0, 0) == (int)index.l) ? 1.f : 0.f;
+	}
+
+	template<typename T>
 	int class_out_of_range(T cls, int num_classes)
 	{
 		return ((int)cls < 0 || (int)cls >= num_classes || (T)(int)cls != cls) ? 1 : 0;
@@ -325,6 +335,29 @@ void one_hot(skepu::Tensor4<float> &out, skepu::Vector<T> &classes SKEPU_CALL_SI
 	skel(out, classes);
 }
 
+// For classes in a tensor (n x 1 x 1 x 1): on MPI a tensor is not a vector
+template<typename T>
+void one_hot(skepu::Tensor4<float> &out, skepu::Tensor4<T> &classes SKEPU_CALL_SITE_PARAM)
+{
+	SKEPU_TRACE_API("dnn.one_hot");
+	if (out.size_j() != 1 || out.size_k() != 1)
+		SKEPU_ERROR("skepu::dnn::one_hot: the labels must be n x 1 x 1 x classes, not " << out.size_i() << " x " << out.size_j() << " x " << out.size_k() << " x " << out.size_l());
+	if (classes.size_j() != 1 || classes.size_k() != 1 || classes.size_l() != 1)
+		SKEPU_ERROR("skepu::dnn::one_hot: the classes must be n x 1 x 1 x 1, not " << classes.size_i() << " x " << classes.size_j() << " x " << classes.size_k() << " x " << classes.size_l());
+	if (classes.size_i() < out.size_i())
+		SKEPU_ERROR("skepu::dnn::one_hot: " << classes.size_i() << " classes for " << out.size_i() << " labels");
+
+	auto check = skepu::MapReduce<1>(detail::class_out_of_range<T>, detail::sum_of_ints);
+	check.setLabel("dnn::one_hot check");
+	const int invalid = static_cast<int>(check(classes, (int)out.size_l()));
+	if (invalid != 0)
+		SKEPU_ERROR("skepu::dnn::one_hot: " << invalid << " of the classes are not integers from 0 to " << out.size_l() - 1);
+
+	auto skel = skepu::Map<0>(detail::one_hot_element_of_tensor<T>);
+	skel.setLabel("dnn::one_hot");
+	skel(out, classes);
+}
+
 // The one-hot labels (n x 1 x 1 x num_classes) of the n classes
 template<typename T>
 skepu::Tensor4<float> one_hot(skepu::Vector<T> &classes, size_t num_classes, std::string label = "one-hot labels" SKEPU_CALL_SITE_PARAM)
@@ -349,152 +382,45 @@ skepu::Vector<R> argmax(skepu::Tensor4<float> &scores, std::string label = "pred
 	return classes;
 }
 
-// ---- Preparing data sets. All of them are skeleton calls on the containers (no host loops), so they run on every backend and
-// the data stay where the skeletons put them.
+// ---- Data sets: the data and its preparation belong to the program (examples/dnn); the model needs a Dataset or tensors.
 
 namespace detail
 {
-	// The sample i of the source (the same extents, fewer samples), and the same with (n, h, w, 1) images as (n, 1, h, w) sequences:
-	// the rows are the time steps, the columns the channels
-	inline float take_element(skepu::Index4D index, skepu::Ten4<float> src)
+	// Element index of the batch of samples [first, first + n) of a tensor data set. A sample is read in element order, so its shape may
+	// differ from the batch's: (28, 28, 1) and (1, 28, 28).
+	inline float batch_element(skepu::Index4D index, skepu::Ten4<float> src, size_t first, size_t batch_j, size_t batch_k, size_t batch_l)
 	{
-		return src(index.i, index.j, index.k, index.l);
-	}
-
-	inline float sequence_element(skepu::Index4D index, skepu::Ten4<float> src)
-	{
-		return src(index.i, index.k, index.l, 0);
-	}
-
-	// (n, c, h, w) to (n, h, w, c): the element index is that of the result
-	inline float chw_to_hwc_element(skepu::Index4D index, skepu::Ten4<float> src)
-	{
-		return src(index.i, index.l, index.j, index.k);
-	}
-
-	// Sums of one channel (double: the sums of a data set are large)
-	inline double channel_sum(skepu::Index4D index, float v, int channel)
-	{
-		return (int)index.l == channel ? (double)v : 0.0;
-	}
-
-	inline double channel_square_sum(skepu::Index4D index, float v, int channel)
-	{
-		return (int)index.l == channel ? (double)v * (double)v : 0.0;
-	}
-
-	inline double add_double(double a, double b) { return a + b; }
-
-	inline float standardize_element(skepu::Index4D index, float v, skepu::Vec<float> mean, skepu::Vec<float> stddev)
-	{
-		return (v - mean[index.l]) / stddev[index.l];
+		const size_t sample = src.size_j * src.size_k * src.size_l;
+		const size_t at = (first + index.i) * sample + (index.j * batch_k + index.k) * batch_l + index.l;
+		return src(at / sample, (at / (src.size_k * src.size_l)) % src.size_j, (at / src.size_l) % src.size_k, at % src.size_l);
 	}
 }
 
-static auto skel_take = skepu::Map<0>(detail::take_element);
-static auto skel_sequence = skepu::Map<0>(detail::sequence_element);
-static auto skel_chw_to_hwc = skepu::Map<0>(detail::chw_to_hwc_element);
-static auto skel_channel_sum = skepu::MapReduce<1>(detail::channel_sum, detail::add_double);
-static auto skel_channel_square_sum = skepu::MapReduce<1>(detail::channel_square_sum, detail::add_double);
-static auto skel_standardize = skepu::Map<1>(detail::standardize_element);
+static auto skel_batch = skepu::Map<0>(detail::batch_element);
 
-// The first n samples of a data set (a copy)
-inline skepu::Tensor4<float> take(skepu::Tensor4<float> &src, size_t n, std::string label = "subset" SKEPU_CALL_SITE_PARAM)
+// A data set as the model sees it: its size and a function that fills the batch buffers. The format is the program's:
+// examples/dnn/mnist.hpp and cifar10.hpp make Datasets. The model also takes tensors.
+template<typename T = float>
+struct Dataset
 {
-	SKEPU_TRACE_API("dnn.take");
-	if (n > src.size_i())
-		SKEPU_ERROR("skepu::dnn::take: " << n << " samples requested of " << src.size_i());
-	skepu::Tensor4<float> dst(n, src.size_j(), src.size_k(), src.size_l(), label);
-	skel_take.setLabel("dnn::take");
-	skel_take(dst, src);
-	return dst;
-}
+	size_t samples = 0;
+	size_t label_size = 0; // elements of the label of a sample
 
-// The first n samples (all by default) of a data set of (h, w, 1) images as sequences (1, h, w): the rows are the time steps and the
-// columns the channels, as the 1D layers (Conv1D, MaxPooling1D) take them
-inline skepu::Tensor4<float> as_sequence(skepu::Tensor4<float> &src, size_t n = 0, std::string label = "sequences" SKEPU_CALL_SITE_PARAM)
-{
-	SKEPU_TRACE_API("dnn.as_sequence");
-	if (src.size_l() != 1)
-		SKEPU_ERROR("skepu::dnn::as_sequence: the images must have one channel, not " << src.size_l());
-	if (n == 0) n = src.size_i();
-	if (n > src.size_i())
-		SKEPU_ERROR("skepu::dnn::as_sequence: " << n << " samples requested of " << src.size_i());
-	skepu::Tensor4<float> dst(n, 1, src.size_j(), src.size_k(), label);
-	skel_sequence.setLabel("dnn::as_sequence");
-	skel_sequence(dst, src);
-	return dst;
-}
+	// Fills x and y, chunks of the batch buffers, with the samples [first + x.origin_i(), first + x.origin_i() + x.size_i()) of the
+	// data set. Called on every part, for the rows that it owns; x.origin_i() == y.origin_i().
+	std::function<void(size_t first, Chunk4D<T> x, Chunk4D<T> y)> fill;
 
-// The layout of a data set (n, channels, height, width), which is that of the raw CIFAR-10 files and of many other sources, as
-// (n, height, width, channels), the layout of the layers
-inline skepu::Tensor4<float> chw_to_hwc(skepu::Tensor4<float> &src, std::string label = "images (HWC)" SKEPU_CALL_SITE_PARAM)
-{
-	SKEPU_TRACE_API("dnn.chw_to_hwc");
-	skepu::Tensor4<float> dst(src.size_i(), src.size_k(), src.size_l(), src.size_j(), label);
-	skel_chw_to_hwc.setLabel("dnn::chw_to_hwc");
-	skel_chw_to_hwc(dst, src);
-	return dst;
-}
-
-// The mean and standard deviation of each channel (the last extent) of a data set
-struct ChannelStats
-{
-	skepu::Vector<float> mean, stddev;
+	Dataset subset(size_t offset, size_t count) const
+	{
+		if (offset + count > this->samples)
+			SKEPU_ERROR("SkePU-DNN: the subset [" << offset << ", " << offset + count << ") is outside the data set of " << this->samples << " samples");
+		Dataset result;
+		result.samples = count;
+		result.label_size = this->label_size;
+		result.fill = [parent = this->fill, offset](size_t first, Chunk4D<T> x, Chunk4D<T> y) { parent(offset + first, x, y); };
+		return result;
+	}
 };
-
-// The statistics are made by skeletons (MapReduce), so every process of an MPI program has them: the code of a skepu::external
-// call runs on one process only, and a value computed in it would not reach the others
-inline ChannelStats channel_stats(skepu::Tensor4<float> &images, std::string label = "channel" SKEPU_CALL_SITE_PARAM)
-{
-	SKEPU_TRACE_API("dnn.channel_stats");
-	const size_t channels = images.size_l();
-	ChannelStats stats{skepu::Vector<float>(channels, label + " means"), skepu::Vector<float>(channels, label + " deviations")};
-	const double count = (double)images.size_i() * images.size_j() * images.size_k();
-	skel_channel_sum.setLabel("dnn::channel_sum");
-	skel_channel_square_sum.setLabel("dnn::channel_square_sum");
-	std::vector<float> mean(channels), stddev(channels);
-	for (size_t c = 0; c < channels; ++c)
-	{
-		const double sum = static_cast<double>(skel_channel_sum(images, (int)c));
-		const double square_sum = static_cast<double>(skel_channel_square_sum(images, (int)c));
-		mean[c] = sum / count;
-		stddev[c] = std::sqrt(square_sum / count - (double)mean[c] * mean[c]);
-	}
-	skepu::external([&]
-	{
-		for (size_t c = 0; c < channels; ++c)
-		{
-			stats.mean(c) = mean[c];
-			stats.stddev(c) = stddev[c];
-		}
-	}, skepu::write(stats.mean, stats.stddev));
-	return stats;
-}
-
-// Each channel to zero mean and unit variance with the given statistics (of the training set, for both the training and the test set)
-inline void standardize(skepu::Tensor4<float> &images, ChannelStats &stats SKEPU_CALL_SITE_PARAM)
-{
-	SKEPU_TRACE_API("dnn.standardize");
-	if (stats.mean.size() != images.size_l())
-		SKEPU_ERROR("skepu::dnn::standardize: " << stats.mean.size() << " channel statistics for " << images.size_l() << " channels");
-	skel_standardize.setLabel("dnn::standardize");
-	skel_standardize(images, images, stats.mean, stats.stddev);
-}
-
-namespace detail
-{
-	// The process that does the file I/O (always, but under the MPI backend, where it is the first process; the other
-	// processes do not write files, and std::cout of them is silent already)
-	inline bool is_first_process()
-	{
-#ifdef SKEPU_MPI
-		return skepu::mpi::rank() == 0;
-#else
-		return true;
-#endif
-	}
-}
 
 struct DebugSink {
 	template <typename T> DebugSink &operator<<(T const &) { return *this; }

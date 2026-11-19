@@ -3,8 +3,7 @@
 // The data preparation is SkePU too: the images of the two classes are counted with a MapReduce (so that every process knows the
 // count) and copied to new tensors in a skepu::external section; the binary labels are 0 for the first class and 1 for the second.
 //
-// Usage: dnn_binary batch_size learning_rate epochs backend [--train-samples N] [--test-samples N]
-//   train_samples / test_samples: use only the first N images of the two classes (0 = all)
+// Usage: dnn_binary batch_size learning_rate epochs [backend] [--train N] [--test N]
 //
 // Sequential build (no precompiler):
 //   clang++ -std=c++20 -O2 -I ../../skepu-headers/src -Wno-attributes dnn_binary.cpp -o dnn_binary
@@ -20,7 +19,22 @@
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/ml.hpp>
 
-#include <skepu-lib/dnn/mnist.hpp>
+#include "mnist.hpp"
+
+// The first n samples of a data set in tensors (a copy)
+float take_element(skepu::Index4D index, skepu::Ten4<float> src)
+{
+	return src(index.i, index.j, index.k, index.l);
+}
+
+auto skel_take = skepu::Map<0>(take_element);
+
+static skepu::Tensor4<float> take(skepu::Tensor4<float> &src, size_t n, std::string label)
+{
+	skepu::Tensor4<float> dst(n, src.size_j(), src.size_k(), src.size_l(), label);
+	skel_take(dst, src);
+	return dst;
+}
 
 // Is the label one of the two classes?
 int in_the_two_classes(int label, int class_a, int class_b)
@@ -59,17 +73,16 @@ binary_class(skepu::Tensor4<float> &images, skepu::Vector<mnist::label_t> &label
 
 int main(int argc, char *argv[])
 {
-	skepu::args::Parser args(argc, argv, "Binary classification of two MNIST classes");
+	skepu::args::Parser args(argc, argv, "Binary classification of the MNIST digits 0 and 1");
 	const size_t batch_size = args.get<size_t>("batch_size");
 	const float learning_rate = args.get<float>("learning_rate");
 	const size_t epochs = args.get<size_t>("epochs");
-	const std::string backend_name = args.get<std::string>("backend");
-	const size_t max_train = args.named<size_t>("train-samples", 0, "use only the first training samples");
-	const size_t max_test  = args.named<size_t>("test-samples", 0, "use only the first test samples");
-	args.done();
-	auto spec = skepu::BackendSpec{backend_name};
+	const size_t max_train = args.named<size_t>("train", 0, "use only the first N training images of the two classes (0: all)");
+	const size_t max_test = args.named<size_t>("test", 0, "use only the first N test images of the two classes (0: all)");
+	auto spec = args.backend();
 	spec.setCPUThreads(8);
 	skepu::setGlobalBackendSpec(spec);
+	args.done();
 
 	using namespace skepu::dnn;
 	auto model = SequentialModel(Dimensions{batch_size, 28, 28, 1})
@@ -99,14 +112,14 @@ int main(int argc, char *argv[])
 	// A shorter run: only the first images of the two classes
 	if (max_train > 0 && max_train < train_images->size_i())
 	{
-		auto *images = new skepu::Tensor4<float>(skepu::dnn::take(*train_images, max_train, "train images"));
-		auto *labels = new skepu::Tensor4<float>(skepu::dnn::take(*train_labels, max_train, "train labels"));
+		auto *images = new skepu::Tensor4<float>(take(*train_images, max_train, "train images"));
+		auto *labels = new skepu::Tensor4<float>(take(*train_labels, max_train, "train labels"));
 		train_images = images; train_labels = labels;
 	}
 	if (max_test > 0 && max_test < test_images->size_i())
 	{
-		auto *images = new skepu::Tensor4<float>(skepu::dnn::take(*test_images, max_test, "test images"));
-		auto *labels = new skepu::Tensor4<float>(skepu::dnn::take(*test_labels, max_test, "test labels"));
+		auto *images = new skepu::Tensor4<float>(take(*test_images, max_test, "test images"));
+		auto *labels = new skepu::Tensor4<float>(take(*test_labels, max_test, "test labels"));
 		test_images = images; test_labels = labels;
 	}
 
@@ -114,7 +127,7 @@ int main(int argc, char *argv[])
 		<< train_images->size_i() << " x " << train_images->size_j() << " x "
 		<< train_images->size_k() << " x " << train_images->size_l() << "\n";
 
-	const std::string name = "mnist_bce_" + std::to_string(batch_size) + backend_name;
+	const std::string name = "mnist_bce_" + std::to_string(batch_size);
 	model.configure(Loss::BinaryCrossEntropy, Opt::SGD);
 	model.fit(*train_images, *train_labels, epochs, learning_rate, 0.1, name, true);
 

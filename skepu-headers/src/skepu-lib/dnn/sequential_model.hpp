@@ -220,21 +220,12 @@ public:
 
 	// Saves the model structure and its parameters to a text file (see load_model() for the format).
 	// The batch size, loss and optimizer are not part of the file.
-	// Under MPI every process makes the call (the parameters of the layers are gathered by skepu::external), and the first
-	// process writes the file; the others write to a stream that discards everything.
+	// On MPI the layers collect their parameters on the first process, which writes the file; the call returns when it is complete.
 	void save(const std::string &path SKEPU_CALL_SITE_PARAM)
 	{
 		SKEPU_TRACE_API("Model Save");
 		this->init();
-		std::ofstream file;
-		if (skepu::dnn::detail::is_first_process())
-		{
-			file.open(path);
-			if (!file)
-				SKEPU_ERROR("SkePU-DNN: cannot write model file " << path);
-		}
-		std::ostream discard(nullptr);
-		std::ostream &os = skepu::dnn::detail::is_first_process() ? static_cast<std::ostream &>(file) : discard;
+		std::ostringstream os;
 
 		os << "skepu-dnn-model 1\n";
 		os << "input " << std::get<1>(this->m_input_size) << " " << std::get<2>(this->m_input_size) << " " << std::get<3>(this->m_input_size) << "\n";
@@ -255,6 +246,15 @@ public:
 			}
 			++index;
 		}
+
+		// only the first process has all of the text: the layers collect their parameters there
+		skepu::external("Save model", [&]
+		{
+			std::ofstream file(path);
+			if (!file)
+				SKEPU_ERROR("SkePU-DNN: cannot write model file " << path);
+			file << os.str();
+		});
 	}
 
 	void serialize(std::string base_file_name SKEPU_CALL_SITE_PARAM)
@@ -292,7 +292,8 @@ public:
 	}
 
 	// Runs inference on a whole dataset (any number of samples, at least one batch) and returns the
-	// outputs of the last layer, shape (samples, ...).
+	// outputs of the last layer, shape (samples, ...). On MPI the outputs of each batch are gathered to the first process;
+	// predict(Dataset, sink) does not gather.
 	Tensor4<T> predict(Tensor4<T> &x SKEPU_CALL_SITE_PARAM)
 	{
 		SKEPU_TRACE_API("Model Predict");
@@ -306,8 +307,8 @@ public:
 		BatchPlan plan(x.size_i(), this->m_batch_size);
 		for (size_t b = 0; b < plan.total; ++b)
 		{
-			skel_flatmap.setLabel("Copy batch predict data X");
-			skel_flatmap(batched_x, x.begin() + plan.first_sample(b) * sample_size(x));
+			skel_batch.setLabel("Copy batch predict data X");
+			skel_batch(batched_x, x, plan.first_sample(b), batched_x.size_j(), batched_x.size_k(), batched_x.size_l());
 			Tensor4<T> &predicted = this->forward(batched_x);
 
 			// The last batch may overlap the previous one; the overlap is rewritten with identical values
@@ -324,204 +325,71 @@ public:
 		return result;
 	}
 
+	// Runs inference on a data set and gives the outputs of the last layer to `sink`: a function called on every part for its rows of each
+	// batch, with a Chunk4D<const T> whose origin_i() is the number of its first sample. Each sample is delivered once and nothing is gathered.
+	template<typename Sink>
+	void predict(const Dataset<T> &data, Sink &&sink SKEPU_CALL_SITE_PARAM)
+	{
+		SKEPU_TRACE_API("Model Predict");
+		this->init();
+		this->check_dataset_size(data.samples, "prediction");
+
+		Tensor4<T> batched_x(this->m_batch_size, std::get<1>(this->m_input_size), std::get<2>(this->m_input_size), std::get<3>(this->m_input_size), "Batch predict data X");
+		Tensor4<T> batched_y(this->m_batch_size, 1, 1, data.label_size, "Batch predict data Y");
+		const Batches batches = batches_of(data);
+
+		BatchPlan plan(data.samples, this->m_batch_size);
+		for (size_t b = 0; b < plan.total; ++b)
+		{
+			const size_t first = plan.first_sample(b), skip = plan.skip(b);
+			batches.load(first, batched_x, batched_y);
+			Tensor4<T> &predicted = this->forward(batched_x);
+
+			// the items of an overlapping last batch that an earlier batch delivered are left out
+			skepu::external_chunks("Deliver predictions", skepu::read(predicted), [&](Chunk4D<const T> chunk)
+			{
+				const size_t from = std::max(skip, chunk.origin_i()), to = chunk.origin_i() + chunk.size_i();
+				if (from >= to)
+					return;
+				const size_t row = chunk.size() / chunk.size_i();
+				sink(Chunk4D<const T>(chunk.data() + (from - chunk.origin_i()) * row, {{first + from, 0, 0, 0}}, {{to - from, chunk.size_j(), chunk.size_k(), chunk.size_l()}}));
+			});
+		}
+	}
+
 	// Mean loss and accuracy over a dataset; optionally fills a confusion matrix (actual x predicted).
 	// Every sample is counted exactly once.
+	template<typename C = int>
+	std::tuple<skepu::Scalar<float>, skepu::Scalar<float>>
+	evaluate(const Dataset<T> &test, skepu::Matrix<C> *confusion_matrix = nullptr SKEPU_CALL_SITE_PARAM)
+	{
+		SKEPU_TRACE_API("Model Evaluate");
+		return this->evaluate_batches(batches_of(test), confusion_matrix);
+	}
+
+	// The same for tensors (the first dimension is the sample). On MPI they are gathered to every process, once.
 	template<typename C = int>
 	std::tuple<skepu::Scalar<float>, skepu::Scalar<float>>
 	evaluate(Tensor4<T> &test_x, Tensor4<T> &test_y, skepu::Matrix<C> *confusion_matrix = nullptr SKEPU_CALL_SITE_PARAM)
 	{
 		SKEPU_TRACE_API("Model Evaluate");
-		this->init();
-		this->require_configured("evaluate");
-
-		if (test_x.size_i() == 0)
-			return { skepu::Scalar<float>(0.f), skepu::Scalar<float>(0.f) };
-		this->check_dataset_size(test_x.size_i(), "evaluation");
-
-		Tensor4<T> batched_test_x(
-			this->m_batch_size,
-			std::get<1>(this->m_input_size),
-			std::get<2>(this->m_input_size),
-			std::get<3>(this->m_input_size),
-			"Batch eval data X"
-		);
-		Tensor4<T> batched_test_y(this->m_batch_size, 1, 1, test_y.size_l(), "Batch eval data Y");
-
-		skepu::Vector<float> temp_loss(this->m_batch_size, "Loss temp");
-		skepu::Vector<int>   temp_acc(this->m_batch_size, "Accuracy temp");
-
-		// Exact sums over the samples: the last batch overlaps the previous one when the data size is not a
-		// multiple of the batch size, so its first (batch_size - remainder) items are left out of the reductions.
-		// Scalars (rather than plain numbers) keep track of the skeleton calls the results come from.
-		skepu::Scalar<float> sum_loss = 0, sum_correct = 0;
-		size_t counted_samples = 0;
-
-		BatchPlan plan(test_x.size_i(), this->m_batch_size);
-		for (size_t mini_batch = 0; mini_batch < plan.total; ++mini_batch)
-		{
-			SKEPU_TRACE_SCOPE("Batch");
-			this->load_batch(test_x, test_y, batched_test_x, batched_test_y, plan.first_sample(mini_batch));
-
-			auto &predicted = this->forward(batched_test_x);
-
-			skel_accuracy_batched_map.setLabel("Accuracy A");
-			skel_accuracy_batched_map(temp_acc, batched_test_y, predicted);
-			loss_function->compute_log_likelihoods(batched_test_y, predicted, temp_loss);
-
-			// Skip the items of an overlapping remainder batch that were already evaluated
-			const size_t skip = plan.skip(mini_batch);
-
-			if (skip == 0)
-			{
-				sum_loss += -skel_cross_entropy_batched_loss_reduce(temp_loss);
-				sum_correct += skel_accuracy_batched_reduce(temp_acc);
-			}
-			else
-			{
-				// Only the items not seen before: reduce a copy of the tail of the per-sample results
-				skepu::Vector<float> tail_loss(this->m_batch_size - skip, "Loss tail");
-				skepu::Vector<int>   tail_acc(this->m_batch_size - skip, "Accuracy tail");
-				skel_flatmap(tail_loss, temp_loss.begin() + skip);
-				skel_copy_int(tail_acc, temp_acc.begin() + skip);
-				sum_loss += -skel_cross_entropy_batched_loss_reduce(tail_loss);
-				sum_correct += skel_accuracy_batched_reduce(tail_acc);
-			}
-			counted_samples += this->m_batch_size - skip;
-
-			if (confusion_matrix)
-				this->accumulate_confusion(batched_test_y, predicted, skip, *confusion_matrix);
-		}
-
-		const float n = (float)std::max<size_t>(counted_samples, 1);
-		return { sum_loss / n, sum_correct / n };
+		return this->evaluate_batches(batches_of(test_x, test_y), confusion_matrix);
 	}
 
 	// Trains the model with mini-batch gradient descent. The last validation_split fraction of the data
 	// is held out for validation after every epoch (the data is used in order, it is not shuffled).
 	// `name` is currently unused.
-	void fit(Tensor4<T> &train_x, Tensor4<T> &train_y, int epochs, float learning_rate, float validation_split,  const std::string &/*name*/, bool print_progress=true SKEPU_CALL_SITE_PARAM)
+	void fit(const Dataset<T> &data, int epochs, float learning_rate, float validation_split, const std::string &/*name*/, bool print_progress=true SKEPU_CALL_SITE_PARAM)
 	{
 		SKEPU_TRACE_API("Model Fit");
-		this->require_configured("fit");
-		this->init();
+		this->fit_batches(batches_of(data), epochs, learning_rate, validation_split, print_progress);
+	}
 
-		// (Re-)initialize layer trainable parameters and optimizer state
-		this->init_parameters();
-		optimizer->reset();
-
-		const size_t valid_size = train_x.size_i() * validation_split;
-		const size_t train_size = train_x.size_i() - valid_size;
-		this->check_dataset_size(train_size, "training (after the validation split)");
-
-		Tensor4<T> train_split_x(
-			train_size,
-			std::get<1>(this->m_input_size),
-			std::get<2>(this->m_input_size),
-			std::get<3>(this->m_input_size),
-			"Split train data X"
-		);
-		Tensor4<T> train_split_y(train_size, 1, 1, train_y.size_l(), "Split train data Y");
-
-		// A validation split of 0 samples is allowed (validation is then skipped); containers must be non-empty
-		const size_t valid_alloc = std::max<size_t>(valid_size, 1);
-		Tensor4<T> valid_split_x(
-			valid_alloc,
-			std::get<1>(this->m_input_size),
-			std::get<2>(this->m_input_size),
-			std::get<3>(this->m_input_size),
-			"Split valid data X"
-		);
-		Tensor4<T> valid_split_y(valid_alloc, 1, 1, train_y.size_l(), "Split valid data Y");
-
-		skel_flatmap.setLabel("Copy Split training data X");
-		skel_flatmap(train_split_x, train_x.begin());
-		skel_flatmap.setLabel("Copy Split training data Y");
-		skel_flatmap(train_split_y, train_y.begin());
-
-		if (valid_size > 0)
-		{
-			skel_flatmap.setLabel("Copy split valid data X");
-			skel_flatmap(valid_split_x, train_x.begin() + train_size * sample_size(train_x));
-			skel_flatmap.setLabel("Copy split valid data Y");
-			skel_flatmap(valid_split_y, train_y.begin() + train_size * sample_size(train_y));
-		}
-
-
-		Tensor4<T> batched_train_x(
-			this->m_batch_size,
-			std::get<1>(this->m_input_size),
-			std::get<2>(this->m_input_size),
-			std::get<3>(this->m_input_size),
-			"Batch train data X"
-		);
-		Tensor4<T> batched_train_y(this->m_batch_size, 1, 1, train_y.size_l(), "Batch train data Y");
-
-		skepu::Vector<int> temp_acc(this->m_batch_size, "Accuracy temp");
-
-		// When the training size is not a multiple of the batch size, the last batch overlaps the
-		// previous one, so a few samples are trained on twice per epoch
-		BatchPlan plan(train_size, this->m_batch_size);
-
-		for (int epoch = 0; epoch < epochs; ++epoch)
-		{
-			SKEPU_TRACE_SCOPE("Epoch");
-			skepu::Scalar<float> total_train_loss = 0, total_train_accuracy = 0;
-
-			for (size_t mini_batch = 0; mini_batch < plan.total; ++mini_batch)
-			{
-				SKEPU_TRACE_SCOPE("Batch");
-				this->load_batch(train_split_x, train_split_y, batched_train_x, batched_train_y, plan.first_sample(mini_batch));
-
-				// Forward
-				auto &predicted = this->forward(batched_train_x, true);
-
-				Tensor4<T> grad = loss_function->compute_gradient(predicted, batched_train_y);
-				Tensor4<T> *gradient = &grad;
-
-				skepu::Scalar<float> accuracy = 0;
-				skel_accuracy_batched_map(temp_acc, batched_train_y, predicted);
-				accuracy += skel_accuracy_batched_reduce(temp_acc) / (float)this->m_batch_size;
-				skepu::Scalar<float> loss = loss_function->compute_loss(batched_train_y, predicted, this->m_batch_size);
-
-				total_train_loss += loss;
-				total_train_accuracy += accuracy;
-
-				if (print_progress)
-					skepu::io::cout
-						<< "Epoch " << epoch
-						<< " Train Batch " << mini_batch + 1
-						<< " - Loss: " << loss
-						<< " - Accuracy: " << accuracy << "\n";
-
-				// Backward, updating the parameters of each layer right after its backward pass
-				SKEPU_TRACE_REGION_BEGIN("Backward");
-				for (auto it = this->m_layers.rbegin(); it != this->m_layers.rend(); ++it)
-				{
-					auto &current_layer = **it;
-					Tensor4<T> *forward_inputs = ((it + 1) != this->m_layers.rend()) ? &(**(it + 1)).m_vals : &batched_train_x;
-
-					gradient = current_layer.backward(forward_inputs, gradient, &batched_train_y);
-					if (current_layer.is_trainable()) optimizer->step(current_layer, learning_rate);
-				}
-				SKEPU_TRACE_REGION_END();
-			}
-
-			// Validation needs at least one full batch; otherwise it is skipped (reported as 0)
-			std::tuple<skepu::Scalar<float>, skepu::Scalar<float>> score{0.f, 0.f};
-			if (valid_size >= this->m_batch_size)
-				score = this->evaluate(valid_split_x, valid_split_y);
-			else if (epoch == 0 && print_progress)
-				skepu::io::cout << "SkePU-DNN: validation set (" << valid_size << " samples) smaller than the batch size, skipping validation\n";
-
-			if (print_progress)
-				skepu::io::cout
-					<< "Epoch " << epoch
-					<< " Train Loss: " << total_train_loss / plan.total
-					<< " Train Acc: " << total_train_accuracy / plan.total
-					<< " Validation Loss: " << std::get<0>(score)
-					<< " Validation Acc: " << std::get<1>(score)
-					<< "\n";
-		}
+	// The same for tensors.
+	void fit(Tensor4<T> &train_x, Tensor4<T> &train_y, int epochs, float learning_rate, float validation_split, const std::string &/*name*/, bool print_progress=true SKEPU_CALL_SITE_PARAM)
+	{
+		SKEPU_TRACE_API("Model Fit");
+		this->fit_batches(batches_of(train_x, train_y), epochs, learning_rate, validation_split, print_progress);
 	}
 
 	std::string summary()
@@ -561,13 +429,198 @@ protected:
 	// Number of elements of one sample (item along the first dimension)
 	static size_t sample_size(const Tensor4<T> &t) { return t.size_j() * t.size_k() * t.size_l(); }
 
-	// Copies the batch starting at sample `first_sample` of (x, y) into the batch buffers
-	void load_batch(Tensor4<T> &x, Tensor4<T> &y, Tensor4<T> &batch_x, Tensor4<T> &batch_y, size_t first_sample)
+	// How batches are made. From a Dataset every part reads its own rows. From tensors a skeleton call reads them; on MPI they are
+	// gathered to every process, once while they do not change.
+	struct Batches
 	{
-		skel_flatmap.setLabel("Copy batch data X");
-		skel_flatmap(batch_x, x.begin() + first_sample * sample_size(x));
-		skel_flatmap.setLabel("Copy batch data Y");
-		skel_flatmap(batch_y, y.begin() + first_sample * sample_size(y));
+		size_t samples, label_size;
+		std::function<void(size_t first, Tensor4<T> &batch_x, Tensor4<T> &batch_y)> load;
+
+		Batches subset(size_t offset, size_t count) const
+		{
+			if (offset + count > this->samples)
+				SKEPU_ERROR("SkePU-DNN: the subset [" << offset << ", " << offset + count << ") is outside the data set of " << this->samples << " samples");
+			return Batches{count, this->label_size, [parent = this->load, offset](size_t first, Tensor4<T> &x, Tensor4<T> &y) { parent(offset + first, x, y); }};
+		}
+	};
+
+	static Batches batches_of(const Dataset<T> &data)
+	{
+		return Batches{data.samples, data.label_size, [data](size_t first, Tensor4<T> &batch_x, Tensor4<T> &batch_y)
+		{
+			skepu::external_chunks("Load batch", [&](Chunk4D<T> x, Chunk4D<T> y) { data.fill(first, x, y); }, skepu::write(batch_x, batch_y));
+		}};
+	}
+
+	static Batches batches_of(Tensor4<T> &x, Tensor4<T> &y)
+	{
+		if (x.size_i() != y.size_i())
+			SKEPU_ERROR("SkePU-DNN: " << x.size_i() << " samples of input and " << y.size_i() << " of labels");
+		return Batches{x.size_i(), y.size_l(), [&x, &y](size_t first, Tensor4<T> &batch_x, Tensor4<T> &batch_y)
+		{
+			skel_batch.setLabel("Copy batch data X");
+			skel_batch(batch_x, x, first, batch_x.size_j(), batch_x.size_k(), batch_x.size_l());
+			skel_batch.setLabel("Copy batch data Y");
+			skel_batch(batch_y, y, first, batch_y.size_j(), batch_y.size_k(), batch_y.size_l());
+		}};
+	}
+
+	template<typename C>
+	std::tuple<skepu::Scalar<float>, skepu::Scalar<float>>
+	evaluate_batches(const Batches &test, skepu::Matrix<C> *confusion_matrix)
+	{
+		this->init();
+		this->require_configured("evaluate");
+
+		if (test.samples == 0)
+			return { skepu::Scalar<float>(0.f), skepu::Scalar<float>(0.f) };
+		this->check_dataset_size(test.samples, "evaluation");
+
+		Tensor4<T> batched_test_x(
+			this->m_batch_size,
+			std::get<1>(this->m_input_size),
+			std::get<2>(this->m_input_size),
+			std::get<3>(this->m_input_size),
+			"Batch eval data X"
+		);
+		Tensor4<T> batched_test_y(this->m_batch_size, 1, 1, test.label_size, "Batch eval data Y");
+
+		skepu::Vector<float> temp_loss(this->m_batch_size, "Loss temp");
+		skepu::Vector<int>   temp_acc(this->m_batch_size, "Accuracy temp");
+
+		// Exact sums over the samples: the last batch overlaps the previous one when the data size is not a
+		// multiple of the batch size, so its first (batch_size - remainder) items are left out of the reductions.
+		// Scalars (rather than plain numbers) keep track of the skeleton calls the results come from.
+		skepu::Scalar<float> sum_loss = 0, sum_correct = 0;
+		size_t counted_samples = 0;
+
+		BatchPlan plan(test.samples, this->m_batch_size);
+		for (size_t mini_batch = 0; mini_batch < plan.total; ++mini_batch)
+		{
+			SKEPU_TRACE_SCOPE("Batch");
+			test.load(plan.first_sample(mini_batch), batched_test_x, batched_test_y);
+
+			auto &predicted = this->forward(batched_test_x);
+
+			skel_accuracy_batched_map.setLabel("Accuracy A");
+			skel_accuracy_batched_map(temp_acc, batched_test_y, predicted);
+			loss_function->compute_log_likelihoods(batched_test_y, predicted, temp_loss);
+
+			// Skip the items of an overlapping remainder batch that were already evaluated
+			const size_t skip = plan.skip(mini_batch);
+
+			if (skip > 0)
+			{
+				// Only the items not seen before count
+				skel_mask_before_float(temp_loss, temp_loss, skip);
+				skel_mask_before_int(temp_acc, temp_acc, skip);
+			}
+			sum_loss += -skel_cross_entropy_batched_loss_reduce(temp_loss);
+			sum_correct += skel_accuracy_batched_reduce(temp_acc);
+			counted_samples += this->m_batch_size - skip;
+
+			if (confusion_matrix)
+				this->accumulate_confusion(batched_test_y, predicted, skip, *confusion_matrix);
+		}
+
+		const float n = (float)std::max<size_t>(counted_samples, 1);
+		return { sum_loss / n, sum_correct / n };
+	}
+
+	void fit_batches(const Batches &data, int epochs, float learning_rate, float validation_split, bool print_progress)
+	{
+		this->require_configured("fit");
+		this->init();
+
+		// (Re-)initialize layer trainable parameters and optimizer state
+		this->init_parameters();
+		optimizer->reset();
+
+		const size_t valid_size = data.samples * validation_split;
+		const size_t train_size = data.samples - valid_size;
+		this->check_dataset_size(train_size, "training (after the validation split)");
+
+		// The training and validation samples are ranges of the data set: nothing is copied
+		const Batches train_split = data.subset(0, train_size), valid_split = data.subset(train_size, valid_size);
+
+		Tensor4<T> batched_train_x(
+			this->m_batch_size,
+			std::get<1>(this->m_input_size),
+			std::get<2>(this->m_input_size),
+			std::get<3>(this->m_input_size),
+			"Batch train data X"
+		);
+		Tensor4<T> batched_train_y(this->m_batch_size, 1, 1, data.label_size, "Batch train data Y");
+
+		skepu::Vector<int> temp_acc(this->m_batch_size, "Accuracy temp");
+
+		// When the training size is not a multiple of the batch size, the last batch overlaps the
+		// previous one, so a few samples are trained on twice per epoch
+		BatchPlan plan(train_size, this->m_batch_size);
+
+		for (int epoch = 0; epoch < epochs; ++epoch)
+		{
+			SKEPU_TRACE_SCOPE("Epoch");
+			skepu::Scalar<float> total_train_loss = 0, total_train_accuracy = 0;
+
+			for (size_t mini_batch = 0; mini_batch < plan.total; ++mini_batch)
+			{
+				SKEPU_TRACE_SCOPE("Batch");
+				train_split.load(plan.first_sample(mini_batch), batched_train_x, batched_train_y);
+
+				// Forward
+				auto &predicted = this->forward(batched_train_x, true);
+
+				Tensor4<T> grad = loss_function->compute_gradient(predicted, batched_train_y);
+				Tensor4<T> *gradient = &grad;
+
+				skepu::Scalar<float> accuracy = 0;
+				skel_accuracy_batched_map(temp_acc, batched_train_y, predicted);
+				accuracy += skel_accuracy_batched_reduce(temp_acc) / (float)this->m_batch_size;
+				skepu::Scalar<float> loss = loss_function->compute_loss(batched_train_y, predicted, this->m_batch_size);
+
+				total_train_loss += loss;
+				total_train_accuracy += accuracy;
+
+				if (print_progress)
+					skepu::io::cout
+						<< "Epoch " << epoch
+						<< " Train Batch " << mini_batch + 1
+						<< " - Loss: " << loss
+						<< " - Accuracy: " << accuracy << "\n";
+
+				// Backward, updating the parameters of each layer right after its backward pass
+				SKEPU_TRACE_REGION_BEGIN("Backward");
+				for (auto it = this->m_layers.rbegin(); it != this->m_layers.rend(); ++it)
+				{
+					auto &current_layer = **it;
+					Tensor4<T> *forward_inputs = ((it + 1) != this->m_layers.rend()) ? &(**(it + 1)).m_vals : &batched_train_x;
+
+					gradient = current_layer.backward(forward_inputs, gradient, &batched_train_y);
+					if (current_layer.is_trainable()) optimizer->step(current_layer, learning_rate);
+				}
+				SKEPU_TRACE_REGION_END();
+			}
+
+			// Validation needs at least one full batch; otherwise it is skipped (reported as 0)
+			std::tuple<skepu::Scalar<float>, skepu::Scalar<float>> score{0.f, 0.f};
+			if (valid_size >= this->m_batch_size)
+				{
+					SKEPU_TRACE_API_NO_SITE("Model Evaluate");
+					score = this->template evaluate_batches<int>(valid_split, nullptr);
+				}
+			else if (epoch == 0 && print_progress)
+				skepu::io::cout << "SkePU-DNN: validation set (" << valid_size << " samples) smaller than the batch size, skipping validation\n";
+
+			if (print_progress)
+				skepu::io::cout
+					<< "Epoch " << epoch
+					<< " Train Loss: " << total_train_loss / plan.total
+					<< " Train Acc: " << total_train_accuracy / plan.total
+					<< " Validation Loss: " << std::get<0>(score)
+					<< " Validation Acc: " << std::get<1>(score)
+					<< "\n";
+		}
 	}
 
 	void check_dataset_size(size_t samples, const char *what)
