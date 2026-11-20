@@ -263,6 +263,34 @@ namespace skepu
 				return std::make_tuple(&c, memP);
 			}
 			
+			template<typename T>
+			inline std::tuple<Vector<T> *, DeviceMemPointer_CL<T> *>
+			randomAccessArg(const Vector<T> &c, Device_CL *device, bool read)
+			{
+				return randomAccessArg(const_cast<Vector<T> &>(c), device, read);
+			}
+			
+			template<typename T>
+			inline std::tuple<Matrix<T> *, DeviceMemPointer_CL<T> *>
+			randomAccessArg(const Matrix<T> &c, Device_CL *device, bool read)
+			{
+				return randomAccessArg(const_cast<Matrix<T> &>(c), device, read);
+			}
+			
+			template<typename T>
+			inline std::tuple<Tensor3<T> *, DeviceMemPointer_CL<T> *>
+			randomAccessArg(const Tensor3<T> &c, Device_CL *device, bool read)
+			{
+				return randomAccessArg(const_cast<Tensor3<T> &>(c), device, read);
+			}
+			
+			template<typename T>
+			inline std::tuple<Tensor4<T> *, DeviceMemPointer_CL<T> *>
+			randomAccessArg(const Tensor4<T> &c, Device_CL *device, bool read)
+			{
+				return randomAccessArg(const_cast<Tensor4<T> &>(c), device, read);
+			}
+			
 			// What a kernel needs of a slice argument besides its data: the dimensions of a slice (the data of slice r is at r times their product)
 			struct SliceShape_CL
 			{
@@ -280,11 +308,18 @@ namespace skepu
 				return SliceShape_CL{shape[0], shape[1], shape[2], c.indexOrigin() * (lead[0] > 1 ? lead[1] : 1) * (lead[0] > 2 ? lead[2] : 1), 1, lead[0], lead[1], lead[2]};
 			}
 
+			// A const container is passed as it is: its device copies are mutable state
+			template<typename C>
+			inline typename std::remove_const<C>::type *mutable_ptr(C &c)
+			{
+				return const_cast<typename std::remove_const<C>::type *>(&c);
+			}
+
 			// The memory of a proxy argument on the device, with the container for a proxy as it is, with the shape of a slice for a slice
 			template<typename Container, typename MemP, typename Tag>
 			inline auto kernelProxyArg(Container &c, MemP memp, Tag)
 			{
-				return std::make_tuple(&c, memp);
+				return std::make_tuple(const_cast<typename std::remove_const<Container>::type *>(&c), memp);
 			}
 
 			template<typename Container, typename MemP>

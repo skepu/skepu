@@ -52,6 +52,7 @@ namespace skepu
 			template<typename OutIterator, typename InIterator>
 			void apply(size_t size, OutIterator res, InIterator arg)
 			{
+				static_assert(!std::is_const_v<std::remove_reference_t<decltype(*res)>>, "Scan: an output container cannot be const");
 				T running = this->m_initial;
 				
 				if (size != res.size() || size != arg.size())
@@ -94,8 +95,15 @@ namespace skepu
 			template<template<class> class Container, typename In>
 			Container<T> &operator()(Container<T>& res, In&& arg)
 			{
+				static_assert(is_data_argument<In>::value, "Scan: the second argument of the call is not a container");
 				this->apply(res.size(), res.begin(), arg.begin());
 				return res;
+			}
+			
+			template<typename Out, typename In, SKEPU_REQUIRES(std::is_const_v<std::remove_reference_t<Out>> && is_skepu_container<Out>::value)>
+			void operator()(Out &&, In &&)
+			{
+				static_assert(sizeof(Out) == 0, "Scan: an output container cannot be const");
 			}
 			
 		};

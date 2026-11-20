@@ -15,6 +15,11 @@ std::vector<InlineInstance> InlineInstances;
 	exit(1);
 }
 
+void SkePUWarning(std::string location, std::string msg)
+{
+	llvm::errs() << location << ": warning: " << msg << "\n";
+}
+
 // ------------------------------
 // AST visitor
 // ------------------------------
@@ -340,6 +345,7 @@ UserType *HandleUserType(const clang::CXXRecordDecl *t)
 		|| name == "Pool1D" || name == "Pool2D" || name == "Pool3D" || name == "Pool4D"
 		|| name == "Vec" || name == "Mat" || name == "Ten3" || name == "Ten4" || name == "MatRow" || name == "MatCol"
 		|| name == "Slice1D" || name == "Slice2D" || name == "Slice3D"
+		|| name == "Random"
 		|| name == "complex")
 		return nullptr;
 

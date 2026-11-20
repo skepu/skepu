@@ -78,6 +78,29 @@ namespace skepu
 	using is_skepu_container_proxy = std::disjunction<is_skepu_vector_proxy<T>, is_skepu_matrix_proxy<T>, is_skepu_tensor3_proxy<T>, is_skepu_tensor4_proxy<T>,
 		is_skepu_slice_proxy<T>>;
 
+	// What a skeleton call can take as a data argument: a container, or an iterator of one
+	template<typename T, typename = void>
+	struct is_iterator_argument: std::false_type {};
+
+	template<typename T>
+	struct is_iterator_argument<T, std::void_t<decltype(std::declval<remove_cvref_t<T> &>().getParent())>>: std::true_type {};
+
+	template<typename T>
+	using is_data_argument = std::disjunction<is_skepu_container<remove_cvref_t<T>>, is_iterator_argument<T>>;
+
+	// The element type of a data argument converts to To: only a container has its element type known in the call
+	template<typename Arg, typename To, typename = void>
+	struct data_converts_to: std::true_type {};
+
+	template<typename Arg, typename To>
+	struct data_converts_to<Arg, To, std::enable_if_t<is_skepu_container<remove_cvref_t<Arg>>::value>>: std::is_convertible<typename remove_cvref_t<Arg>::value_type, To> {};
+
+	template<typename From, typename Arg, typename = void>
+	struct converts_to_data: std::true_type {};
+
+	template<typename From, typename Arg>
+	struct converts_to_data<From, Arg, std::enable_if_t<is_skepu_container<remove_cvref_t<Arg>>::value>>: std::is_convertible<From, typename remove_cvref_t<Arg>::value_type> {};
+
 	template<typename T, typename Ret>
 	struct is_skepu_iterator: bool_constant<
 		std::is_same<T, typename Vector<Ret>::iterator>::value ||
@@ -211,12 +234,35 @@ namespace skepu
 			SKEPU_REQUIRES(is_skepu_index<Index>::value)>
 		static Ret forward(const Func &func, [[maybe_unused]] Index i, [[maybe_unused]] Rnd &&r, CallArgs&&... args)
 		{
-			if constexpr (indexed && randomized)
+			// Copy for the element, then move on by its N draws
+			if constexpr (randomized && random_by_value_in<typename function_traits<Func>::parameters>::value)
+			{
+				if constexpr (indexed)
+				{
+					Ret result = func(i, r, std::forward<CallArgs>(args)...);
+					r.skip();
+					return result;
+				}
+				else
+				{
+					Ret result = func(r, std::forward<CallArgs>(args)...);
+					r.skip();
+					return result;
+				}
+			}
+			// [deprecated-random-reference]
+			else if constexpr (indexed && randomized)
+			{
+				deprecated_random::warn<Func>();
 				return func(i, std::forward<Rnd>(r), std::forward<CallArgs>(args)...);
+			}
 			else if constexpr (indexed)
 				return func(i, std::forward<CallArgs>(args)...);
 			else if constexpr (randomized)
+			{
+				deprecated_random::warn<Func>();
 				return func(std::forward<Rnd>(r), std::forward<CallArgs>(args)...);
+			}
 			else
 				return func(std::forward<CallArgs>(args)...);
 		}

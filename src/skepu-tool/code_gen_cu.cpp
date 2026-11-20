@@ -120,7 +120,10 @@ void handleRandomParam_CU(
 	{
 		if (!first) { SSMapFuncArgs << ", "; }
 		first = false;
-		SSMapFuncArgs << param->name << "[skepu_global_prng_id]";
+		if (param->isReferenceType) // [deprecated-random-reference]
+			SSMapFuncArgs << param->name << "[skepu_global_prng_id]";
+		else
+			SSMapFuncArgs << "skepu::next_stream(" << param->name << "[skepu_global_prng_id])";
 		SSKernelParamList << "skepu::Random<" << param->randomCount << ">* " << param->name << ", ";
 	}
 	else

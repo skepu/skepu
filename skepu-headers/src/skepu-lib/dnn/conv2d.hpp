@@ -6,9 +6,9 @@
 
 float convolutional_2d_uf(
 	skepu::Index4D index,
-	skepu::Region4D<float> SKEPU_DNN_CONST in,
-	skepu::Ten4<float> SKEPU_DNN_CONST weights,
-	skepu::Vec<float> SKEPU_DNN_CONST bias
+	const skepu::Region4D<float> in,
+	const skepu::Ten4<float> weights,
+	const skepu::Vec<float> bias
 )
 {
 	float res = bias(index.l);
@@ -26,7 +26,7 @@ float convolutional_2d_uf(
 float conv_2d_backward_uf(
 	skepu::Index4D index,
 	skepu::Region4D<float> gradient,
-	skepu::Ten4<float> SKEPU_DNN_CONST weights)
+	const skepu::Ten4<float> weights)
 {
 		float res = 0;
 		for (int i = -gradient.oj; i <= gradient.oj; ++i)

@@ -42,13 +42,8 @@ namespace skepu
 	{
 		using ContainerType = Vector<T>;
 
-		Vec(T *dataptr, size_t sizearg): data{dataptr}, size{sizearg} {}
+		Vec(const T *dataptr, size_t sizearg): data{dataptr}, size{sizearg} {}
 		Vec(): data{nullptr}, size{0} {} // empty proxy constructor
-
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
-		T &operator[](size_t index)       { return this->data[index]; }
 
 #ifdef SKEPU_CUDA
 		__host__ __device__
@@ -58,14 +53,9 @@ namespace skepu
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
-		T &operator()(size_t index)       { return this->data[index]; }
-
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
 		T  operator()(size_t index) const { return this->data[index]; }
 
-		T *data;
+		const T *data;
 		size_t size;
 	};
 
@@ -225,12 +215,12 @@ namespace skepu
 
 
 		template<typename Ignore>
-		Vec<T> hostProxy(ProxyTag::Default, Ignore)
+		Vec<T> hostProxy(ProxyTag::Default, Ignore) const
 		{
 			return {this->m_data, this->m_size};
 		}
 
-		Vec<T> hostProxy() { return this->hostProxy(ProxyTag::Default{}, 0); }
+		Vec<T> hostProxy() const { return this->hostProxy(ProxyTag::Default{}, 0); }
 
 		Vector<T>& operator=(const Vector<T>&);
 		Vector<T>& operator=(Vector<T>&& other); // takes the memory (and the identity in a trace) of the other vector, which gets ours: std::swap does not copy
@@ -247,6 +237,8 @@ namespace skepu
 
 		const_iterator begin() const;
 		const_iterator end() const;
+		const_iterator cbegin() const { return this->begin(); }
+		const_iterator cend() const { return this->end(); }
 		const_strided_iterator stridedBegin(size_t n, int dir) const;
 
 		// Capacity
@@ -306,16 +298,16 @@ namespace skepu
 #endif
 
 #ifdef SKEPU_OPENCL
-		device_const_pointer_type_cl updateDevice_CL(const T* start, size_type numElements, backend::Device_CL* device, bool copy) const;
+		device_pointer_type_cl updateDevice_CL(const T* start, size_type numElements, backend::Device_CL* device, bool copy) const;
 		device_pointer_type_cl updateDevice_CL(T* start, size_type numElements, backend::Device_CL* device, bool copy);
-		void flush_CL(FlushMode mode);
+		void flush_CL(FlushMode mode) const;
 		bool isVectorOnDevice_CL(backend::Device_CL* device, bool multi=false) const;
 #endif
 
 #ifdef SKEPU_CUDA
 		void copyDataToAnInvalidDeviceCopy(backend::DeviceMemPointer_CU<T> *copy, size_t deviceID, size_t streamID = 0) const;
 		device_pointer_type_cu updateDevice_CU(T* start, size_type numElements, size_t deviceID, AccessMode accessMode, bool markOnlyLocalCopiesInvalid = false, size_t streamID = 0) const;
-		void flush_CU(FlushMode mode);
+		void flush_CU(FlushMode mode) const;
 		bool isVectorOnDevice_CU(size_t deviceID) const;
 		bool isModified_CU(size_t deviceID) const;
 
@@ -332,7 +324,7 @@ namespace skepu
 		}
 #endif
 
-		void flush(FlushMode mode = FlushMode::Default);
+		void flush(FlushMode mode = FlushMode::Default) const;
 
 		// Does not care about device data, use with care
 		T& operator()(const size_type index) { return m_data[index]; }
@@ -344,7 +336,7 @@ namespace skepu
 		void updateHost(bool = true) const;
 		bool isHostValid() const;
 		void invalidateDeviceData(bool = true) const;
-		void updateHostAndInvalidateDevice();
+		void updateHostAndInvalidateDevice() const;
 		void releaseDeviceAllocations();
 		void updateHostAndReleaseDeviceAllocations();
 
@@ -435,17 +427,17 @@ namespace skepu
 
 		parent_type& getParent() const;
 		iterator& begin(); // returns itself
-		typename Vector<T>::strided_iterator stridedBegin(size_t n, int dir);
-		size_t size(); // returns number of elements "left" in parent container from this index
+		StridedVectorIterator<T> stridedBegin(size_t n, int dir);
+		size_t size() const; // returns number of elements "left" in parent container from this index
 
 		T* getAddress() const;
 		T* data();
 
 		template<typename Ignore>
-		Vec<T> hostProxy(ProxyTag::Default, Ignore)
+		Vec<T> hostProxy(ProxyTag::Default, Ignore) const
 		{ return {this->m_std_iterator, this->size()}; }
 
-		Vec<T> hostProxy() { return this->hostProxy(ProxyTag::Default{}); }
+		Vec<T> hostProxy() const { return this->hostProxy(ProxyTag::Default{}); }
 
 		// Does not care about device data, use with care...sometimes pass negative indices...
 		T& operator()(const ssize_t index = 0);

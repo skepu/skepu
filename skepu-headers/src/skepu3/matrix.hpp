@@ -34,23 +34,15 @@ namespace skepu
 	{
 		using ContainerType = Matrix<T>;
 
-		T *data;
+		const T *data;
 		size_t rows;
 		size_t cols;
 
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
-		T &operator[](size_t index)       { return this->data[index]; }
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
 		T  operator[](size_t index) const { return this->data[index]; }
 
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
-		T &operator()(size_t i, size_t j)       { return this->data[i * this->cols + j]; }
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
@@ -76,22 +68,14 @@ namespace skepu
 	{
 		using ContainerType = Matrix<T>;
 
-		T *data;
+		const T *data;
 		size_t cols;
 
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
-		T &operator[](size_t index)       { return this->data[index]; }
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
 		T  operator[](size_t index) const { return this->data[index]; }
 
-		#ifdef SKEPU_CUDA
-				__host__ __device__
-		#endif
-				T &operator()(size_t index)       { return this->data[index]; }
 		#ifdef SKEPU_CUDA
 				__host__ __device__
 		#endif
@@ -114,22 +98,14 @@ namespace skepu
 	{
 		using ContainerType = Matrix<T>;
 
-		T *data;
+		const T *data;
 		size_t rows, cols;
 
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
-		T &operator[](size_t index)       { return this->data[index * this->cols]; }
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
 		T  operator[](size_t index) const { return this->data[index * this->cols]; }
 
-		#ifdef SKEPU_CUDA
-				__host__ __device__
-		#endif
-				T &operator()(size_t index)       { return this->data[index * this->cols]; }
 		#ifdef SKEPU_CUDA
 				__host__ __device__
 		#endif
@@ -376,7 +352,7 @@ namespace skepu
 		}
 
 		template<typename Ignore>
-		Mat<T> hostProxy(ProxyTag::Default, Ignore)
+		Mat<T> hostProxy(ProxyTag::Default, Ignore) const
 		{
 			Mat<T> proxy;
 			proxy.data = this->m_data;
@@ -385,7 +361,7 @@ namespace skepu
 			return proxy;
 		}
 
-		Mat<T> hostProxy()
+		Mat<T> hostProxy() const
 		{
 			return this->hostProxy(ProxyTag::Default{}, 0);
 		}
@@ -393,7 +369,7 @@ namespace skepu
 		// Matrix row
 
 		// r is the row in the whole container: a part of a distributed container has an index origin, see setIndexOrigin
-		MatRow<T> hostProxy(ProxyTag::MatRow, size_t r)
+		MatRow<T> hostProxy(ProxyTag::MatRow, size_t r) const
 		{
 			MatRow<T> proxy;
 			proxy.data = this->m_data + (r - this->m_index_origin) * this->m_cols;
@@ -401,24 +377,24 @@ namespace skepu
 			return proxy;
 		}
 
-		MatRow<T> hostProxy(ProxyTag::MatRow, Index1D row)
+		MatRow<T> hostProxy(ProxyTag::MatRow, Index1D row) const
 		{
 			return this->hostProxy(ProxyTag::MatRow{}, row.i);
 		}
 
-		MatRow<T> hostProxy(ProxyTag::MatRow, Index2D coord)
+		MatRow<T> hostProxy(ProxyTag::MatRow, Index2D coord) const
 		{
 			return this->hostProxy(ProxyTag::MatRow{}, coord.row);
 		}
 
 		// A row as a slice along the leading axis (see Slice1D in common.hpp), by an index (its first component) or by a reduction index
-		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r)
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r) const
 		{
 			return { this->m_data + r.r * this->m_cols, this->m_cols }; // a reduction index is local: the slice r of this part
 		}
 
 		template<typename Index>
-		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index)
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index) const
 		{
 			return this->hostProxy(ProxyTag::Slice1D{}, ReductionIndex{slice_position<1>(index, 0, 0) - this->m_index_origin});
 		}
@@ -432,7 +408,7 @@ namespace skepu
 
 		// Matrix column
 
-		MatCol<T> hostProxy(ProxyTag::MatCol, size_t c)
+		MatCol<T> hostProxy(ProxyTag::MatCol, size_t c) const
 		{
 			MatCol<T> proxy;
 			proxy.data = this->m_data + c;
@@ -441,12 +417,12 @@ namespace skepu
 			return proxy;
 		}
 
-		MatCol<T> hostProxy(ProxyTag::MatCol, Index1D col)
+		MatCol<T> hostProxy(ProxyTag::MatCol, Index1D col) const
 		{
 			return this->hostProxy(ProxyTag::MatCol{}, col.i);
 		}
 
-		MatCol<T> hostProxy(ProxyTag::MatCol, Index2D coord)
+		MatCol<T> hostProxy(ProxyTag::MatCol, Index2D coord) const
 		{
 			return this->hostProxy(ProxyTag::MatCol{}, coord.col);
 		}
@@ -534,14 +510,16 @@ namespace skepu
 
 		// These do nothing special for now
 		iterator stridedBegin(size_t, int) { return this->begin(); };
-		const_iterator begin(size_t, int) const { return this->begin(); };
+		const_iterator stridedBegin(size_t, int) const { return this->begin(); };
 
 		iterator end();
 		const_iterator end() const;
+		const_iterator cbegin() const { return this->begin(); }
+		const_iterator cend() const { return this->end(); }
 		iterator end(size_t row);
 		const_iterator end(size_t row) const;
 
-		void flush(FlushMode mode = FlushMode::Default);
+		void flush(FlushMode mode = FlushMode::Default) const;
 
 		// Element access
 #ifdef SKEPU_PRECOMPILED
@@ -566,16 +544,16 @@ namespace skepu
 		device_pointer_type_cl updateDevice_CL(T* start, size_type rows, size_type cols, backend::Device_CL* device, bool copy);
 		device_pointer_type_cl updateDevice_CL(T* start, size_type cols, backend::Device_CL* device, bool copy);
 
-		device_const_pointer_type_cl updateDevice_CL(const T* start, size_type rows, size_type cols, backend::Device_CL* device, bool copy) const;
-		device_const_pointer_type_cl updateDevice_CL(const T* start, size_type cols, backend::Device_CL* device, bool copy) const;
-		void flush_CL(FlushMode mode);
+		device_pointer_type_cl updateDevice_CL(const T* start, size_type rows, size_type cols, backend::Device_CL* device, bool copy) const;
+		device_pointer_type_cl updateDevice_CL(const T* start, size_type cols, backend::Device_CL* device, bool copy) const;
+		void flush_CL(FlushMode mode) const;
 	#endif
 
 	#ifdef SKEPU_CUDA
 		void copyDataToAnInvalidDeviceCopy(backend::DeviceMemPointer_CU<T> *copy, size_t deviceID, size_t streamID = 0) const;
 		device_pointer_type_cu updateDevice_CU(T* start, size_type rows, size_type cols, size_t deviceID, size_t streamID, AccessMode accessMode, bool usePitch, bool markOnlyLocalCopiesInvalid=false) const;
 		device_pointer_type_cu updateDevice_CU(T* start, size_type cols, size_t deviceID, AccessMode accessMode, bool markOnlyLocalCopiesInvalid=false, size_t streamID = 0) const;
-		void flush_CU(FlushMode mode);
+		void flush_CU(FlushMode mode) const;
 
 		bool isMatrixOnDevice_CU(size_t deviceID) const;
 		bool isModified_CU(size_t deviceID) const;
@@ -714,7 +692,7 @@ namespace skepu
 		void updateHost(bool = true) const;
 		bool isHostValid() const;
 		void invalidateDeviceData(bool = true) const;
-		void updateHostAndInvalidateDevice();
+		void updateHostAndInvalidateDevice() const;
 		void releaseDeviceAllocations();
 		void updateHostAndReleaseDeviceAllocations();
 
@@ -804,7 +782,7 @@ namespace skepu
 		//Does not care about device data, use with care
 		T& operator()(const ssize_t index=0);
 
-		Mat<T> hostProxy()
+		Mat<T> hostProxy() const
 		{
 			Mat<T> proxy;
 			proxy.data = this->m_parent->m_data;

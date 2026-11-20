@@ -246,7 +246,7 @@ namespace skepu
 	template<typename T>
 	struct SparseMat
 	{
-		T *data;
+		const T *data;
 		const SparseIndex *row_offsets;
 		const SparseIndex *col_indices;
 		size_t rows;
@@ -276,10 +276,11 @@ namespace skepu
 
 		// Makes the matrix have the pattern `target` for a while: the entries of `target` that are at `positions` in the pattern of this matrix
 		// get their values (the others get `missing`). The returned function restores the matrix.
-		virtual std::function<void()> align_to(const SparsePatternPtr &target, const std::vector<SparseIndex> &positions, double missing) = 0;
+		virtual std::function<void()> align_to(const SparsePatternPtr &target, const std::vector<SparseIndex> &positions, double missing) const = 0;
 
 	protected:
-		SparsePatternPtr m_pattern;
+		// The pattern is a representation, not the value of the matrix: a call aligns a const input to its pattern for a while (see align_to)
+		mutable SparsePatternPtr m_pattern;
 	};
 
 	template<typename T>
@@ -305,6 +306,7 @@ namespace skepu
 	{
 	public:
 		typedef SparseMatrixIterator<T> iterator;
+		typedef SparseMatrixIterator<const T> const_iterator;
 		typedef SparseMat<T> proxy_type;
 		typedef T value_type;
 		typedef ptrdiff_t difference_type;
@@ -527,15 +529,18 @@ namespace skepu
 		void updateHostAndInvalidateDevice() { this->m_values.updateHostAndInvalidateDevice(); }
 
 		iterator begin();
+		const_iterator begin() const;
+		const_iterator cbegin() const { return this->begin(); }
 		iterator stridedBegin(size_t, int) { return this->begin(); }
+		const_iterator stridedBegin(size_t, int) const { return this->begin(); }
 
 		template<typename Ignore>
-		SparseMat<T> hostProxy(ProxyTag::Default, Ignore)
+		SparseMat<T> hostProxy(ProxyTag::Default, Ignore) const
 		{
 			return this->hostProxy();
 		}
 
-		SparseMat<T> hostProxy()
+		SparseMat<T> hostProxy() const
 		{
 			SparseMat<T> proxy;
 			proxy.data = this->m_values.getAddress();
@@ -555,7 +560,7 @@ namespace skepu
 			this->m_values = make_values(pattern->nnz());
 		}
 
-		std::function<void()> align_to(const SparsePatternPtr &target, const std::vector<SparseIndex> &positions, double missing) override
+		std::function<void()> align_to(const SparsePatternPtr &target, const std::vector<SparseIndex> &positions, double missing) const override
 		{
 			this->m_values.updateHost();
 			Vector<T> aligned = make_values(target->nnz());
@@ -598,7 +603,8 @@ namespace skepu
 	{
 	public:
 		typedef SparseMatrixIterator<T> iterator;
-		typedef SparseMatrix<T> parent_type;
+		typedef typename std::conditional<std::is_const<T>::value,
+			const SparseMatrix<typename std::remove_const<T>::type>, SparseMatrix<T>>::type parent_type;
 
 		SparseMatrixIterator(parent_type *parent, size_t position)
 		: m_parent(parent), m_position(position), m_values(parent->values().getAddress()),
@@ -687,6 +693,12 @@ namespace skepu
 		return iterator(this, 0);
 	}
 
+	template<typename T>
+	typename SparseMatrix<T>::const_iterator SparseMatrix<T>::begin() const
+	{
+		return const_iterator(this, 0);
+	}
+
 
 	/*!
 	 *  The state of the sparse arguments of a skeleton call: the inputs that have another pattern than the output are aligned to it for
@@ -711,12 +723,16 @@ namespace skepu
 	namespace sparse_detail
 	{
 		template<size_t OutArity, size_t InArity, typename Arg>
-		void collect(size_t k, Arg &&arg, std::vector<SparseMatrixBase *> &inputs, std::vector<SparseMatrixBase *> &outputs)
+		void collect(size_t k, Arg &&arg, std::vector<const SparseMatrixBase *> &inputs, std::vector<SparseMatrixBase *> &outputs)
 		{
 			if constexpr (is_sparse_matrix<typename std::decay<Arg>::type>::value)
 			{
 				if (k < OutArity)
-					outputs.push_back(&arg);
+				{
+					// a const output is refused by the skeleton
+					if constexpr (!std::is_const_v<std::remove_reference_t<Arg>>)
+						outputs.push_back(&arg);
+				}
 				else if (k < OutArity + InArity)
 					inputs.push_back(&arg);
 			}
@@ -734,13 +750,14 @@ namespace skepu
 		SparseCallGuard guard;
 		if constexpr ((is_sparse_matrix<typename std::decay<CallArgs>::type>::value || ...))
 		{
-			std::vector<SparseMatrixBase *> inputs, outputs;
+			std::vector<const SparseMatrixBase *> inputs;
+			std::vector<SparseMatrixBase *> outputs;
 			size_t k = 0;
 			(sparse_detail::collect<OutArity, InArity>(k++, args, inputs, outputs), ...);
 			if (inputs.empty() && outputs.empty())
 				return guard; // the sparse arguments are only read through their proxies
 
-			for (SparseMatrixBase *in : inputs)
+			for (const SparseMatrixBase *in : inputs)
 				if (!in->has_pattern())
 					SKEPU_ERROR("A sparse input of a skeleton call has no pattern");
 
@@ -748,7 +765,7 @@ namespace skepu
 			SparsePatternPtr target;
 			std::shared_ptr<const SparseCombination> combination;
 			bool differ = false;
-			for (SparseMatrixBase *in : inputs)
+			for (const SparseMatrixBase *in : inputs)
 				if (!in->pattern()->equals(*inputs[0]->pattern()))
 					differ = true;
 
@@ -765,7 +782,7 @@ namespace skepu
 				else
 				{
 					std::vector<SparsePatternPtr> patterns;
-					for (SparseMatrixBase *in : inputs)
+					for (const SparseMatrixBase *in : inputs)
 						patterns.push_back(in->pattern());
 					combination = sparse_combine(policy, patterns);
 					target = combination->pattern;

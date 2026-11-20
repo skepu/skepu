@@ -105,7 +105,7 @@ template <typename T> T sum_uf(T a, T b) { return a + b; }
 float init_zero_uf() { return 0; }
 
 template <typename T>
-T init_random_uniform_uf(skepu::Random<1> &rand, T min, T max)
+T init_random_uniform_uf(skepu::Random<1> rand, T min, T max)
 {
 	T val = rand.getNormalized() * (max - min) + min;
 	return val;

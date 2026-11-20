@@ -98,6 +98,7 @@ const std::string SkePU_UF_Prefix {"skepu_userfunction_"};
 extern size_t GlobalSkeletonIndex;
 
 [[noreturn]] void SkePUAbort(std::string msg);
+void SkePUWarning(std::string location, std::string msg);
 llvm::raw_ostream& SkePULog();
 
 inline void replaceTextInString(std::string& text, const std::string &find, const std::string &replace)

@@ -407,7 +407,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
 *  First it updates the matrix from all its device allocations, then it releases all allocations.
 */
 template <typename T>
-void Matrix<T>::flush_CU(FlushMode mode)
+void Matrix<T>::flush_CU(FlushMode mode) const
 {
    SKEPU_DEBUG_TEXT_LEVEL3("Matrix flush CUDA\n")
    this->updateHost_CU();

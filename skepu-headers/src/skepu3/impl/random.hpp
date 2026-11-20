@@ -12,6 +12,56 @@ namespace skepu
 	#define SKEPU_RND_INC 11
 	#define SKEPU_RND_NORMAL_DIV (1LL << 31)
 
+	// A draw is an affine map of the state modulo 2^48: any number of draws is its power, by repeated squaring
+	namespace prng_detail
+	{
+		struct AffineMap
+		{
+			uint64_t a, c;
+		};
+
+		constexpr AffineMap draw_map()
+		{
+			AffineMap map{1, 0};
+			for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
+				map = AffineMap{(map.a * SKEPU_RND_BASE) & SKEPU_RND_MOD, (map.c * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD};
+			return map;
+		}
+
+		constexpr AffineMap draws_map(size_t steps)
+		{
+			AffineMap base = draw_map(), total{1, 0};
+			for (size_t remaining = steps; remaining > 0; remaining >>= 1)
+			{
+				if (remaining & 1)
+					total = AffineMap{(base.a * total.a) & SKEPU_RND_MOD, (base.a * total.c + base.c) & SKEPU_RND_MOD};
+				base = AffineMap{(base.a * base.a) & SKEPU_RND_MOD, (base.a * base.c + base.c) & SKEPU_RND_MOD};
+			}
+			return total;
+		}
+
+		constexpr uint64_t advance(uint64_t state, AffineMap map)
+		{
+			return (map.a * state + map.c) & SKEPU_RND_MOD;
+		}
+	}
+
+	// [deprecated-random-reference] Tags the code that exists for the deprecated form skepu::Random<N> &, to be removed with it.
+	// SKEPU_ALLOW_RANDOM_REFERENCE turns the warning off.
+	namespace deprecated_random
+	{
+#ifndef SKEPU_ALLOW_RANDOM_REFERENCE
+		template<typename Func>
+		struct [[deprecated("a user function with a skepu::Random<N> & parameter is deprecated: take the stream by value, skepu::Random<N>")]] reference_parameter {};
+
+		template<typename Func>
+		constexpr void warn() { [[maybe_unused]] reference_parameter<Func> deprecated; }
+#else
+		template<typename Func>
+		constexpr void warn() {}
+#endif
+	}
+
 	struct RandomForCL
 	{
 		uint64_t m_state;
@@ -88,12 +138,41 @@ namespace skepu
 		Random()
 		: RandomImpl{}
 		{}
+
+		// Moves on by the N draws of an element, however many it drew
+#ifdef SKEPU_CUDA
+	__host__ __device__
+#endif
+		void skip()
+		{
+#ifdef SKEPU_DEBUG_PRNG
+			this->m_state += GetCount;
+#else
+			constexpr prng_detail::AffineMap map = prng_detail::draws_map(GetCount);
+			this->m_state = prng_detail::advance(this->m_state, map);
+#endif
+#ifdef SKEPU_PRNG_VERIFY_FORWARD
+			this->m_valid_uses -= (int)GetCount;
+#endif
+		}
 /*
 		operator Random<>*()
 		{
 			return reinterpret_cast<Random<>*>(this);
 		}*/
 	};
+
+	// A copy of the stream for an element, which the stream moves on from; called by the generated CUDA kernels for the stream of each thread
+#ifdef SKEPU_CUDA
+	__host__ __device__
+#endif
+	template<size_t GetCount>
+	Random<GetCount> next_stream(Random<GetCount> &stream)
+	{
+		Random<GetCount> element = stream;
+		stream.skip();
+		return element;
+	}
 
 	class PRNG
 	{
@@ -169,27 +248,7 @@ namespace skepu
 #ifdef SKEPU_DEBUG_PRNG
 			this->m_state += steps;
 #else
-			// The same as a step at a time, in a number of operations that is the logarithm of the number of steps: the
-			// steps are the same affine map of the state (modulo 2^48), so any number of them is the map composed
-			// with itself by repeated squaring
-			uint64_t base_a = 1, base_c = 0;
-			for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
-			{
-				base_a = (base_a * SKEPU_RND_BASE) & SKEPU_RND_MOD;
-				base_c = (base_c * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD;
-			}
-			uint64_t total_a = 1, total_c = 0;
-			for (size_t remaining = steps; remaining > 0; remaining >>= 1)
-			{
-				if (remaining & 1)
-				{
-					total_a = (base_a * total_a) & SKEPU_RND_MOD;
-					total_c = (base_a * total_c + base_c) & SKEPU_RND_MOD;
-				}
-				base_c = (base_a * base_c + base_c) & SKEPU_RND_MOD;
-				base_a = (base_a * base_a) & SKEPU_RND_MOD;
-			}
-			this->m_state = (total_a * this->m_state + total_c) & SKEPU_RND_MOD;
+			this->m_state = prng_detail::advance(this->m_state, prng_detail::draws_map(steps));
 #endif
 		}
 
@@ -306,6 +365,7 @@ namespace skepu
 	template<size_t RC>
 	struct is_random<skepu::Random<RC>>: std::true_type {};
 
+	// [deprecated-random-reference]
 	template<size_t RC>
 	struct is_random<skepu::Random<RC> &>: std::true_type {};
 
@@ -320,6 +380,7 @@ namespace skepu
 	template<size_t RC, typename... Ts>
 	struct get_random_count<skepu::Random<RC>, Ts...>: std::integral_constant<int, RC> {};
 
+	// [deprecated-random-reference]
 	template<size_t RC, typename... Ts>
 	struct get_random_count<skepu::Random<RC>&, Ts...>: std::integral_constant<int, RC> {};
 
@@ -329,12 +390,36 @@ namespace skepu
 	template<typename... Args>
 	struct has_random: std::false_type {};
 
+	// [deprecated-random-reference]
 	template<size_t RC, typename... Args>
 	struct has_random<skepu::Random<RC> &, Args...>: std::true_type {};
+
+	template<size_t RC, typename... Args>
+	struct has_random<skepu::Random<RC>, Args...>: std::true_type {};
 
 	template<typename T, typename... Args>
 	struct has_random<T, Args...>: has_random<Args...> {};
 
+
+	// By value, the stream is positioned at the element. By reference, it is passed through the elements: each draws from where the previous one left
+	template<typename... Args>
+	struct random_by_value: std::false_type {};
+
+	template<size_t RC, typename... Args>
+	struct random_by_value<skepu::Random<RC>, Args...>: std::true_type {};
+
+	// [deprecated-random-reference]
+	template<size_t RC, typename... Args>
+	struct random_by_value<skepu::Random<RC> &, Args...>: std::false_type {};
+
+	template<typename T, typename... Args>
+	struct random_by_value<T, Args...>: random_by_value<Args...> {};
+
+	template<typename Parameters>
+	struct random_by_value_in;
+
+	template<typename... Args>
+	struct random_by_value_in<std::tuple<Args...>>: random_by_value<Args...> {};
 
 	template<typename T>
 	struct lambda_has_random {};

@@ -6,7 +6,6 @@
 #include <limits>
 #include <skepu-lib/complex.hpp>
 
-#define SKEPU_BLAS_CONST // const
 
 namespace cplx = skepu::complex;
 using FComplex = cplx::complex<float>;
@@ -217,7 +216,7 @@ T gather_uf(skepu::Index1D index, skepu::Vec<T> src, int first, int inc)
 }
 
 template<typename T>
-void gather(Vector<T> &dst, Vector<T> &src, int first, int inc SKEPU_CALL_SITE_PARAM)
+void gather(Vector<T> &dst, const Vector<T> &src, int first, int inc SKEPU_CALL_SITE_PARAM)
 {
 	auto skel = Map<0>(gather_uf<T>);
 	skel.setLabel("BLAS gather");
@@ -236,7 +235,7 @@ T scatter_uf(skepu::Index1D index, T old, skepu::Vec<T> values, int first, int i
 }
 
 template<typename T>
-void scatter(Vector<T> &dst, Vector<T> &values, int first, int inc, size_type n SKEPU_CALL_SITE_PARAM)
+void scatter(Vector<T> &dst, const Vector<T> &values, int first, int inc, size_type n SKEPU_CALL_SITE_PARAM)
 {
 	auto skel = Map<1>(scatter_uf<T>);
 	skel.setLabel("BLAS scatter");
@@ -246,11 +245,11 @@ void scatter(Vector<T> &dst, Vector<T> &values, int first, int inc, size_type n 
 // The n elements of a BLAS vector (a Vector and an increment) for a skeleton: either the Vector itself, if the elements are all of
 // it and in the direction of the Vector (the skeleton then uses the increment as its stride), or a copy of the elements in a
 // Vector of n elements, which is written back to the Vector by commit()
-template<typename T>
+template<typename T, typename V = Vector<T>>
 class vec_view
 {
 public:
-	vec_view(const char *routine, const char *name, Vector<T> &x, size_type n, stride_type inc, bool read, bool write)
+	vec_view(const char *routine, const char *name, V &x, size_type n, stride_type inc, bool read, bool write)
 	: m_src(x), m_n(n), m_inc(inc), m_write(write),
 	  m_direct(inc > 0 && x.size() == n * (size_type)inc),
 	  m_first(inc > 0 ? 0 : (int)((n - 1) * (size_type)abs_stride(inc)))
@@ -266,7 +265,7 @@ public:
 	}
 
 	// The vector for the skeleton, and the stride that goes with it
-	Vector<T> &vec() { return m_direct ? m_src : m_copy; }
+	V &vec() { return m_direct ? m_src : m_copy; }
 	stride_type stride() const { return m_direct ? m_inc : 1; }
 
 	void commit()
@@ -276,13 +275,16 @@ public:
 	}
 
 private:
-	Vector<T> &m_src;
+	V &m_src;
 	size_type m_n;
 	stride_type m_inc;
 	bool m_write, m_direct;
 	int m_first;
 	Vector<T> m_copy;
 };
+
+template<typename T>
+using cvec_view = vec_view<T, const Vector<T>>;
 
 
 // ================================================================================
@@ -374,7 +376,7 @@ TY copy_uf(TX x)
 template<typename TX, typename TY>
 void copy(
 	size_type                        n,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
 	Vector<TY> &                     y,
 	stride_type                      incy
@@ -384,7 +386,7 @@ void copy(
 	SKEPU_TRACE_API("blas.copy");
 	if (n == 0)
 		return;
-	vec_view<TX> vx("copy", "x", x, n, incx, true, false);
+	cvec_view<TX> vx("copy", "x", x, n, incx, true, false);
 	vec_view<TY> vy("copy", "y", y, n, incy, false, true);
 	auto skel = Map<1>(copy_uf<TX, TY>);
 	skel.setStride(vy.stride(), vx.stride());
@@ -408,7 +410,7 @@ template<typename TX, typename TY, typename TS = scalar_type<TX, TY>>
 void axpy(
 	size_type                        n,
 	TS                               alpha,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
 	Vector<TY> &                     y,
 	stride_type                      incy
@@ -418,7 +420,7 @@ void axpy(
 	SKEPU_TRACE_API("blas.axpy");
 	if (n == 0)
 		return;
-	vec_view<TX> vx("axpy", "x", x, n, incx, true, false);
+	cvec_view<TX> vx("axpy", "x", x, n, incx, true, false);
 	vec_view<TY> vy("axpy", "y", y, n, incy, true, true);
 	auto skel = Map<2>(axpy_uf<TX, TY>);
 	skel.setStride(vy.stride(), vx.stride(), vy.stride());
@@ -447,12 +449,12 @@ T dot_uf_2(T lhs, T rhs)
 
 // The dot product (with the first vector conjugated) of n elements with products and sum of the type TR
 template<typename TR, typename TX, typename TY>
-Scalar<TR> dot_accumulate(const char *routine, const char *label, size_type n, Vector<TX> &x, stride_type incx, Vector<TY> &y, stride_type incy)
+Scalar<TR> dot_accumulate(const char *routine, const char *label, size_type n, const Vector<TX> &x, stride_type incx, const Vector<TY> &y, stride_type incy)
 {
 	if (n == 0)
 		return Scalar<TR>(TR(0));
-	vec_view<TX> vx(routine, "x", x, n, incx, true, false);
-	vec_view<TY> vy(routine, "y", y, n, incy, true, false);
+	cvec_view<TX> vx(routine, "x", x, n, incx, true, false);
+	cvec_view<TY> vy(routine, "y", y, n, incy, true, false);
 	auto skel = MapReduce<2>(dot_uf_1<TX, TY, TR>, dot_uf_2<TR>);
 	skel.setStride(vx.stride(), vy.stride());
 	skel.setLabel(label);
@@ -462,9 +464,9 @@ Scalar<TR> dot_accumulate(const char *routine, const char *label, size_type n, V
 template<typename TX, typename TY>
 Scalar<scalar_type<TX, TY>> dot(
 	size_type                        n,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
-	Vector<TY> SKEPU_BLAS_CONST&           y,
+	const Vector<TY> &           y,
 	stride_type                      incy
 	SKEPU_CALL_SITE_PARAM
 )
@@ -488,9 +490,9 @@ TR dotu_uf_1(TX x, TY y)
 template<typename TX, typename TY>
 Scalar<scalar_type<TX, TY>> dotu(
 	size_type                        n,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
-	Vector<TY> SKEPU_BLAS_CONST&           y,
+	const Vector<TY> &           y,
 	stride_type                      incy
 	SKEPU_CALL_SITE_PARAM
 )
@@ -499,8 +501,8 @@ Scalar<scalar_type<TX, TY>> dotu(
 	using R = scalar_type<TX, TY>;
 	if (n == 0)
 		return Scalar<R>(R(0));
-	vec_view<TX> vx("dotu", "x", x, n, incx, true, false);
-	vec_view<TY> vy("dotu", "y", y, n, incy, true, false);
+	cvec_view<TX> vx("dotu", "x", x, n, incx, true, false);
+	cvec_view<TY> vy("dotu", "y", y, n, incy, true, false);
 	auto skel = MapReduce<2>(dotu_uf_1<TX, TY>, dot_uf_2<R>);
 	skel.setStride(vx.stride(), vy.stride());
 	skel.setLabel("DOTU");
@@ -577,7 +579,7 @@ Scalar<R> scaled_sqrt_scalar(R scale, R sum)
 template<typename T>
 Scalar<real_type<T>> nrm2(
 	size_type                        n,
-	Vector<T> SKEPU_BLAS_CONST&            x,
+	const Vector<T> &            x,
 	stride_type                      incx
 	SKEPU_CALL_SITE_PARAM
 )
@@ -586,7 +588,7 @@ Scalar<real_type<T>> nrm2(
 	using R = real_type<T>;
 	if (n == 0 || incx <= 0)
 		return Scalar<R>(R(0));
-	vec_view<T> vx("nrm2", "x", x, n, incx, true, false);
+	cvec_view<T> vx("nrm2", "x", x, n, incx, true, false);
 	auto skel = MapReduce<1>(nrm2_uf_1<T>, nrm2_uf_2<R>);
 	skel.setStride(vx.stride());
 	skel.setLabel("NRM2");
@@ -626,7 +628,7 @@ real_type<T> asum_uf_1(T x)
 template<typename T>
 Scalar<real_type<T>> asum(
 	size_type                        n,
-	Vector<T> SKEPU_BLAS_CONST&            x,
+	const Vector<T> &            x,
 	stride_type                      incx
 	SKEPU_CALL_SITE_PARAM
 )
@@ -635,7 +637,7 @@ Scalar<real_type<T>> asum(
 	using R = real_type<T>;
 	if (n == 0 || incx <= 0)
 		return Scalar<R>(R(0));
-	vec_view<T> vx("asum", "x", x, n, incx, true, false);
+	cvec_view<T> vx("asum", "x", x, n, incx, true, false);
 	auto skel = MapReduce<1>(asum_uf_1<T>, dot_uf_2<R>);
 	skel.setStride(vx.stride());
 	skel.setLabel("ASUM");
@@ -666,7 +668,7 @@ H iamax_uf_2(H lhs, H rhs)
 template<typename T>
 size_type iamax(
 	size_type                        n,
-	Vector<T> SKEPU_BLAS_CONST&            x,
+	const Vector<T> &            x,
 	stride_type                      incx
 	SKEPU_CALL_SITE_PARAM
 )
@@ -674,7 +676,7 @@ size_type iamax(
 	SKEPU_TRACE_API("blas.iamax");
 	if (n == 0 || incx <= 0)
 		return 0;
-	vec_view<T> vx("iamax", "x", x, n, incx, true, false);
+	cvec_view<T> vx("iamax", "x", x, n, incx, true, false);
 	auto skel = MapReduce<1>(iamax_uf_1<T>, iamax_uf_2<iamax_type<real_type<T>>>);
 	skel.setStride(vx.stride());
 	skel.setLabel("IAMAX");
@@ -697,7 +699,7 @@ H iamin_uf_2(H lhs, H rhs)
 template<typename T>
 size_type iamin(
 	size_type                        n,
-	Vector<T> SKEPU_BLAS_CONST&            x,
+	const Vector<T> &            x,
 	stride_type                      incx
 	SKEPU_CALL_SITE_PARAM
 )
@@ -706,7 +708,7 @@ size_type iamin(
 	using H = iamax_type<real_type<T>>;
 	if (n == 0 || incx <= 0)
 		return 0;
-	vec_view<T> vx("iamin", "x", x, n, incx, true, false);
+	cvec_view<T> vx("iamin", "x", x, n, incx, true, false);
 	auto skel = MapReduce<1>(iamax_uf_1<T>, iamin_uf_2<H>);
 	skel.setStride(vx.stride());
 	skel.setLabel("IAMIN");
@@ -736,7 +738,7 @@ template<typename TX, typename TY, typename TS = scalar_type<TX, TY>>
 void axpby(
 	size_type                        n,
 	TS                               alpha,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
 	TS                               beta,
 	Vector<TY> &                     y,
@@ -748,7 +750,7 @@ void axpby(
 	if (n == 0)
 		return;
 	const TS zero = 0;
-	vec_view<TX> vx("axpby", "x", x, n, incx, true, false);
+	cvec_view<TX> vx("axpby", "x", x, n, incx, true, false);
 	vec_view<TY> vy("axpby", "y", y, n, incy, !(beta == zero), true);
 	auto skel = Map<2>(axpby_uf<TX, TY>);
 	skel.setStride(vy.stride(), vx.stride(), vy.stride());
@@ -765,9 +767,9 @@ void axpby(
 // The dot product of two vectors of floats with the products and the sum in double precision
 inline Scalar<double> dsdot(
 	size_type                        n,
-	Vector<float> SKEPU_BLAS_CONST&        x,
+	const Vector<float> &        x,
 	stride_type                      incx,
-	Vector<float> SKEPU_BLAS_CONST&        y,
+	const Vector<float> &        y,
 	stride_type                      incy
 	SKEPU_CALL_SITE_PARAM
 )
@@ -780,9 +782,9 @@ inline Scalar<double> dsdot(
 inline Scalar<float> sdsdot(
 	size_type                        n,
 	float                            sb,
-	Vector<float> SKEPU_BLAS_CONST&        x,
+	const Vector<float> &        x,
 	stride_type                      incx,
-	Vector<float> SKEPU_BLAS_CONST&        y,
+	const Vector<float> &        y,
 	stride_type                      incy
 	SKEPU_CALL_SITE_PARAM
 )
@@ -1101,9 +1103,9 @@ void gemv(
 	size_type                        m,
 	size_type                        n,
 	TS                               alpha,
-	Matrix<TA> SKEPU_BLAS_CONST&           A,
+	const Matrix<TA> &           A,
 	size_type                        lda,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
 	TS                               beta,
 	Vector<TY> &                     y,
@@ -1122,7 +1124,7 @@ void gemv(
 	const size_type lenx = t ? m : n, leny = t ? n : m;
 	check_matrix("gemv", "A", A, m, n, lda);
 
-	vec_view<TX> vx("gemv", "x", x, lenx, incx, !(alpha == zero), false);
+	cvec_view<TX> vx("gemv", "x", x, lenx, incx, !(alpha == zero), false);
 	vec_view<TY> vy("gemv", "y", y, leny, incy, !(beta == zero), true);
 
 	if (alpha == zero)
@@ -1178,9 +1180,9 @@ void ger(
 	size_type                         m,
 	size_type                         n,
 	TS                                alpha,
-	Vector<TX> SKEPU_BLAS_CONST&            x,
+	const Vector<TX> &            x,
 	stride_type                       incx,
-	Vector<TY> SKEPU_BLAS_CONST&            y,
+	const Vector<TY> &            y,
 	stride_type                       incy,
 	Matrix<TA>&                       A,
 	stride_type                       lda
@@ -1192,8 +1194,8 @@ void ger(
 	if (m == 0 || n == 0 || alpha == zero)
 		return;
 	check_matrix("ger", "A", A, m, n, lda);
-	vec_view<TX> vx("ger", "x", x, m, incx, true, false);
-	vec_view<TY> vy("ger", "y", y, n, incy, true, false);
+	cvec_view<TX> vx("ger", "x", x, m, incx, true, false);
+	cvec_view<TY> vy("ger", "y", y, n, incy, true, false);
 
 	auto skel = Map<1>(ger_uf<TX, TY, TA>);
 	skel.setLabel("GER");
@@ -1205,9 +1207,9 @@ void geru(
 	size_type                         m,
 	size_type                         n,
 	TS                                alpha,
-	Vector<TX> SKEPU_BLAS_CONST&            x,
+	const Vector<TX> &            x,
 	stride_type                       incx,
-	Vector<TY> SKEPU_BLAS_CONST&            y,
+	const Vector<TY> &            y,
 	stride_type                       incy,
 	Matrix<TA>&                       A,
 	stride_type                       lda
@@ -1219,8 +1221,8 @@ void geru(
 	if (m == 0 || n == 0 || alpha == zero)
 		return;
 	check_matrix("geru", "A", A, m, n, lda);
-	vec_view<TX> vx("geru", "x", x, m, incx, true, false);
-	vec_view<TY> vy("geru", "y", y, n, incy, true, false);
+	cvec_view<TX> vx("geru", "x", x, m, incx, true, false);
+	cvec_view<TY> vy("geru", "y", y, n, incy, true, false);
 
 	auto skel = Map<1>(ger_uf<TX, TY, TA>);
 	skel.setLabel("GERU");
@@ -1289,7 +1291,7 @@ TY triangle_mv_uf(skepu::Index1D index, TY y, const skepu::Mat<TA> A, const skep
 
 // y := alpha * M * x + beta * y, with M stored in the triangle of A (the kind is symmetric or Hermitian)
 template<typename TA, typename TX, typename TY, typename TS>
-void triangle_mv(const char *routine, int kind, Uplo uplo, size_type n, TS alpha, Matrix<TA> &A, size_type lda, Vector<TX> &x, stride_type incx, TS beta, Vector<TY> &y, stride_type incy)
+void triangle_mv(const char *routine, int kind, Uplo uplo, size_type n, TS alpha, const Matrix<TA> &A, size_type lda, const Vector<TX> &x, stride_type incx, TS beta, Vector<TY> &y, stride_type incy)
 {
 	check_uplo(routine, uplo);
 	const TS zero = 0, one = 1;
@@ -1297,7 +1299,7 @@ void triangle_mv(const char *routine, int kind, Uplo uplo, size_type n, TS alpha
 		return;
 	check_matrix(routine, "A", A, n, n, lda);
 
-	vec_view<TX> vx(routine, "x", x, n, incx, !(alpha == zero), false);
+	cvec_view<TX> vx(routine, "x", x, n, incx, !(alpha == zero), false);
 	vec_view<TY> vy(routine, "y", y, n, incy, !(beta == zero), true);
 	if (alpha == zero)
 	{
@@ -1322,9 +1324,9 @@ void symv(
 	Uplo                             uplo,
 	size_type                        n,
 	TS                               alpha,
-	Matrix<TA> SKEPU_BLAS_CONST&           A,
+	const Matrix<TA> &           A,
 	size_type                        lda,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
 	TS                               beta,
 	Vector<TY> &                     y,
@@ -1342,9 +1344,9 @@ void hemv(
 	Uplo                             uplo,
 	size_type                        n,
 	TS                               alpha,
-	Matrix<TA> SKEPU_BLAS_CONST&           A,
+	const Matrix<TA> &           A,
 	size_type                        lda,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const Vector<TX> &           x,
 	stride_type                      incx,
 	TS                               beta,
 	Vector<TY> &                     y,
@@ -1363,7 +1365,7 @@ void trmv(
 	blas::Op                         trans,
 	Diag                             diag,
 	size_type                        n,
-	Matrix<TA> SKEPU_BLAS_CONST&           A,
+	const Matrix<TA> &           A,
 	size_type                        lda,
 	Vector<TX> &                     x,
 	stride_type                      incx
@@ -1421,7 +1423,7 @@ void trsv(
 	blas::Op                         trans,
 	Diag                             diag,
 	size_type                        n,
-	Matrix<TA> SKEPU_BLAS_CONST&           A,
+	const Matrix<TA> &           A,
 	size_type                        lda,
 	Vector<TX> &                     x,
 	stride_type                      incx
@@ -1486,15 +1488,15 @@ TA rank_update_uf(skepu::Index2D index, TA a, const skepu::Vec<TX> x, const skep
 }
 
 template<typename TX, typename TY, typename TA, typename TS>
-void rank_update(const char *routine, int kind, bool two, Uplo uplo, size_type n, TS alpha, Vector<TX> &x, stride_type incx, Vector<TY> &y, stride_type incy, Matrix<TA> &A, size_type lda)
+void rank_update(const char *routine, int kind, bool two, Uplo uplo, size_type n, TS alpha, const Vector<TX> &x, stride_type incx, const Vector<TY> &y, stride_type incy, Matrix<TA> &A, size_type lda)
 {
 	check_uplo(routine, uplo);
 	const TS zero = 0;
 	if (n == 0 || alpha == zero)
 		return;
 	check_matrix(routine, "A", A, n, n, lda);
-	vec_view<TX> vx(routine, "x", x, n, incx, true, false);
-	vec_view<TY> vy(routine, "y", y, n, incy, true, false);
+	cvec_view<TX> vx(routine, "x", x, n, incx, true, false);
+	cvec_view<TY> vy(routine, "y", y, n, incy, true, false);
 	auto skel = Map<1>(rank_update_uf<TX, TY, TA>);
 	skel.setLabel(routine);
 	skel(A, A, vx.vec(), vy.vec(), vx.stride(), vy.stride(), alpha, n, kind, uplo == Uplo::Upper, two);
@@ -1502,7 +1504,7 @@ void rank_update(const char *routine, int kind, bool two, Uplo uplo, size_type n
 
 // A := A + alpha * x * x^T for a symmetric A, stored in a triangle
 template<typename TX, typename TA, typename TS = scalar_type<TA, TX>>
-void syr(Uplo uplo, size_type n, TS alpha, Vector<TX> SKEPU_BLAS_CONST& x, stride_type incx, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
+void syr(Uplo uplo, size_type n, TS alpha, const Vector<TX> & x, stride_type incx, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.syr");
 	rank_update("syr", 0, false, uplo, n, alpha, x, incx, x, incx, A, lda);
@@ -1510,7 +1512,7 @@ void syr(Uplo uplo, size_type n, TS alpha, Vector<TX> SKEPU_BLAS_CONST& x, strid
 
 // A := A + alpha * x * x^H for a Hermitian A, stored in a triangle (alpha is real)
 template<typename TX, typename TA, typename TS = real_type<TA, TX>>
-void her(Uplo uplo, size_type n, TS alpha, Vector<TX> SKEPU_BLAS_CONST& x, stride_type incx, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
+void her(Uplo uplo, size_type n, TS alpha, const Vector<TX> & x, stride_type incx, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.her");
 	rank_update("her", 1, false, uplo, n, alpha, x, incx, x, incx, A, lda);
@@ -1518,7 +1520,7 @@ void her(Uplo uplo, size_type n, TS alpha, Vector<TX> SKEPU_BLAS_CONST& x, strid
 
 // A := A + alpha * (x * y^T + y * x^T) for a symmetric A, stored in a triangle
 template<typename TX, typename TY, typename TA, typename TS = scalar_type<TA, TX, TY>>
-void syr2(Uplo uplo, size_type n, TS alpha, Vector<TX> SKEPU_BLAS_CONST& x, stride_type incx, Vector<TY> SKEPU_BLAS_CONST& y, stride_type incy, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
+void syr2(Uplo uplo, size_type n, TS alpha, const Vector<TX> & x, stride_type incx, const Vector<TY> & y, stride_type incy, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.syr2");
 	rank_update("syr2", 0, true, uplo, n, alpha, x, incx, y, incy, A, lda);
@@ -1526,7 +1528,7 @@ void syr2(Uplo uplo, size_type n, TS alpha, Vector<TX> SKEPU_BLAS_CONST& x, stri
 
 // A := A + alpha * x * y^H + conj(alpha) * y * x^H for a Hermitian A, stored in a triangle
 template<typename TX, typename TY, typename TA, typename TS = scalar_type<TA, TX, TY>>
-void her2(Uplo uplo, size_type n, TS alpha, Vector<TX> SKEPU_BLAS_CONST& x, stride_type incx, Vector<TY> SKEPU_BLAS_CONST& y, stride_type incy, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
+void her2(Uplo uplo, size_type n, TS alpha, const Vector<TX> & x, stride_type incx, const Vector<TY> & y, stride_type incy, Matrix<TA> &A, size_type lda SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.her2");
 	rank_update("her2", 1, true, uplo, n, alpha, x, incx, y, incy, A, lda);
@@ -1585,9 +1587,9 @@ void gemm(
 	size_type                        n,
 	size_type                        k,
 	scalar_type<TA, TB, TC>          alpha,
-	Matrix<TA> SKEPU_BLAS_CONST&           A,
+	const Matrix<TA> &           A,
 	size_type                        lda,
-	Matrix<TB> SKEPU_BLAS_CONST&           B,
+	const Matrix<TB> &           B,
 	size_type                        ldb,
 	scalar_type<TA, TB, TC>          beta,
 	Matrix<TC>&                      C,
@@ -1636,7 +1638,7 @@ TC symm_uf(skepu::Index2D index, TC c, const skepu::Mat<TA> A, const skepu::Mat<
 }
 
 template<typename TA, typename TB, typename TC, typename TS>
-void symmetric_multiply(const char *routine, int kind, Side side, Uplo uplo, size_type m, size_type n, TS alpha, Matrix<TA> &A, size_type lda, Matrix<TB> &B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc)
+void symmetric_multiply(const char *routine, int kind, Side side, Uplo uplo, size_type m, size_type n, TS alpha, const Matrix<TA> &A, size_type lda, const Matrix<TB> &B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc)
 {
 	check_uplo(routine, uplo);
 	if (m == 0 || n == 0)
@@ -1652,7 +1654,7 @@ void symmetric_multiply(const char *routine, int kind, Side side, Uplo uplo, siz
 
 // C := alpha * A * B + beta * C (left) or alpha * B * A + beta * C (right) for a symmetric A, stored in a triangle
 template<typename TA, typename TB, typename TC, typename TS = scalar_type<TA, TB, TC>>
-void symm(Side side, Uplo uplo, size_type m, size_type n, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, Matrix<TB> SKEPU_BLAS_CONST& B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
+void symm(Side side, Uplo uplo, size_type m, size_type n, TS alpha, const Matrix<TA> & A, size_type lda, const Matrix<TB> & B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.symm");
 	symmetric_multiply("symm", 0, side, uplo, m, n, alpha, A, lda, B, ldb, beta, C, ldc);
@@ -1660,7 +1662,7 @@ void symm(Side side, Uplo uplo, size_type m, size_type n, TS alpha, Matrix<TA> S
 
 // The same for a Hermitian A
 template<typename TA, typename TB, typename TC, typename TS = scalar_type<TA, TB, TC>>
-void hemm(Side side, Uplo uplo, size_type m, size_type n, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, Matrix<TB> SKEPU_BLAS_CONST& B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
+void hemm(Side side, Uplo uplo, size_type m, size_type n, TS alpha, const Matrix<TA> & A, size_type lda, const Matrix<TB> & B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.hemm");
 	symmetric_multiply("hemm", 1, side, uplo, m, n, alpha, A, lda, B, ldb, beta, C, ldc);
@@ -1705,7 +1707,7 @@ TC rank_k_uf(skepu::Index2D index, TC c, const skepu::Mat<TA> A, const skepu::Ma
 }
 
 template<typename TA, typename TB, typename TC, typename TS>
-void rank_k(const char *routine, int kind, bool two, Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> &A, size_type lda, Matrix<TB> &B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc)
+void rank_k(const char *routine, int kind, bool two, Uplo uplo, Op trans, size_type n, size_type k, TS alpha, const Matrix<TA> &A, size_type lda, const Matrix<TB> &B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc)
 {
 	check_uplo(routine, uplo);
 	if (kind == 1 && trans == Op::Trans)
@@ -1724,7 +1726,7 @@ void rank_k(const char *routine, int kind, bool two, Uplo uplo, Op trans, size_t
 
 // The triangle of C := alpha * A * A^T + beta * C (trans NoTrans, A is n x k) or alpha * A^T * A + beta * C (A is k x n)
 template<typename TA, typename TC, typename TS = scalar_type<TA, TC>>
-void syrk(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
+void syrk(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, const Matrix<TA> & A, size_type lda, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.syrk");
 	rank_k("syrk", 0, false, uplo, trans, n, k, alpha, A, lda, A, lda, beta, C, ldc);
@@ -1732,7 +1734,7 @@ void syrk(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> SK
 
 // The same with A * A^H or A^H * A (trans is NoTrans or ConjTrans), for a Hermitian C (alpha and beta are real)
 template<typename TA, typename TC, typename TS = real_type<TA, TC>>
-void herk(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
+void herk(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, const Matrix<TA> & A, size_type lda, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.herk");
 	rank_k("herk", 1, false, uplo, trans, n, k, alpha, A, lda, A, lda, beta, C, ldc);
@@ -1740,7 +1742,7 @@ void herk(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> SK
 
 // The triangle of C := alpha * A * B^T + alpha * B * A^T + beta * C (or with A^T * B + B^T * A)
 template<typename TA, typename TB, typename TC, typename TS = scalar_type<TA, TB, TC>>
-void syr2k(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, Matrix<TB> SKEPU_BLAS_CONST& B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
+void syr2k(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, const Matrix<TA> & A, size_type lda, const Matrix<TB> & B, size_type ldb, TS beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.syr2k");
 	rank_k("syr2k", 0, true, uplo, trans, n, k, alpha, A, lda, B, ldb, beta, C, ldc);
@@ -1748,7 +1750,7 @@ void syr2k(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> S
 
 // The triangle of C := alpha * A * B^H + conj(alpha) * B * A^H + beta * C (or with A^H * B + B^H * A), for a Hermitian C (beta is real)
 template<typename TA, typename TB, typename TC, typename TS = scalar_type<TA, TB, TC>>
-void her2k(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, Matrix<TB> SKEPU_BLAS_CONST& B, size_type ldb, real_type<TS> beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
+void her2k(Uplo uplo, Op trans, size_type n, size_type k, TS alpha, const Matrix<TA> & A, size_type lda, const Matrix<TB> & B, size_type ldb, real_type<TS> beta, Matrix<TC> &C, size_type ldc SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.her2k");
 	rank_k("her2k", 1, true, uplo, trans, n, k, alpha, A, lda, B, ldb, (TS)beta, C, ldc);
@@ -1785,7 +1787,7 @@ T replace_part_uf(skepu::Index2D index, T old, const skepu::Mat<T> part, size_ty
 
 // B := alpha * op(A) * B (left) or alpha * B * op(A) (right) for a triangular A
 template<typename TA, typename TB, typename TS = scalar_type<TA, TB>>
-void trmm(Side side, Uplo uplo, blas::Op trans, Diag diag, size_type m, size_type n, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, Matrix<TB> &B, size_type ldb SKEPU_CALL_SITE_PARAM)
+void trmm(Side side, Uplo uplo, blas::Op trans, Diag diag, size_type m, size_type n, TS alpha, const Matrix<TA> & A, size_type lda, Matrix<TB> &B, size_type ldb SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.trmm");
 	check_uplo("trmm", uplo);
@@ -1849,7 +1851,7 @@ TB trsm_step_uf(skepu::Index2D index, TB old, const skepu::Mat<TB> prev, const s
 // Solves op(A) * X = alpha * B (left) or X * op(A) = alpha * B (right) for X (B is replaced by it), for a triangular A. It is a
 // substitution, one step for each row (left) or column (right) of X: each step is a Map that makes the new X from the old.
 template<typename TA, typename TB, typename TS = scalar_type<TA, TB>>
-void trsm(Side side, Uplo uplo, blas::Op trans, Diag diag, size_type m, size_type n, TS alpha, Matrix<TA> SKEPU_BLAS_CONST& A, size_type lda, Matrix<TB> &B, size_type ldb SKEPU_CALL_SITE_PARAM)
+void trsm(Side side, Uplo uplo, blas::Op trans, Diag diag, size_type m, size_type n, TS alpha, const Matrix<TA> & A, size_type lda, Matrix<TB> &B, size_type ldb SKEPU_CALL_SITE_PARAM)
 {
 	SKEPU_TRACE_API("blas.trsm");
 	check_uplo("trsm", uplo);
@@ -1913,8 +1915,8 @@ template<typename TA, typename TX, typename TY, typename TS = scalar_type<TA, TX
 void csrmv(
 	blas::Op                         trans,
 	TS                               alpha,
-	SparseMatrix<TA> &               A,
-	Vector<TX> SKEPU_BLAS_CONST&           x,
+	const SparseMatrix<TA> &               A,
+	const Vector<TX> &           x,
 	stride_type                      incx,
 	TS                               beta,
 	Vector<TY> &                     y,
@@ -1942,9 +1944,9 @@ void csrmv(
 		return;
 	}
 
-	vec_view<TX> vx("csrmv", "x", x, lenx, incx, true, false);
+	cvec_view<TX> vx("csrmv", "x", x, lenx, incx, true, false);
 	SparseMatrix<TA> transposed;
-	SparseMatrix<TA> *matrix = &A;
+	const SparseMatrix<TA> *matrix = &A;
 	if (t)
 	{
 		transposed = A.transposed(SKEPU_CALL_SITE_FORWARD_ARG_ONLY);
@@ -1978,8 +1980,8 @@ template<typename TA, typename TB, typename TC, typename TS = scalar_type<TA, TB
 void csrmm(
 	blas::Op                         trans,
 	TS                               alpha,
-	SparseMatrix<TA> &               A,
-	Matrix<TB> SKEPU_BLAS_CONST&           B,
+	const SparseMatrix<TA> &               A,
+	const Matrix<TB> &           B,
 	TS                               beta,
 	Matrix<TC> &                     C
 	SKEPU_CALL_SITE_PARAM
@@ -1997,7 +1999,7 @@ void csrmm(
 		return;
 
 	SparseMatrix<TA> transposed;
-	SparseMatrix<TA> *matrix = &A;
+	const SparseMatrix<TA> *matrix = &A;
 	if (t)
 	{
 		transposed = A.transposed(SKEPU_CALL_SITE_FORWARD_ARG_ONLY);

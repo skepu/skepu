@@ -137,7 +137,7 @@ namespace randomize {
 		// 62 bits are made of two draws of 31 bits
 
 		template<typename T>
-		T uniform_integer_uf(skepu::Random<2> &random, T min, size_t span)
+		T uniform_integer_uf(skepu::Random<2> random, T min, size_t span)
 		{
 			unsigned long long high = random.get();
 			unsigned long long low = random.get();
@@ -146,7 +146,7 @@ namespace randomize {
 		}
 
 		template<typename T>
-		T uniform_real_uf(skepu::Random<2> &random, T min, T width, int high_shift, T high_scale, int low_shift, T low_scale)
+		T uniform_real_uf(skepu::Random<2> random, T min, T width, int high_shift, T high_scale, int low_shift, T low_scale)
 		{
 			unsigned int high = random.get();
 			unsigned int low = random.get();
@@ -159,7 +159,7 @@ namespace randomize {
 
 		// Box-Muller: a normally distributed number from two uniform numbers, one of the two that they make
 		template<typename T>
-		T normal_uf(skepu::Random<4> &random, T mean, T deviation, int high_shift, T high_scale, int low_shift, T low_scale)
+		T normal_uf(skepu::Random<4> random, T mean, T deviation, int high_shift, T high_scale, int low_shift, T low_scale)
 		{
 			unsigned int high1 = random.get();
 			unsigned int low1 = random.get();
@@ -180,7 +180,7 @@ namespace randomize {
 
 		// the threshold is compared as the two draws of 31 bits that it is made of, so that no 64-bit integer is passed on
 		template<typename T>
-		T bernoulli_uf(skepu::Random<2> &random, unsigned int threshold_high, unsigned int threshold_low)
+		T bernoulli_uf(skepu::Random<2> random, unsigned int threshold_high, unsigned int threshold_low)
 		{
 			unsigned int high = random.get();
 			unsigned int low = random.get();
@@ -193,7 +193,7 @@ namespace randomize {
 		// Poisson: the smallest number k whose cumulative probability exceeds a uniform number, found by adding the
 		// probabilities from 0 on (in float, which is also what the OpenCL devices all have)
 		template<typename T>
-		T poisson_uf(skepu::Random<1> &random, float lambda, int limit)
+		T poisson_uf(skepu::Random<1> random, float lambda, int limit)
 		{
 			unsigned int draw = random.get();
 			float u = (float)(draw >> 7);

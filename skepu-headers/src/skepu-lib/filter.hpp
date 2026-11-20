@@ -952,7 +952,7 @@ inline GrayscaleExtended distance_kernel_ex(GrayscaleExtended x, GrayscaleExtend
 	return result;
 }
 
-inline RGBPixel random_displacement_rgb(skepu::Random<2>& rnd, skepu::Region2D<RGBPixel> in)
+inline RGBPixel random_displacement_rgb(skepu::Random<2> rnd, skepu::Region2D<RGBPixel> in)
 {
 	int i = (int)(rnd.get() % (2 * in.oi + 1)) - (int)in.oi;
 	int j = (int)(rnd.get() % (2 * in.oj + 1)) - (int)in.oj;
@@ -960,7 +960,7 @@ inline RGBPixel random_displacement_rgb(skepu::Random<2>& rnd, skepu::Region2D<R
 	return in(i, j);
 }
 
-inline RGBExtended random_displacement_rgbex(skepu::Random<2>& rnd, skepu::Region2D<RGBExtended> in)
+inline RGBExtended random_displacement_rgbex(skepu::Random<2> rnd, skepu::Region2D<RGBExtended> in)
 {
 	int i = (int)(rnd.get() % (2 * in.oi + 1)) - (int)in.oi;
 	int j = (int)(rnd.get() % (2 * in.oj + 1)) - (int)in.oj;

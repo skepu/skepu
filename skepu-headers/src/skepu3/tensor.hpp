@@ -44,7 +44,7 @@ namespace skepu
 	{
 		using ContainerType = Tensor3<T>;
 		
-		Ten3(T *dataptr, size_t si, size_t sj, size_t sk)
+		Ten3(const T *dataptr, size_t si, size_t sj, size_t sk)
 		: data{dataptr},
 		size_i{si}, size_j{sj}, size_k{sk},
 		stride_1{sj * sk}, stride_2{sk}
@@ -52,19 +52,14 @@ namespace skepu
 		
 		Ten3(): data{nullptr}, size_i{0}, size_j{0}, size_k{0}, stride_1{0}, stride_2{0} {}
 		
-		T &operator[](size_t index)       { return this->data[index]; }
 		T  operator[](size_t index) const { return this->data[index]; }
 		
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
-		T &operator()(size_t i, size_t j, size_t k)       { return this->data[i * this->stride_1 + j * this->stride_2 + k]; }
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
 		T  operator()(size_t i, size_t j, size_t k) const { return this->data[i * this->stride_1 + j * this->stride_2 + k]; }
 		
-		T *data;
+		const T *data;
 		size_t size_i, size_j, size_k;
 		size_t stride_1, stride_2;
 	};
@@ -200,32 +195,45 @@ namespace skepu
 			return iterator(*this, &Vector<T>::m_data[this->m_size]);
 		}
 		
+		const_iterator begin() const
+		{
+			return const_iterator(*this, &Vector<T>::m_data[0]);
+		}
+		
+		const_iterator end() const
+		{
+			return const_iterator(*this, &Vector<T>::m_data[this->m_size]);
+		}
+		
+		const_iterator cbegin() const { return this->begin(); }
+		const_iterator cend() const { return this->end(); }
+		
 		// These do nothing special for now
 		iterator stridedBegin(size_t, int) { return this->begin(); };
-		const_iterator begin(size_t, int) const
+		const_iterator stridedBegin(size_t, int) const
 		{
 			return const_iterator(*this, &Vector<T>::m_data[0]);
 		}
 		
 		template<typename Ignore>
-		proxy_type hostProxy(ProxyTag::Default, Ignore)
+		proxy_type hostProxy(ProxyTag::Default, Ignore) const
 		{
 			return { this->m_data, this->m_size_i, this->m_size_j, this->m_size_k };
 		}
 		
-		proxy_type hostProxy() { return this->hostProxy(ProxyTag::Default{}, 0); }
+		proxy_type hostProxy() const { return this->hostProxy(ProxyTag::Default{}, 0); }
 		
 		// Slices along the leading axes (see Slice1D in common.hpp): by an index, which selects with its first components, or by a reduction index. The rows
 		// that a part of a distributed container does not have are not there: the origin is subtracted.
 		template<typename Index>
-		Slice2D<T> hostProxy(ProxyTag::Slice2D, const Index &index)
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, const Index &index) const
 		{ return this->slice2d(slice_position<1>(index, this->m_size_j, this->m_size_k)); }
-		Slice2D<T> hostProxy(ProxyTag::Slice2D, ReductionIndex r) { return this->slice2d(r.r + this->indexOrigin()); }
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, ReductionIndex r) const { return this->slice2d(r.r + this->indexOrigin()); }
 		
 		template<typename Index>
-		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index)
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index) const
 		{ return this->slice1d(slice_position<2>(index, this->m_size_j, this->m_size_k)); }
-		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r) { return this->slice1d(r.r + this->indexOrigin() * this->m_size_j); }
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r) const { return this->slice1d(r.r + this->indexOrigin() * this->m_size_j); }
 		
 		// The number of slices of each kind
 		size_t sliceCount(ProxyTag::Slice2D) const { return this->m_size_i; }
@@ -237,8 +245,8 @@ namespace skepu
 		std::array<size_t, 3> sliceLead(ProxyTag::Slice1D) const { return {2, this->m_size_j, 1}; }
 		
 	private:
-		Slice2D<T> slice2d(size_t pos) { return { this->m_data + (pos - this->indexOrigin()) * this->m_size_j * this->m_size_k, this->m_size_j, this->m_size_k }; }
-		Slice1D<T> slice1d(size_t pos) { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j) * this->m_size_k, this->m_size_k }; }
+		Slice2D<T> slice2d(size_t pos) const { return { this->m_data + (pos - this->indexOrigin()) * this->m_size_j * this->m_size_k, this->m_size_j, this->m_size_k }; }
+		Slice1D<T> slice1d(size_t pos) const { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j) * this->m_size_k, this->m_size_k }; }
 	public:
 		
 		size_type size() const
@@ -377,10 +385,10 @@ namespace skepu
 		T* data();
 		
 		template<typename Ignore>
-		proxy_type hostProxy(ProxyTag::Default, Ignore)
+		proxy_type hostProxy(ProxyTag::Default, Ignore) const
 		{ return {this->m_std_iterator, this->size()}; }
 		
-		proxy_type hostProxy() { return this->hostProxy(ProxyTag::Default{}, 0); }
+		proxy_type hostProxy() const { return this->hostProxy(ProxyTag::Default{}, 0); }
 		
 		// Does not care about device data, use with care...sometimes pass negative indices...
 		T& operator()(const ssize_t index = 0);
@@ -439,7 +447,7 @@ namespace skepu
 	{
 		using ContainerType = Tensor4<T>;
 		
-		Ten4(T *dataptr, size_t si, size_t sj, size_t sk, size_t sl)
+		Ten4(const T *dataptr, size_t si, size_t sj, size_t sk, size_t sl)
 		: data{dataptr},
 		size_i{si}, size_j{sj}, size_k{sk}, size_l{sl},
 		stride_1{sj * sk * sl}, stride_2{sk * sl}, stride_3{sl}
@@ -449,14 +457,7 @@ namespace skepu
 		stride_1{0}, stride_2{0}, stride_3{0}
 		{}
 		
-		T &operator[](size_t index)       { return this->data[index]; }
 		T  operator[](size_t index) const { return this->data[index]; }
-		
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
-		T &operator()(size_t i, size_t j, size_t k, size_t l)
-		{ return this->data[i * this->stride_1 + j * this->stride_2 + k * this->stride_3 + l]; }
 		
 #ifdef SKEPU_CUDA
 		__host__ __device__
@@ -464,7 +465,7 @@ namespace skepu
 		T  operator()(size_t i, size_t j, size_t k, size_t l) const
 		{ return this->data[i * this->stride_1 + j * this->stride_2 + k * this->stride_3 + l]; }
 		
-		T *data;
+		const T *data;
 		size_t size_i, size_j, size_k, size_l;
 		size_t stride_1, stride_2, stride_3;
 	};
@@ -587,36 +588,49 @@ namespace skepu
 			return iterator(*this, &Vector<T>::m_data[this->m_size]);
 		}
 		
+		const_iterator begin() const
+		{
+			return const_iterator(*this, &Vector<T>::m_data[0]);
+		}
+		
+		const_iterator end() const
+		{
+			return const_iterator(*this, &Vector<T>::m_data[this->m_size]);
+		}
+		
+		const_iterator cbegin() const { return this->begin(); }
+		const_iterator cend() const { return this->end(); }
+		
 		// These do nothing special for now
 		iterator stridedBegin(size_t, int) { return this->begin(); };
-		const_iterator begin(size_t, int) const
+		const_iterator stridedBegin(size_t, int) const
 		{
 			return const_iterator(*this, &Vector<T>::m_data[0]);
 		};
 		
 		template<typename Ignore>
-		proxy_type hostProxy(ProxyTag::Default, Ignore)
+		proxy_type hostProxy(ProxyTag::Default, Ignore) const
 		{
 			return { this->m_data, this->m_size_i, this->m_size_j, this->m_size_k, this->m_size_l };
 		}
 		
-		proxy_type hostProxy() { return this->hostProxy(ProxyTag::Default{}, 0); }
+		proxy_type hostProxy() const { return this->hostProxy(ProxyTag::Default{}, 0); }
 		
 		// Slices along the leading axes, see Tensor3
 		template<typename Index>
-		Slice3D<T> hostProxy(ProxyTag::Slice3D, const Index &index)
+		Slice3D<T> hostProxy(ProxyTag::Slice3D, const Index &index) const
 		{ return this->slice3d(slice_position<1>(index, this->m_size_j, this->m_size_k)); }
-		Slice3D<T> hostProxy(ProxyTag::Slice3D, ReductionIndex r) { return this->slice3d(r.r + this->indexOrigin()); }
+		Slice3D<T> hostProxy(ProxyTag::Slice3D, ReductionIndex r) const { return this->slice3d(r.r + this->indexOrigin()); }
 		
 		template<typename Index>
-		Slice2D<T> hostProxy(ProxyTag::Slice2D, const Index &index)
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, const Index &index) const
 		{ return this->slice2d(slice_position<2>(index, this->m_size_j, this->m_size_k)); }
-		Slice2D<T> hostProxy(ProxyTag::Slice2D, ReductionIndex r) { return this->slice2d(r.r + this->indexOrigin() * this->m_size_j); }
+		Slice2D<T> hostProxy(ProxyTag::Slice2D, ReductionIndex r) const { return this->slice2d(r.r + this->indexOrigin() * this->m_size_j); }
 		
 		template<typename Index>
-		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index)
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, const Index &index) const
 		{ return this->slice1d(slice_position<3>(index, this->m_size_j, this->m_size_k)); }
-		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r) { return this->slice1d(r.r + this->indexOrigin() * this->m_size_j * this->m_size_k); }
+		Slice1D<T> hostProxy(ProxyTag::Slice1D, ReductionIndex r) const { return this->slice1d(r.r + this->indexOrigin() * this->m_size_j * this->m_size_k); }
 		
 		size_t sliceCount(ProxyTag::Slice3D) const { return this->m_size_i; }
 		size_t sliceCount(ProxyTag::Slice2D) const { return this->m_size_i * this->m_size_j; }
@@ -629,9 +643,9 @@ namespace skepu
 		std::array<size_t, 3> sliceLead(ProxyTag::Slice1D) const { return {3, this->m_size_j, this->m_size_k}; }
 		
 	private:
-		Slice3D<T> slice3d(size_t pos) { return { this->m_data + (pos - this->indexOrigin()) * this->m_size_j * this->m_size_k * this->m_size_l, this->m_size_j, this->m_size_k, this->m_size_l }; }
-		Slice2D<T> slice2d(size_t pos) { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j) * this->m_size_k * this->m_size_l, this->m_size_k, this->m_size_l }; }
-		Slice1D<T> slice1d(size_t pos) { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j * this->m_size_k) * this->m_size_l, this->m_size_l }; }
+		Slice3D<T> slice3d(size_t pos) const { return { this->m_data + (pos - this->indexOrigin()) * this->m_size_j * this->m_size_k * this->m_size_l, this->m_size_j, this->m_size_k, this->m_size_l }; }
+		Slice2D<T> slice2d(size_t pos) const { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j) * this->m_size_k * this->m_size_l, this->m_size_k, this->m_size_l }; }
+		Slice1D<T> slice1d(size_t pos) const { return { this->m_data + (pos - this->indexOrigin() * this->m_size_j * this->m_size_k) * this->m_size_l, this->m_size_l }; }
 	public:
 		
 		size_type size() const
@@ -773,10 +787,10 @@ namespace skepu
 		T* data();
 		
 		template<typename Ignore>
-		proxy_type hostProxy(ProxyTag::Default, Ignore)
+		proxy_type hostProxy(ProxyTag::Default, Ignore) const
 		{ return {this->m_std_iterator, this->size()}; }
 		
-		proxy_type hostProxy() { return this->hostProxy(ProxyTag::Default{}, 0); }
+		proxy_type hostProxy() const { return this->hostProxy(ProxyTag::Default{}, 0); }
 		
 		// Does not care about device data, use with care...sometimes pass negative indices...
 		T& operator()(const ssize_t index = 0);

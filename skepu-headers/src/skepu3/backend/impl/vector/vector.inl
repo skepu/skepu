@@ -355,7 +355,7 @@ namespace skepu
 	 *  First updates the vector from its device allocations. Then invalidates (mark copies data invalid) the data allocated on devices.
 	 */
 	template <typename T>
-	inline void Vector<T>::updateHostAndInvalidateDevice()
+	inline void Vector<T>::updateHostAndInvalidateDevice() const
 	{
 		updateHost();
 		invalidateDeviceData();
@@ -629,7 +629,7 @@ namespace skepu
 	 *  Then release all device allocations if deallocDevice is `true`.
 	 */
 	template <typename T>
-	void Vector<T>::flush([[maybe_unused]] FlushMode mode)
+	void Vector<T>::flush([[maybe_unused]] FlushMode mode) const
 	{
 #ifdef SKEPU_OPENCL
 		this->flush_CL(mode);

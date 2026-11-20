@@ -166,6 +166,18 @@ namespace skepu
 			template<typename R, typename S, typename... CallArgs, SKEPU_REQUIRES(arity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1)>
 			Vector<R> &operator()(Vector<R> &out, SparseMatrix<S> &arg1, CallArgs&&... args)
 			{
+				return this->sparseRowsCall(out, arg1, std::forward<CallArgs>(args)...);
+			}
+
+			template<typename R, typename S, typename... CallArgs, SKEPU_REQUIRES(arity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1)>
+			Vector<R> &operator()(Vector<R> &out, const SparseMatrix<S> &arg1, CallArgs&&... args)
+			{
+				return this->sparseRowsCall(out, arg1, std::forward<CallArgs>(args)...);
+			}
+
+			template<typename R, typename S, typename... CallArgs>
+			Vector<R> &sparseRowsCall(Vector<R> &out, const SparseMatrix<S> &arg1, CallArgs&&... args)
+			{
 				static_assert(outArity == 1, "MapReduce of the rows of sparse matrices: the map function must have one return value");
 				static_assert(!MapFunc::usesPRNG, "MapReduce of the rows of sparse matrices: the map function cannot use random numbers");
 				if (this->m_reduce_mode != ReduceMode::RowWise)
@@ -244,6 +256,12 @@ namespace skepu
 					arg1.size() / this->m_strides[0], arg1,
 					std::forward<CallArgs>(args)...
 				);
+			}
+
+			template<typename First, template<class> class Container, typename... CallArgs, SKEPU_REQUIRES(arity > 0 && is_skepu_container<Container<First>>::value)>
+			scalar_wrapper_t<Ret> operator()(const Container<First> &arg1, CallArgs&&... args)
+			{
+				return (*this)(const_cast<Container<First> &>(arg1), std::forward<CallArgs>(args)...);
 			}
 
 			// For first elwise argument as iterator

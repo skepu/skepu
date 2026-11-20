@@ -193,7 +193,11 @@ std::string replaceReferencesToOtherUFs(Backend backend, UserFunction &UF, std::
 			std::string name = Func->getNameAsString();
 			std::string variant = ((name == "get") ? "get" : "get_normalized");
 
-			R.ReplaceText(ref->getSourceRange(), "skepu_random_" + variant + "(" + varname + ")");
+			// [deprecated-random-reference] a pointer in the kernel; by value, a private object
+			if (UF.randomParam && !UF.randomParam->isReferenceType)
+				R.ReplaceText(ref->getSourceRange(), "skepu_random_" + variant + "_value(&" + varname + ")");
+			else
+				R.ReplaceText(ref->getSourceRange(), "skepu_random_" + variant + "(" + varname + ")");
 		}
 	}
 

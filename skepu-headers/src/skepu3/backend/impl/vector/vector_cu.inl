@@ -375,7 +375,7 @@ bool Vector<T>::isVectorOnDevice_CU(size_t deviceID) const
  *  First it updates the vector from all its device allocations, then it deletes all allocations.
  */
 template <typename T>
-void Vector<T>::flush_CU(FlushMode mode)
+void Vector<T>::flush_CU(FlushMode mode) const
 {
    SKEPU_DEBUG_TEXT_LEVEL3("Vector flush CUDA\n")
    this->updateHost_CU();

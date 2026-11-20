@@ -3,7 +3,7 @@
 #ifndef SKEPU_PRECOMPILED
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_Dropout_HPP;
 
-template <typename T> skepu::multiple<T, char> dropout_masked_uf(skepu::Random<1> &rand, T el, float rate)
+template <typename T> skepu::multiple<T, char> dropout_masked_uf(skepu::Random<1> rand, T el, float rate)
 {
 	float p = rand.getNormalized();
 	if (p < rate){

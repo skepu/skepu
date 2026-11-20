@@ -419,7 +419,7 @@ inline void Matrix<T>::invalidateDeviceData(bool enable) const
  *  First updates the matrix from its device allocations. Then invalidates (mark copies data invalid) the data allocated on devices.
  */
 template <typename T>
-inline void Matrix<T>::updateHostAndInvalidateDevice()
+inline void Matrix<T>::updateHostAndInvalidateDevice() const
 {
    updateHost();
    invalidateDeviceData();
@@ -478,7 +478,7 @@ typename Matrix<T>::iterator Matrix<T>::begin(size_t row)
 template <typename T>
 typename Matrix<T>::const_iterator Matrix<T>::begin() const
 {
-   return iterator(this, this->m_data);
+   return const_iterator(this, this->m_data);
 }
 
 template <typename T>
@@ -488,7 +488,7 @@ typename Matrix<T>::const_iterator Matrix<T>::begin(size_t row) const
    {
       SKEPU_ERROR("ERROR! Row index is out of bound!");
    }
-   return iterator(this, this->m_data + row * this->m_cols);
+   return const_iterator(this, this->m_data + row * this->m_cols);
 }
 
 template <typename T>
@@ -510,7 +510,7 @@ typename Matrix<T>::iterator Matrix<T>::end(size_t row)
 template <typename T>
 typename Matrix<T>::const_iterator Matrix<T>::end() const
 {
-   return iterator(this, this->m_data + this->size());
+   return const_iterator(this, this->m_data + this->size());
 }
 
 template <typename T>
@@ -520,7 +520,7 @@ typename Matrix<T>::const_iterator Matrix<T>::end(size_t row) const
    {
       SKEPU_ERROR("ERROR! Row index is out of bound!");
    }
-   return iterator(this, this->m_data + this->size() - (this->m_rows - row + 1) * this->m_cols);
+   return const_iterator(this, this->m_data + this->size() - (this->m_rows - row + 1) * this->m_cols);
 }
 
 #ifdef SKEPU_PRECOMPILED
@@ -638,7 +638,7 @@ void Matrix<T>::swap(Matrix<T>& from)
  *  Then release all device allocations if deallocDevice is `true`.
  */
 template <typename T>
-void Matrix<T>::flush([[maybe_unused]] FlushMode mode)
+void Matrix<T>::flush([[maybe_unused]] FlushMode mode) const
 {
 #ifdef SKEPU_OPENCL
    this->flush_CL(mode);

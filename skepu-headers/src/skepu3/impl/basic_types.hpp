@@ -178,21 +178,13 @@ namespace skepu
 	template<typename T>
 	struct Slice1D
 	{
-		T *data;
+		const T *data;
 		size_t size;
 
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
-		T &operator[](size_t i)       { return this->data[i]; }
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
 		T  operator[](size_t i) const { return this->data[i]; }
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
-		T &operator()(size_t i)       { return this->data[i]; }
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
@@ -202,13 +194,9 @@ namespace skepu
 	template<typename T>
 	struct Slice2D
 	{
-		T *data;
+		const T *data;
 		size_t size_i, size_j;
 
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
-		T &operator()(size_t i, size_t j)       { return this->data[i * this->size_j + j]; }
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif
@@ -218,13 +206,9 @@ namespace skepu
 	template<typename T>
 	struct Slice3D
 	{
-		T *data;
+		const T *data;
 		size_t size_i, size_j, size_k;
 
-#ifdef SKEPU_CUDA
-		__host__ __device__
-#endif
-		T &operator()(size_t i, size_t j, size_t k)       { return this->data[(i * this->size_j + j) * this->size_k + k]; }
 #ifdef SKEPU_CUDA
 		__host__ __device__
 #endif

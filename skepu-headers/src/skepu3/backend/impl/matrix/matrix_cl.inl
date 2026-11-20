@@ -64,38 +64,10 @@ namespace skepu
 	
 	
 	template <typename T>
-	typename Matrix<T>::device_const_pointer_type_cl Matrix<T>::updateDevice_CL(const T* start, size_type rows, size_type cols, backend::Device_CL* device, bool copy) const
-	{
-#ifdef SKEPU_CUDA
-		syncCUDAbeforeOpenCL(false);
-#endif
-		SKEPU_DEBUG_TEXT_LEVEL3("Matrix updating device OpenCL\n")
-			
-		std::pair<const void *, std::pair<const T*, size_type>> key(device->getKey(), std::pair<const T*, size_type>(start, rows * cols));
-		auto result = m_deviceMemPointers_CL.find(key);
-		
-		if (result == this->m_deviceConstMemPointers_CL.end()) //insert new, alloc mem and copy
-		{
-			auto temp = new device_const_pointer_type_cl(start, rows * cols, device);
-#ifdef SKEPU_TRACING
-			temp->m_label = this->getLabel();
-			temp->m_container_id = this->getObjectID();
-#endif
-			if (copy)
-				temp->copyHostToDevice();
-			
-			result = this->m_deviceConstMemPointers_CL.insert(m_deviceMemPointers_CL.begin(), std::make_pair(key, temp));
-		}
-		else if (copy && !result->second->m_initialized) // we check for case when space is allocated but data was not copied, Multi-GPU case
-		{
-#ifdef SKEPU_TRACING
-			result->second->m_label = this->getLabel();
-			result->second->m_container_id = this->getObjectID();
-#endif
-			result->second->copyHostToDevice();	 // internally it will set "result->second->m_initialized = true; "
-		}
-		return result->second;
-	}
+	typename Matrix<T>::device_pointer_type_cl Matrix<T>::updateDevice_CL(const T* start, size_type rows, size_type cols, backend::Device_CL* device, bool copy) const
+{
+	return const_cast<Matrix<T> *>(this)->updateDevice_CL(const_cast<T *>(start), rows, cols, device, copy);
+}
 	
 	
 	/*!
@@ -120,10 +92,10 @@ namespace skepu
 	}
 	
 	template <typename T>
-	typename Matrix<T>::device_const_pointer_type_cl Matrix<T>::updateDevice_CL(const T* start, size_type cols, backend::Device_CL* device, bool copy) const
-	{
-		return updateDevice_CL(start, (size_type)1, cols, device, copy);
-	}
+	typename Matrix<T>::device_pointer_type_cl Matrix<T>::updateDevice_CL(const T* start, size_type cols, backend::Device_CL* device, bool copy) const
+{
+	return const_cast<Matrix<T> *>(this)->updateDevice_CL(const_cast<T *>(start), cols, device, copy);
+}
 	
 	/*!
 	 *  \brief Flushes the matrix.
@@ -131,7 +103,7 @@ namespace skepu
 	 *  First it updates the matrix from all its device allocations, then it releases all allocations.
 	 */
 	template <typename T>
-	void Matrix<T>::flush_CL(FlushMode mode)
+	void Matrix<T>::flush_CL(FlushMode mode) const
 	{
 		SKEPU_DEBUG_TEXT_LEVEL3("Matrix flush OpenCL\n")
 		this->updateHost_CL();

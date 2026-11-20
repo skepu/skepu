@@ -42,6 +42,7 @@ namespace skepu
 		static constexpr typename make_pack_indices<OutArity + Varity, OutArity>::type Velwise_indices{};
 		static constexpr typename make_pack_indices<OutArity + Varity + Harity, OutArity + Varity>::type Helwise_indices{};
 		static constexpr typename make_pack_indices<OutArity + Varity + Harity + anyCont, OutArity + Varity + Harity>::type any_indices{};
+		using elwise_indices_type = concat_indices_t<decltype(Velwise_indices), decltype(Helwise_indices)>;
 		static constexpr typename make_pack_indices<numArgs, OutArity + Varity + Harity + anyCont>::type const_indices{};
 		
 		using MapPairsFunc = std::function<RetType(Args...)>;
@@ -52,6 +53,7 @@ namespace skepu
 		template<size_t... OI, size_t... VEI, size_t... HEI, size_t... AI, size_t... CI, typename... CallArgs>
 		void apply(pack_indices<OI...>, pack_indices<VEI...>, pack_indices<HEI...>, pack_indices<AI...>, pack_indices<CI...>, [[maybe_unused]] size_t size, CallArgs&&... args)
 		{
+			static_assert((!std::is_const_v<std::remove_reference_t<typename pack_element<OI, CallArgs...>::type>> && ...), "MapPairsReduce: an output container cannot be const");
 			size_t Vsize = get<0>(get<VEI>(std::forward<CallArgs>(args)...).size()..., this->default_size_y);
 			size_t Hsize = get<0>(get<HEI>(std::forward<CallArgs>(args)...).size()..., this->default_size_x);
 			
@@ -131,7 +133,7 @@ namespace skepu
 		template<typename... CallArgs>
 		auto operator()(CallArgs&&... args) -> typename std::add_lvalue_reference<decltype(get<0>(std::forward<CallArgs>(args)...))>::type
 		{
-			static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching Map function");
+			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), elwise_indices_type, decltype(any_indices), decltype(const_indices), CallArgs);
 			this->apply(out_indices, Velwise_indices, Helwise_indices, any_indices, const_indices, get<0>(std::forward<CallArgs>(args)...).size(), std::forward<CallArgs>(args)...);
 			return get<0>(std::forward<CallArgs>(args)...);
 		}

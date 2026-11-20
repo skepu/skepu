@@ -308,6 +308,14 @@ public:
 			for (const InlineInstance &instance : InlineInstances)
 				HandleInlineInstance(instance);
 
+			// [deprecated-random-reference] as skepu3/impl/random.hpp
+			if (!getCompilerInstance().getPreprocessor().isMacroDefined("SKEPU_ALLOW_RANDOM_REFERENCE"))
+				for (const auto &entry : UserFunctions)
+					if (const UserFunction::RandomParam *param = entry.second->randomParam)
+						if (param->isReferenceType)
+							SkePUWarning(param->astDeclNode->getLocation().printToString(SM),
+								"a user function with a skepu::Random<N> & parameter is deprecated: take the stream by value, skepu::Random<N>");
+
 			// -no-trace-regions (or -DSKEPU_NO_TRACE_REGIONS in the compiler options): for a frontend that has its own regions, such as SkePY
 			if (!NoTraceRegions && !getCompilerInstance().getPreprocessor().isMacroDefined("SKEPU_NO_TRACE_REGIONS"))
 				PlantAutoRegions();

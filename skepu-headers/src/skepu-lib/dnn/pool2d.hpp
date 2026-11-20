@@ -36,7 +36,7 @@ size_t pool_size_k
 }
 
 skepu::multiple<float, char>
-max_pooling_masked_uf(skepu::Pool4D<float> SKEPU_DNN_CONST pool)
+max_pooling_masked_uf(const skepu::Pool4D<float> pool)
 {
 	float maxval = pool(0,0,0,0);
 	char mask = 0;
@@ -54,7 +54,7 @@ max_pooling_masked_uf(skepu::Pool4D<float> SKEPU_DNN_CONST pool)
 	return skepu::ret(maxval, mask);
 }
 
-float avg_pooling_uf(skepu::Pool4D<float> SKEPU_DNN_CONST pool)
+float avg_pooling_uf(const skepu::Pool4D<float> pool)
 {
 	float sum = 0;
 	for (int j = 0; j < pool.sj; ++j)

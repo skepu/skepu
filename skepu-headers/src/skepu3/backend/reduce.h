@@ -151,6 +151,12 @@ namespace skepu
 				return this->backendDispatch(arg.size(), arg.begin());
 			}
 
+			template<template<class> class Container>
+			Scalar<T> operator()(const Container<T> &arg)
+			{
+				return (*this)(const_cast<Container<T> &>(arg));
+			}
+
 			template<typename Iterator>
 			Scalar<T> operator()(Iterator arg, Iterator arg_end)
 			{
@@ -158,6 +164,11 @@ namespace skepu
 			}
 
 			// The entries of each row of a sparse matrix are reduced, to an element of the output Vector
+			Vector<T> &operator()(Vector<T> &res, const SparseMatrix<T> &arg)
+			{
+				return (*this)(res, const_cast<SparseMatrix<T> &>(arg));
+			}
+
 			Vector<T> &operator()(Vector<T> &res, SparseMatrix<T> &arg)
 			{
 				if (this->m_mode != ReduceMode::RowWise)
@@ -198,6 +209,11 @@ namespace skepu
 				}
 				SKEPU_TRACE_CALL(trace_handle, "Reduce 1D-Partial", this, {rows, arg.nnz()}, {res.getObjectID()}, {arg.getObjectID()}, {}, {});
 				return res;
+			}
+
+			Vector<T> &operator()(Vector<T> &res, const Matrix<T>& arg)
+			{
+				return (*this)(res, const_cast<Matrix<T> &>(arg));
 			}
 
 			Vector<T> &operator()(Vector<T> &res, Matrix<T>& arg)
@@ -389,9 +405,19 @@ namespace skepu
 
 
 		public:
+			T operator()(const Vector<T>& arg)
+			{
+				return (*this)(const_cast<Vector<T> &>(arg));
+			}
+
 			T operator()(Vector<T>& arg)
 			{
 				return Reduce1D<ReduceFuncRowWise, CUDARowWise, CLKernel>::operator()(arg);
+			}
+
+			T operator()(const Matrix<T>& arg)
+			{
+				return (*this)(const_cast<Matrix<T> &>(arg));
 			}
 
 			T operator()(Matrix<T>& arg)

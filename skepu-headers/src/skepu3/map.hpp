@@ -58,6 +58,7 @@ namespace skepu
 		void apply(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
 			SKEPU_DEBUG_TEXT_LEVEL1("Native C++ Map: size = " << size);
+			static_assert((!std::is_const_v<std::remove_reference_t<typename pack_element<OI, CallArgs...>::type>> && ...), "Map: an output container cannot be const");
 
 			auto out = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[OI])...);
 			[[maybe_unused]] auto in  = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).stridedBegin(size, this->m_strides[EI])...);
@@ -89,7 +90,7 @@ namespace skepu
 		template<typename... CallArgs>
 		auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 		{
-			static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching Map function");
+			SKEPU_CHECK_CALL(true, Ret, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), decltype(elwise_indices), decltype(any_indices), decltype(const_indices), CallArgs);
 			auto sparse_guard = sparse_prepare<OutArity, InArity>(this->m_sparse_policy, this->m_implicit_zero, args...);
 			this->apply(
 				get<0>(std::forward<CallArgs>(args)...).size() / this->m_strides[0],
@@ -103,6 +104,7 @@ namespace skepu
 		Iterator operator()(Iterator res, Iterator res_end, CallArgs&&... args)
 		{
 			static_assert(sizeof...(CallArgs) == numArgs-1, "Number of arguments not matching Map function");
+			static_assert(!std::is_const_v<std::remove_pointer_t<decltype(std::declval<Iterator &>().getAddress())>>, "Map: an output container cannot be const");
 			this->apply(
 				(res_end - res) / this->m_strides[0],
 				out_indices, elwise_indices, any_indices, const_indices,

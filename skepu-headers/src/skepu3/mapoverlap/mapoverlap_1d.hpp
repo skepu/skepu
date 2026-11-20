@@ -122,6 +122,7 @@ namespace skepu
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void apply(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 			{
+				static_assert((!std::is_const_v<std::remove_reference_t<typename pack_element<OI, CallArgs...>::type>> && ...), "MapPool: an output container cannot be const");
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 				
 				const int overlap = this->m_overlap[0];
@@ -227,6 +228,7 @@ namespace skepu
 				SKEPU_REQUIRES(is_skepu_vector<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
+				SKEPU_CHECK_CALL(false, Ret, 0, std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
 				this->checkUpdateMode(randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
 				
 				if (this->m_updateMode == UpdateMode::Normal)
@@ -306,6 +308,7 @@ namespace skepu
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void apply_colwise(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 			{
+				static_assert((!std::is_const_v<std::remove_reference_t<typename pack_element<OI, CallArgs...>::type>> && ...), "MapPool: an output container cannot be const");
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 				[[maybe_unused]] size_t inputRows = arg.total_rows();
 				[[maybe_unused]] size_t inputCols = arg.total_cols();
@@ -438,6 +441,7 @@ namespace skepu
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void apply_rowwise(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 			{
+				static_assert((!std::is_const_v<std::remove_reference_t<typename pack_element<OI, CallArgs...>::type>> && ...), "MapPool: an output container cannot be const");
 				auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 				[[maybe_unused]] size_t inputRows = arg.total_rows();
 				[[maybe_unused]] size_t inputCols = arg.total_cols();
@@ -562,6 +566,7 @@ namespace skepu
 				SKEPU_REQUIRES(is_skepu_matrix<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
+				SKEPU_CHECK_CALL(false, Ret, 0, std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
 				switch (this->m_overlapPolicy)
 				{
 					case Overlap::ColWise:
@@ -646,6 +651,7 @@ namespace skepu
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void apply(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 			{
+				static_assert((!std::is_const_v<std::remove_reference_t<typename pack_element<OI, CallArgs...>::type>> && ...), "MapPool: an output container cannot be const");
 				SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapPool1D: size = " << size);
 
 				auto out = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).begin()...);
@@ -670,6 +676,7 @@ namespace skepu
 			template<typename... CallArgs>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
+				SKEPU_CHECK_CALL(false, Ret, 0, std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
 				static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching MapPool function");
 				const size_t size = get<0>(std::forward<CallArgs>(args)...).size();
 				const size_t in_size = get<OutArity>(std::forward<CallArgs>(args)...).size();

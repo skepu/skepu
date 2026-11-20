@@ -103,7 +103,7 @@ namespace skepu
 				std::get<OI>(outMemP)...,
 				randomMemP,
 				std::get<EI-OutArity>(elwiseMemP)...,
-				std::make_tuple(&get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-InArity-OutArity>(anyMemP))...,
+				std::make_tuple(cl_helpers::mutable_ptr(get<AI>(std::forward<CallArgs>(args)...).getParent()), std::get<AI-InArity-OutArity>(anyMemP))...,
 				get<CI>(std::forward<CallArgs>(args)...)...,
 				get<0>(std::forward<CallArgs>(args)...).getParent().size_info(),
 				out_size_i, out_size_j,

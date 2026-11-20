@@ -77,41 +77,10 @@ namespace skepu
 
 
 	template <typename T>
-	typename Vector<T>::device_const_pointer_type_cl Vector<T>::updateDevice_CL(const T* start, size_type numElements, backend::Device_CL* device, bool copy) const
-	{
-#ifdef SKEPU_CUDA
-		syncCUDAbeforeOpenCL(false);
-#endif
-		const T* root = &m_data[0];
-		std::pair< const void *, const T* > key(device->getKey(), root);
-		auto result = m_deviceConstMemPointers_CL.find(key);
-
-		if (result == m_deviceConstMemPointers_CL.end()) //insert new, alloc mem and copy
-		{
-			auto temp = new device_const_pointer_type_cl(start, numElements, device, this->getLabel());
-#ifdef SKEPU_TRACING
-			temp->m_label = this->getLabel();
-			temp->m_container_id = this->getObjectID();
-#endif
-			if (copy)
-			{
-				temp->copyHostToDevice();
-			}
-
-			result = m_deviceConstMemPointers_CL.insert(m_deviceConstMemPointers_CL.begin(), std::make_pair(key,temp));
-		}
-		// Already exists, update from host if needed
-		else if (copy && !result->second->m_initialized) // we check for case when space is allocated but data was not copied, Multi-GPU case
-		{
-#ifdef SKEPU_TRACING
-			result->second->m_label = this->getLabel();
-			result->second->m_container_id = this->getObjectID();
-#endif
-			result->second->copyHostToDevice();	 // internally it will set "result->second->m_initialized = true; "
-		}
-
-		return result->second;
-	}
+	typename Vector<T>::device_pointer_type_cl Vector<T>::updateDevice_CL(const T* start, size_type numElements, backend::Device_CL* device, bool copy) const
+{
+	return const_cast<Vector<T> *>(this)->updateDevice_CL(const_cast<T *>(start), numElements, device, copy);
+}
 
 
 	template <typename T>
@@ -134,7 +103,7 @@ namespace skepu
 	 *  First it updates the vector from all its device allocations, then it releases all allocations.
 	 */
 	template <typename T>
-	void Vector<T>::flush_CL(FlushMode mode)
+	void Vector<T>::flush_CL(FlushMode mode) const
 	{
 		SKEPU_DEBUG_TEXT_LEVEL3("Vector flush OpenCL\n")
 		this->updateHost_CL();

@@ -488,6 +488,31 @@ RND_STATE_T skepu_random_get(__global skepu_random *prng)
 	return prng->m_state >> 17;
 }
 
+// The stream by value is private, not global
+RND_STATE_T skepu_random_get_value(skepu_random *prng)
+{
+	for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
+		prng->m_state = (prng->m_state * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD;
+	return prng->m_state >> 17;
+}
+
+RND_NORMALIZED_T skepu_random_get_normalized_value(skepu_random *prng)
+{
+	RND_NORMALIZED_T r = (RND_NORMALIZED_T)skepu_random_get_value(prng);
+	r = r / SKEPU_RND_NORMAL_DIV;
+	return r;
+}
+
+// A copy of the stream of the work item for an element, which the stream moves on from by its N draws
+skepu_random skepu_random_next(__global skepu_random *prng, size_t draws)
+{
+	skepu_random element;
+	element.m_state = prng->m_state;
+	for (size_t i = 0; i < draws * SKEPU_RND_EXP; ++i)
+		prng->m_state = (prng->m_state * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD;
+	return element;
+}
+
 RND_NORMALIZED_T skepu_random_get_normalized(__global skepu_random *prng)
 {
 	// Two statements: Apple's OpenCL compiler fails to create a pipeline for
@@ -518,7 +543,10 @@ void handleRandomParam_CL(
 		sourceStream << generateOpenCLRandom(func.requiresDoublePrecision);
 		if (!first) { SSMapFuncArgs << ", "; }
 		first = false;
-		SSMapFuncArgs << "&" << param->name << "[skepu_global_prng_id]";
+		if (param->isReferenceType) // [deprecated-random-reference]
+			SSMapFuncArgs << "&" << param->name << "[skepu_global_prng_id]";
+		else
+			SSMapFuncArgs << "skepu_random_next(&" << param->name << "[skepu_global_prng_id], " << param->randomCount << ")";
 		SSKernelArgs << "user_" << param->name << "->getDeviceDataPointer(), ";
 		SSKernelParamList << "__global skepu_random* " << param->name << ", ";
 		SSHostKernelParamList << "skepu::backend::DeviceMemPointer_CL<skepu::RandomForCL> * user_" << param->name << ", ";
@@ -996,7 +1024,10 @@ std::string generateUserFunctionCode_CL(UserFunction &Func, std::set<UserFunctio
 	if (UserFunction::RandomParam *param = Func.randomParam)
 	{
 		if (!first) { SSFuncParamList << ", "; }
-		SSFuncParamList << "__global skepu_random *" << param->name;
+		if (param->isReferenceType) // [deprecated-random-reference]
+			SSFuncParamList << "__global skepu_random *" << param->name;
+		else
+			SSFuncParamList << "skepu_random " << param->name;
 		first = false;
 	}
 	

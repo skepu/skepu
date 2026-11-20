@@ -90,7 +90,7 @@ namespace skepu
 
 				// Every skeleton begins with this, on every process, for each container among its arguments: the skeletons work on blocks, and a
 				// replicated container (a small one, or one made from a list) becomes distributed in blocks, without communication.
-				void use_blocks() { this->make_block(); }
+				void use_blocks() const { this->make_block(); }
 
 				// The elements of this process, and where they are in the whole container (for a skeleton: the container is distributed in blocks)
 				size_type local_size() const { this->require_blocks(); return this->held_size(); }
@@ -102,7 +102,7 @@ namespace skepu
 				const mpi::BlockDistribution &distribution() const { this->require_blocks(); return this->m_dist; }
 
 				// The tile, up to date, to be read by a skeleton
-				Tile &tile_for_read()
+				Tile &tile_for_read() const
 				{
 					this->require_blocks();
 					this->ensure_tile();

@@ -6,9 +6,9 @@
 
 float fully_connected_batched_uf(
 	skepu::Index4D index,
-	skepu::Vec<float> SKEPU_DNN_CONST bias,
-	skepu::Mat<float> SKEPU_DNN_CONST weights,
-	skepu::Slice3D<float> SKEPU_DNN_CONST in
+	const skepu::Vec<float> bias,
+	const skepu::Mat<float> weights,
+	const skepu::Slice3D<float> in
 )
 {
 	size_t class_index = index.l;

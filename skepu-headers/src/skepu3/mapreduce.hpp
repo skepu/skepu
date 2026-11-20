@@ -58,6 +58,9 @@ namespace skepu
 		static constexpr typename make_pack_indices<InArity, 0>::type elwise_indices{};
 		static constexpr typename make_pack_indices<InArity + anyCont, InArity>::type any_indices{};
 		static constexpr typename make_pack_indices<numArgs, InArity + anyCont>::type const_indices{};
+		// With the output containers first in the call (the slice form), the sections are shifted by them
+		using partial_any_indices_type = typename make_pack_indices<OutArity + anyCont, OutArity>::type;
+		using partial_const_indices_type = typename make_pack_indices<numArgs + OutArity, OutArity + anyCont>::type;
 
 		using F = ConditionalIndexForwarder<indexed, randomized, MapFunc>;
 
@@ -151,6 +154,7 @@ namespace skepu
 		template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
 		auto &partial_apply(pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
 		{
+			static_assert((!std::is_const_v<std::remove_reference_t<typename pack_element<OI, CallArgs...>::type>> && ...), "MapReduce: an output container cannot be const");
 			static_assert(indexed, "A MapReduce that reduces into containers has an index parameter: the element of the output that a call is for");
 			auto &first_out = get<0>(std::forward<CallArgs>(args)...);
 			const auto dims = first_out.size_info();
@@ -229,13 +233,13 @@ namespace skepu
 		}
 
 		// With sparse input(s): the mapped entries of each row are reduced, to an element of the output Vector for each row
-		template<typename R, typename S, typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1)>
-		Vector<R> &operator()(Vector<R> &out, SparseMatrix<S> &arg1, CallArgs&&... args)
+		template<typename R, typename Sparse, typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) + 2 == numArgs + 1 && is_sparse_matrix<std::decay_t<Sparse>>::value)>
+		Vector<R> &operator()(Vector<R> &out, Sparse &&arg1, CallArgs&&... args)
 		{
 			if (this->m_reduce_mode != ReduceMode::RowWise)
 				SKEPU_ERROR("MapReduce of a sparse matrix: only the reduction of the rows is supported (use the transpose for columns)");
 			auto sparse_guard = sparse_prepare<0, InArity>(this->m_sparse_policy, this->m_implicit_zero, arg1, args...);
-			return this->sparse_rows(elwise_indices, any_indices, const_indices, out, arg1, std::forward<CallArgs>(args)...);
+			return this->sparse_rows(elwise_indices, any_indices, const_indices, out, std::forward<Sparse>(arg1), std::forward<CallArgs>(args)...);
 		}
 
 		template<size_t... EI, size_t... AI, size_t... CI, typename R, typename... CallArgs>
@@ -275,6 +279,7 @@ namespace skepu
 		template<typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) == numArgs)>
 		RetType operator()(CallArgs&&... args)
 		{
+			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, decltype(elwise_indices), decltype(any_indices), decltype(const_indices), CallArgs);
 			auto sparse_guard = sparse_prepare<0, InArity>(this->m_sparse_policy, this->m_implicit_zero, args...);
 			return apply(
 				get<0>(std::forward<CallArgs>(args)...).size() / this->m_strides[0],
@@ -287,6 +292,8 @@ namespace skepu
 		template<typename Iterator, typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) + 1 == numArgs)>
 		RetType operator()(Iterator arg1, Iterator arg1_end, CallArgs&&... args)
 		{
+			using call_types = std::tuple<Iterator, CallArgs...>; // the end of the range is not an argument of the user function
+			SKEPU_CHECK_CALL_TUPLE(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, decltype(elwise_indices), decltype(any_indices), decltype(const_indices), call_types);
 			return apply(
 				(arg1_end - arg1) / this->m_strides[0],
 				out_indices, elwise_indices, any_indices, const_indices,
@@ -298,6 +305,7 @@ namespace skepu
 		template<typename... CallArgs, SKEPU_REQUIRES(InArity == 0 && sizeof...(CallArgs) == numArgs)>
 		RetType operator()(CallArgs&&... args)
 		{
+			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, pack_indices<>, decltype(any_indices), decltype(const_indices), CallArgs);
 			return this->zero_apply(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);
 		}
 
@@ -305,6 +313,7 @@ namespace skepu
 		template<typename... CallArgs, SKEPU_REQUIRES(InArity == 0 && (sliceCount > 0) && sizeof...(CallArgs) == numArgs + OutArity)>
 		auto &operator()(CallArgs&&... args)
 		{
+			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs + OutArity, decltype(out_indices), pack_indices<>, partial_any_indices_type, partial_const_indices_type, CallArgs);
 			return this->partial_apply(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);
 		}
 

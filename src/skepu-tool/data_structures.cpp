@@ -469,27 +469,18 @@ std::string UserFunction::Param::templateInstantiationType() const
 }
 
 
+// The access mode belongs to the proxy type, not to the constness of the parameter. A proxy that a user function can write would be ReadWrite here.
+static AccessMode proxyAccessMode(const std::string &)
+{
+	return AccessMode::Read;
+}
+
 UserFunction::RandomAccessParam::RandomAccessParam(const ParmVarDecl *p)
 : Param(p)
 {
 	this->fullTypeName = this->resolvedTypeName;
 	this->unqualifiedFullTypeName = p->getOriginalType().getUnqualifiedType().getCanonicalType().getAsString();
-	QualType underlying = p->getOriginalType();
-	std::string qualifier;
-
-	if (underlying.isConstQualified())
-	{
-		underlying = underlying.getUnqualifiedType();
-		qualifier = "const";
-
-		this->accessMode = AccessMode::Read;
-		SkePULog() << "Read only access mode\n";
-	}
-	else
-	{
-		this->accessMode = AccessMode::ReadWrite;
-		SkePULog() << "ReadWrite access mode\n";
-	}
+	QualType underlying = p->getOriginalType().getUnqualifiedType();
 
 	auto *type = underlying.getTypePtr();
 
@@ -497,6 +488,8 @@ UserFunction::RandomAccessParam::RandomAccessParam(const ParmVarDecl *p)
 	const clang::TemplateArgument containedTypeArg = templateType->template_arguments()[0];
 
 	std::string templateName = templateType->getTemplateName().getAsTemplateDecl()->getNameAsString();
+	this->accessMode = proxyAccessMode(templateName);
+	SkePULog() << (this->accessMode == AccessMode::Read ? "Read only access mode\n" : "ReadWrite access mode\n");
 	this->containedType = containedTypeArg.getAsType().getTypePtr();
 	
 	
@@ -664,9 +657,6 @@ bool UserFunction::RegionParam::constructibleFrom(const clang::ParmVarDecl *p)
 UserFunction::RandomParam::RandomParam(const ParmVarDecl *p)
 : Param(p)
 {
-	if (!this->isReferenceType)
-		SkePUAbort("Random parameter must be of reference type.");
-	
 	auto *type = p->getOriginalType().getTypePtr();
 	
 	if (auto *referenceType = dyn_cast<ReferenceType>(type))

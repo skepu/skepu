@@ -116,13 +116,20 @@ namespace skepu
 			Scalar<T>
 			operator()(CallArgs&&... args)
 			{
+				static_assert((is_data_argument<CallArgs>::value && ...), "Reduce: every argument of the call is a container to reduce");
 				static constexpr typename make_pack_indices<sizeof...(CallArgs), 0>::type out_indices{};
 				T value = this->apply(out_indices, std::forward<CallArgs>(args)...);
 				return Scalar<T>(value);
 			}
 
 			// The entries of each row of a sparse matrix are reduced, to an element of the output Vector
+			// A non-const argument must not fall to the variadic call operator
 			Vector<T> &operator()(Vector<T> &res, SparseMatrix<T> &arg)
+			{
+				return (*this)(res, std::as_const(arg));
+			}
+
+			Vector<T> &operator()(Vector<T> &res, const SparseMatrix<T> &arg)
 			{
 				if (this->m_mode != ReduceMode::RowWise)
 					SKEPU_ERROR("Reduce of a sparse matrix: only the reduction of the rows is supported (use the transpose for columns)");
@@ -146,7 +153,12 @@ namespace skepu
 				return res;
 			}
 
-			Vector<T> &operator()(Vector<T> &res, Matrix<T>& arg)
+			Vector<T> &operator()(Vector<T> &res, Matrix<T> &arg)
+			{
+				return (*this)(res, std::as_const(arg));
+			}
+
+			Vector<T> &operator()(Vector<T> &res, const Matrix<T>& arg)
 			{
 				size_t rows = arg.total_rows();
 				size_t cols = arg.total_cols();
@@ -181,6 +193,14 @@ namespace skepu
 				return res;
 			}
 
+			template<typename Out, typename In, SKEPU_REQUIRES(is_skepu_vector<Out>::value && std::is_const_v<std::remove_reference_t<Out>> && (is_skepu_matrix<In>::value || is_sparse_matrix<remove_cvref_t<In>>::value))>
+			Vector<T> &operator()(Out &&res, In &&)
+			{
+				static_assert(sizeof(Out) == 0, "Reduce: an output container cannot be const");
+				return res;
+			}
+
+
 //		protected:
 			RedFunc redFunc;
 			Reduce1D(RedFunc red): redFunc(red) {}
@@ -212,12 +232,12 @@ namespace skepu
 				return *this;
 			}
 
-			T operator()(Vector<T>& arg)
+			T operator()(const Vector<T>& arg)
 			{
 				return Reduce1D<T>::operator()(arg);
 			}
 
-			T operator()(Matrix<T>& arg)
+			T operator()(const Matrix<T>& arg)
 			{
 				size_t rows = arg.total_rows();
 				size_t cols = arg.total_cols();
