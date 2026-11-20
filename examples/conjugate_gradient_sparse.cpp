@@ -27,7 +27,7 @@ T symmetrize(skepu::Index2D index, T r, T r_transposed, T n)
  * Returns the number of iterations: in exact arithmetic N are enough.
  */
 template<typename T>
-size_t conjugate_gradient(skepu::SparseMatrix<T> &A, skepu::Vector<T> SKEPU_BLAS_CONST& b, skepu::Vector<T> &x, T tolerance)
+size_t conjugate_gradient(const skepu::SparseMatrix<T> &A, const skepu::Vector<T> & b, skepu::Vector<T> &x, T tolerance)
 {
 	size_t N = b.size();
 	assert(A.rows() == N && A.cols() == N && x.size() == N);

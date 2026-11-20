@@ -48,7 +48,7 @@ float test_function(skepu::MatRow<float> x, int function)
 // itself and one towards the best point of the swarm (each with a random strength); a particle that leaves the search space
 // stops at its edge
 skepu::multiple<float, float> move_particle(
-	skepu::Index2D index, skepu::Random<2> &prng,
+	skepu::Index2D index, skepu::Random<2> prng,
 	float x, float v, float best_of_particle, skepu::Vec<float> best_of_swarm,
 	float inertia, float cognitive, float social, float lower, float upper)
 {

@@ -3,7 +3,7 @@
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/io.hpp>
 
-int monte_carlo_sample(skepu::Random<2> &random)
+int monte_carlo_sample(skepu::Random<2> random)
 {
   float x = random.getNormalized();
   float y = random.getNormalized();

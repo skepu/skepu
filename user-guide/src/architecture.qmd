@@ -198,6 +198,11 @@ with no *element-wise* inputs, which is a surprisingly powerful construct
 enabled by the SkePU design principles presented in
 @sec-variadic.
 
+A proxy container is read-only, whether or not its parameter is declared
+`const`: a user function returns its results, and writing through a proxy
+is a compile-time error. A `const` container can be given to a proxy
+parameter (see @sec-constness).
+
 :::{#lst-matvecmult-skepu2}
 ```cpp
 template<typename T>
@@ -1869,6 +1874,115 @@ A typical SkePU application may have a program structure of an
 `external` construct (see @sec-external) early on to read input data from a file,
 followed by a sequence of skeleton invocations performing computation,
 and finally another `external` block for serializing results.
+
+## Constness {#sec-constness}
+
+The constness of a SkePU entity concerns its *value*: the observable contents of a container, or the
+configuration and results of a skeleton call. The *representation* of an entity is internal state, and
+operations on a `const` entity may change it. This covers the location of data (device copies, their
+validity, allocation and transfers), the distribution or replication of a container across MPI processes or
+devices, the alignment of a sparse matrix to the pattern of a call, and tracing metadata. The only effect
+of a user function that is observable outside it is its return value, which a skeleton stores in an
+output container; a user function cannot write to any argument of the call. A `skepu::Random` parameter is a
+copy of a stream, and drawing from it modifies the copy only (@sec-const-prng).
+
+### Skeleton instances {#sec-const-skeletons}
+
+The state of a skeleton instance consists of its configuration (strides, overlap, edge and update modes, pad
+value, start values, reduce and scan modes, sparse policy, label, backend specification and execution
+plan), the pseudorandom stream attached to it, and its trace and backend-selection state. The setters of
+the configuration are non-const member functions. A call modifies the instance (it advances the attached
+stream, records trace events, and may select a backend and compile its kernels), so the call operator of
+a skeleton instance is not `const`. Calling an instance declared `const` is a compile-time error. A
+skeleton instance must not be called concurrently from several threads.
+
+### Smart data-containers as arguments {#sec-const-containers}
+
+@tbl-const-args gives the qualification that a container argument of a skeleton call must have.
+
+| Role of the argument | Const container | Const iterator |
+|:---------------------|:---------------:|:--------------:|
+| Output (the container written by the call) | No | No |
+| Element-wise input | Yes | Yes |
+| Random-access argument (@sec-const-proxies) | Yes | -- |
+
+: Container arguments of a skeleton call. {#tbl-const-args}
+
+A const container can be an element-wise input or a random-access argument. A const iterator (`cbegin` and `cend`, or `begin` and `end`
+of a const container) can be an element-wise input. A temporary container can be an element-wise input. A non-const container can be
+both input and output of the same call (in-place operation); a const container cannot. A const container
+or a const iterator as an output is a compile-time error with the message "an output container cannot
+be const". This holds for every skeleton that has an output container (`Map`, `MapOverlap`, `MapPool`,
+`MapReduce` with container output, `MapPairs`, `MapPairsReduce`, `Reduce` with container output, `Scan`),
+for dense containers (`Vector`, `Matrix`, `Tensor3`, `Tensor4`) and for `SparseMatrix`.
+
+A skeleton call does not change the element values or the size of an input container, whether or not it is
+const. The following state of a container is mutable, and a skeleton call or an access through a const
+reference may change it without changing the value of the container:
+
+- the device copies of the container: their allocation, the transfers between host and device, and
+  which copy is the most recent;
+- the distribution of the container across MPI processes and its replication on devices and processes;
+- for a `SparseMatrix` that is an input of a call whose pattern differs from the pattern of the call (the
+  `Union` and `Intersection` sparse policies), the pattern and the array of values: the call aligns them
+  to the pattern of the call for its duration and restores them before it returns, also when it ends with
+  an exception. After the call, the pattern and the value array are identical to those before it. A sparse
+  matrix must not be the argument of concurrent calls.
+
+Element access to a container from unmanaged scope is not synchronized with device copies, whether or not the
+container is const (@sec-coherency, @sec-external). The member function `flush` is not const-qualified.
+
+### Proxy arguments {#sec-const-proxies}
+
+The proxy types of the library are
+
+| Proxy type | Skeletons |
+|:-----------|:----------|
+| `Vec<T>`, `Mat<T>`, `MatRow<T>`, `MatCol<T>`, `Ten3<T>`, `Ten4<T>`, `SparseMat<T>` | all skeletons that take random-access arguments |
+| `Slice1D<T>`, `Slice2D<T>`, `Slice3D<T>` | `Map`, `MapReduce` |
+| `Region1D<T>`, `Region2D<T>`, `Region3D<T>`, `Region4D<T>` | `MapOverlap` |
+| `Pool1D<T>`, `Pool2D<T>`, `Pool3D<T>`, `Pool4D<T>` | `MapPool` |
+
+: Proxy types. {#tbl-const-proxies}
+
+Every proxy type is read-only. Its element access operators are const member functions that return the
+element by value, and its `data` member, where it has one, is a pointer to const elements. Assigning to an element
+of a proxy, or through its `data` member, is ill-formed and is rejected at compile time, in a user function
+of any backend. The `Region` and `Pool` types are views that a skeleton constructs for each output
+element; they are read-only in the same way.
+
+The `const` qualifier on a proxy parameter has no effect: `skepu::Vec<float> v` and `const skepu::Vec<float> v` are
+the same parameter. The precompiler assigns every random-access proxy parameter the access mode `Read`, so a skeleton
+call neither copies the container back from a device nor marks the host copy as out of date. The access mode is an
+attribute of the proxy type, not of the qualifiers of the parameter; the mode `ReadWrite` exists in the
+interface between the precompiler and the backends, and no proxy type of the library has it.
+A const container can be bound to a proxy parameter.
+
+### Pseudorandom streams {#sec-const-prng}
+
+A `skepu::PRNG` object is state. It is attached to a skeleton instance with `setPRNG`, which takes a non-const
+reference, and each call of the instance advances it by a fixed number of steps that depends only on the
+size of the call and on the number of draws that the user function declares (`skepu::Random<N>`). The
+values that the user function obtains for an element are a function of the state of the stream at the
+call and of the position of the element, and so are the same on every backend and for every number of
+threads (see @sec-stdlib-prng).
+
+The parameter `skepu::Random<N>` of a user function is a copy of the stream, positioned at the element, and is passed by
+value. Drawing a value modifies the copy only; the change is not visible outside the user function, and the values that an
+element obtains do not depend on the number of values that other elements draw. A user function should draw at most `N`
+values. No parameter of a user function is modified through the argument of the call. Drawing from a const
+`skepu::PRNG` is ill-formed, because drawing modifies the stream. The reference form `skepu::Random<N> &` is deprecated
+(@sec-stdlib-prng).
+
+### Other arguments {#sec-const-other}
+
+- A *uniform argument* (a scalar or a value of a custom type) is passed by value to each invocation. A parameter of the
+  user function may be declared `const`, or as a reference to const; a modification of a by-value parameter is
+  local to the invocation.
+- An *index argument* (`Index1D` to `Index4D`) is passed by value.
+- A *user constant* (`[[skepu::userconstant]]`) is a `constexpr` variable.
+- Labels, trace identifiers and trace scopes are metadata. They are not part of the value of a container or of a
+  skeleton instance, and do not affect the results of a call.
 
 ## Using Custom Types {#sec-custom-types}
 

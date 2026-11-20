@@ -1,3 +1,5 @@
+// The reference form of the stream, deprecated, is kept working here
+#define SKEPU_ALLOW_RANDOM_REFERENCE
 // MatRow arguments on distributed containers: the process has the rows of the matrix that its elements use, not the whole
 // matrix. With a matrix that has as many rows as there are elements nothing moves; with more rows the data that moves is
 // the least of the elements' and the rows' (see rows.hpp). Same output on a single node and on any number of processes, with any backend.

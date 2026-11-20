@@ -6,7 +6,7 @@
 #define ENABLE_2D_EXAMPLE 1
 //#define ENABLE_DEBUG 1
 
-int init_random_f(skepu::Random<1> &random, float aliveRatio)
+int init_random_f(skepu::Random<1> random, float aliveRatio)
 {
     float r = random.getNormalized();
     return r < aliveRatio ? 1 : 0;

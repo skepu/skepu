@@ -21,16 +21,16 @@ namespace.
 | Deep neural networks | `<skepu-lib/ml.hpp>` | `skepu::dnn` |
 | Command line arguments | `<skepu-lib/args.hpp>` | `skepu::args` |
 
-## Deterministic Portable Pseudorandom Number Generation
+## Deterministic Portable Pseudorandom Number Generation {#sec-stdlib-prng}
 
 A `skepu::PRNG` is a stream of pseudorandom numbers that is attached to a skeleton instance
 with `setPRNG`. A user function of `Map` (and the other skeletons that accept it, see
-@tbl-featuretable) receives it as a proxy parameter `skepu::Random<N> &`, where `N` is the
-number of random numbers the call draws at most, and draws from it with `get()` (an integer)
+@tbl-featuretable) receives it as a parameter `skepu::Random<N>`, by value, where `N` is the
+number of random numbers that each invocation of the user function draws, exactly, and draws from it with `get()` (an integer)
 or `getNormalized()` (a floating-point number in the unit interval):
 
 ```cpp
-float random_class(skepu::Random<1> &rand, int classes)
+float random_class(skepu::Random<1> rand, int classes)
 {
     return (int)(rand.getNormalized() * classes);
 }
@@ -40,6 +40,13 @@ skepu::PRNG prng(0);          // the seed
 generate.setPRNG(prng);
 generate(labels, 10);
 ```
+
+The parameter is a copy of the stream, positioned at the element: drawing from it does not affect the
+other elements, and the number of values that an invocation draws does not change the values of the other
+elements. An invocation should draw at most `N` values, so that its values are independent of those of the
+next element. The earlier form of the parameter, `skepu::Random<N> &`, is deprecated and gives a compile-time warning; it
+passes one stream through the elements, and then requires that every invocation draws exactly `N` values.
+`SKEPU_ALLOW_RANDOM_REFERENCE` defined before the SkePU headers silences the warning.
 
 The random numbers are a function of the seed and the position of the element, not of how
 the work is divided, so the CPU, OpenMP and OpenCL backends produce the same numbers

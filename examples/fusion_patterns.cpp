@@ -36,12 +36,12 @@ float lookup_uf(float i, skepu::Vec<float> table)
 	return table[(size_t)i % table.size];
 }
 
-float jitter_uf(skepu::Random<1> &r, float a)
+float jitter_uf(skepu::Random<1> r, float a)
 {
 	return a + r.getNormalized();
 }
 
-float noise_uf(skepu::Random<1> &r, float a)
+float noise_uf(skepu::Random<1> r, float a)
 {
 	return a * (1.0f + 0.1f * r.getNormalized());
 }

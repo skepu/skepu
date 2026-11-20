@@ -11,6 +11,36 @@
 
 set(SKEPU_TEST_SKIP_CODE 77)
 
+# Programs that the compiler must refuse: one test for a group, with the front end only (-fsyntax-only), the cases as "<name>~<regex>[~<flags>]" for <name>.cpp in the
+# current source directory. The regex must match the compiler's output.
+#
+#   skepu_add_reject_group(<test-name> LABEL <label> CASES <case>...)
+set(_SKEPU_REJECT_RUNNER ${CMAKE_CURRENT_LIST_DIR}/run_rejects.cmake)
+
+function(skepu_add_reject_group name)
+	cmake_parse_arguments(_g "" "LABEL" "CASES" ${ARGN})
+	set(_cases_file ${CMAKE_CURRENT_BINARY_DIR}/${name}_cases.txt)
+	string(REPLACE ";" "\\;" _unused "")
+	file(WRITE ${_cases_file} "")
+	foreach(_c IN LISTS _g_CASES)
+		file(APPEND ${_cases_file} "${_c}\n")
+	endforeach()
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		set(_warn -Wno-attributes)
+	else()
+		set(_warn -Wno-unknown-attributes)
+	endif()
+	add_test(NAME ${name}
+		COMMAND ${CMAKE_COMMAND}
+			-DCXX=${CMAKE_CXX_COMPILER}
+			"-DINCLUDES=$<JOIN:$<TARGET_PROPERTY:SkePU,INTERFACE_INCLUDE_DIRECTORIES>,|>"
+			-DWARN=${_warn}
+			-DDIR=${CMAKE_CURRENT_SOURCE_DIR}
+			-DCASES=${_cases_file}
+			-P ${_SKEPU_REJECT_RUNNER})
+	set_tests_properties(${name} PROPERTIES LABELS "${_g_LABEL}")
+endfunction()
+
 # Placeholder reported as skipped, with the reasons.
 function(skepu_add_skipped_test name)
 	set(_reasons)

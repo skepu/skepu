@@ -70,7 +70,7 @@ float coulombPotential_f(skepu::Index2D index, float energygridItem, const skepu
 
 
 // Random atom: a charge in [-1, 1) and a position in the unit cube
-Atom random_atom(skepu::Random<4> &random)
+Atom random_atom(skepu::Random<4> random)
 {
 	Atom a;
 	a.charge = random.getNormalized() * 2.0 - 1.0;

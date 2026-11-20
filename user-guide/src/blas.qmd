@@ -152,7 +152,7 @@ CBLAS functions: SCOPY, DCOPY, CCOPY, ZCOPY
 template<typename TX, typename TY>
  void copy (
  size_type n,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
  Vector<TY> & y,
  stride_type incy
@@ -171,7 +171,7 @@ template<typename TX, typename TY,
 void axpy (
  size_type n,
  TS alpha,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
  Vector<TY> & y,
  stride_type incy
@@ -186,9 +186,9 @@ CBLAS functions: SDOT, DDOT, CDOTC, ZDOTC
 template<typename TX, typename TY>
 Scalar<scalar_type<TX, TY>> dot (
  size_type n,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
- Vector<TY> SKEPU_BLAS_CONST& y,
+ const Vector<TY> & y,
  stride_type incy
 )
 ```
@@ -200,18 +200,18 @@ CBLAS functions: DSDOT, SDSDOT
 ```cpp
 Scalar<double> dsdot (
  size_type n,
- Vector<float> SKEPU_BLAS_CONST& x,
+ const Vector<float> & x,
  stride_type incx,
- Vector<float> SKEPU_BLAS_CONST& y,
+ const Vector<float> & y,
  stride_type incy
 )
 
 Scalar<float> sdsdot (
  size_type n,
  float sb,
- Vector<float> SKEPU_BLAS_CONST& x,
+ const Vector<float> & x,
  stride_type incx,
- Vector<float> SKEPU_BLAS_CONST& y,
+ const Vector<float> & y,
  stride_type incy
 )
 ```
@@ -228,9 +228,9 @@ CBLAS functions: CDOTU, ZDOTU
 template<typename TX, typename TY>
 Scalar<scalar_type<TX, TY>> dotu (
  size_type n,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
- Vector<TY> SKEPU_BLAS_CONST& y,
+ const Vector<TY> & y,
  stride_type incy
 )
 ```
@@ -243,7 +243,7 @@ CBLAS functions: SNRM2, DNRM2, SCNRM2, DZNRM2
 template<typename T>
 Scalar<real_type<T>> nrm2 (
  size_type n,
- Vector<T> SKEPU_BLAS_CONST& x,
+ const Vector<T> & x,
  stride_type incx
 )
 ```
@@ -256,7 +256,7 @@ CBLAS functions: SASUM, DASUM, SCASUM, DZASUM
 template<typename T>
 Scalar<real_type<T>> asum (
  size_type n,
- Vector<T> SKEPU_BLAS_CONST& x,
+ const Vector<T> & x,
  stride_type incx
 )
 ```
@@ -269,7 +269,7 @@ CBLAS functions: ISAMAX, IDAMAX, ICAMAX, IZAMAX
 template<typename T>
 size_type iamax (
  size_type n,
- Vector<T> SKEPU_BLAS_CONST& x,
+ const Vector<T> & x,
  stride_type incx
 )
 ```
@@ -282,7 +282,7 @@ CBLAS functions: ISAMIN, IDAMIN, ICAMIN, IZAMIN
 template<typename T>
 size_type iamin (
  size_type n,
- Vector<T> SKEPU_BLAS_CONST& x,
+ const Vector<T> & x,
  stride_type incx
 )
 ```
@@ -299,7 +299,7 @@ template<typename TX, typename TY,
 void axpby (
  size_type n,
  TS alpha,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
  TS beta,
  Vector<TY> & y,
@@ -321,9 +321,9 @@ void gemv(
  size_type m,
  size_type n,
  TS alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
  TS beta,
  Vector<TY> & y,
@@ -342,9 +342,9 @@ void ger (
  size_type m,
  size_type n,
  TS alpha,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
- Vector<TY> SKEPU_BLAS_CONST& y,
+ const Vector<TY> & y,
  stride_type incy,
  Matrix<TA> & A,
  stride_type lda
@@ -362,9 +362,9 @@ void geru (
  size_type m,
  size_type n,
  TS alpha,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
- Vector<TY> SKEPU_BLAS_CONST& y,
+ const Vector<TY> & y,
  stride_type incy,
  Matrix<TA> & A,
  stride_type lda
@@ -384,9 +384,9 @@ void symv (  // and hemv
  Uplo uplo,
  size_type n,
  TS alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
  TS beta,
  Vector<TY> & y,
@@ -411,7 +411,7 @@ void trmv (
  Op trans,
  Diag diag,
  size_type n,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
  Vector<TX> & x,
  stride_type incx
@@ -431,7 +431,7 @@ void trsv (
  Op trans,
  Diag diag,
  size_type n,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
  Vector<TX> & x,
  stride_type incx
@@ -457,7 +457,7 @@ void syr (  // and her
  Uplo uplo,
  size_type n,
  TS alpha,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
  Matrix<TA> & A,
  size_type lda
@@ -468,9 +468,9 @@ void syr2 (  // and her2
  Uplo uplo,
  size_type n,
  TS alpha,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const Vector<TX> & x,
  stride_type incx,
- Vector<TY> SKEPU_BLAS_CONST& y,
+ const Vector<TY> & y,
  stride_type incy,
  Matrix<TA> & A,
  size_type lda
@@ -494,9 +494,9 @@ void gemm (
  size_type n,
  size_type k,
  scalar_type<TA, TB, TC> alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
- Matrix<TB> SKEPU_BLAS_CONST& B,
+ const Matrix<TB> & B,
  size_type ldb,
  scalar_type<TA, TB, TC> beta,
  Matrix<TC>& C,
@@ -519,9 +519,9 @@ void symm (  // and hemm
  size_type m,
  size_type n,
  TS alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
- Matrix<TB> SKEPU_BLAS_CONST& B,
+ const Matrix<TB> & B,
  size_type ldb,
  TS beta,
  Matrix<TC> & C,
@@ -546,7 +546,7 @@ void syrk (  // and herk (trans is NoTrans or ConjTrans, alpha and beta are real
  size_type n,
  size_type k,
  TS alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
  TS beta,
  Matrix<TC> & C,
@@ -560,9 +560,9 @@ void syr2k (  // and her2k (beta is real)
  size_type n,
  size_type k,
  TS alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
- Matrix<TB> SKEPU_BLAS_CONST& B,
+ const Matrix<TB> & B,
  size_type ldb,
  TS beta,
  Matrix<TC> & C,
@@ -589,7 +589,7 @@ void trmm (
  size_type m,
  size_type n,
  TS alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
  Matrix<TB> & B,
  size_type ldb
@@ -613,7 +613,7 @@ void trsm (
  size_type m,
  size_type n,
  TS alpha,
- Matrix<TA> SKEPU_BLAS_CONST& A,
+ const Matrix<TA> & A,
  size_type lda,
  Matrix<TB> & B,
  size_type ldb
@@ -652,8 +652,8 @@ template<typename TA, typename TX, typename TY,
 void sparse::csrmv (
  Op trans,
  TS alpha,
- SparseMatrix<TA> & A,
- Vector<TX> SKEPU_BLAS_CONST& x,
+ const SparseMatrix<TA> & A,
+ const Vector<TX> & x,
  stride_type incx,
  TS beta,
  Vector<TY> & y,
@@ -675,8 +675,8 @@ template<typename TA, typename TB, typename TC,
 void sparse::csrmm (
  Op trans,
  TS alpha,
- SparseMatrix<TA> & A,
- Matrix<TB> SKEPU_BLAS_CONST& B,
+ const SparseMatrix<TA> & A,
+ const Matrix<TB> & B,
  TS beta,
  Matrix<TC> & C
 )
@@ -726,8 +726,8 @@ The following example code using SkePU-BLAS functions is adapted from
 
 template<typename T>
 void conjugate_gradient(
- skepu::Matrix<T> SKEPU_BLAS_CONST& A,
- skepu::Vector<T> SKEPU_BLAS_CONST& b,
+ const skepu::Matrix<T> & A,
+ const skepu::Vector<T> & b,
  skepu::Vector<T> &x)
 {
  size_t N = b.size();

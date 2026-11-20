@@ -18,7 +18,7 @@ float scan_add(float a, float b) { return a + b; }
 float pairs_red_add(float a, float b) { return a + b; }
 float inc(float a) { return a + 1.0f; }
 float inc_moved(float a) { return a + 1.0f; }
-float random_f(skepu::Random<1> &r) { return r.getNormalized(); }
+float random_f(skepu::Random<1> r) { return r.getNormalized(); }
 float stencil1(skepu::Region1D<float> r) { return r(-r.oi) + r(r.oi); }
 float stencil2(skepu::Region2D<float> r) { return r(-r.oi, 0) + r(r.oi, 0) + r(0, -r.oj) + r(0, r.oj); }
 float pool2(skepu::Pool2D<float> p) { return p(0, 0) + p(p.si - 1, p.sj - 1); }

@@ -1,3 +1,5 @@
+// The reference form of the stream, deprecated, is kept working here
+#define SKEPU_ALLOW_RANDOM_REFERENCE
 // Random numbers in a MapOverlap on distributed containers, with an edge mode (the skeleton of the node-level library runs
 // in a process with the edge mode None).
 

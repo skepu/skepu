@@ -21,7 +21,7 @@
 using namespace skepu::dnn;
 
 // A random class in [0, classes) for every sample
-float random_class_uf(skepu::Random<1> &rand, int classes)
+float random_class_uf(skepu::Random<1> rand, int classes)
 {
 	return (int)(rand.getNormalized() * classes);
 }

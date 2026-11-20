@@ -1,3 +1,5 @@
+// The reference form of the stream, deprecated, is kept working here
+#define SKEPU_ALLOW_RANDOM_REFERENCE
 // Each part is in its own namespace; its test cases are prefixed with its name.
 
 #include "../../external/catch2/catch.hpp"

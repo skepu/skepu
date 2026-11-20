@@ -354,3 +354,36 @@ skepu_add_tool_error_test(tool_library_call_openmp library_call.cpp "" -openmp)
 # ------------------------------------------------
 
 skepu_add_test(using_namespace_std)
+
+# ------------------------------------------------
+#   What skepu-tool makes
+# ------------------------------------------------
+# run the tool on a source and check the program that it makes; needs the tool to be built. PENDING: expected to fail until the feature is done
+
+function(skepu_add_tool_output_test name source)
+	cmake_parse_arguments(_o "PENDING" "FORBID;REQUIRE" "OPTIONS" ${ARGN})
+	string(REPLACE ";" "|" _options "${_o_OPTIONS}")
+	add_test(NAME ${name}
+		COMMAND ${CMAKE_COMMAND}
+			-DTOOL=${SKEPU_EXECUTABLE}
+			-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tool_outputs/${source}
+			-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${name}_output
+			-DFLAGS=${_tool_error_flags}
+			-DOPTIONS=${_options}
+			-DFORBID=${_o_FORBID}
+			-DREQUIRE=${_o_REQUIRE}
+			-P ${CMAKE_CURRENT_SOURCE_DIR}/expect_tool_output.cmake)
+	if(_o_PENDING)
+		set_tests_properties(${name} PROPERTIES WILL_FAIL TRUE LABELS "const_correctness;const_pending")
+	endif()
+endfunction()
+
+# A proxy is read-only, declared const or not: it never gets the access mode that copies the container back from the device
+skepu_add_tool_output_test(tool_proxy_access_modes_opencl proxy_access_modes.cpp OPTIONS -opencl
+	FORBID "AccessMode::ReadWrite" REQUIRE "AccessMode::Read")
+
+# A user function takes its pseudorandom stream by value; the tool accepts it for every backend
+skepu_add_tool_error_test(tool_random_by_value_cpu random_by_value.cpp "")
+skepu_add_tool_error_test(tool_random_by_value_openmp random_by_value.cpp "" -openmp)
+skepu_add_tool_error_test(tool_random_by_value_opencl random_by_value.cpp "" -opencl)
+set_tests_properties(tool_random_by_value_cpu tool_random_by_value_openmp tool_random_by_value_opencl PROPERTIES LABELS random_value)

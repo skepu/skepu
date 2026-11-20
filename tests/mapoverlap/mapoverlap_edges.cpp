@@ -571,10 +571,10 @@ TEST_CASE("mapoverlap_updatemode: MapOverlap update modes, 4D")
 //   Random numbers cannot be combined with the update modes
 // ------------------------------------------------
 
-int um_random_1d(skepu::Random<1> &rnd, skepu::Region1D<int> r) { return (int)(rnd.get() % 1000) + r(0); }
-int um_random_2d(skepu::Random<1> &rnd, skepu::Region2D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0); }
-int um_random_3d(skepu::Random<1> &rnd, skepu::Region3D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0); }
-int um_random_4d(skepu::Random<1> &rnd, skepu::Region4D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0, 0); }
+int um_random_1d(skepu::Random<1> rnd, skepu::Region1D<int> r) { return (int)(rnd.get() % 1000) + r(0); }
+int um_random_2d(skepu::Random<1> rnd, skepu::Region2D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0); }
+int um_random_3d(skepu::Random<1> rnd, skepu::Region3D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0); }
+int um_random_4d(skepu::Random<1> rnd, skepu::Region4D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0, 0); }
 
 auto um_random_skeleton_1d = skepu::MapOverlap(um_random_1d);
 auto um_random_skeleton_2d = skepu::MapOverlap(um_random_2d);
@@ -627,7 +627,7 @@ namespace mapoverlap_1d_mirror_part
 int cross(skepu::Region1D<int> r) { return r(-2) + 3 * r(-1) + 5 * r(0) - 7 * r(1) + 11 * r(2); }
 int cross_indexed(skepu::Index1D i, skepu::Region1D<int> r) { return r(-1) + r(1) + (int)(i.i) * 100; }
 skepu::multiple<int, int> cross_two(skepu::Region1D<int> r) { return skepu::ret(r(-1) + r(1), r(0) - r(1)); }
-int random_element(skepu::Random<1> &rnd, skepu::Region1D<int> r) { return (int)(rnd.get() % 1000) + r(0); }
+int random_element(skepu::Random<1> rnd, skepu::Region1D<int> r) { return (int)(rnd.get() % 1000) + r(0); }
 
 auto cross_skeleton = skepu::MapOverlap(cross);
 auto cross_indexed_skeleton = skepu::MapOverlap(cross_indexed);
@@ -858,7 +858,7 @@ namespace mapoverlap_3d_mirror_part
 int cross(skepu::Region3D<int> r) { return r(-1, 0, 0) + 2 * r(1, 0, 0) + r(0, -1, 0) + 2 * r(0, 1, 0) + r(0, 0, -1) + 2 * r(0, 0, 1) + 3 * r(0, 0, 0); }
 int cross_indexed(skepu::Index3D i, skepu::Region3D<int> r) { return r(-1, -1, -1) + r(1, 1, 1) + (int)(i.i + i.j + i.k) * 100; }
 skepu::multiple<int, int> cross_two(skepu::Region3D<int> r) { return skepu::ret(r(-1, 0, 0) + r(1, 0, 0), r(0, 0, -1) - r(0, 0, 1)); }
-int random_element(skepu::Random<1> &rnd, skepu::Region3D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0); }
+int random_element(skepu::Random<1> rnd, skepu::Region3D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0); }
 
 auto cross_skeleton = skepu::MapOverlap(cross);
 auto cross_indexed_skeleton = skepu::MapOverlap(cross_indexed);
@@ -974,7 +974,7 @@ namespace mapoverlap_4d_mirror_part
 int cross(skepu::Region4D<int> r) { return r(-1, 0, 0, 0) + 2 * r(1, 0, 0, 0) + r(0, -1, 0, 0) + 2 * r(0, 1, 0, 0) + r(0, 0, -1, 0) + 2 * r(0, 0, 1, 0) + r(0, 0, 0, -1) + 2 * r(0, 0, 0, 1) + 3 * r(0, 0, 0, 0); }
 int cross_indexed(skepu::Index4D i, skepu::Region4D<int> r) { return r(-1, -1, -1, -1) + r(1, 1, 1, 1) + (int)(i.i + i.j + i.k + i.l) * 100; }
 skepu::multiple<int, int> cross_two(skepu::Region4D<int> r) { return skepu::ret(r(-1, 0, 0, 0) + r(1, 0, 0, 0), r(0, 0, 0, -1) - r(0, 0, 0, 1)); }
-int random_element(skepu::Random<1> &rnd, skepu::Region4D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0, 0); }
+int random_element(skepu::Random<1> rnd, skepu::Region4D<int> r) { return (int)(rnd.get() % 1000) + r(0, 0, 0, 0); }
 
 auto cross_skeleton = skepu::MapOverlap(cross);
 auto cross_indexed_skeleton = skepu::MapOverlap(cross_indexed);

@@ -18,7 +18,7 @@ static long pow_mod(long a, long x, long n)
 
 #define DEFAULT_ACCURACY 5
 
-int isprime(skepu::Index1D index, skepu::Random<DEFAULT_ACCURACY> &prng, int k)
+int isprime(skepu::Index1D index, skepu::Random<DEFAULT_ACCURACY> prng, int k)
 {
   // Remap from [0 n) to [4 n+4)
   int n = index.i + 4;

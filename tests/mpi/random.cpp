@@ -1,3 +1,5 @@
+// The reference form of the stream, deprecated, is kept working here
+#define SKEPU_ALLOW_RANDOM_REFERENCE
 // Random numbers in skeletons on distributed containers (MapOverlap is in random_overlap.cpp). The elements use the stream of the program in their order, as on
 // a single node, so the output is the same (with the sequential backend: the other backends of the node-level library
 // split the stream among their threads), and the stream of the program is advanced as on a single node.
