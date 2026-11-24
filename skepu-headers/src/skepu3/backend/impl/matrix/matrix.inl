@@ -183,7 +183,7 @@ inline Matrix<T>::Matrix(T * const ptr, typename Matrix<T>::size_type _rows, typ
   }
   
   this->m_data = ptr;
-  SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__);
+  SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
 }
 
 
@@ -254,7 +254,7 @@ void Matrix<T>::init(size_type _rows, size_type _cols)
     this->m_cols = _cols;
     backend::allocateHostMemory<T>(this->m_data, this->m_rows * this->m_cols);
     this->m_deallocEnabled = true;
-    SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+    SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
 
 #ifdef SKEPU_OPENCL
     this->m_transposeKernels_CL = &(backend::Environment<T>::getInstance()->m_transposeKernels_CL);
@@ -284,7 +284,7 @@ Matrix<T>::~Matrix()
   if (this->m_data && this->m_deallocEnabled)
   {
     backend::deallocateHostMemory<T>(this->m_data);
-    SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+    SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
     SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Destroyed with " << this->m_rows << " x " << this->m_cols << " (total " << this->size() << ") elements");
   }
   else
@@ -292,7 +292,7 @@ Matrix<T>::~Matrix()
     // memory that the matrix does not own: its life ends
     if (this->m_data)
     {
-      SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+      SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
     }
     SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Note, did not deallocate data.");
   }
@@ -325,7 +325,7 @@ Matrix<T>& Matrix<T>::operator=(const Matrix<T>& other)
       m_deallocEnabled = true;
       if (first)
       {
-         SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__);
+         SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
       }
    }
    m_rows = other.m_rows;

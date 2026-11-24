@@ -177,7 +177,7 @@ namespace skepu
 		}
 		
 		this->m_data = ptr;
-		SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__);
+		SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
 	}
 	
 	
@@ -225,7 +225,7 @@ namespace skepu
 			backend::allocateHostMemory<T>(this->m_data, this->m_size);
 	    this->m_deallocEnabled = true;
 
-			SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+			SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
 		}
 		else SKEPU_ERROR("Container is already initialized");
 	}
@@ -256,7 +256,7 @@ namespace skepu
 		if (this->m_data && this->m_deallocEnabled)
 		{
 			backend::deallocateHostMemory<T>(this->m_data);
-			SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+			SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
 			SKEPU_DEBUG_TEXT_LEVEL1("Vector: Destroyed with " << this->m_size << " elements");
 		}
 		else
@@ -264,7 +264,7 @@ namespace skepu
 	    // memory that the vector does not own: its life ends
 	    if (this->m_data)
 	    {
-	      SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__);
+	      SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
 	    }
 	    SKEPU_DEBUG_TEXT_LEVEL1("Vector: Note, did not deallocate data.");
 	  }
@@ -464,7 +464,7 @@ namespace skepu
 			m_deallocEnabled = true;
 			if (first)
 			{
-				SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__);
+				SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
 			}
 		}
 		else

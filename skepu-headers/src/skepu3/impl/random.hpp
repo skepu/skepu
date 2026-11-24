@@ -214,7 +214,7 @@ namespace skepu
 #ifdef SKEPU_TRACING
 			this->m_object_id = UniqueIdentifier::generate();
 			this->m_label = label;
-			SKEPU_TRACE_ALLOCATION(this->m_object_id, this->m_label, __LINE__);
+			SKEPU_TRACE_ALLOCATION(this->m_object_id, this->m_label, __LINE__, 1, sizeof(State), "PRNG state");
 #endif // SKEPU_TRACING
 		}
 

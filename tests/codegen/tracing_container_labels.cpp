@@ -116,3 +116,44 @@ TEST_CASE("The allocation event of a container is at its declaration")
 	CHECK(places["also_located"].second == line);
 	CHECK(places["constructed_in_place"].second == line + 1);
 }
+
+TEST_CASE("The allocation and deallocation events of a container have its size: the elements, the size of one, and the name of the type")
+{
+	{
+		skepu::Vector<double> sized_vector(7);
+		skepu::Matrix<int> sized_matrix(3, 5);
+		sized_vector.flush(); sized_matrix.flush();
+	}
+	SKEPU_TRACE_FLUSH();
+	std::ifstream file(std::getenv("SKEPU_TRACE_FILE"));
+	REQUIRE(file.good());
+	json trace = json::parse(file);
+	std::map<std::string, json> allocated, freed;
+	for (auto const& e : trace.is_object() ? trace["data"] : trace)
+	{
+		if (e["type"] == "allocation") allocated[e["label"].get<std::string>()] = e;
+		if (e["type"] == "deallocation") freed[e["label"].get<std::string>()] = e;
+	}
+	// found by their size and type: they have no declared name
+	auto sizes = [](json const& e, size_t elements, size_t size, std::string const& type)
+	{
+		CHECK(e["elements"].get<size_t>() == elements);
+		CHECK(e["element_size"].get<size_t>() == size);
+		CHECK(e["element_type"].get<std::string>() == type);
+	};
+	std::string vector_label, matrix_label;
+	for (auto const& [label, e] : allocated)
+	{
+		if (e["elements"] == 7 && e["element_type"] == "double") vector_label = label;
+		if (e["elements"] == 15 && e["element_type"] == "int") matrix_label = label;
+	}
+	REQUIRE(!vector_label.empty());
+	REQUIRE(!matrix_label.empty());
+	sizes(allocated[vector_label], 7, sizeof(double), "double");
+	sizes(allocated[matrix_label], 15, sizeof(int), "int");
+	REQUIRE(freed.count(vector_label) == 1);
+	REQUIRE(freed.count(matrix_label) == 1);
+	sizes(freed[vector_label], 7, sizeof(double), "double");
+	sizes(freed[matrix_label], 15, sizeof(int), "int");
+}
+

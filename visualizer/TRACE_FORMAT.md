@@ -32,10 +32,14 @@ trace too, also if it holds nothing else. Regions that the program marks (`SKEPU
 
 ## Containers
 
-`allocation` and `deallocation` (`object_id`, `label`, `time`): a Vector, Matrix or Tensor gets an id when it is constructed and
+`allocation` and `deallocation` (`object_id`, `label`, `time`, `elements`, `element_size`, `element_type`): a Vector, Matrix or Tensor gets an id when it is constructed and
 the label it was given (`skepu::Vector<float> v(n, "v")`); one without a label is `Vector #id` or `Matrix #id` (the id
 counts in order of creation, so the name is the same in every run). The id belongs to the data: `swap` and the move
 constructor swap ids. A PRNG stream is also allocated (label `[Global PRNG]` for the default stream) and never freed.
+
+`elements` is the number of elements on the host, `element_size` the size of one in bytes, `element_type` the type name as the compiler writes it (`float`,
+`skepu::Vec<float, 3>`). The memory held is the product of the first two; the deallocation repeats the allocation's values. The viewer's memory plot adds the bytes at an allocation and
+subtracts them at the deallocation. Traces from before these fields get made-up sizes in the viewer, and the plot says it is estimated.
 
 The `allocation` of a container that the program declares as a variable (a statement in a block of the program's file) has `file` and `line`,
 the place of the declaration (skepu-tool adds them with the name); the others have the `line` of the SkePU header and no `file`.
@@ -72,6 +76,7 @@ Not traced: element access through `operator()` and `operator[]`, which is only 
 | `threads` | CPU: 1; OpenMP and Hybrid: the threads of the call |
 | `devices` | OpenCL and Hybrid: the devices that the call used |
 | `parameters` | what is not the default (below) |
+| `counters` | only if the program was run with `SKEPU_TRACE_COUNTERS=1`, and for calls on a host backend (CPU, OpenMP, Hybrid): what the host did during the call (below) |
 
 A call on OpenCL is waited for, so its interval is its own. It includes the transfers it makes (a `transfer` between `start`
 and `end` belongs to the call; one before `start` was made by something else, such as a host access), and the host
@@ -115,6 +120,39 @@ The windows of a pool overlap when the stride is smaller than the pool size, and
 outputs; a MapOverlap element by `prod(ceil((2 * overlap + 1) / stride))`. That is what the fusion analysis uses for the cost of
 recomputing a Map that is fused into them.
 
+### Counters
+
+With `SKEPU_TRACE_COUNTERS=1` in the environment, a call of the CPU, OpenMP or Hybrid backend has `counters`: the values of the whole process (all its threads) over the interval of the call, so a call that does little else than the work is the one that shows what the work did.
+
+| Key | What it is |
+|---|---|
+| `cpu_time_us` | CPU time of all threads (`CLOCK_PROCESS_CPUTIME_ID`); `busy_threads` is this over the time of the call, so a thread that waits in a spin loop is busy |
+| `minor_faults`, `major_faults`, `voluntary_switches`, `involuntary_switches` | page faults and context switches (`getrusage`) |
+| `cycles`, `instructions`, `cache_misses`, `branch_misses`, `ipc` | hardware counters. Linux: `perf_event_open`, an event of each thread, user space only; on a hybrid CPU the cores of each type are counted apart and added; left out if the system does not allow them (`kernel.perf_event_paranoid` of 2 or less is needed). macOS: only `cycles`, `instructions` and `ipc`, of the whole process, from `proc_pid_rusage`; left out where it gives zeros (a virtual machine). Other systems: none |
+| `p_core_share`, `ipc_p_core`, `ipc_e_core`, `coverage` | on a hybrid CPU: the part of the time of the threads that was on the performance cores, the IPC on each kind of core (the same work takes more cycles on an efficiency core), and, only if below 1, the part of the time that the events were counting |
+
+`header.counters` says where the values come from (a text for `calls`, `cpu_time_us`, `faults_switches` and `hardware`; the last says why the hardware counters are not there, if they are not). A trace made without the switch has neither. The reads cost some microseconds, so the switch is off by default; they distort calls that short. SkeVU shows the counters in the info pane of a call (the mean over the iterations of a loop).
+
+## Threads
+
+With `SKEPU_TRACE_THREADS=<period in µs>` in the environment (1, or no number, is 200; Linux with `kernel.perf_event_paranoid` of 2 or less, and macOS) the tracer watches each thread of the program from outside, so that the program is not changed. On Linux a software sampling event on each thread (task clock, user space only) fires at a fixed period of the time that the thread is running, and a sample has the time, the thread and the CPU. A thread that sleeps has no samples, and one that spins is running. The samples of a thread on one CPU that follow each other are a **run**:
+
+```json
+{"type":"thread_runs","start":1034120,"time":1034120,"thread":[3,5,3],"after":[0,40,200],"duration":[860,300,540],"cpu":[12,4,13]}
+```
+
+The runs since the last flush are one `thread_runs` event, as parallel arrays (an event for each run would be more than five times the size): `thread[i]` is the index in `header.threads`, `after[i]` is the start of the run after the start of the one before it in the arrays (the runs are in the order of their starts; the first starts at `start`), `duration[i]` its length, and `cpu[i]` the number of the CPU. All are µs of the time of the other events. The start of a run is one period before its first sample, so a start or an end is as good as the period. A thread that goes on after it moved has a run on the new CPU that starts where the last one ended, and a thread that was not running has a gap. (A trace of an earlier version has an event `thread_run` for each run, `{thread, start, end, cpu}`, which SkeVU also reads.)
+
+| Header | What it is |
+|---|---|
+| `threads` | `[{index, tid, main}]`, in the order that the threads were first sampled; the thread that watches the others is not one of them |
+| `cpus` | `[{cpu, core, package, type}]` for each CPU: which core it is (CPUs of one core are the threads of the hyperthreading), and on a hybrid CPU `type`, `P` (performance) or `E` (efficiency) |
+| `thread_sampling` | `period_us`, `method` (what the sampling is), `lost_records` (samples that a full buffer did not have room for), `truncated` if the trace was cut off at 4 million runs, and `available` (a text) if the sampling could not be started |
+
+Each thread has an event and a buffer of its own (the kernel does not map the buffer of an event that the threads inherit); the threads of OpenMP are made when the tracer starts, and a thread that is made later is found within a few milliseconds. Calls shorter than a few periods have no runs that can be told apart. SkeVU shows the runs under the timeline, with a row for each thread (coloured by the kind of core) or for each CPU (coloured by the thread), and a tick where a thread moved to another CPU.
+
+On macOS a thread of the tracer polls `task_threads` and `thread_info` every period instead: a thread is running while its state is running (a thread that is ready but has no CPU counts too), so a run is as good as the period at both ends and one that is shorter may be missed. The system does not say which CPU a thread ran on: `cpu` is -1, `header.cpus` is empty, and SkeVU shows the rows by thread only. `thread_sampling` has `polls`, `late_polls` (a poll that came more than two periods after the one before, because the thread of the tracer was not scheduled), `mean_interval_us` (the time between polls, which is the period unless the threads of the program use every CPU: with 15 threads on 15 CPUs it was 1.5 to 2 times the period, with 12 it was the period) and `mean_poll_us` (what a poll costs). The main thread is the one that was made first.
+
 ## Transfers and host access
 
 `transfer` (`object_id`, `label`, `elements`, `direction`: `host-to-device` or `device-to-host`, `backend`, `start`, `end`): the elements that were
@@ -141,7 +179,7 @@ An instance builds its kernels when it is made, once for each device, and only t
 and its name in `label`. The interval is from the creation of the program to the creation of the kernel object (on some platforms the program is
 compiled there, not in `clBuildProgram`), up to the next build of the instance. A failed build is recorded before the program stops.
 
-SkeVU shows a build as a node (Nodes > Kernel Builds) with a *setup* edge to the first call of its instance, a row of the timeline, and a bar in it.
+SkeVU shows a build as a node (Trace > Include Kernel Builds) with a *setup* edge to the first call of its instance, a row of the timeline, and a bar in it.
 A setup edge is not a flow of data: the call needs the kernel.
 
 ## MPI programs

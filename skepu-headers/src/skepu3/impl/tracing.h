@@ -2,6 +2,7 @@
 #define TRACING_H
 
 #include <deque>
+#include <typeinfo>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -87,6 +88,19 @@ namespace skepu
 		inline unsigned long timestamp_now();
 		static const std::string defaultTraceFilename = "skepu_trace.json";
 		static const std::string defaultSnapshotDir = "./";
+
+		// The name of a type from the compiler: "float", "skepu::Vec<float, 3>"
+		template <typename T>
+		inline std::string type_name()
+		{
+#if defined(__clang__) || defined(__GNUC__)
+			const std::string signature = __PRETTY_FUNCTION__;
+			const size_t begin = signature.find("T = ") + 4, end = signature.find_first_of(";]", begin);
+			return signature.substr(begin, end - begin);
+#else
+			return typeid(T).name();
+#endif
+		}
 
 #ifndef SKEPU_TRACE_FILE
 #define SKEPU_TRACE_FILE_NAME defaultTraceFilename
@@ -322,6 +336,8 @@ namespace skepu
 		// the limit can be changed: the tests of it use a small one
 		inline size_t &maxPendingDeviceTimers() { static size_t limit = 1024; return limit; }
 
+		namespace counters { struct Sample; }
+
 		struct EventHandle
 		{
 			EventHandle();
@@ -330,6 +346,7 @@ namespace skepu
 			UniqueIdentifier::ID m_id;
 			unsigned long m_time;
 			std::shared_ptr<DeviceTimer> m_device; // null if the host measures the call
+			std::shared_ptr<counters::Sample> m_counters; // what the host had done at the start of the call; null unless SKEPU_TRACE_COUNTERS is set (tracing_counters.hpp)
 #endif
 		};
 
@@ -463,9 +480,12 @@ namespace skepu
 			~Tracer();
 
 			EventHandle startEvent();
+			// the runs of the threads that are over, as events (SKEPU_TRACE_THREADS), and the header that says what they are
+			void emitThreadRuns();
 
-			void allocation(TraceID id, std::string const& label, int line);
-			void deallocation(TraceID id, std::string const& label, int line);
+			// The host memory of a container: element count, element size in bytes, type name (zero and empty for an event of no container)
+			void allocation(TraceID id, std::string const& label, int line, size_t elements = 0, size_t element_size = 0, std::string const& type = {});
+			void deallocation(TraceID id, std::string const& label, int line, size_t elements = 0, size_t element_size = 0, std::string const& type = {});
 			// A container gets its name after it was allocated (see skepu::trace_label): its events so far get it too. With `instance`, a skeleton
 			// instance is named: only its events before its first call (the builds of its kernels) get it
 			void relabel(TraceID id, std::string const& label, bool instance = false);

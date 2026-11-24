@@ -3,6 +3,8 @@
 
 
 #include "tracing.h"
+#include "tracing_counters.hpp"
+#include "tracing_threads.hpp"
 namespace skepu
 {
 	namespace tracing
@@ -138,6 +140,8 @@ namespace skepu
 				static const KeyName DEPTH{"region_depth"};
 				static const KeyName END{"end"};
 				static const KeyName ELEMENTS{"elements"};
+				static const KeyName ELEMENT_SIZE{"element_size"};
+				static const KeyName ELEMENT_TYPE{"element_type"};
 				static const KeyName ELWISE_INPUTS{"elwise_inputs"};
 				static const KeyName PROXY_INPUTS{"proxy_inputs"};
 				static const KeyName SCALAR_INPUTS{"scalar_inputs"};
@@ -188,7 +192,16 @@ namespace skepu
 #ifdef SKEPU_TRACING
 		: m_id{UniqueIdentifier::generate()}, m_time{timestamp_now()}
 #endif
-		{}
+		{
+#ifdef SKEPU_TRACING
+			// the sample first (the first one opens the events of the threads), then the time: what it costs is not in the interval of the call
+			if (counters::enabled())
+			{
+				this->m_counters = std::make_shared<counters::Sample>(counters::take(true));
+				this->m_time = timestamp_now();
+			}
+#endif
+		}
 
 		inline Tracer::Tracer(std::string filename): m_file_name{filename}
 		{
@@ -213,11 +226,17 @@ namespace skepu
 #ifdef SKEPU_TRACING
 			std::error_code ignored;
 			this->m_start_dir = std::filesystem::current_path(ignored);
+			// the runs of the threads: the clock of the sampling is the steady clock, which the time of the trace is counted from
+			if (threads::period_us() > 0)
+				threads::start(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() - (long long)timestamp_now());
 #endif
         }
 
 		inline Tracer::~Tracer()
 		{
+#ifdef SKEPU_TRACING
+			threads::stop();    // the runs that are going on end here, and the flush writes them
+#endif
 			this->flush();
 #ifdef SKEPU_TRACING
 			this->settleRegions();
@@ -308,8 +327,52 @@ namespace skepu
 				capture.work();
 			}
 
+			this->emitThreadRuns();
 			this->collectSourceFiles();
 			this->writeFile();
+#endif
+		}
+
+		inline void Tracer::emitThreadRuns()
+		{
+#ifdef SKEPU_TRACING
+			if (threads::period_us() == 0)
+				return;
+			long long offset_us = 0;
+			std::vector<threads::Run> runs = threads::take(offset_us);
+			if (!runs.empty())
+			{
+				// All the runs since the last flush are one event, as parallel arrays (the threads, the start of each after the start of the one before it, the duration, the CPU):
+				// an event for each run is more than five times the size (TRACE_FORMAT.md, Threads)
+				std::sort(runs.begin(), runs.end(), [](const threads::Run &a, const threads::Run &b) { return a.start_ns < b.start_ns; });
+				nlohmann::json thread = nlohmann::json::array(), after = nlohmann::json::array(), duration = nlohmann::json::array(), cpu = nlohmann::json::array();
+				long long first = std::max(0LL, runs.front().start_ns / 1000 - offset_us), before = first;
+				for (const threads::Run &run : runs)
+				{
+					const long long start = std::max(before, run.start_ns / 1000 - offset_us), end = std::max(start, run.end_ns / 1000 - offset_us);
+					thread.push_back(run.index);
+					after.push_back(start - before);
+					duration.push_back(end - start);
+					cpu.push_back(run.cpu);
+					before = start;
+				}
+				nlohmann::json entry;
+				entry[Schema::Keys::TYPE] = "thread_runs";
+				entry["start"] = first;
+				entry["time"] = first;
+				entry["thread"] = std::move(thread);
+				entry["after"] = std::move(after);
+				entry["duration"] = std::move(duration);
+				entry["cpu"] = std::move(cpu);
+				this->emit(std::move(entry));
+			}
+			if (threads::sampling() || !this->m_header.contains("thread_sampling"))
+			{
+				this->m_header["threads"] = threads::describeThreads<nlohmann::json>();
+				this->m_header["thread_sampling"] = threads::describeSampling<nlohmann::json>();
+				if (!this->m_header.contains("cpus"))
+					this->m_header["cpus"] = threads::describeCpus<nlohmann::json>();
+			}
 #endif
 		}
 
@@ -441,7 +504,10 @@ namespace skepu
 		inline void Tracer::allocation(
 			[[maybe_unused]] TraceID id,
 			[[maybe_unused]] std::string const& label,
-			[[maybe_unused]] int line)
+			[[maybe_unused]] int line,
+			[[maybe_unused]] size_t elements,
+			[[maybe_unused]] size_t element_size,
+			[[maybe_unused]] std::string const& type)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -450,7 +516,10 @@ namespace skepu
 				Key::OBJECT_ID = id,
 				Key::LABEL = label,
 				Key::TIME = now,
-				Key::LINE = line);
+				Key::LINE = line,
+				Key::ELEMENTS = elements,
+				Key::ELEMENT_SIZE = element_size,
+				Key::ELEMENT_TYPE = type);
 #endif
 		}
 
@@ -561,7 +630,10 @@ namespace skepu
 		inline void Tracer::deallocation(
 			[[maybe_unused]] TraceID id,
 			[[maybe_unused]] std::string const& label,
-			[[maybe_unused]] int line)
+			[[maybe_unused]] int line,
+			[[maybe_unused]] size_t elements,
+			[[maybe_unused]] size_t element_size,
+			[[maybe_unused]] std::string const& type)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
@@ -570,7 +642,10 @@ namespace skepu
 				Key::OBJECT_ID = id,
 				Key::LABEL = label,
 				Key::TIME = now,
-				Key::LINE = line);
+				Key::LINE = line,
+				Key::ELEMENTS = elements,
+				Key::ELEMENT_SIZE = element_size,
+				Key::ELEMENT_TYPE = type);
 #endif
 		}
 
@@ -851,6 +926,13 @@ namespace skepu
 				if (type == Backend::Type::OpenCL || type == Backend::Type::CUDA || type == Backend::Type::Hybrid)
 					more[Schema::Keys::DEVICES] = devices;
 			}
+			// what the host did during the call, if it ran it (SKEPU_TRACE_COUNTERS)
+			nlohmann::json counter_sources;
+			if (h.m_counters && (type == Backend::Type::CPU || type == Backend::Type::OpenMP || type == Backend::Type::Hybrid))
+			{
+				more["counters"] = counters::difference<nlohmann::json>(*h.m_counters, counters::take(false));
+				counter_sources = counters::describe<nlohmann::json>();
+			}
 			const std::string &file = std::get<0>(source_location), &file_hash = std::get<1>(source_location);
 
 			this->record(Type::CALL,
@@ -871,7 +953,8 @@ namespace skepu
 				Key::PARAMETERS.when(!parameters.values.empty()) = parameters.values,
 				merge(std::move(more)),
 				then([this, file, file_hash]{ this->noteSourceFile(file, file_hash); }),
-				then([this, id, label]{ this->noteInstance(id, label); }));
+				then([this, id, label]{ this->noteInstance(id, label); }),
+				then([this, counter_sources]{ if (!counter_sources.is_null()) this->m_header["counters"] = counter_sources; }));
 #endif
 		}
 
