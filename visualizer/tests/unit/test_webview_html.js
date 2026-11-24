@@ -33,11 +33,12 @@ describe('the page of the webview', () => {
         expect(html.match(/\son[a-z]+\s*=\s*["']/gi) ?? []).toEqual([]);
     });
 
-    it('marks the page as the editor\'s, which has no source pane, no Files menu and an Info Panel item instead of Source Panel', () => {
+    it('marks the page as the editor\'s, which has no source pane, no loading in the Trace menu and an Info Panel item instead of Source Panel', () => {
         expect(html).toMatch(/<html class="editor"/);
         expect(index).not.toMatch(/<html class="editor"/);
         const only = (variant) => [...index.matchAll(new RegExp(`data-only="${variant}"[^>]*>([^<]*)`, 'g'))];
-        expect(index).toMatch(/<div class="menu" data-only="web">\s*<button class="menu-title">Files</);
+        expect(index).toMatch(/<button class="menu-title">Trace<\/button>\s*<div class="dropdown">\s*(<!--[^>]*-->\s*)*<div id="examples-submenu-placeholder" data-only="web">/);
+        expect(index).toMatch(/data-only="web" data-click="stop">\s*<div class="menu-form-row">\s*<label>Trace File</);
         expect(index).toMatch(/id="menu-check-source"[^>]*data-only="web"/);
         expect(index).toMatch(/id="menu-check-info"[^>]*data-only="editor"/);
         expect(only('web').length).toBeGreaterThanOrEqual(6);

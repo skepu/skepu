@@ -149,6 +149,39 @@ export class Node {
     }
 }
 
+/** The counters of the iterations of a call as one set: the mean of each value; the IPC is that of the sums (instructions over cycles). */
+export function meanCounters(sets) {
+    const sums = {}, counts = {};
+    for (const set of sets)
+        for (const [k, v] of Object.entries(set)) {
+            if (k === 'ipc' || typeof v !== 'number') continue;
+            sums[k] = (sums[k] ?? 0) + v;
+            counts[k] = (counts[k] ?? 0) + 1;
+        }
+    const mean = {};
+    for (const k of Object.keys(sums)) mean[k] = sums[k] / counts[k];
+    if (mean.cycles > 0 && mean.instructions >= 0) mean.ipc = mean.instructions / mean.cycles;
+    return mean;
+}
+
+/** The values of the counters of a call (the mean of its iterations) that the colour and size modes use (TraceDataProvider.js: COUNTER_MODES); none without counters. */
+export function counterMetrics(sets) {
+    if (!sets || !sets.length) return {};
+    const m = meanCounters(sets), out = {};
+    if ('cpu_time_us' in m) out.ctr_cpu_time = m.cpu_time_us;
+    if ('busy_threads' in m) out.ctr_busy = m.busy_threads;
+    if ('instructions' in m) out.ctr_instructions = m.instructions;
+    if ('cycles' in m) out.ctr_cycles = m.cycles;
+    if ('ipc' in m) out.ctr_ipc = m.ipc;
+    if ('cache_misses' in m) {
+        out.ctr_cache_misses = m.cache_misses;
+        if (m.instructions > 0) out.ctr_cache_mpki = 1000 * m.cache_misses / m.instructions;
+    }
+    if ('branch_misses' in m && m.instructions > 0) out.ctr_branch_mpki = 1000 * m.branch_misses / m.instructions;
+    if ('p_core_share' in m) out.ctr_p_share = m.p_core_share;
+    return out;
+}
+
 // ── ComputationNode ───────────────────────────────────────────────────────────
 
 export class ComputationNode extends Node {
@@ -168,6 +201,8 @@ export class ComputationNode extends Node {
         this.end      = jsonData.end;
         this.duration = this.end - this.start;
         this.durations = [this.duration];
+        // What the host did during the call, one set of counters for each iteration (only if the trace was made with them: header.counters says where they come from)
+        this.counterSets = jsonData.counters ? [jsonData.counters] : [];
         this.intervals = [[this.start, this.end]];
         // What every rank did in each iteration, for the trace of an MPI program (mpi.js); null for a trace of a single node
         this.rankDatas = [jsonData.rank_data ?? null];
@@ -244,6 +279,7 @@ export class ComputationNode extends Node {
             backend:     this.backend,
             duration_cv: _durationCV(this.durations),
             ...(this._rankStats() ?? {}),        // imbalance, slowest_rank, comm_bytes: a call of an MPI program
+            ...counterMetrics(this.counterSets),  // ctr_*: the counters of the host, if the trace has them
         };
     }
 
@@ -252,6 +288,7 @@ export class ComputationNode extends Node {
     toTimeline() {
         return {
             id:              this.id,
+            ...(this.region ? { parent: this.region.id } : {}),
             label:           this.label,
             type:            this.type,
             start:           this.start,
@@ -261,6 +298,7 @@ export class ComputationNode extends Node {
             duration_cv:     _durationCV(this.durations),
             intervals:       this.intervals,
             ...(this.rankDatas.some(Boolean) ? { rank_datas: this.rankDatas } : {}),
+            ...counterMetrics(this.counterSets),
             backend:         this.backend,
             dag_depth:       this.depth,
             total_order:     this.totalOrder,
@@ -268,6 +306,7 @@ export class ComputationNode extends Node {
             fan_out:         this._outgoing.length,
             nesting_level:   this.nestingLevel,
             iteration_count: this.iterationCount,
+            ...(this.file ? { file: this.file, line: this.line } : {}),
         };
     }
 
@@ -364,6 +403,11 @@ export class CallNode extends ComputationNode {
         if (definitions) info.definitions = definitions;
         if (this.parameters)
             info['Parameters'] = Object.entries(this.parameters).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.join(' x ') : v}`).join('; ');
+        if (this.counterSets.length) {
+            info.counters_data    = meanCounters(this.counterSets);
+            info.counters_runs    = this.counterSets.length;
+            info.counters_source  = this.graph.counterSources ?? null;
+        }
         // Set by the fusion analysis: the pairs with a consumer of this call's output that could not be fused.
         if (this.fusionNotes?.length) {
             const lines = [...new Set(this.fusionNotes.map(n => `with "${n.consumer}": ${n.text}`))];
@@ -548,7 +592,7 @@ export class RegionNode extends Node {
                 }
             } else if (node.timestamp != null) {
                 starts.push(node.timestamp);
-                ends.push(node.timestamp);
+                ends.push(node.end ?? node.timestamp);   // a snapshot has a duration
             }
         }
         this.regionStart = starts.length ? Math.min(...starts) : null;
@@ -576,6 +620,7 @@ export class RegionNode extends Node {
     toTimeline() {
         return {
             id:               this.id,
+            ...(this.region ? { parent: this.region.id } : {}),
             label:            this.label,
             type:             this.type,
             region_start:     this.regionStart,
@@ -685,6 +730,7 @@ export class AllocationNode extends DataNode {
 
         this.type      = 'allocation';
         this.timestamp = jsonData.time ?? null;
+        this.timestamps = this.timestamp != null ? [this.timestamp] : [];   // one per iteration when aggregated
         // named by a frontend such as SkePY; without a file, the line of an allocation event is in SkePU's own headers
         this.file      = jsonData.file ?? null;
         this.line      = jsonData.file ? (jsonData.line ?? null) : null;
@@ -703,6 +749,7 @@ export class AllocationNode extends DataNode {
             label:         this.label,
             type:          this.type,
             timestamp:     this.timestamp ?? null,
+            timestamps:    this.timestamps,
             nesting_level: this.nestingLevel,
         };
     }
@@ -742,6 +789,7 @@ export class DeallocationNode extends DataNode {
 
         this.type      = 'deallocation';
         this.timestamp = jsonData.time ?? null;
+        this.timestamps = this.timestamp != null ? [this.timestamp] : [];
         this.backend   = 'ANY';
         new AntiDepEdge(graph, jsonData.label,
                         graph.accessorForID(jsonData.object_id), this);
@@ -757,6 +805,7 @@ export class DeallocationNode extends DataNode {
             label:         this.label,
             type:          this.type,
             timestamp:     this.timestamp ?? null,
+            timestamps:    this.timestamps,
             nesting_level: this.nestingLevel,
         };
     }
@@ -789,8 +838,13 @@ export class SnapshotNode extends DataNode {
 
         this.type              = 'snapshot';
         this.timestamp         = jsonData.start ?? jsonData.time ?? null;
+        this.timestamps        = this.timestamp != null ? [this.timestamp] : [];
         this.start             = jsonData.start ?? null;
         this.end               = jsonData.end ?? null;
+        // when each iteration ran: the timeline draws a bar for each
+        this.intervals         = this.start != null && this.end != null ? [[this.start, this.end]] : [];
+        this.duration          = this.start != null && this.end != null ? this.end - this.start : null;
+        this.durations         = this.duration != null ? [this.duration] : [];   // one per iteration, as for a call
         this.file              = jsonData.file ?? '';
         this.line              = jsonData.line ?? 0;
         this.dataFile          = jsonData.data_file ?? '';
@@ -801,7 +855,8 @@ export class SnapshotNode extends DataNode {
     }
 
     toCytoscape() {
-        const d = { ...super.toCytoscape(), timestamp: this.timestamp ?? null, data_file: this.dataFile };
+        const d = { ...super.toCytoscape(), timestamp: this.timestamp ?? null, data_file: this.dataFile,
+                    ...(this.durations.length ? { duration: this.duration, durations: this.durations } : {}) };
         if (this.file) { d.file = this.file; d.line = this.line; }
         return d;
     }
@@ -812,8 +867,11 @@ export class SnapshotNode extends DataNode {
             label:           this.label,
             type:            this.type,
             timestamp:       this.timestamp ?? null,
+            timestamps:      this.timestamps,
             start:           this.start,
             end:             this.end,
+            ...(this.intervals.length ? { intervals: this.intervals, duration: this.duration, durations: this.durations } : {}),
+            ...(this.file ? { file: this.file, line: this.line } : {}),
             nesting_level:   this.nestingLevel,
             iteration_count: this.iterationCount,
         };

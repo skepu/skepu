@@ -6,10 +6,11 @@ import { State, SETTING_CHANGED_DEBOUNCE_MS,
          HLJS_THEME_DEFAULT_LIGHT, HLJS_THEME_DEFAULT_DARK } from './state.js';
 import { saveSettings, loadSettings, applyStoredLayout, toggleSetting } from './settings.js';
 import { navigateHeatmap } from './heatmap.js';
-import { installMenus, enableMenuItem } from './menu.js';
+import { installMenus, enableMenuItem, menuClose } from './menu.js';
 import { attachResizer } from './resizer.js';
-import { setPaneOpen } from './panes.js';
+import { setPaneOpen, PANE_SLIDE_MS } from './panes.js';
 import { reveal } from './reveal.js';
+import { isDagless } from './treemap_model.js';
 import { installShortcuts, shortcutsOpen, toggleShortcuts } from './shortcuts.js';
 import { installTour } from './tour.js';
 import { buildThemeMenu, buildSpectrumMenu } from './appearance.js';
@@ -45,11 +46,14 @@ window.colorSpectrumChanged  = colorSpectrumChanged;
 // ── Gantt / timeline helpers ──────────────────────────────────────────────────
 
 export function openGanttPane() {
+  // a pane with neither part on shows the chart
+  if (!State.settings.get('timeline-gantt') && !State.settings.get('timeline-memory')) State.settings.set('timeline-gantt', true);
   State.settings.set('gantt-open', true);
   if (State.timelineView) State.timelineView.open();
 }
 
 export function closeGanttPane() {
+  if (State.settings.get('graph-mode') === 'none') return;   // the only view
   State.settings.set('gantt-open', false);
   if (State.timelineView) State.timelineView.close();
 }
@@ -67,8 +71,20 @@ function initGanttPinchZoom() {
   if (State.timelineView) State.timelineView.initPinchZoom();
 }
 
+/** Whether the graph area shows the Treemap: + and - then dive in and out. */
+/** Whether the memory overlay is open: + and - then dive in and out. */
+function memoryShown() {
+  return !!State.memoryOverlay && State.memoryOverlay.isOpen;
+}
+
+function treemapShown() {
+  return !!State.treemapView && State.settings.get('graph-mode') === 'treemap';
+}
+
 export function recenterGraph() {
-  if (State.graphView)
+  if (State.settings.get('graph-mode') === 'none') return;
+  if (State.treemapView && State.treemapView.active) State.treemapView.resetView();
+  else if (State.graphView)
     State.graphView.relayout();
 }
 
@@ -156,7 +172,8 @@ export function settingChanged() {
   State._settingChangedTimer = setTimeout(function () {
     renderLegend();
     if (State._lastNodeCount === 0) return; // no graph loaded yet
-    if (State._lastNodeCount <= AUTO_RENDER_THRESHOLD) {
+    // the threshold is for laying out a large graph; the Treemap and Circle Packing have none
+    if (State._lastNodeCount <= AUTO_RENDER_THRESHOLD || isDagless(State.settings.get('graph-mode'))) {
       clearAlert();
       fetchViewDataAndRender();
     } else {
@@ -189,6 +206,16 @@ export function toggleCodePaths() {
   saveSettings();
 }
 
+export function toggleTooltips() {
+  State.settings.set('tooltips', !State.settings.get('tooltips'));
+  saveSettings();
+}
+
+export function toggleWrapLines() {
+  State.settings.set('wrap-lines', !State.settings.get('wrap-lines'));
+  saveSettings();
+}
+
 export function toggleDefinitions() {
   State.settings.set('pin-definitions', !State.settings.get('pin-definitions'));
   saveSettings();
@@ -210,6 +237,40 @@ export function setWheelZoom(on) {
 
 export function setScrollPan()  { setWheelZoom(false); }
 export function setScrollZoom() { setWheelZoom(true); }
+
+const MENUBAR_SLIVER_PX = 4;
+
+/**
+ * Folds the menu bar up to a sliver, or back (`animate`: slide, as for a user's click). The unfold button shows while it is a sliver. The slide is a
+ * Web Animation: it does not depend on a style flush between two inline values, which a CSS transition does.
+ */
+export function applyMenubar(collapsed, animate) {
+  var bar = document.getElementById('menubar'), unfold = document.getElementById('menubar-unfold');
+  if (!bar) return;
+  if (bar._slide) { bar._slide.cancel(); bar._slide = null; }
+  bar.classList.remove('menubar-sliding');
+  if (unfold) unfold.hidden = !collapsed;
+  if (collapsed === bar.classList.contains('menubar-collapsed')) return;
+  menuClose();
+  var from = bar.offsetHeight;
+  bar.classList.toggle('menubar-collapsed', collapsed);
+  var slide = animate && bar.animate && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!slide) return;
+  var to = collapsed ? MENUBAR_SLIVER_PX : bar.offsetHeight;   // the open height is measured with the bar open
+  from = collapsed ? from : MENUBAR_SLIVER_PX;
+  bar.classList.add('menubar-sliding');
+  var animation = bar._slide = bar.animate([{ maxHeight: from + 'px' }, { maxHeight: to + 'px' }], { duration: PANE_SLIDE_MS, easing: 'ease' });
+  var end = function() { if (bar._slide === animation) { bar._slide = null; bar.classList.remove('menubar-sliding'); } };
+  animation.onfinish = end;
+  animation.oncancel = end;
+  setTimeout(function() { if (bar._slide === animation) { animation.cancel(); end(); } }, PANE_SLIDE_MS + 100);   // frames can be withheld (an unfocused webview): the end state does not wait for them
+}
+
+export function toggleMenubar() {
+  State.settings.set('menubar-collapsed', !State.settings.get('menubar-collapsed'));
+  applyMenubar(State.settings.get('menubar-collapsed'), true);
+  saveSettings();
+}
 
 export function toggleLegend()
 {
@@ -269,6 +330,8 @@ export function load()
   initGanttPinchZoom();
   // Apply legend visibility now that #legend is in the DOM (_legendOpen was set by loadSettings).
   setPaneOpen(document.getElementById('legend'), State.settings.get('legend-open'), 'height', false);
+  applyMenubar(State.settings.get('menubar-collapsed'), false);
+  document.getElementById('menubar').addEventListener('click', function(e) { if (e.target === e.currentTarget && e.currentTarget.classList.contains('menubar-collapsed')) toggleMenubar(); });   // the sliver
   syncSpectrumMenuIcons();   // paint the legend gradient bar with the restored spectrum
   if (inEditor()) State.settings.set('source-open', false);   // opens with the first selection: openInfoPane
   if (!State.settings.get('source-open')) closeSourcePane();
@@ -341,13 +404,14 @@ export function load()
     else if (event.key === "r") { toggleSetting('show_regions'); }
     else if (event.key === "u") { toggleSetting('container-updates'); }
     else if (event.key === "l") { toggleSetting('edge-labels'); }
-    else if (event.key === "e") { expandSelectedRecursively(); }
-    else if (event.key === "c") { collapseSelectedRecursively(); }
-    else if (event.key === "+") { expandSelected(); }
-    else if (event.key === "-") { collapseSelected(); }
+    else if (event.key === "e") { if (!State.settings.lock('dag-features')) expandSelectedRecursively(); }
+    else if (event.key === "c") { if (!State.settings.lock('dag-features')) collapseSelectedRecursively(); }
+    else if (event.key === "+") { if (memoryShown()) State.memoryOverlay.tree.dive(); else if (treemapShown()) State.treemapView.dive(); else expandSelected(); }
+    else if (event.key === "-") { if (memoryShown()) State.memoryOverlay.tree.surface(); else if (treemapShown()) State.treemapView.surface(); else collapseSelected(); }
     else if (event.key === "i") { State.settings.set('aggregate', State.settings.get('aggregate') === 'none' ? 'name' : 'none'); saveSettings(); settingChanged(); }
     else if (event.key === "f") { toggleSetting('fusion_analysis'); }
     else if (event.key === "g") { toggleGanttPane(); }
+    else if (event.key === "h") { toggleMenubar(); }
     else if (event.key === "m") { toggleDarkMode(); }
     else if (event.key === "s") { if (!inEditor()) toggleSourcePane(); }   // no source pane in the editor
     else if (event.key === "o") { toggleInfoPanel(); }
@@ -491,8 +555,8 @@ export function syncExternalMenuIcons() {
     if (b) b.querySelector('.menu-icon').textContent = on ? '✓' : '';
   }
   mark('menu-check-legend',      State.settings.get('legend-open'));
-  mark('menu-check-timeline',    State.settings.get('gantt-open'));
   mark('menu-check-source',      State.settings.get('source-open'));
+  mark('menu-check-source-title', State.settings.get('source-open'));
   mark('menu-check-info',        State.settings.get('info-enabled'));
   mark('menu-check-info-web',    State.settings.get('info-enabled'));
   mark('menu-check-progress',    State.settings.get('progress-bar'));
@@ -500,6 +564,8 @@ export function syncExternalMenuIcons() {
   mark('menu-radio-scroll-zoom', State.settings.get('wheel-zoom'));
   mark('menu-check-code-paths',  State.settings.get('code-paths'));
   mark('menu-check-definitions', State.settings.get('pin-definitions'));
+  mark('menu-check-wrap',        State.settings.get('wrap-lines'));
+  mark('menu-check-tooltips',    State.settings.get('tooltips'));
   mark('menu-check-dark',        State.settings.get('dark-mode'));
   // hljs theme icons are owned by SourceCodeView (window.setHljsTheme / window._applyHljsTheme wired in graph.js).
   if (State.sourceView) State.sourceView.syncThemeIcons();
@@ -535,7 +601,11 @@ window.toggleInfoPanel             = toggleInfoPanel;
 window.setRegionsOf                = setRegionsOf;
 window.toggleCodePaths             = toggleCodePaths;
 window.toggleDefinitions           = toggleDefinitions;
+window.toggleWrapLines             = toggleWrapLines;
+window.toggleTooltips              = toggleTooltips;
 window.toggleLegend                = toggleLegend;
+window.toggleMenubar               = toggleMenubar;
+window.applyMenubar                = applyMenubar;
 window.toggleProgressBar           = toggleProgressBar;
 window.setScrollPan                = setScrollPan;
 window.setScrollZoom               = setScrollZoom;

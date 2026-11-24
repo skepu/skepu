@@ -51,6 +51,31 @@ code, pre {
   z-index: 100;
 }
 
+/* Folded up to a sliver (ui.js: applyMenubar); a click on it unfolds it */
+#menubar.menubar-sliding { overflow: hidden; }
+#menubar.menubar-collapsed { max-height: 4px; overflow: hidden; border-bottom: none; cursor: pointer; }
+#menubar.menubar-collapsed:not(.menubar-sliding) > * { visibility: hidden; }
+#menubar.menubar-collapsed:hover { background-color: #ccc; }
+.menu-fold-btn { margin-left: 0; }
+#left_pane { position: relative; }
+#menubar-unfold
+{
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 101;
+  padding: 0 0.5em;
+  font-size: 0.8em;
+  line-height: 1.4;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  background: rgba(221, 221, 221, 0.9);
+  cursor: pointer;
+}
+#menubar-unfold[hidden] { display: none; }
+html.dark-mode #menubar-unfold { background: rgba(58, 56, 72, 0.9); border-color: #555; color: #c8c4d8; }
+html.dark-mode #menubar.menubar-collapsed:hover { background-color: #4a4860; }
+
 #hidden-controls
 {
   display: none;
@@ -215,12 +240,13 @@ html.dark-mode .menu-field input { border-color: #4a4660; }
 
 .submenu-title
 {
-  justify-content: space-between;
+  justify-content: flex-start;
 }
 
 .menu-arrow
 {
-  margin-left: 1.5em;
+  margin-left: auto;
+  padding-left: 1.5em;
   opacity: 0.5;
   font-size: 0.85em;
   flex-shrink: 0;
@@ -1538,9 +1564,13 @@ html.dark-mode .welcome-brand-name { color: #fff; }
 
 .logo-small
 {
-    height: 16px;
-    margin: 3px 0 0 4px;
+    /* 16px with a 3px and a 4px margin in the browser; in em, so that it follows the menu bar when the editor's font size is smaller */
+    height: 1.087em;
+    margin: 0.204em 0 0 0.272em;
 }
+
+/* in the editor the bar is smaller: less room around the logo */
+html.editor .logo-small { margin: 1px 0 0 2px; }
 
 .logo.logo-dark { display: none; }
 html.dark-mode .logo { display: none; }
@@ -1593,6 +1623,7 @@ html.dark-mode .logo.logo-dark { display: block; }
 .welcome-card .welcome-hint strong { color: #333; }
 
 #welcome-examples-list {
+  position: relative;    /* the offset of a pill is from the list: the backends that float out of it must not reach past it */
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
@@ -1628,14 +1659,12 @@ html.dark-mode .logo.logo-dark { display: block; }
 .welcome-language-seg.selected { background: #1a6abf; color: #fff; }
 
 .welcome-example-pill {
+  position: relative;      /* the backends float out of it: they are not in the layout of the list */
   display: inline-flex;
   align-items: stretch;
-  border-radius: 1em;
-  overflow: hidden;
   font-family: monospace;
   font-size: 0.83em;
   white-space: nowrap;
-  background: #1a6abf;
   color: #fff;
 }
 .welcome-example-name {
@@ -1643,18 +1672,29 @@ html.dark-mode .logo.logo-dark { display: block; }
   background: #0f4a8a;
   color: inherit;
   border: none;
+  border-radius: 1em;
   font: inherit;
   cursor: pointer;
 }
 .welcome-example-name:hover { background: #0b3b6e; }
-/* The backends of an example slide out of its pill when the title is clicked */
+.welcome-example-pill.open .welcome-example-name { border-radius: 1em 0 0 1em; }
+.welcome-example-pill.open.flip .welcome-example-name { border-radius: 0 1em 1em 0; }
+/* The backends of an example slide out of its pill when the title is clicked, over what is next to it (to the left if there is no room at the right) */
 .welcome-example-backends {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  z-index: 10;
   display: inline-flex;
   max-width: 0;
   overflow: hidden;
+  border-radius: 0 1em 1em 0;
+  background: #1a6abf;
   transition: max-width 0.25s ease;
 }
-.welcome-example-pill.open .welcome-example-backends { max-width: 30em; }
+.welcome-example-pill.flip .welcome-example-backends { left: auto; right: 100%; flex-direction: row-reverse; border-radius: 1em 0 0 1em; }
+.welcome-example-pill.open .welcome-example-backends { max-width: 30em; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 @media (prefers-reduced-motion: reduce) {
   .welcome-example-backends { transition: none; }
 }
@@ -1705,7 +1745,7 @@ body.welcome-mode #split-gutter { display: none !important; }
 
 
 /* The editor (VS Code) shows the source in its own editors: the webview has no source pane, and what is for the browser is left out. */
-[data-mpi][hidden] { display: none !important; }
+[data-mpi][hidden], [data-counters][hidden], [data-threads][hidden] { display: none !important; }
 html.editor [data-only="web"], html:not(.editor) [data-only="editor"] { display: none !important; }
 html.editor #cpp_container, html.editor #info-resizer { display: none; }
 
@@ -1713,3 +1753,9 @@ html.editor #cpp_container, html.editor #info-resizer { display: none; }
 .legend-clickable {
   cursor: pointer;
 }
+
+/* a menu or submenu locked by a setting (data-lock, syncSettingsMenu): greyed, does not open */
+.menu-locked > .menu-title, .menu-locked > .submenu-title { opacity: 0.4; cursor: default; }
+.menu-locked > .dropdown, .menu-locked:hover > .dropdown, .menu-locked.open > .dropdown { display: none !important; }
+.menu-locked > .menu-title:hover, .menu.menu-locked.open > .menu-title, .submenu.menu-locked:hover > .submenu-title { background: none; }
+

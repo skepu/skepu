@@ -1,7 +1,7 @@
 // test_node_lines.js — the lines that a node of the graph marks in a file (src/nodeLines.ts), which the extension puts badges at. The cases are
 // those of real traces: an `external` made without C++20 has no file and line 0 (it once made every file "match" and the editor throw).
 import { describe, it, expect } from 'vitest';
-import { linesOfNode, pathEndsWith, traceSuffix, lensesOfBadges, lensTitle, nextNodeIndex, SOURCE_NODE_TYPES, nodesWithBadges } from '../../src/nodeLines.ts';
+import { linesOfNode, pathEndsWith, traceSuffix, lensesOfBadges, lensTitle, mergeLenses, mergedTitle, mergedTooltip, nodeAtPlace, placeKey, executionsAt, ordinalOf, matchingExecution, nextNodeIndex, SOURCE_NODE_TYPES, nodesWithBadges } from '../../src/nodeLines.ts';
 import { SOURCE_TYPES, badgeNodesToShow } from '../../script/badges.js';
 
 const FILE = '/Users/me/skepu/examples/dotproduct.cpp';
@@ -119,5 +119,87 @@ describe('the lines of the nodes that the viewer puts badges at', () => {
         const nodes = [{ data: { type: 'region' } }, { data: { type: 'skeleton_call' } }, { data: { type: 'snapshot' } }, { data: { type: 'allocation' } }];
         for (const shown of [true, false])
             expect(nodesWithBadges(nodes, shown)).toEqual(badgeNodesToShow(nodes, shown));
+    });
+});
+
+describe('the lenses of several open traces', () => {
+    const one = { sessionId: 1, trace: 'a.json', lenses: [{ line: 4, nodeIDs: ['x'], count: 5 }, { line: 9, nodeIDs: ['y'], count: 1 }] };
+    const two = { sessionId: 2, trace: 'b.json', lenses: [{ line: 4, nodeIDs: ['p', 'q'], count: 2 }] };
+
+    it('are one for a line, with the traces that have it', () => {
+        const merged = mergeLenses([one, two]);
+        expect(merged.map(m => [m.line, m.targets.map(t => t.sessionId)])).toEqual([[4, [1, 2]], [9, [1]]]);
+        expect(merged[0].targets[1]).toMatchObject({ trace: 'b.json', nodeIDs: ['p', 'q'] });
+    });
+
+    it('say what a trace alone says, and for several traces what each has', () => {
+        const [both, alone] = mergeLenses([one, two]);
+        expect(mergedTitle(alone)).toBe('1 | Highlight Node');
+        expect(mergedTitle(both)).toBe('5 · 2 nodes | Highlight in 2 traces');
+    });
+
+    it('name the traces in the tooltip, except for one', () => {
+        const [both, alone] = mergeLenses([one, two]);
+        expect(mergedTooltip(both)).toBe('a.json: 5 iterations\nb.json: 2 nodes');
+        expect(mergedTooltip(alone)).toBeUndefined();
+    });
+
+    it('are none without traces', () => {
+        expect(mergeLenses([])).toEqual([]);
+    });
+});
+
+describe('a place in the source, for linking the traces', () => {
+    const nodes = [
+        { id: 'r', type: 'region', file: '/w/src/a.cpp', line: 3 },
+        { id: 'x', type: 'skeleton_call', file: './/..//src/a.cpp', line: 10 },
+        { id: 'y', type: 'skeleton_call', file: '/w/src/a.cpp', line: 10 },
+        { id: 'z', type: 'skeleton_call', file: '/w/src/b.cpp', line: 10 },
+        { id: 'u', type: 'container_update', file: '/w/src/a.cpp', line: 12 },
+    ];
+
+    it('has the same key for the same file named in two ways, and another for another line', () => {
+        expect(placeKey('/w/src/a.cpp', 10)).toBe(placeKey('/w/src/a.cpp', 10));
+        expect(placeKey('/w/src/a.cpp', 10)).not.toBe(placeKey('/w/src/a.cpp', 11));
+    });
+
+    it('is where the first node of a type that has a place is, in the file however it is named', () => {
+        expect(nodeAtPlace(nodes, '/w/src/a.cpp', 10).id).toBe('x');
+        expect(nodeAtPlace(nodes, '/other/src/a.cpp', 10).id).toBe('x');   // the first node whose file ends the same
+        expect(nodeAtPlace(nodes, '/w/src/b.cpp', 10).id).toBe('z');
+    });
+
+    it('is none for a line without a node, a file that is not named, or a node of a type that has no place', () => {
+        expect(nodeAtPlace(nodes, '/w/src/a.cpp', 11)).toBeUndefined();
+        expect(nodeAtPlace(nodes, '/w/src/c.cpp', 10)).toBeUndefined();
+        expect(nodeAtPlace(nodes, '/w/src/a.cpp', 12)).toBeUndefined();
+    });
+});
+
+describe('the executions at a place, which say what is the same in two traces', () => {
+    const call = (id, extra) => ({ id, type: 'skeleton_call', file: '/w/a.cpp', line: 10, ...extra });
+    // the same program: three executions at the line, once as a node each, once aggregated into one node, with another line's call between them
+    const separate = [call('p', { total_order: 4 }), call('q', { total_order: 9 }), call('r', { total_order: 14 }), call('other', { line: 11, total_order: 6 })];
+    const merged = [call('m', { total_orders: [4, 9, 14], iteration_count: 3 }), call('other', { line: 11, total_order: 6 })];
+
+    it('are in program order, and an aggregated node has one for each iteration', () => {
+        expect(executionsAt(separate, '/w/a.cpp', 10).map(e => e.nodeId)).toEqual(['p', 'q', 'r']);
+        expect(executionsAt(merged, '/w/a.cpp', 10).map(e => [e.nodeId, e.iter])).toEqual([['m', 0], ['m', 1], ['m', 2]]);
+    });
+
+    it('are found by their position: the second execution is the second in the other trace', () => {
+        const here = executionsAt(separate, '/w/a.cpp', 10);
+        expect(ordinalOf(here, 'q', 0)).toBe(1);
+        expect(matchingExecution(executionsAt(merged, '/w/a.cpp', 10), 1)).toMatchObject({ nodeId: 'm', iter: 1 });
+        expect(matchingExecution(here, ordinalOf(executionsAt(merged, '/w/a.cpp', 10), 'm', 2))).toMatchObject({ nodeId: 'r' });
+    });
+
+    it('go to the last execution if the other trace has fewer, and to none if it has none', () => {
+        expect(matchingExecution(executionsAt(separate.slice(0, 2), '/w/a.cpp', 10), 2)).toMatchObject({ nodeId: 'q' });
+        expect(matchingExecution(executionsAt(separate, '/w/a.cpp', 99), 0)).toBeUndefined();
+    });
+
+    it('have a position of 0 for an execution that is not there', () => {
+        expect(ordinalOf(executionsAt(separate, '/w/a.cpp', 10), 'missing', 0)).toBe(0);
     });
 });

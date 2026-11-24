@@ -130,7 +130,6 @@
       ]
     },
     "snapshot_archive": {
-      "openmp": "heat_diffusion/snapshots_heat_diffusion.zip",
       "opencl": "heat_diffusion/snapshots_heat_diffusion_opencl.zip",
       "cuda": "heat_diffusion/snapshots_heat_diffusion_cuda.zip",
       "mpi": "heat_diffusion/mpi/snapshots_heat_diffusion_mpi.zip"

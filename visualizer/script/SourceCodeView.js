@@ -241,6 +241,33 @@ export class SourceCodeView {
    * Enable or disable the badge-arrow overlay.  When disabled all overlays are
    * removed immediately; when re-enabled they are redrawn for the active pane.
    */
+  /** Long lines wrap (CSS class on the panes). The code paths are drawn for the line positions, so they follow the layout. */
+  setWrapLines(enabled) {
+    enabled = !!enabled;
+    this._tabPanesEl.classList.toggle('wrap-lines', enabled);
+    if (!this._wrapObserver && typeof ResizeObserver !== 'undefined') {
+      var self = this, width = this._tabPanesEl.clientWidth;
+      this._wrapObserver = new ResizeObserver(function() {
+        var w = self._tabPanesEl.clientWidth;
+        if (w !== width && self._wrapLines) self._redrawArrows();
+        width = w;
+      });
+      this._wrapObserver.observe(this._tabPanesEl);
+    }
+    var changed = enabled !== !!this._wrapLines;
+    this._wrapLines = enabled;
+    if (changed) this._redrawArrows();
+  }
+
+  _redrawArrows() {
+    if (!this._codePaths) return;
+    var self = this;
+    requestAnimationFrame(function() {
+      var pane = self._tabPanesEl.querySelector('.cpp-tab-pane.active');
+      if (pane && pane._badgeArrowData) self._drawBadgeArrows(pane, pane._badgeArrowData);
+    });
+  }
+
   setCodePaths(enabled) {
     this._codePaths = !!enabled;
     var self = this;

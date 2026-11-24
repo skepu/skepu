@@ -65,7 +65,7 @@ export function collapseCount(widths, fixed, more, available) {
   return widths.length;
 }
 
-var FIXED_MENUS = '.menu-help-btn, .menu-info-btn, #render-indicator';
+var FIXED_MENUS = '.menu-help-btn, .menu-info-btn, .menu-fold-btn, #render-indicator';
 
 /** The menus of the bar that can collapse: a title with a dropdown, not the logo, the ?, the ⓘ and the render indicator. */
 function collapsibleMenus(nav) {
@@ -177,7 +177,7 @@ export function installMenus() {
     // keep a submenu open, and its items are missing without them.
     var target = document.elementFromPoint(event.clientX, event.clientY) || event.target;
     unhighlight();
-    var item = target && target.closest('.menu.open .dropdown button:not(:disabled):not(.submenu-title)');
+    var item = target && target.closest('.menu.open .dropdown button:not(:disabled):not(.submenu-title), .menu.open .dropdown .submenu-title[data-click]');
     var over = target && target.closest('.menu-title') ? 'title' : item ? 'item' : target && target.closest('.menu.open') ? 'menu' : 'outside';
     var outcome = releaseOutcome(over);
     if (outcome === 'activate') item.click();

@@ -15,6 +15,7 @@
 //   hoverGraph       () -> cytoscape: hovering an entry marks the nodes or edges of that kind in the graph (class legend-match, graph_style.js).
 //                    Omit it, or set HIGHLIGHT_GRAPH_ON_LEGEND_HOVER to false, for no mark.
 //   clearHighlight   () -> (): clears the page's own highlight (a node selection); called when a click locks the mark of an entry
+//   markHierarchy    (predicate | null) -> count: the same for the Treemap and Circle Packing: marks the leaves whose data the predicate takes
 //   onSelect         (callback) -> (): the page calls the callback when it highlights something; that ends a locked mark
 //   onSpectrumClick  (x, y) -> (): click on the colour bar; opens the spectrum menu at the click
 //   onColorByClick   (x, y) -> (): right click on the colour bar; opens the colour-by menu
@@ -23,13 +24,20 @@
 //   typeKeys    { node type: key }: the entry of such a kind of node, for highlightFor
 
 import { COLORS, regionColor } from './graph_style.js';
-import { BACKEND_ORDER, PATTERN_ORDER, basePattern } from './TraceDataProvider.js';
+import { isHierarchyMode, isDagless } from './treemap_model.js';
+import { BACKEND_ORDER, CATEGORY_ORDER, basePattern, callCategory } from './TraceDataProvider.js';
+
+/** How long an entry's mark stays after the pointer leaves it, so that the next entry takes it over without a gap. */
+const HOVER_RELEASE_MS = 120;
 
 /** Colour-by names, shorter than the entries of Nodes > Color. */
 export const COLOR_BY_LABELS = {
   'duration-total': 'total time', 'elements': 'elements', 'duration-per-element': 'time/element', 'iterations': 'iterations',
   'duration-cv': 'variance', 'imbalance': 'imbalance', 'comm-bytes': 'busiest rank bytes', 'dag-depth': 'DAG depth',
   'total-order': 'sequence', 'pattern': 'pattern', 'backend': 'backend',
+  'ctr-ipc': 'IPC', 'ctr-cache-mpki': 'cache MPKI', 'ctr-branch-mpki': 'branch MPKI', 'ctr-busy': 'busy threads',
+  'ctr-cpu-time': 'CPU time', 'ctr-instructions': 'instructions', 'ctr-cycles': 'cycles', 'ctr-cache-misses': 'cache misses',
+  'ctr-p-share': 'P-core share',
 };
 
 /** false disables the hover mark for every graph. */
@@ -84,6 +92,12 @@ export class LegendView {
 
   // A lock is not moved by hover
   _hoverGraph(key) {
+    // release waits: crossing the gap to the next entry would otherwise clear the mark and set it again
+    clearTimeout(this._releaseTimer);
+    if (key === null && this._hoverKey !== null) {
+      this._releaseTimer = setTimeout(() => { this._hoverKey = null; this._markSoon(); }, HOVER_RELEASE_MS);
+      return;
+    }
     if (key === this._hoverKey) return;
     this._hoverKey = key;
     this._markSoon();
@@ -96,6 +110,9 @@ export class LegendView {
     this._showLock();
     this._markSoon();
   }
+
+  /** Releases a mark that a click on an entry kept (a click on a view's background does). */
+  releaseMark() { this._unlock(); }
 
   _unlock() {
     if (!this._lockedKey) return;
@@ -133,8 +150,21 @@ export class LegendView {
     });
   }
 
+  // The leaves of the Treemap or Circle Packing that the entry's swatch colours
+  _markHierarchy(key) {
+    var self = this;
+    var count = this._options.markHierarchy ? this._options.markHierarchy(key ? function(d) { return self.swatchKeyOf(d) === key; } : null) : 0;
+    var entry = key && this._legendEl.querySelector('[data-legend-key="' + key + '"]');
+    if (entry) entry.title = count + ' shown. Click to ' + (key === this._lockedKey ? 'let go of the mark.' : 'keep the mark.');
+  }
+
   _markGraph() {
     var self = this, key = this._lockedKey || this._hoverKey;
+    // the bars of the timeline follow too: only the colours of calls are marks
+    if (this._options.markTimeline) this._options.markTimeline(key && key.indexOf('swatch:') === 0 ? function(d) { return self.swatchKeyOf(d) === key; } : null);
+    var mode = this.settings.get('graph-mode');
+    if (mode === 'none') return;
+    if (isHierarchyMode(mode)) { this._markHierarchy(key); return; }
     var cy = this._options.hoverGraph();
     if (!cy) return;
     this._bindRelease(cy);
@@ -156,6 +186,7 @@ export class LegendView {
     if (this._hoverFrame) { cancelAnimationFrame(this._hoverFrame); this._hoverFrame = 0; }
     var cy = this._options.hoverGraph && this._options.hoverGraph();
     if (cy) cy.elements('.legend-match').removeClass('legend-match');
+    if (this._options.markHierarchy) this._options.markHierarchy(null);
     if (this._legendEl) this._showLock();
   }
 
@@ -205,6 +236,7 @@ export class LegendView {
 
     // ── Node entries ───────────────────────────────────────────────────────
     var nodeEntries = [];
+    var provider = gv._provider, byPattern = this.settings.get('node-color-call') === 'pattern';   // a snapshot or collective then has its category's colour
     if (inGraph('node[type="skeleton_call"]'))
       nodeEntries.push([nodeIcon('<circle cx="10" cy="10" r="9" fill="' + midClr + '" stroke="' + midDark + '" stroke-width="1.5"/>'),
        'Skeleton', 'skeleton']);
@@ -221,7 +253,7 @@ export class LegendView {
       nodeEntries.push([nodeIcon('<polygon points="5,2 15,2 19,6 19,14 15,18 5,18 1,14 1,6" fill="' + COLORS.compile.fill + '" stroke="' + COLORS.compile.stroke + '" stroke-width="1.5"/>'),
        'Kernel Build', 'compile']);
     if (inGraph('node[type="communication"]'))
-      nodeEntries.push([nodeIcon('<polygon points="5,2 15,2 19,10 15,18 5,18 1,10" fill="' + COLORS.communication.fill + '" stroke="' + COLORS.communication.stroke + '" stroke-width="1.5"/>'),
+      nodeEntries.push([nodeIcon('<polygon points="5,2 15,2 19,10 15,18 5,18 1,10" fill="' + (byPattern ? provider.patternColor('Communication') : midClr) + '" stroke="' + (byPattern ? provider.patternColor('Communication', true) : midDark) + '" stroke-width="1.5"/>'),
        'Communication', 'communication']);
     if (inGraph('node[type="container_update"]'))
       nodeEntries.push([nodeIcon('<rect x="3" y="3" width="14" height="14" fill="' + ctFill + '" stroke="' + ctStroke + '" stroke-width="2"/>'),
@@ -233,7 +265,7 @@ export class LegendView {
       nodeEntries.push([nodeIcon('<polygon points="' + STAR + '" fill="' + dealFill + '" stroke="' + dealStr + '" stroke-width="1"/>'),
        'Deallocation', 'deallocation']);
     if (inGraph('node[type="snapshot"]'))
-      nodeEntries.push([nodeIcon('<polygon points="' + STAR + '" fill="' + COLORS.snapshot.fill + '" stroke="' + COLORS.snapshot.stroke + '" stroke-width="1"/>'),
+      nodeEntries.push([nodeIcon('<polygon points="' + STAR + '" fill="' + (byPattern ? provider.patternColor('Snapshot') : midClr) + '" stroke="' + (byPattern ? provider.patternColor('Snapshot', true) : midDark) + '" stroke-width="1"/>'),
        'Snapshot', 'snapshot']);
     if (this.settings.get('show_regions') && inGraph('node[type="region"]'))
       nodeEntries.push([nodeIcon('<rect x="1" y="3" width="18" height="14" rx="2" fill="' + regionF + '" stroke="' + regionS + '" stroke-width="1.5"/>'),
@@ -300,13 +332,13 @@ export class LegendView {
     var swatches = '', classColors = null;
     if (classBased) {
       var provider = gv._provider;
-      var order = mode === 'pattern' ? PATTERN_ORDER : BACKEND_ORDER;
+      var order = mode === 'pattern' ? CATEGORY_ORDER : BACKEND_ORDER;
       var names = gv.callCategories(mode).slice().sort(function(a, b) {        // in the order of the spectrum, the others last
         var ia = order.indexOf(a), ib = order.indexOf(b);
         return (ia < 0 ? order.length : ia) - (ib < 0 ? order.length : ib);
       });
       classColors = names.map(function(name) { return mode === 'pattern' ? provider.patternColor(name) : provider.backendColor(name); });
-      swatches = section(mode === 'pattern' ? 'Skeletons' : 'Backends', names.map(function(name, i) {
+      swatches = section(mode === 'pattern' ? (isDagless(this.settings.get('graph-mode')) ? 'Kinds' : 'Skeletons') : 'Backends', names.map(function(name, i) {
         var line = mode === 'pattern' ? provider.patternColor(name, true) : provider.backendColor(name, true);
         return ['<i class="legend-swatch" style="background:' + classColors[i] + ';border-color:' + line + '"></i>', name, 'swatch:' + name];
       }));
@@ -319,8 +351,10 @@ export class LegendView {
       '<div class="legend-spectrum-row">' + ends('min') + '<span id="color-bar"></span>' + ends('max') + '</div></div>' + swatches;
 
     // The program tree mode has no dependences, so it has no Dependences section.
-    var dependences = this.settings.get('graph-mode') === 'program-tree' ? '' : section('Dependences', edgeEntries);
-    this._legendEl.innerHTML = colourSection + section('Nodes', nodeEntries) + dependences;
+    var graphMode = this.settings.get('graph-mode');
+    var dependences = ['program-tree', 'treemap', 'circle-packing', 'none'].includes(graphMode) ? '' : section('Dependences', edgeEntries);
+    // rectangles and circles, not node shapes
+    this._legendEl.innerHTML = colourSection + (isDagless(graphMode) ? '' : section('Nodes', nodeEntries)) + dependences;
 
     // Populate the freshly-inserted #color-bar gradient.
     this._updateColorBar();
@@ -345,6 +379,7 @@ export class LegendView {
         'container_update': 'container_update',
         'allocation':       'allocation',
         'deallocation':     'deallocation',
+        'snapshot':         'snapshot',
         'region':           'region',
         'fusion':           'fusion',
       })[d.type] || null;
@@ -372,6 +407,14 @@ export class LegendView {
     var mode = this.settings.get('node-color-call');
     if (ele.data('type') !== 'skeleton_call' || (mode !== 'pattern' && mode !== 'backend')) return null;
     return 'swatch:' + (mode === 'pattern' ? basePattern(ele.data('pattern')) : ele.data('backend'));
+  }
+
+  /** The swatch key for timeline node data of any type; by pattern, every category has one. */
+  swatchKeyOf(d) {
+    var mode = this.settings.get('node-color-call');
+    if (mode === 'pattern') { var category = callCategory(d); return category ? 'swatch:' + category : null; }
+    if (mode === 'backend') return d.type === 'skeleton_call' && d.backend ? 'swatch:' + d.backend : null;
+    return null;
   }
 
   /**

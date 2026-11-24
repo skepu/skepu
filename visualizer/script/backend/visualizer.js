@@ -25,12 +25,16 @@
 
 import { UpdateNode } from './node.js';
 import { buildDisplayGraph } from './pipeline.js';
-import { computeTraceLineRanges as _computeTraceLineRanges, formatTraceForDisplay as _formatTraceForDisplay, preprocessFilePaths as _preprocessFilePaths, parseTrace as _parseTrace, headerInstances } from './trace.js';
+import { computeTraceLineRanges as _computeTraceLineRanges, formatTraceForDisplay as _formatTraceForDisplay, preprocessFilePaths as _preprocessFilePaths, parseTrace as _parseTrace, headerInstances, threadRunsOf } from './trace.js';
+import { evictEvents, isInitialization, isKernelCompile } from '../initialization.js';
+import { presentCategories } from '../categories.js';
+import { memoryProfile, mockAllocationSizes } from './memory.js';
 import { isMpiHeader as _isMpiHeader, mergeMpiTraces as _mergeMpiTraces } from './mpi.js';
 
 // ── Module-level state (mirrors Flask globals) ────────────────────────────────
 
 let _eventData       = null;   // parsed trace events array
+let _counterSources  = null;        // where the counters of the calls come from (the header of the trace says)
 let _instances       = new Map();   // where the instances of the trace are defined (headerInstances of its header)
 let _traceHeader     = null;   // the header of the trace, if it has one ({ header, data } traces)
 let _mpi             = null;   // what the merge of the trace files of an MPI program says: { mpi, warnings, divergence }, or null
@@ -162,7 +166,9 @@ function _installTraces(files) {
         _eventData   = primary.events;
         _traceHeader = primary.header;
     }
+    mockAllocationSizes(_eventData);   // TEMPORARY(mock-allocation-sizes)
     _instances       = headerInstances(_traceHeader);
+    _counterSources  = _traceHeader?.counters ?? null;
     _traceJsonRaw    = primary.text;
     _traceFilename   = primary.name;
     // the ranges of the file are for the editor, which shows the file; the code view of the page shows a formatted copy of a trace that is compact
@@ -327,6 +333,14 @@ function _handleLoadSnapshots({ snapshotFiles = {} }) {
 //           all_region_pids, auto_expand_regions, timeline_nodes, badge_nodes,
 //           request_time, response_time }
 
+// The runs of the threads of the trace (SKEPU_TRACE_THREADS): [[thread, start, end, cpu]], and what the header says about the threads and the CPUs; nothing for a
+// trace that has none. The events themselves are not nodes of the graph.
+function _threadReply() {
+    const runs = threadRunsOf(_eventData);
+    if (!runs.length) return {};
+    return { thread_runs: runs, thread_info: { threads: _traceHeader?.threads ?? [], cpus: _traceHeader?.cpus ?? [], sampling: _traceHeader?.thread_sampling ?? null } };
+}
+
 function _handleGraph({
     mode                    = 'dependence-dag',
     container_allocations   = false,
@@ -349,6 +363,7 @@ function _handleGraph({
     expanded_regions        = '',
     collapsed_fusions       = '',
     aggregate_by            = 'name',
+    ignore_initialization   = false,
 } = {}) {
     if (!_eventData) {
         // No trace loaded yet.  Return a minimal empty-graph response so the
@@ -370,18 +385,20 @@ function _handleGraph({
     let fusionHints;
 
     // Re-preprocess paths on every build (idempotent after first call, matches Flask).
-    ({ graph: _graph, fusionHints } = buildDisplayGraph(_eventData, {
+    // dropped events never reach a view: the initialization events and the kernel builds, if left out
+    const events = evictEvents(_eventData, e => (ignore_initialization && isInitialization(e)) || (!kernel_compiles && isKernelCompile(e)));
+    ({ graph: _graph, fusionHints } = buildDisplayGraph(events, {
         mode, container_allocations, container_deallocations, container_snapshots, container_transfers, kernel_compiles, show_communications,
         show_scalars, anti_deps, data_as_edges, show_regions,
-        collapse_iteration, fusion_analysis, fusion_ignore_regions, fusion_ignore_snapshots, show_virtual_alias, aggregate_by, instances: _instances,
+        collapse_iteration, fusion_analysis, fusion_ignore_regions, fusion_ignore_snapshots, show_virtual_alias, aggregate_by, instances: _instances, counter_sources: _counterSources,
     }));
 
-    const snapshotEvents = _eventData.filter(e => e.type === 'snapshot');
+    const snapshotEvents = events.filter(e => e.type === 'snapshot');
 
     // Small traces are pre-expanded on first load so the user sees the full
     // structure without manually opening every region.
     const REGION_AUTO_EXPAND_THRESHOLD = 200;
-    const autoExpandRegions = first_load && _eventData.length < REGION_AUTO_EXPAND_THRESHOLD;
+    const autoExpandRegions = first_load && events.length < REGION_AUTO_EXPAND_THRESHOLD;
     const expandAll         = expand_all_regions || autoExpandRegions;
 
     const expandedPids = expanded_regions
@@ -398,7 +415,7 @@ function _handleGraph({
     return {
         nodes,
         edges,
-        event_count:         _eventData.length,
+        event_count:         events === _eventData ? events.length : events.filter(e => e.type !== 'evicted').length,
         snapshot_count:      snapshotEvents.length,
         fusion_hints:        fusionHints,
         all_region_pids:     allRegionPids,
@@ -406,6 +423,9 @@ function _handleGraph({
         region_parents:      nesting,
         auto_expand_regions: autoExpandRegions,
         timeline_nodes:      timelineNodes,
+        categories:          presentCategories(events),
+        memory:              memoryProfile(events),
+        ...(_threadReply()),
         badge_nodes:         badgeNodes,
         request_time:        t0,
         response_time:       t1,

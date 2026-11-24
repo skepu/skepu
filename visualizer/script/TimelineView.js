@@ -18,7 +18,10 @@
 //       .tl-corner             over the window, stays at the left
 
 import { timelineNodesToShow } from './badges.js';
-import { buildTimeline, itemOfNode, stackRows, fitRowHeight, forEachItemIn } from './timeline/model.js';
+import { callCategory } from './categories.js';
+import { buildTimeline, itemOfNode, stackRows, fitRowHeight, forEachItemIn, tooltip as itemTooltip } from './timeline/model.js';
+import { showTooltip, hideTooltip, positionTooltip, moveTooltip } from './tooltip.js';
+import { memoryReading } from './timeline/memory.js';
 import { makeView, drawLabels, drawPlot, drawAxis, tickStepPx, scaleToFit, labelColor } from './timeline/draw.js';
 import { METRICS as M, palette } from './timeline/style.js';
 import { formatDuration } from './timeline/axis.js';
@@ -33,6 +36,8 @@ const REDRAW_WITHIN = 1;
 const IDLE_REDRAW_MS = 120;
 const PINCH_SENSITIVITY = 0.08;   // ctrl+wheel: log of the scale per px of delta
 const PINCH_DAMPING = 0.6;        // factor on the log of the scale of a pinch (wheel and touch)
+const WHEEL_SENSITIVITY = 0.0025; // a plain wheel that zooms: log of the scale per px of delta (a notch of 100 px is a factor of 1.28)
+const WHEEL_LINE_PX = 33;         // a wheel that reports lines (Firefox): three lines are a notch
 const PIN_MS = 600;               // a bar that a gesture started on is kept this long after its last event
 const MIN_CONTENT_W = 200;
 const DRAG_THRESHOLD = 4;         // px that a press moves before it is a drag and not a click
@@ -80,6 +85,7 @@ export class TimelineView {
     this._onPaneToggle = options.onPaneToggle || null;
     this._onSettingsChange = options.onSettingsChange || null;
     this._onScaleChange = options.onScaleChange || null;
+    this._onMemoryPick = options.onMemoryPick || null;   // (time, start): a time of the memory plot is picked; null: the pick is removed
     this._onSimBarClick = options.onSimBarClick || null;
     this._getSimDragging = options.getSimDragging || (() => false);
     this._animScrollMs = options.animScrollMs != null ? options.animScrollMs : 400;
@@ -91,6 +97,10 @@ export class TimelineView {
     this._lockedTime = null;   // µs of the trace file, as the data has them
     this._hoverTime = null;
     this._commExpanded = false;
+    this._threadsOpen = true;     // the group of the threads is open (its header folds it)
+    this._mark = null;            // the container the memory plot marks (markContainer)
+    this._memory = null;          // the memory profile (backend/memory.js)
+    this._threadData = null;      // { runs, info } of the trace, if it has the runs of the threads (SKEPU_TRACE_THREADS)
     this._lastTimelineNodes = [];
 
     this._model = null;
@@ -120,7 +130,7 @@ export class TimelineView {
     containerEl.addEventListener('scroll', () => this._onScroll(), { passive: true });
     containerEl.addEventListener('click', ev => this._onClick(ev));
     containerEl.addEventListener('mousemove', ev => this._onMouseMove(ev));
-    containerEl.addEventListener('mouseleave', () => this._hideHover());
+    containerEl.addEventListener('mouseleave', () => { this._hideHover(); this._followThread(null, true); this._tip(null); this._readingSince = null; hideTooltip(); });
     containerEl.addEventListener('mousedown', ev => this._onMouseDown(ev));
     containerEl.addEventListener('pointerdown', ev => this._onPointerDown(ev));
     containerEl.addEventListener('pointermove', ev => this._onPointerMove(ev));
@@ -148,6 +158,8 @@ export class TimelineView {
 
     this._boundOnData = rawData => {
       this._lastTimelineNodes = rawData.timeline_nodes || [];
+      this._memory = rawData.memory || null;
+      this._threadData = rawData.thread_runs && rawData.thread_runs.length ? { runs: rawData.thread_runs, info: rawData.thread_info || {} } : null;
       if (this._paneOpen && this._lastTimelineNodes.length) this._render();
     };
     this._boundOnSelect = ev => {
@@ -240,8 +252,22 @@ export class TimelineView {
   }
 
   _zoomFromBar(scale) {
-    this._zoomTo(scale, this._centerAnchor());
+    // The scroll position is rounded to whole pixels: an anchor that is read back from it at each step drifts. The one of the last step is kept for as long as
+    // the scroll position and the marker are those that it left (a drag of the slider), so the marker stays where it was pressed.
+    const keep = this._barAnchor;
+    const same = keep && keep.lockedTime === this._lockedTime && keep.scrollLeft === this._containerEl.scrollLeft && keep.minT === (this._model && this._model.range.minT);
+    const anchor = same ? keep.anchor : (this._markerAnchor() || this._centerAnchor());
+    this._zoomTo(scale, anchor);
+    this._barAnchor = anchor ? { anchor, lockedTime: this._lockedTime, scrollLeft: this._containerEl.scrollLeft, minT: this._model && this._model.range.minT } : null;
     this._userZoomed();
+  }
+
+  /** The click marker where it is in the viewport, as an anchor: the zoom keeps it in place. Null if there is none, or it is out of view. */
+  _markerAnchor() {
+    if (!this._view || !this._model || this._lockedTime === null) return null;
+    const vx = this._view.x(this._lockedTime) - this._containerEl.scrollLeft;
+    if (vx < M.labelW || vx > this._containerEl.clientWidth) return null;
+    return { t: this._lockedTime - this._model.range.minT, vx };
   }
 
   _plotCenterVx() { return M.labelW + (this._containerEl.clientWidth - M.labelW) / 2; }
@@ -271,19 +297,38 @@ export class TimelineView {
       this._userZoomed();
     };
 
-    // the deltas of a frame are added: one redraw per frame
-    let accum = 0, anchor = null, raf = null;
+    // the deltas of a frame are added (as the log of the scale): one redraw per frame
+    let accum = 0, anchor = null, raf = null, lastSideways = -Infinity;
     container.addEventListener('wheel', ev => {
       this._pin(ev.target);
       this._stopFling();
-      if (!ev.ctrlKey) { this._holdAtEdge(ev); return; }
+      // Ctrl and a pinch always zoom; a plain wheel zooms if View > Scroll Behaviour is Zoom (best for mice), else it pans (the native scroll). Shift pans sideways.
+      const wheelZooms = !!(this._provider && this._provider.settings.get('wheel-zoom')) && !ev.shiftKey && Math.abs(ev.deltaY) >= Math.abs(ev.deltaX);
+      const px = ev.deltaY * (ev.deltaMode === 1 ? WHEEL_LINE_PX : ev.deltaMode === 2 ? 400 : 1);
+      if (!ev.ctrlKey && !wheelZooms) {
+        // The time is the horizontal axis and a wheel is vertical: a mouse wheel (notches: lines, or a multiple of 100 or 120 px, and nothing sideways) pans along the
+        // time, unless the rows themselves can scroll that way (many threads). A trackpad (any other delta, or a gesture that has moved sideways: its events have
+        // both) is left to the browser, which pans sideways with a swipe.
+        if (ev.deltaX !== 0) lastSideways = ev.timeStamp;
+        const notch = ev.deltaMode === 1 || (ev.deltaMode === 0 && ev.deltaY !== 0 && (Math.abs(ev.deltaY) % 100 === 0 || Math.abs(ev.deltaY) % 120 === 0));
+        if (notch && ev.deltaX === 0 && !ev.shiftKey && ev.timeStamp - lastSideways > 300) {
+          const rowsScroll = ev.deltaY < 0 ? container.scrollTop > 0 : container.scrollTop < container.scrollHeight - container.clientHeight - 1;
+          if (!rowsScroll) {
+            ev.preventDefault();
+            container.scrollLeft += px;
+            return;
+          }
+        }
+        this._holdAtEdge(ev);
+        return;
+      }
       ev.preventDefault();
-      accum += ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
+      accum += px * (ev.ctrlKey ? PINCH_SENSITIVITY * PINCH_DAMPING : WHEEL_SENSITIVITY);
       if (raf !== null) return;
       anchor = anchorAt(ev.clientX);
       raf = requestAnimationFrame(() => {
         raf = null;
-        if (anchor) zoom(this._scale * Math.exp(-accum * PINCH_SENSITIVITY * PINCH_DAMPING), anchor);
+        if (anchor) zoom(this._scale * Math.exp(-accum), anchor);
         accum = 0;
       });
     }, { passive: false });
@@ -356,7 +401,9 @@ export class TimelineView {
     const container = this._containerEl;
     const provider = this._provider;
     const nodes = timelineNodesToShow(this._lastTimelineNodes, !!provider && provider.settings.get('show_regions'));
-    this._model = buildTimeline(nodes, { colorOf: d => this._colorOf(d), commExpanded: this._commExpanded });
+    const mode = provider ? provider.settings.get('timeline-threads') : 'off';
+    this._model = buildTimeline(nodes, { colorOf: d => this._colorOf(d), commExpanded: this._commExpanded, view: this._viewKind(), memory: this._memory,
+      threads: this._threadData && mode !== 'off' ? { ...this._threadData, mode, open: this._threadsOpen } : null });
     if (!this._model) {
       container.textContent = '';
       this._body = null;
@@ -376,9 +423,11 @@ export class TimelineView {
     const p = this._provider;
     if (!p) return '#778';
     const mode = p.settings.get('node-color-call');
+    // by pattern: every category of the trace has its colour, as in the graph
+    if (mode === 'pattern') { const c = p.patternColor(callCategory(d)); if (c) return c; }
     if (d.type === 'skeleton_call') {
       if (mode === 'backend') return p.backendColor(d.backend) || '#778';
-      if (mode === 'pattern') return p.patternColor(d.pattern) || '#778';
+      if (mode === 'pattern') return '#778';
     }
     return p.spectrumColor(p.normFromData('node-color-call', d));
   }
@@ -507,7 +556,8 @@ export class TimelineView {
     }
     this._tickBackground(this._plot, this._pal.grid, win, null);
     this._tickBackground(this._axisSvg, this._pal.tickMark, win, M.tickLen);
-    this._replaceItems(drawPlot(model, view, win, this._pal, this._selectedNodeId));
+    this._replaceItems(drawPlot(model, view, win, this._pal, this._selectedNodeId, this._mark));
+    this._applyMark();
     this._labelEls = null;
     this._sticky.replaceChildren();
     this._stickyLabels = new Map();
@@ -581,6 +631,8 @@ export class TimelineView {
   }
 
   _onScroll() {
+    this._tip(null);
+    this._readingSince = null;
     this._followLabels();
     if (!this._win || !this._model) return;
     const c = this._containerEl, vw = c.clientWidth, left = c.scrollLeft, w = this._view.contentW;
@@ -610,8 +662,85 @@ export class TimelineView {
     if (this._cursors) this._cursors.hideHover();
   }
 
+  /**
+   * Hovering a run of a thread follows the thread: the runs of the others fade. What keeps this from flickering as the pointer
+   * crosses the gaps between thin rows is that it is let go of a moment after the pointer is on nothing of a thread (at once when the pointer leaves the timeline),
+   * and that the fade is a short transition (main.css). It is a rule of its own, so that the redraws of the window keep it.
+   */
+  _followThread(id, now = false) {
+    clearTimeout(this._followTimer);
+    if (id == null && !now && this._followed != null) {
+      this._followTimer = setTimeout(() => this._followThread(null, true), 160);
+      return;
+    }
+    if (id === this._followed) return;
+    this._followed = id;
+    if (!this._followStyle) {
+      this._followStyle = document.createElement('style');
+      document.head.appendChild(this._followStyle);
+    }
+    this._followStyle.textContent = id == null ? '' :
+      `.tl-plot [data-thread]:not([data-thread="${id}"]) { opacity: 0.2; }`;
+  }
+
+  /** The shared tooltip for the bar or row label under the pointer: `el` has `data-i` (a model item) or `data-tip`; null: none. */
+  _tip(el, ev) {
+    if (el !== this._tipEl) {
+      hideTooltip();
+      this._tipEl = el;
+      if (el && this._model) {
+        const text = el.dataset.tip ?? itemTooltip(this._model.items[+el.dataset.i], this._model);
+        if (text) showTooltip(text, ev.clientX, ev.clientY);
+      }
+    } else if (el) positionTooltip(ev.clientX, ev.clientY);
+  }
+
+  /** Memory view: the reading at the time under the pointer, as a tooltip that follows it. */
+  /** 'gantt', 'memory' or 'both': which of the two parts of the timeline are on (View > Timeline). */
+  _viewKind() {
+    const settings = this._provider && this._provider.settings;
+    if (!settings) return 'gantt';
+    const gantt = settings.get('timeline-gantt'), memory = settings.get('timeline-memory');
+    return gantt && memory ? 'both' : memory ? 'memory' : 'gantt';
+  }
+
+  /** Whether the pointer of the event is in the row of the memory plot. */
+  _inMemoryRow(ev) {
+    const row = this._model && this._model.memoryRow;
+    if (!row) return false;
+    const y = ev.clientY - this._plot.getBoundingClientRect().top;
+    return y >= row.y && y < row.y + row.h;
+  }
+
+  _reading(ev) {
+    const text = this._readingText(ev);
+    if (text == null) {
+      if (this._readingSince != null) { this._readingSince = null; hideTooltip(); }
+      return;
+    }
+    // like the other tooltips: after a rest, then following the pointer
+    if (this._readingSince == null) this._readingSince = Date.now();
+    if (Date.now() - this._readingSince >= 500) moveTooltip(text, ev.clientX, ev.clientY);
+    else showTooltip(text, ev.clientX, ev.clientY);
+  }
+
+  _readingText(ev) {
+    const model = this._model;
+    if (!model || !model.memoryRow || !model.memory || !ev.target.closest || !this._inMemoryRow(ev)) return null;
+    if (ev.target.closest('[data-tip]')) return null;   // an allocation or deallocation mark has its own tooltip
+    const vx = this._xOf(ev), inRow = ev.target.closest('.tl-plot') || ev.target.closest('.tl-body');
+    if (!inRow || !this._inPlot(vx) || ev.target.closest('.tl-axis')) return null;
+    const t = model.range.minT + this._view.timeAt(this._containerEl.scrollLeft + vx);
+    return memoryReading(model.memory, t, model.range.minT, formatDuration);
+  }
+
   _onMouseMove(ev) {
-    if (!this._view || !this._cursors || (this._drag && this._drag.active)) return;
+    if (!this._view || !this._cursors) return;
+    if (this._drag && this._drag.active) { this._tip(null); return; }
+    this._tip(ev.target.closest ? ev.target.closest('[data-i], [data-tip]') : null, ev);
+    this._reading(ev);
+    const run = ev.target.closest && ev.target.closest('[data-thread]');
+    this._followThread(run ? run.dataset.thread : null);
     const vx = this._xOf(ev);
     if (!this._inPlot(vx)) { this._hideHover(); return; }
     const x = this._containerEl.scrollLeft + vx;
@@ -651,7 +780,7 @@ export class TimelineView {
     if (ev.button !== 0 || ev.pointerType === 'touch' || !this._model) return;   // a touch screen scrolls by itself
     const c = this._containerEl, r = c.getBoundingClientRect();
     if (ev.clientX - r.left >= c.clientWidth || ev.clientY - r.top >= c.clientHeight) return;   // a scrollbar
-    if (ev.target.closest && ev.target.closest('[data-comm-toggle]')) return;
+    if (ev.target.closest && ev.target.closest('[data-comm-toggle], [data-threads-toggle]')) return;
     document.addEventListener('selectstart', this._noSelect);
     this._drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, left: c.scrollLeft, top: c.scrollTop, range: ev.shiftKey, active: false, a: 0, b: 0 };
   }
@@ -745,9 +874,15 @@ export class TimelineView {
       this._render(this._centerAnchor());
       return;
     }
+    if (ev.target.closest('[data-threads-toggle]')) {
+      this._threadsOpen = !this._threadsOpen;
+      this._render(this._centerAnchor());
+      return;
+    }
     const barEl = ev.target.closest('[data-i]');
     if (barEl) {
       const item = this._model.items[+barEl.dataset.i];
+      if (item.style === 'thread-run' || item.style === 'migration') return;     // a thread is not a node of the graph
       if (typeof this._onSimBarClick === 'function' && this._onSimBarClick(item.id, item.iter)) return;
       if (this._provider) this._provider._emit('select', { nodeId: item.id, source: 'gantt', iterIdx: item.iter, rank: item.rank });
       return;
@@ -757,12 +892,45 @@ export class TimelineView {
     if (!this._inPlot(vx)) return;
     const x = this._containerEl.scrollLeft + vx;
     // a click on the marker removes it, so a double click anywhere clears it; any other click is a background click, as in the graph
+    const memory = this._onMemoryPick && this._model.memoryRow;
     if (this._cursors.hitsLock(x, !!ev.target.closest('.tl-axis'))) {
       this._lockedTime = null;
+      if (memory) this._onMemoryPick(null);
     } else {
       this._lockedTime = this._model.range.minT + this._view.timeAt(x);
       if (this._provider) this._provider._emit('clear', { background: true });
+      if (memory && this._inMemoryRow(ev)) this._onMemoryPick(this._lockedTime, this._model.range.minT);
     }
+    this._placeLock();
+  }
+
+  /** Marks the bars of the nodes that `predicate` accepts, the others fade (the legend); null: none. Returns how many bars match. */
+  markMatching(predicate) {
+    this._legendMark = predicate;
+    this._applyMark();
+    if (!predicate || !this._model) return 0;
+    return this._model.items.filter(it => it.src && it.src.d && it.src.d.type !== 'region' && predicate(it.src.d)).length;
+  }
+
+  _applyMark() {
+    const predicate = this._legendMark, model = this._model;
+    if (!model || !this._plotItems) return;
+    for (const el of this._plotItems.querySelectorAll('[data-i]')) {
+      const d = model.items[+el.dataset.i]?.src?.d;
+      el.classList.toggle('tl-match', !!predicate && (!d || d.type === 'region' || predicate(d)));   // thread runs and regions are context: not faded
+    }
+    this._plot.classList.toggle('tl-marking', !!predicate);
+  }
+
+  /** Marks a container in the memory plot (`{ t0, t1, bytes }`: its bytes over its life); null: none. */
+  markContainer(container) {
+    this._mark = container ? { t0: container.t0, t1: container.t1, bytes: container.bytes } : null;
+    if (this._model && this._model.memoryRow && this._view) this._drawWindow();
+  }
+
+  /** Removes the marker of a picked time. */
+  clearLock() {
+    this._lockedTime = null;
     this._placeLock();
   }
 }

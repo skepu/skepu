@@ -160,6 +160,8 @@ function _buildWelcomeExamples(examples) {
                     other.classList.remove('open');
                     other.firstChild.setAttribute('aria-expanded', 'false');
                 });
+                // the backends float out to the right, or to the left if they would reach past the list
+                pill.classList.toggle('flip', open && pill.offsetLeft + pill.offsetWidth + slide.scrollWidth > list.clientWidth);
                 pill.classList.toggle('open', open);
                 name.setAttribute('aria-expanded', open ? 'true' : 'false');
             };
@@ -431,6 +433,8 @@ function _applyLoadResult(result) {
     // Mark trace as loaded so the menubar render indicator activates.
     State._traceLoaded = true;
     State._isMpi = !!result.mpi;
+    State._hasCounters = !!(result.header && result.header.counters);
+    State._hasThreads = !!(result.header && result.header.threads && result.header.threads.length);
     if (typeof window.syncSettingsMenu === 'function') window.syncSettingsMenu();
 
     // SourceCodeView.rebuild() stores traceLineRanges and keeps window.skevu.traceLineRanges

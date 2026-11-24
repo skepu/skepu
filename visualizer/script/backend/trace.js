@@ -24,6 +24,25 @@ export function parseTrace(text) {
 }
 
 /**
+ * The runs of the threads of a trace (SKEPU_TRACE_THREADS), as [[thread, start, end, cpu]]. A `thread_runs` event has those of one flush as parallel arrays
+ * (thread, after: the start of each after the start of the one before it, duration, cpu; the first starts at `start`); a `thread_run` is one run (the first form).
+ */
+export function threadRunsOf(events) {
+    const runs = [];
+    for (const e of events) {
+        if (e.type === 'thread_run') runs.push([e.thread, e.start, e.end, e.cpu]);
+        else if (e.type === 'thread_runs' && Array.isArray(e.thread)) {
+            let start = e.start ?? 0;
+            for (let i = 0; i < e.thread.length; i++) {
+                start += e.after[i] ?? 0;
+                runs.push([e.thread[i], start, start + (e.duration[i] ?? 0), e.cpu[i]]);
+            }
+        }
+    }
+    return runs;
+}
+
+/**
  * The source files of a header, as { path: hash }: the hash of the contents of each source file that the events name
  * (what the tracer writes in `files`, so that SkeVU can tell whether the source it has is the source that was run).
  */

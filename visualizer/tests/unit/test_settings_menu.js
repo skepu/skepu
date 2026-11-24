@@ -8,12 +8,12 @@ const element = () => {
     e.querySelector = () => element();
     return e;
 };
-const regionsItem = { disabled: false, title: '', dataset: { ctrl: 'show_regions' }, icon: { textContent: '' }, querySelector() { return this.icon; } };
+const regionsItem = { tagName: 'BUTTON', disabled: false, title: '', dataset: { ctrl: 'show_regions' }, icon: { textContent: '' }, querySelector() { return this.icon; } };
 globalThis.window = globalThis;
 globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
 globalThis.document = {
-    querySelector: s => (s === '.menu-check[data-ctrl="show_regions"]' ? regionsItem : null),
-    querySelectorAll: () => [], getElementById: () => element(),
+    querySelectorAll: s => (s.startsWith('.menu-check[data-ctrl="show_regions"]') ? [regionsItem] : []),
+    querySelector: () => null, getElementById: () => element(),
     documentElement: { classList: { toggle() {}, contains: () => false } },
 };
 
@@ -167,3 +167,31 @@ describe('stored settings from before the Aggregate setting', () => {
         expect(load({ checkboxes: { collapse_iteration: false }, selects: { aggregate_by: 'name-location' } })).toBe('none');
     });
 });
+
+describe('the menus that a lock greys', () => {
+    // an element that has data-lock: it is greyed and shut while the setting that it names is locked, and has the reason as the tooltip of its title
+    const make = key => {
+        const classes = new Set(), title = { title: '', dataset: {} };
+        return { dataset: { lock: key }, classList: { toggle: (c, on) => { on ? classes.add(c) : classes.delete(c); }, contains: c => classes.has(c) }, querySelector: () => title, title, classes };
+    };
+
+    it('follows the lock of its setting, and says why', () => {
+        const edges = make('dag-features'), original = document.querySelectorAll;
+        document.querySelectorAll = s => (s === '[data-lock]' ? [edges] : []);
+        try {
+            State.settings.set('graph-mode', 'dependence-dag');
+            syncSettingsMenu();
+            expect([edges.classes.has('menu-locked'), edges.title.title]).toEqual([false, '']);
+            State.settings.set('graph-mode', 'treemap');
+            syncSettingsMenu();
+            expect(edges.classes.has('menu-locked')).toBe(true);
+            expect(edges.title.title).toMatch(/Not in the Treemap/);
+            State.settings.set('graph-mode', 'dependence-dag');
+            syncSettingsMenu();
+            expect([edges.classes.has('menu-locked'), edges.title.title]).toEqual([false, '']);
+        } finally {
+            document.querySelectorAll = original;
+        }
+    });
+});
+

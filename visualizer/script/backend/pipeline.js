@@ -128,6 +128,7 @@ export function buildDisplayGraph(events, options = {}) {
 
     preprocessFilePaths(events);
     const graph = DirectedGraph.fromEvents(events, graphSettings(options));
+    graph.counterSources = options.counter_sources ?? null;   // where the counters of the calls come from (header.counters)
     graph.instances = options.instances ?? new Map();   // where the instances are defined: Map by instance id (headerInstances)
 
     graph.computeDepths();

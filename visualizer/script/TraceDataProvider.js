@@ -67,6 +67,12 @@
 'use strict';
 
 import { toSettings } from './settings_model.js';
+import { isDagless } from './treemap_model.js';
+import { PATTERN_ORDER, OTHER_CATEGORIES, CATEGORY_ORDER, basePattern, callCategory } from './categories.js';
+import { aggregateValue } from './aggregate.js';
+
+/** What dataValue() returns for a mode that has no value. */
+export const UNKNOWN_MODE = Symbol('unknown mode');
 
 // ── Color spectrums ────────────────────────────────────────────────────────────
 // Canonical definition.  LegendView (LegendView.js) uses the provider's
@@ -98,14 +104,10 @@ export const COLOR_SPECTRUMS = {
   'rainbow':   { stops: RAINBOW, categorical: true },
 };
 
-// The categories that a node can be coloured by (View > Nodes > Color: Backend, Pattern). Each has a fixed place on
-// the colour spectrum that is chosen in the Colors menu, so that a backend or a pattern keeps its colour whatever
-// else is in the trace.
+// The categories of Nodes > Color: Backend, Pattern. A backend has a fixed place on the spectrum, so it keeps its colour whatever else the trace has; the categories of Pattern
+// share the spectrum with the ones that the trace has.
 export const BACKEND_ORDER = ['CPU', 'OpenMP', 'OpenCL', 'CUDA', 'Hybrid'];
-export const PATTERN_ORDER = ['Map', 'MapReduce', 'Reduce', 'Scan', 'MapOverlap', 'MapPool', 'MapPairs', 'MapPairsReduce'];
-
-/** The skeleton of a pattern name: 'MapOverlap 2D' -> 'MapOverlap', 'Reduce 1D-Full' -> 'Reduce'. */
-export function basePattern(pattern) { return (pattern || '').split(' ')[0]; }
+export { PATTERN_ORDER, OTHER_CATEGORIES, CATEGORY_ORDER, basePattern, callCategory };
 
 /** Linear interpolation between RGB colour stops at normalised position t ∈ [0,1]. */
 export function lerpColor(stops, t) {
@@ -119,6 +121,15 @@ export function lerpColor(stops, t) {
     Math.round(a[2] + (b[2] - a[2]) * f),
   ];
 }
+
+// ── Counters ──────────────────────────────────────────────────────────────────
+
+/** The colour and size modes of the counters of the host (SKEPU_TRACE_COUNTERS) and the field of the node data that has the value (node.js: counterMetrics). */
+export const COUNTER_MODES = {
+  'ctr-ipc': 'ctr_ipc', 'ctr-cache-mpki': 'ctr_cache_mpki', 'ctr-branch-mpki': 'ctr_branch_mpki', 'ctr-busy': 'ctr_busy',
+  'ctr-cpu-time': 'ctr_cpu_time', 'ctr-instructions': 'ctr_instructions', 'ctr-cycles': 'ctr_cycles', 'ctr-cache-misses': 'ctr_cache_misses',
+  'ctr-p-share': 'ctr_p_share',
+};
 
 // ── Minmax helper ─────────────────────────────────────────────────────────────
 
@@ -141,21 +152,22 @@ function _mm(minmax, key, value) {
 export function buildMinmax(nodes, edges) {
   var minmax = {};
   nodes.forEach(function(node) {
-    // calls, external blocks and transfers share one colour scale
-    if (node.data.type !== 'skeleton_call' && node.data.type !== 'external' && node.data.type !== 'transfer') return;
-    var durs = (node.data.durations && node.data.durations.length)
-      ? node.data.durations : [node.data.duration];
-    durs.forEach(function(d) { _mm(minmax, 'duration-total', d); });
+    // calls, externals, transfers, snapshots and collectives share one colour scale
+    if (!['skeleton_call', 'external', 'transfer', 'snapshot', 'communication'].includes(node.data.type)) return;
+    // an aggregated node's values are over its iterations (aggregate.js)
+    var agg = function(mode, value) { return aggregateValue(mode, node.data, value); };
+    _mm(minmax, 'duration-total', agg('duration-total', node.data.duration));
     _mm(minmax, 'dag-depth',     node.data.dag_depth);
     _mm(minmax, 'total-order',   node.data.total_order);
     _mm(minmax, 'iterations',    node.data.iteration_count || 1);
     _mm(minmax, 'duration-cv',   node.data.duration_cv     || 0);
     if (node.data.imbalance != null) _mm(minmax, 'imbalance', node.data.imbalance);
     if (node.data.comm_bytes != null) _mm(minmax, 'comm-bytes', node.data.comm_bytes);
+    Object.keys(COUNTER_MODES).forEach(function(mode) { if (node.data[COUNTER_MODES[mode]] != null) _mm(minmax, mode, agg(mode, node.data[COUNTER_MODES[mode]])); });
     if ((node.data.type === 'skeleton_call' || node.data.type === 'transfer') && node.data.elements) {
       var el = node.data.elements.reduce(function(a, b) { return a * b; });
-      _mm(minmax, 'elements', el);
-      if (node.data.duration) _mm(minmax, 'duration-per-element', node.data.duration / el);
+      _mm(minmax, 'elements', agg('elements', el));
+      if (node.data.duration) _mm(minmax, 'duration-per-element', agg('duration-per-element', node.data.duration / el));
     }
   });
   edges.forEach(function(edge) {
@@ -170,6 +182,10 @@ export function buildMinmax(nodes, edges) {
 export const NORM_FIXED      = 0.05;
 /** Returned when min === max (uniform data → mid-spectrum). */
 export const NORM_DEGENERATE = 0.5;
+/** Returned for a node that does not have the measure (a call with no counters, a call that is not of an MPI program): below the spectrum, drawn gray. */
+export const NORM_MISSING    = -1;
+/** The colours of a node without the measure: the fill, and the darker border. */
+const MISSING_FILL = 'rgb(176,176,176)', MISSING_BORDER = 'rgb(120,120,120)';
 
 // ── TraceDataProvider ─────────────────────────────────────────────────────────
 
@@ -214,6 +230,8 @@ export class TraceDataProvider {
     this._lastMinmax        = null;
     this._lastGraphNodes    = [];
     this._lastTimelineNodes = [];
+    this._lastMemory        = null;   // host memory over time (backend/memory.js); null without allocations
+    this._categories        = null;   // the categories of Color by pattern that the trace has
     this._lastNodeCount     = 0;
 
     // Event listener registry.
@@ -304,7 +322,7 @@ export class TraceDataProvider {
 
     var self = this;
     return this._fetchGraph({
-      mode:                    this.settings.get('graph-mode'),
+      mode:                    isDagless(this.settings.get('graph-mode')) ? 'dependence-dag' : this.settings.get('graph-mode'),
       container_allocations:   this.settings.get('container-allocations'),
       container_deallocations: this.settings.get('container-deallocations'),
       container_snapshots:     this.settings.get('container-snapshots'),
@@ -315,7 +333,7 @@ export class TraceDataProvider {
       anti_deps:               this.settings.get('anti-deps'),
       data_as_edges:           this.settings.get('data_as_edges'),
       show_regions:            true,
-      expand_all_regions:      this.settings.get('expand_all_regions'),
+      expand_all_regions:      isDagless(this.settings.get('graph-mode')) || this.settings.get('expand_all_regions'),   // nothing is collapsed there
       first_load:              this._firstLoad,
       collapse_iteration:      this.settings.get('collapse_iteration'),
       aggregate_by:            this.settings.get('aggregate_by'),
@@ -323,6 +341,7 @@ export class TraceDataProvider {
       fusion_ignore_regions:   this.settings.get('fusion-ignore-regions'),
       fusion_ignore_snapshots: this.settings.get('fusion-ignore-snapshots'),
       show_virtual_alias:      this.settings.get('virtual-alias-edges'),
+      ignore_initialization:   this.settings.get('ignore_initialization'),
       expanded_regions:        expandedPids.join(','),
       collapsed_fusions:       collapsedFusions.join(','),
     }, this._fetchAbort.signal)
@@ -354,6 +373,8 @@ export class TraceDataProvider {
       self._lastMinmax        = minmax;
       self._lastGraphNodes    = rawData.nodes;
       self._lastTimelineNodes = rawData.timeline_nodes || [];
+      self._categories        = rawData.categories || null;
+      self._lastMemory        = rawData.memory || null;
       self._lastNodeCount     = rawData.nodes.length;
 
       // ── Notify all registered views ─────────────────────────────────────────
@@ -370,6 +391,8 @@ export class TraceDataProvider {
 
   /** Raw node array from the last successful fetch. */
   get lastGraphNodes()    { return this._lastGraphNodes;    }
+  /** The memory profile of the last fetch, or null. */
+  get lastMemory()         { return this._lastMemory;        }
   /** Timeline node array for the Gantt chart from the last fetch. */
   get lastTimelineNodes() { return this._lastTimelineNodes; }
   /** {mode → {min, max}} normalisation ranges from the last fetch. */
@@ -413,6 +436,7 @@ export class TraceDataProvider {
    * Map normalised t ∈ [0, 1] to a CSS rgb() string using the active spectrum.
    */
   spectrumColor(t) {
+    if (t < 0) return MISSING_FILL;     // NORM_MISSING
     var stops = (COLOR_SPECTRUMS[this._colorSpectrum] || COLOR_SPECTRUMS['default']).stops;
     var c = lerpColor(stops, Math.max(0, Math.min(1, t)));
     return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
@@ -438,14 +462,15 @@ export class TraceDataProvider {
   /** The colour of a backend ('CPU', 'OpenCL', ...) on the active spectrum; null for another name. */
   backendColor(backend, dark) { return this.categoryColor(BACKEND_ORDER, backend, dark); }
 
-  /** The colour of a skeleton pattern ('Map', 'MapOverlap 2D', ...) on the active spectrum; null for another name. */
-  patternColor(pattern, dark) { return this.categoryColor(PATTERN_ORDER, basePattern(pattern), dark); }
+  /** The colour on the spectrum of a pattern ('Map', 'MapOverlap 2D', ...) or other category of Color by pattern, among the trace's categories (all before a trace is loaded); null for another name. */
+  patternColor(pattern, dark) { return this.categoryColor(this._categories && this._categories.length ? this._categories : CATEGORY_ORDER, basePattern(pattern), dark); }
 
   /**
    * Like spectrumColor but darkened by `factor` (default 0.72) — used for
    * node border colours to add depth.
    */
   spectrumColorDark(t, factor) {
+    if (t < 0) return MISSING_BORDER;
     factor = (factor !== undefined) ? factor : 0.72;
     var stops = (COLOR_SPECTRUMS[this._colorSpectrum] || COLOR_SPECTRUMS['default']).stops;
     var c = lerpColor(stops, Math.max(0, Math.min(1, t)));
@@ -472,7 +497,7 @@ export class TraceDataProvider {
    */
   normValue(mode, value, minmax) {
     if (mode === 'fixed') return NORM_FIXED;
-    if (value == null)    return NORM_DEGENERATE;
+    if (value == null || (typeof value === 'number' && isNaN(value))) return NORM_MISSING;
     var mm = ((minmax || this._lastMinmax) || {})[mode];
     if (!mm || mm.max === mm.min) return NORM_DEGENERATE;
     return Math.max(0, Math.min(1, (value - mm.min) / (mm.max - mm.min)));
@@ -490,23 +515,30 @@ export class TraceDataProvider {
   normFromData(key, d, minmax) {
     var mode = this.settings.get(key);
     if (mode === 'fixed') return NORM_FIXED;
-    var value;
-    if      (mode === 'duration-total')      value = d.duration || 0;
-    else if (mode === 'dag-depth')           value = d.dag_depth || 0;
-    else if (mode === 'total-order')         value = d.total_order || 0;
-    else if (mode === 'iterations')          value = d.iteration_count || 1;
-    else if (mode === 'duration-cv')         value = d.duration_cv || 0;
-    else if (mode === 'imbalance')           value = d.imbalance;      // null for a call that is not of an MPI program: the default colour
-    else if (mode === 'comm-bytes')          value = d.comm_bytes;
-    else if (mode === 'elements') {
-      value = (d.elements || [1]).reduce(function(a, b) { return a * b; }, 1);
-    } else if (mode === 'duration-per-element') {
-      var el = (d.elements || [1]).reduce(function(a, b) { return a * b; }, 1);
-      value = (d.duration || 0) / (el || 1);
-    } else {
-      return NORM_DEGENERATE;
-    }
-    return this.normValue(mode, value, minmax);
+    var value = this.dataValue(mode, d);
+    return value === UNKNOWN_MODE ? NORM_DEGENERATE : this.normValue(mode, value, minmax);
+  }
+
+  /** The value of a colour or size mode for node data `d`, not normalised (null or undefined: none); UNKNOWN_MODE for a mode without a value ('fixed' too). */
+  dataValue(mode, d) {
+    var value = this._oneIteration(mode, d);
+    return value === UNKNOWN_MODE ? value : aggregateValue(mode, d, value);
+  }
+
+  /** dataValue() for the first iteration of an aggregated node. */
+  _oneIteration(mode, d) {
+    if      (mode === 'duration-total')      return d.duration || 0;
+    else if (mode === 'dag-depth')           return d.dag_depth || 0;
+    else if (mode === 'total-order')         return d.total_order || 0;
+    else if (mode === 'iterations')          return d.iteration_count || 1;
+    else if (mode === 'duration-cv')         return d.duration_cv || 0;
+    else if (mode === 'imbalance')           return d.imbalance;      // null for a call that is not of an MPI program: the default colour
+    else if (mode === 'comm-bytes')          return d.comm_bytes;
+    else if (COUNTER_MODES[mode])            return d[COUNTER_MODES[mode]];      // null for a call that has no counters: the default colour
+    var elements = (d.elements || [1]).reduce(function(a, b) { return a * b; }, 1);
+    if (mode === 'elements')                 return elements;
+    if (mode === 'duration-per-element')     return (d.duration || 0) / (elements || 1);
+    return UNKNOWN_MODE;
   }
 
   /**
@@ -529,17 +561,19 @@ export class TraceDataProvider {
     else if (mode === 'duration-cv')         value = ele.data('duration_cv')     || 0;
     else if (mode === 'imbalance')           value = ele.data('imbalance');
     else if (mode === 'comm-bytes')          value = ele.data('comm_bytes');
+    else if (COUNTER_MODES[mode])            value = ele.data(COUNTER_MODES[mode]);
     else if (mode === 'elements') {
       var els = ele.data('elements');
-      if (!els) return NORM_DEGENERATE;
+      if (!els) return NORM_MISSING;
       value = els.reduce(function(a, b) { return a * b; });
     } else if (mode === 'duration-per-element') {
       var els = ele.data('elements');
-      if (!els) return NORM_DEGENERATE;
+      if (!els) return NORM_MISSING;
       value = ele.data('duration') / els.reduce(function(a, b) { return a * b; });
     } else {
       return NORM_DEGENERATE;
     }
-    return this.normValue(mode, value, minmax);
+    var node = { duration: ele.data('duration'), durations: ele.data('durations'), iteration_count: ele.data('iteration_count'), elements: ele.data('elements') };
+    return this.normValue(mode, aggregateValue(mode, node, value), minmax);
   }
 }

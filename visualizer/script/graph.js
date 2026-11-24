@@ -13,6 +13,9 @@ import { State, BADGE_PLACEMENT_DELAY_MS, ANIM_SCROLL_MS } from './state.js';
 import { fetchGraph, fetchGetData }                       from './transport.js';
 import { TraceDataProvider }                            from './TraceDataProvider.js';
 import { GraphView }                                  from './GraphView.js';
+import { TreemapView }                                from './TreemapView.js';
+import { MemoryOverlay }                              from './MemoryOverlay.js';
+import { isHierarchyMode }                            from './treemap_model.js';
 import { LegendView }                                 from './LegendView.js';
 import { showSpectrumMenu, showChoiceMenu }                           from './appearance.js';
 import { InfoView }                                     from './InfoView.js';
@@ -149,6 +152,25 @@ _view.settings = State.settings;
 // Publish references so other modules can reach view/provider methods without
 // a circular import through graph.js.
 State.graphView = _view;
+
+// ── TreemapView: draws in place of the graph in the Treemap and Circle Packing modes ──
+var _treemapView = new TreemapView(document.getElementById('hier'), { provider: _provider });
+State.treemapView = _treemapView;
+_view.hierarchyView = _treemapView;
+// Without a graph the timeline sits in the left pane, below the legend, so that the source pane keeps the full height; otherwise it spans the window
+function _placeTimeline(inLeftPane) {
+  var pane = document.getElementById('gantt-pane'), left = document.getElementById('left_pane');
+  if (inLeftPane === (pane.parentNode === left)) return;
+  if (inLeftPane) left.appendChild(pane); else document.getElementById('gantt-resizer').after(pane);
+  if (_timelineView && _timelineView.paneOpen) _timelineView.reRenderPreservingScroll();   // a moved element loses its scroll
+}
+function _showHierarchy() {
+  document.body.classList.toggle('hierarchy-mode', isHierarchyMode(State.settings.get('graph-mode')));
+  document.body.classList.toggle('no-graph', State.settings.get('graph-mode') === 'none');
+  _placeTimeline(State.settings.get('graph-mode') === 'none');
+  _treemapView.render();
+}
+_showHierarchy();
 State.provider  = _provider;
 
 // The collapse state is the provider's: the Actions menu (ui.js) writes it through State, the
@@ -156,9 +178,16 @@ State.provider  = _provider;
 // one object.
 State._collapsedNodes = _provider.collapsedNodes;
 
+// ── The memory at a time picked by a click in the memory plot: a treemap over the graph area ──
+var _memoryOverlay = new MemoryOverlay(document.getElementById('memory-overlay'), { provider: _provider, onClose: function() { _timelineView.clearLock(); },
+  onHover: function(container) { _timelineView.markContainer(container); } });
+State.memoryOverlay = _memoryOverlay;
+
 // ── LegendView singleton ──────────────────────────────────────────────────────
 
 var _legendView = new LegendView(document.getElementById('legend'), _view, { hoverGraph: function() { return _view._cy; },
+  markHierarchy: function(predicate) { return _treemapView.markMatching(predicate); },
+  markTimeline: function(predicate) { return _timelineView.markMatching(predicate); },
   clearHighlight: function() { _view._provider._emit('clear', { background: false }); },
   onSelect: function(callback) { _view._provider.on('select', callback); }, onColorByClick: function(x, y) { showChoiceMenu(x, y, document.querySelectorAll('[data-ctrl="node-color-call"]'), function(b) { return State.settings.get('node-color-call') === b.dataset.value; }); }, onSpectrumClick: function(x, y) { showSpectrumMenu(x, y, State.settings.get('color-spectrum'), function(name) { window.colorSpectrumChanged(name); }); } });
 _legendView.settings = State.settings;  // same reference as _view.settings
@@ -168,6 +197,7 @@ _view.legendView = _legendView;
 
 // Expose to ui.js (syncSpectrumMenuIcons) and settings.js (window.renderLegend).
 State.legendView = _legendView;
+_treemapView.legend = _legendView;   // hovering a leaf marks its entry
 window.renderLegend = function() { _legendView.render(State.settings.get('dark-mode')); };
 
 // ── SourceCodeView singleton ──────────────────────────────────────────────────
@@ -278,6 +308,8 @@ var _timelineView = new TimelineView(
     onPaneToggle:    function() { if (typeof syncExternalMenuIcons === 'function') syncExternalMenuIcons(); },
     onSettingsChange: function() { if (typeof saveSettings === 'function') saveSettings(); },
     onScaleChange:   function(scale) { State.settings.set('gantt-scale', scale); },
+    onMemoryPick:    function(time, start) { if (State.settings.get('graph-mode') === 'none') return;   // no graph area for the overlay
+      if (time === null) _memoryOverlay.close(); else _memoryOverlay.show(time, start); },
     onSimBarClick:   function(nodeId, iterIdx) {
       return !!(_simEngine && _simEngine.ganttClick(nodeId, iterIdx));
     },
@@ -321,6 +353,7 @@ _provider.on('clear', function() {
 // A setting change reaches the views whoever makes it (menu, loadSettings, Restore Defaults).
 State.settings.onChange(function(keys) {
   var get = function(key) { return State.settings.get(key); };
+  if (keys.includes('graph-mode')) { _showHierarchy(); if (get('graph-mode') === 'none') _memoryOverlay.close(); }
   if (keys.includes('gantt-open')) {
     _timelineView._paneOpen = get('gantt-open');
     // closed by the setting alone, not by close(): collapsed at once
@@ -331,8 +364,19 @@ State.settings.onChange(function(keys) {
   if (keys.includes('dark-mode')) {
     showDarkMode(get('dark-mode'));   // the timeline reads the class
     _view.darkMode = get('dark-mode');
+    _treemapView.render();   // region shades
     _sourceView.refreshSelectionColors();   // the accent changed
     if (_timelineView._paneOpen) _timelineView.reRenderPreservingScroll();
+  }
+  if (keys.includes('timeline-threads') && _timelineView._paneOpen) _timelineView.reRenderPreservingScroll();
+  if (keys.includes('gantt-open') && !get('gantt-open') || keys.includes('timeline-memory') && !get('timeline-memory')) _memoryOverlay.close();   // it belongs to the memory plot
+  if (keys.includes('timeline-gantt') || keys.includes('timeline-memory')) {
+    // the pane is open while a part is on: turning the last off closes it, turning one on opens it
+    const any = get('timeline-gantt') || get('timeline-memory');
+    State._ganttSelectedNodeId = null;
+    if (!any && get('gantt-open')) window.closeGanttPane();
+    else if (any && !get('gantt-open')) window.openGanttPane();
+    else if (_timelineView._paneOpen) _timelineView._render();
   }
   if (keys.includes('color-spectrum')) {
     _provider.colorSpectrum = get('color-spectrum');   // read by spectrumColor()

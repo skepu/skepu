@@ -4,6 +4,7 @@ import { knownTheme, SETTINGS_KEY } from './appearance.js';
 import { State } from './state.js';
 import { setPaneOpen } from './panes.js';
 import { setWheelZooms } from './panzoom.js';
+import { setTooltipsEnabled } from './tooltip.js';
 
 var STORAGE_KEY = SETTINGS_KEY;
 
@@ -39,7 +40,10 @@ function applyToSourceView() {
   if (!State.sourceView) return;
   State.sourceView.setCodePaths(State.settings.get('code-paths'));
   State.sourceView.setPinDefinitions(State.settings.get('pin-definitions'));
+  State.sourceView.setWrapLines(State.settings.get('wrap-lines'));
 }
+
+function applyTooltips() { setTooltipsEnabled(State.settings.get('tooltips')); }
 
 export function loadSettings() {
   var stored = localStorage.getItem(STORAGE_KEY);
@@ -66,6 +70,7 @@ export function loadSettings() {
   }
   syncSettingsMenu();
   applyToSourceView();
+  applyTooltips();
   if (typeof syncExternalMenuIcons === 'function') syncExternalMenuIcons();
   if (typeof syncSpectrumMenuIcons === 'function') syncSpectrumMenuIcons();
 }
@@ -75,15 +80,18 @@ State.settings.onChange(function(keys) {
   var get = function(key) { return State.settings.get(key); };
   if (keys.includes('wheel-zoom')) setWheelZooms(get('wheel-zoom'));
   if (keys.includes('progress-bar') && State.simEngine) State.simEngine.setProgressBarEnabled(get('progress-bar'));
-  if (keys.includes('code-paths') || keys.includes('pin-definitions')) applyToSourceView();
+  if (keys.includes('tooltips')) applyTooltips();
+  if (keys.includes('code-paths') || keys.includes('pin-definitions') || keys.includes('wrap-lines')) applyToSourceView();
   if (typeof syncExternalMenuIcons === 'function') syncExternalMenuIcons();
 });
 
-/** `data-mpi` items show for MPI traces; a choice already made stays shown. */
+/** `data-mpi` items show for MPI traces, `data-counters` items for traces that have counters and `data-threads` items for traces that have the runs of the threads; a choice already made stays shown. */
 function syncMpiItems() {
-  document.querySelectorAll('[data-mpi]').forEach(function(btn) {
-    var chosen = btn.classList.contains('menu-radio') && State.settings.get(btn.dataset.ctrl) === btn.dataset.value;
-    btn.hidden = !State._isMpi && !chosen;
+  [['[data-mpi]', function() { return State._isMpi; }], ['[data-counters]', function() { return State._hasCounters; }], ['[data-threads]', function() { return State._hasThreads; }]].forEach(function(kind) {
+    document.querySelectorAll(kind[0]).forEach(function(btn) {
+      var chosen = btn.classList.contains('menu-radio') && State.settings.get(btn.dataset.ctrl) === btn.dataset.value;
+      btn.hidden = !kind[1]() && !chosen;
+    });
   });
 }
 
@@ -93,18 +101,31 @@ export function syncSettingsMenu() {
   var settings = State.settings;
   syncMpiItems();
   settings.keys('check').forEach(function(id) {
-    var btn = document.querySelector('.menu-check[data-ctrl="' + id + '"]');
-    if (!btn) return;
-    var lock = settings.lock(id);
-    btn.querySelector('.menu-icon').textContent = settings.get(id) ? '✓' : '';
-    btn.disabled = !!lock;
-    if (lock) { btn.title = lock; btn.dataset.locked = '1'; }
-    else if (btn.dataset.locked) { btn.title = ''; delete btn.dataset.locked; }
+    // a submenu title can toggle too, and a check can be in the submenu of its own title
+    document.querySelectorAll('.menu-check[data-ctrl="' + id + '"], .submenu-title[data-ctrl="' + id + '"]').forEach(function(btn) {
+      var lock = settings.lock(id);
+      btn.querySelector('.menu-icon').textContent = settings.get(id) ? '✓' : '';
+      if (btn.tagName === 'BUTTON') btn.disabled = !!lock;   // a title is locked by its data-lock element
+      if (lock && btn.tagName === 'BUTTON') { btn.title = lock; btn.dataset.locked = '1'; }
+      else if (btn.dataset.locked) { btn.title = ''; delete btn.dataset.locked; }
+    });
   });
+  var graph = document.getElementById('menu-check-graph');
+  if (graph) graph.querySelector('.menu-icon').textContent = settings.get('graph-mode') !== 'none' ? '✓' : '';
+  var timeline = document.getElementById('menu-check-timeline');
+  if (timeline) timeline.querySelector('.menu-icon').textContent = settings.get('timeline-gantt') || settings.get('timeline-memory') ? '✓' : '';
   settings.keys('select').forEach(function(id) {
     document.querySelectorAll('.menu-radio[data-ctrl="' + id + '"]').forEach(function(b) {
       b.querySelector('.menu-icon').textContent = b.dataset.value === settings.get(id) ? '✓' : '';
     });
+  });
+  // an element with `data-lock` follows that setting's lock like a check: greyed, closed, the reason as its tooltip
+  document.querySelectorAll('[data-lock]').forEach(function(el) {
+    var lock = settings.lock(el.dataset.lock);
+    el.classList.toggle('menu-locked', !!lock);
+    var title = el.querySelector(':scope > .menu-title, :scope > .submenu-title') || el;
+    if (lock) { title.title = lock; title.dataset.locked = '1'; }
+    else if (title.dataset.locked) { title.title = ''; delete title.dataset.locked; }
   });
 }
 State.settings.onChange(syncSettingsMenu);
@@ -122,6 +143,25 @@ export function toggleSetting(id) {
 
 export function menuToggleCheck(btn) {
   if (!State.settings.toggle(btn.dataset.ctrl)) return;
+  saveSettings();
+  if (typeof menuClose === 'function') menuClose();
+  if (typeof settingChanged === 'function') settingChanged();
+}
+
+/** Timeline title: off when any part is on, otherwise both parts on. Not a setting of its own. */
+export function toggleTimeline() {
+  var on = !(State.settings.get('timeline-gantt') || State.settings.get('timeline-memory'));
+  State.settings.update({ 'timeline-gantt': on, 'timeline-memory': on });
+  saveSettings();
+  if (typeof menuClose === 'function') menuClose();
+  if (typeof settingChanged === 'function') settingChanged();
+}
+
+/** Graph title: off (None) when any graph is on, otherwise the Dependence DAG. Not a setting of its own. */
+export function toggleGraph() {
+  var mode = State.settings.get('graph-mode');
+  if (mode !== 'none') State.settings.set('graph-last', mode);
+  State.settings.set('graph-mode', mode === 'none' ? State.settings.get('graph-last') : 'none');
   saveSettings();
   if (typeof menuClose === 'function') menuClose();
   if (typeof settingChanged === 'function') settingChanged();
@@ -146,6 +186,8 @@ export function menuRestoreDefaults() {
   else { if (typeof closeSourcePane === 'function') closeSourcePane(); }
   if (get('gantt-open')) { if (typeof openGanttPane === 'function') openGanttPane(); }
   else { if (typeof closeGanttPane === 'function') closeGanttPane(); }
+  if (typeof applyMenubar === 'function') applyMenubar(get('menubar-collapsed'), false);
+  applyTooltips();
   if (typeof syncSpectrumMenuIcons === 'function') syncSpectrumMenuIcons();
   saveSettings();
   if (typeof menuClose === 'function') menuClose();
@@ -158,5 +200,7 @@ window.loadSettings        = loadSettings;
 window.applyStoredLayout   = applyStoredLayout;
 window.toggleSetting       = toggleSetting;
 window.menuToggleCheck     = menuToggleCheck;
+window.toggleTimeline      = toggleTimeline;
+window.toggleGraph         = toggleGraph;
 window.menuSelectRadio     = menuSelectRadio;
 window.menuRestoreDefaults = menuRestoreDefaults;

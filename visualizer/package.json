@@ -74,6 +74,11 @@
         "skevu.run.make": {
           "type": "string",
           "default": "make"
+        },
+        "skevu.linkTraces": {
+          "type": "boolean",
+          "default": true,
+          "description": "Selecting a node in one SkeVU editor selects the node at the same place in the source in the others."
         }
       }
     }

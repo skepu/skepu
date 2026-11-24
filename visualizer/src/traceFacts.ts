@@ -65,8 +65,22 @@ export function describeCalls(facts: CallFacts): string {
 	return parts.join(' · ');
 }
 
-/** The Markdown of the hover for the calls: the facts, and a link that shows them in the viewer (the command of the badges, which goes on to the next node at each click). */
-export function callsMarkdown(name: string, facts: CallFacts, command: { fileName: string; line: number; nodeIDs: string[]; sessionId: number }): string {
-	const args = encodeURIComponent(JSON.stringify([command.fileName, command.line, command.nodeIDs, command.sessionId]));
-	return `**${name}**: ${describeCalls(facts)} · [Show in SkeVU](command:skevu.highlightNode?${args})`;
+/** What one open trace has of an instance at the hovered line: its facts, the nodes, and the trace for the link. */
+export interface TraceCalls {
+	trace: string;
+	sessionId: number;
+	facts: CallFacts;
+	nodeIDs: string[];
+}
+
+/**
+ * The Markdown of the hover for the calls in the open traces: the facts, and one link that shows the calls in the viewer of each trace (the command of the badges, which goes on to
+ * the next node at each click). One trace: "**dotp**: 2 calls · … · link"; several: the name, a line of facts for each trace, then the link.
+ */
+export function callsMarkdown(name: string, entries: TraceCalls[], where: { fileName: string; line: number }): string {
+	const targets = entries.map(e => ({ sessionId: e.sessionId, nodeIDs: e.nodeIDs }));
+	const link = `[Show in SkeVU](command:skevu.highlightNodes?${encodeURIComponent(JSON.stringify([where.fileName, where.line, targets]))})`;
+	if (entries.length === 1) return `**${name}**: ${describeCalls(entries[0].facts)} · ${link}`;
+	const lines = entries.map(e => `- ${e.trace}: ${describeCalls(e.facts)}`).join('\n');
+	return `**${name}**\n\n${lines}\n\n${link}`;
 }

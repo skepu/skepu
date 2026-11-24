@@ -8,4 +8,4 @@ guide/
 static/skepu-lib/
 
 # A copy of ../LICENSE.txt made by "npm run license" (npm run package), which the extension package needs in its root
-LICENSE.txt
+/LICENSE.txt

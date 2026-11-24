@@ -8,28 +8,50 @@
 // Kinds: 'check' and 'select' are in the menu; 'layout' is other remembered state (panes, sizes, appearance). `editorDefault`: default in an editor.
 // `restore: false` survives restoring the defaults.
 
+const inHierarchy = s => ['treemap', 'circle-packing'].includes(s.get('graph-mode'));
+// Graph-only (node types the Treemap and Circle Packing do not draw, edges, fusion): off in them whatever the preference, locked with this reason
+const noGraph = s => s.get('graph-mode') === 'none';
+const graphOnly = s => inHierarchy(s) ? { value: false, reason: 'Not in the Treemap and Circle Packing' } : noGraph(s) ? { value: false, reason: 'Not without a graph' } : null;
+
 export const SETTING_DEFS = {
-  'container-updates':       { kind: 'check', default: false },
-  'container-allocations':   { kind: 'check', default: false },
-  'container-deallocations': { kind: 'check', default: false },
+  'container-updates':       { kind: 'check', default: false, override: graphOnly },
+  'container-allocations':   { kind: 'check', default: false, override: graphOnly },
+  'container-deallocations': { kind: 'check', default: false, override: graphOnly },
   'container-snapshots':     { kind: 'check', default: false },
   'container-transfers':     { kind: 'check', default: false },
-  'kernel-compiles':         { kind: 'check', default: false },
+  'kernel-compiles':         { kind: 'check', default: false },   // off: kernel_compile events are dropped from the trace for all views
   'communications':          { kind: 'check', default: true },
-  'element-accesses':        { kind: 'check', default: false },
-  'anti-deps':               { kind: 'check', default: false },
-  'virtual-alias-edges':     { kind: 'check', default: false },
-  'edge-labels':             { kind: 'check', default: false },
+  'element-accesses':        { kind: 'check', default: false, override: graphOnly },
+  'anti-deps':               { kind: 'check', default: false, override: graphOnly },
+  'virtual-alias-edges':     { kind: 'check', default: false, override: graphOnly },
+  'edge-labels':             { kind: 'check', default: false, override: graphOnly },
   'node-labels':             { kind: 'check', default: true },
   'show_regions':            { kind: 'check', default: false,
-    override: s => s.get('graph-mode') === 'program-tree' ? { value: true, reason: 'Always on in Program Tree mode' } : null },
-  'fusion_analysis':         { kind: 'check', default: false },
+    override: s => s.get('graph-mode') === 'program-tree' ? { value: true, reason: 'Always on in Program Tree mode' }
+      : inHierarchy(s) ? { value: true, reason: 'Always on in Treemap and Circle Packing mode' }
+      : noGraph(s) ? { value: true, reason: 'Always on without a graph' } : null },
+  'initialization-events':   { kind: 'check', default: true },   // off: backend start-up events are dropped from the trace for all views
+  'group-by':        { kind: 'select', default: 'region' },   // region | pattern | backend | file (treemap_model.js: GROUPINGS)
+  // the rows under a leaf's name in the Treemap and Circle Packing, in this order (treemap_model.js: SECONDARY_LABELS)
+  'label-value':             { kind: 'check', default: true },
+  'label-kind':              { kind: 'check', default: false },
+  'label-place':             { kind: 'check', default: false },
+  // Treemap: the time no call accounts for; locked in the other modes, with the preference as the value
+  'untraced-time':           { kind: 'check', default: true,
+    override: s => s.get('graph-mode') !== 'treemap' ? { value: s.raw('untraced-time'), reason: 'Only in the Treemap' } : null },
+  'fusion_analysis':         { kind: 'check', default: false, override: graphOnly },
   'fusion-ignore-regions':   { kind: 'check', default: false },
   'fusion-ignore-snapshots': { kind: 'check', default: false },
 
   'graph-mode':      { kind: 'select', default: 'dependence-dag' },
+  'graph-last':      { kind: 'select', default: 'dependence-dag' },   // the mode that Graph turns on again after None
   'node-color-call': { kind: 'select', default: 'duration-total' },
   'node-size-call':  { kind: 'select', default: 'fixed' },
+  // the parts of the timeline pane; whether the pane is open is gantt-open. Without a graph one part stays on.
+  'timeline-gantt':  { kind: 'check', default: true,
+    override: s => noGraph(s) && !s.raw('timeline-memory') ? { value: true, reason: 'The only view' } : null },
+  'timeline-memory': { kind: 'check', default: false },
+  'timeline-threads': { kind: 'select', default: 'by-thread' },   // by-thread | by-core | off: the rows of the threads under the timeline, for a trace that has them
   'direction':       { kind: 'select', default: 'vertical' },
   'edge-width':      { kind: 'select', default: 'fixed' },
   'edge-opacity':    { kind: 'select', default: 'fixed' },
@@ -42,8 +64,11 @@ export const SETTING_DEFS = {
     'gantt-height':     { kind: 'layout', default: 0 },   // px chosen by the user; 0 fits the trace
     'gantt-scale':      { kind: 'layout', default: 1 },   // 1 fits the trace in the pane
   'legend-open':      { kind: 'layout', default: true },
+  'menubar-collapsed': { kind: 'layout', default: false },
     'info-enabled':     { kind: 'layout', default: true },   // the info panel opens on selection
   'code-paths':       { kind: 'layout', default: true },
+  'wrap-lines':       { kind: 'layout', default: false },
+  'tooltips':         { kind: 'layout', default: true },
     'pin-definitions':  { kind: 'layout', default: false },   // marks of all definitions stay in the source
     'progress-bar':     { kind: 'layout', default: false },   // turned on when a simulation starts
     'wheel-zoom':       { kind: 'layout', default: false },   // a plain wheel zooms instead of panning
@@ -51,6 +76,9 @@ export const SETTING_DEFS = {
   'hljs-theme':       { kind: 'layout', default: 'default' },
   'dark-mode':        { kind: 'layout', default: false, restore: false },   // an editor's theme decides: theme_vscode.js
 
+  // the lock of the graph-only items; menu elements follow it by `data-lock` (syncSettingsMenu)
+  'dag-features': { kind: 'derived', derive: s => !inHierarchy(s) && !noGraph(s), override: graphOnly },
+  'ignore_initialization': { kind: 'derived', derive: s => !s.get('initialization-events') },
   'expand_all_regions': { kind: 'derived', derive: s => !s.get('show_regions') },
   'collapse_iteration': { kind: 'derived', derive: s => s.get('aggregate') !== 'none' },
   'aggregate_by':       { kind: 'derived', derive: s => s.get('aggregate') === 'name-location' ? 'name-location' : 'name' },

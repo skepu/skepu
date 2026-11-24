@@ -9,7 +9,8 @@
 'use strict';
 
 import { rankCount, layoutRows, rankSegments, segmentExtent, collectiveParts, commSegments } from './layout.js';
-import { METRICS } from './style.js';
+import { METRICS, CORE_COLORS, MARKERS } from './style.js';
+import { memorySeries, memoryMax, memoryAxis } from './memory.js';
 import { formatDuration as fmt } from './axis.js';
 
 const timed = n => n.data.start != null && n.data.end != null;
@@ -17,30 +18,43 @@ const intervalsOf = d => d.intervals || [[d.start, d.end]];
 const regionIntervalsOf = d => (d.region_intervals && d.region_intervals.length) ? d.region_intervals : [[d.region_start, d.region_end]];
 const suffix = (iter, total) => total > 1 ? ' ' + (iter + 1) : '';
 
+/** The times of a marker node: one for each iteration of an aggregated node. */
+const timestampsOf = d => d.timestamps && d.timestamps.length ? d.timestamps : [d.timestamp];
+
 /**
  * The model of the timeline nodes, or null if there is nothing timed to show.
- * options.colorOf(data): the fill of a call or a transfer. options.commExpanded: a row for every rank to show what it did in the collectives.
+ * options.colorOf(data): the fill of a call, transfer, snapshot or collective (null: its row's colour). options.commExpanded: a row for every rank in the collectives.
+ * options.view: 'gantt' (default), 'memory' (the plot of options.memory, backend/memory.js, alone) or 'both' (the chart with the plot in a short row below it).
+ * options.threads: { runs: [[thread, start, end, cpu]], info: { threads, cpus, sampling }, mode: 'by-thread' | 'by-core', open }: the runs of the threads
+ * (SKEPU_TRACE_THREADS), as thin rows after the events: a row for each thread, or for each CPU.
  */
-export function buildTimeline(nodes, { colorOf = () => null, commExpanded = false } = {}) {
+export function buildTimeline(nodes, { colorOf = () => null, commExpanded = false, threads = null, view = 'gantt', memory = null } = {}) {
     const calls     = nodes.filter(n => timed(n) && (n.data.type === 'skeleton_call' || n.data.type === 'external'));
     const transfers = nodes.filter(n => n.data.type === 'transfer' && timed(n));
+    const snapshots = nodes.filter(n => n.data.type === 'snapshot' && timed(n));   // without start and end it is a marker
     const builds    = nodes.filter(n => n.data.type === 'compile' && timed(n));
     const comms     = nodes.filter(n => n.data.type === 'communication' && timed(n));
-    const markers   = nodes.filter(n => n.data.timestamp != null && ['allocation', 'deallocation', 'snapshot'].includes(n.data.type));
+    const markers   = nodes.filter(n => n.data.timestamp != null && ['allocation', 'deallocation', 'snapshot'].includes(n.data.type) && !(n.data.type === 'snapshot' && timed(n)));
     const regions   = nodes.filter(n => n.data.type === 'region' && n.data.region_start != null && n.data.region_end != null);
-    if (!calls.length && !markers.length && !regions.length) return null;
+    if (!calls.length && !markers.length && !regions.length && !snapshots.length) return null;
 
     // ── the time ──────────────────────────────────────────────────────────────
     let minT = Infinity, maxT = -Infinity;
     const see = (a, b = a) => { minT = Math.min(minT, a); maxT = Math.max(maxT, b); };
-    for (const group of [calls, transfers, builds, comms]) for (const n of group) for (const iv of intervalsOf(n.data)) see(iv[0], iv[1]);
-    for (const n of markers) see(n.data.timestamp);
+    for (const group of [calls, transfers, snapshots, builds, comms]) for (const n of group) for (const iv of intervalsOf(n.data)) see(iv[0], iv[1]);
+    for (const n of markers) for (const t of timestampsOf(n.data)) see(t);
     for (const n of regions) for (const iv of regionIntervalsOf(n.data)) see(iv[0], iv[1]);
     // what the other ranks did can be outside the interval of rank 0
     const extent = segmentExtent(calls);
     if (extent) see(extent[0], extent[1]);
     for (const n of comms) for (const s of n.data.rank_summaries || []) if (s && s.interval) see(s.interval.start, s.interval.end);
+    // the trace starts at its first event: thread runs before it (the sampler starts with the process) are not part of it
+    if (threads && threads.runs && Number.isFinite(minT))
+        threads = { ...threads, runs: threads.runs.filter(r => r[2] > minT).map(r => r[1] < minT ? [r[0], minT, r[2], r[3]] : r) };
+    const showThreads = !!(threads && threads.runs && threads.runs.length && threads.mode !== 'off');
+    if (showThreads) for (const r of threads.runs) see(r[1], r[2]);
     const range = { minT, maxT, span: Math.max(maxT - minT, 1) };
+    if (view === 'memory') return memoryModel(range, memory);
 
     // ── the rows ──────────────────────────────────────────────────────────────
     const ranks = rankCount(calls);   // 0: not an MPI program, the rows are those of one process
@@ -48,12 +62,12 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
     const { rowH, headerH, axisH } = METRICS;
     const rankComm = ranks > 0 && comms.length > 0 && commExpanded;
     const L = layoutRows({ ranks, backends, regionH: regions.length ? rowH : 0, rowH, headerH,
-        transferH: transfers.length ? rowH : 0, compileH: builds.length ? rowH : 0, commH: comms.length ? rowH : 0,
+        transferH: transfers.length ? rowH : 0, snapshotH: snapshots.length ? rowH : 0, compileH: builds.length ? rowH : 0, commH: comms.length ? rowH : 0,
         eventH: markers.length ? rowH : 0, axisH, rankComm });
 
     const rows = [];
     const addRow = (kind, label, y, h, shade, extra) => rows.push({ kind, label, y, h, shade, ...extra }) - 1;
-    const rowOf = { regions: -1, transfers: -1, builds: -1, comm: -1, events: -1, backend: new Map(), rankComm: new Map() };
+    const rowOf = { regions: -1, transfers: -1, snapshots: -1, builds: -1, comm: -1, events: -1, backend: new Map(), rankComm: new Map() };
     if (regions.length) rowOf.regions = addRow('regions', 'Regions', 0, rowH, 'rowA');
     for (const g of L.groups) {
         if (g.headerH > 0) addRow('rank', 'Rank ' + g.rank, g.headerY, g.headerH, 'rowRank', { rank: g.rank });
@@ -61,9 +75,11 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
         if (g.commY != null) rowOf.rankComm.set(g.rank, addRow('rank-comm', 'MPI', g.commY, rowH, 'rowComm', { rank: g.rank }));
     }
     if (transfers.length) rowOf.transfers = addRow('transfers', 'Transfers', L.transferY, rowH, 'rowTransfer');
+    if (snapshots.length) rowOf.snapshots = addRow('snapshots', 'Snapshots', L.snapshotY, rowH, 'rowSnapshot');
     if (builds.length)    rowOf.builds    = addRow('builds', 'Builds', L.compileY, rowH, 'rowBuild');
     if (comms.length)     rowOf.comm      = addRow('comm', 'Comm.', L.commY, rowH, 'rowComm', ranks > 0 ? { toggle: rankComm ? 'open' : 'closed' } : {});
     if (markers.length)   rowOf.events    = addRow('events', 'Events', L.eventY, rowH, 'rowEvent');
+    const strips = showThreads ? threadStrips(threads, L.axisY, rows) : null;
 
     // ── the items ─────────────────────────────────────────────────────────────
     const items = [];
@@ -92,11 +108,11 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
         });
     }
 
-    for (const [group, row, style] of [[transfers, rowOf.transfers, 'transfer'], [builds, rowOf.builds, d => d.ok === false ? 'build-failed' : 'build']])
+    for (const [group, row, style] of [[transfers, rowOf.transfers, 'transfer'], [snapshots, rowOf.snapshots, 'snapshot'], [builds, rowOf.builds, d => d.ok === false ? 'build-failed' : 'build']])
         for (const n of group) {
             const d = n.data, ivs = intervalsOf(d);
             ivs.forEach((iv, i) => bar(row, typeof style === 'function' ? style(d) : style, d, i, ivs.length, whole(iv[0], iv[1]),
-                { fill: style === 'transfer' ? colorOf(d) : null, src: { d, iv, total: ivs.length } }));
+                { fill: style === 'transfer' ? colorOf(d) : style === 'snapshot' ? colorOf(d) || MARKERS.snapshot.fill : null, src: { d, iv, total: ivs.length } }));
         }
 
     for (const n of comms) {
@@ -105,22 +121,24 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
             const summary = (d.rank_summaries || [])[i], parts = collectiveParts(summary);
             // a collective of an MPI program: the light part is the wait for the last rank to arrive, then the exchange
             const spans = parts ? [{ t0: parts.waitStart, t1: parts.waitEnd, light: true }, { t0: parts.exchangeStart, t1: parts.end, light: false }] : whole(iv[0], iv[1]);
-            bar(rowOf.comm, 'comm', d, i, ivs.length, spans, { src: { d, iv, summary: parts ? summary : null, total: ivs.length } });
+            bar(rowOf.comm, 'comm', d, i, ivs.length, spans, { fill: colorOf(d), src: { d, iv, summary: parts ? summary : null, total: ivs.length } });
             if (rankComm)
                 commSegments((d.rank_datas || [])[i], summary).forEach(s => {
                     const row = rowOf.rankComm.get(s.rank);
                     if (row == null) return;
                     const spans = s.exchangeStart > s.start ? [{ t0: s.start, t1: s.exchangeStart, light: true }, { t0: s.exchangeStart, t1: s.end, light: false }] : whole(s.start, s.end);
-                    bar(row, 'comm', d, i, ivs.length, spans, { rank: s.rank, label: '', src: { d, iv, rankComm: s, total: ivs.length } });
+                    bar(row, 'comm', d, i, ivs.length, spans, { rank: s.rank, label: '', fill: colorOf(d), src: { d, iv, rankComm: s, total: ivs.length } });
                 });
         });
     }
 
     for (const n of markers) {
-        const d = n.data;
-        add({ row: rowOf.events, style: d.type, shape: 'marker', id: d.id, iter: 0, rank: null, spans: [{ t0: d.timestamp, t1: d.timestamp, light: false }],
-              fill: null, depth: 0, hidden: !!d.hidden, label: d.label, src: { d } });
+        const d = n.data, times = timestampsOf(d);
+        times.forEach((t, i) => add({ row: rowOf.events, style: d.type, shape: 'marker', id: d.id, iter: i, rank: null, spans: [{ t0: t, t1: t, light: false }],
+              fill: null, depth: 0, hidden: !!d.hidden, label: d.label, src: { d, t, total: times.length } }));
     }
+
+    if (strips) for (const spec of strips.items) add({ ...spec, idx: undefined });
 
     // ── indexes ───────────────────────────────────────────────────────────────
     const byRow = rows.map(() => []);
@@ -138,13 +156,122 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
     });
 
     let count = markers.length;
-    for (const group of [calls, transfers, builds, comms]) for (const n of group) count += intervalsOf(n.data).length;
+    for (const group of [calls, transfers, snapshots, builds, comms]) for (const n of group) count += intervalsOf(n.data).length;
     for (const n of regions) count += regionIntervalsOf(n.data).length;
 
-    return { range, ranks, rows, rowsHeight: L.axisY, height: L.height, naturalHeight: L.height, items, byRow, reach, byNode, count, rankComm };
+    let rowsHeight = strips ? strips.end : L.axisY;
+    const model = { range, ranks, rows, rowsHeight, height: 0, naturalHeight: 0, items, byRow, reach, byNode, count, rankComm };
+    if (view === 'both') {   // the memory plot, short, in a row below the rest; the axis is the one of the chart
+        const row = { kind: 'memory', label: 'Host memory', y: rowsHeight, h: METRICS.memorySquishH, fixedH: METRICS.memorySquishH, shade: 'rowEven' };
+        rows.push(row); byRow.push([]); reach.push([]);
+        Object.assign(model, { view: 'both', memory: memory ?? null, memoryRow: row, series: memorySeries(memory, range) });
+        refreshMemoryAxis(model);
+        rowsHeight += row.h;
+    }
+    model.rowsHeight = rowsHeight;
+    model.height = model.naturalHeight = rowsHeight + axisH;
+    return model;
 }
 
-const isFlexRow = row => row.kind !== 'rank';
+/** The memory view's model: one row that the plot fills; `series` and `axis` are what it draws. */
+function memoryModel(range, memory) {
+    const row = { kind: 'memory', label: 'Host memory', y: 0, h: METRICS.memoryH, shade: 'rowEven' };
+    const height = row.h + METRICS.axisH;
+    const model = { range, ranks: 0, rows: [row], rowsHeight: row.h, height, naturalHeight: height, items: [], byRow: [[]], reach: [[]], byNode: new Map(),
+                    count: memory ? memory.points.length : 0, rankComm: false, view: 'memory', memory: memory ?? null, memoryRow: row, series: memorySeries(memory, range) };
+    refreshMemoryAxis(model);
+    return model;
+}
+
+/** The axis of the memory plot for the row's height: fewer steps in a short row. */
+function refreshMemoryAxis(model) {
+    model.axis = memoryAxis(memoryMax(model.series), model.memoryRow.h < METRICS.memoryShortH ? 2 : 3);
+}
+
+// ── The threads ───────────────────────────────────────────────────────────────
+
+/**
+ * The rows and the items of the runs of the threads. Rows are added to `rows` from `y` on: a header (it opens and closes the group), then a thin row for each
+ * thread (by-thread: the main thread first; a run is the colour of the kind of core that it ran on, and a tick is where the thread moved to another CPU) or
+ * each CPU that was used (by-core: the performance cores first; a run is the colour of the thread). Returns { items: [spec without idx], end: y after the rows }.
+ */
+export function threadStrips(threads, y, rows) {
+    const info = threads.info || {}, cpus = new Map((info.cpus || []).map(c => [c.cpu, c]));
+    // The number of a core that a person can use: its place among the cores of its kind (the core ids of the system are what its hardware numbers them: 0, 4, 8 ... for
+    // the performance cores and 32 ... 39 for the efficiency cores of one CPU), and how many there are. A hybrid CPU has two kinds; the others one.
+    const ordinals = new Map();
+    for (const kind of new Set((info.cpus || []).map(c => c.type || null))) {
+        const ids = [...new Set((info.cpus || []).filter(c => (c.type || null) === kind).map(c => `${c.package ?? 0}:${c.core}`))]
+            .sort((a, b) => { const [pa, ca] = a.split(':').map(Number), [pb, cb] = b.split(':').map(Number); return pa - pb || ca - cb; });
+        for (const c of info.cpus.filter(c => (c.type || null) === kind)) {
+            const siblings = info.cpus.filter(o => (o.type || null) === kind && (o.package ?? 0) === (c.package ?? 0) && o.core === c.core).map(o => o.cpu).sort((a, b) => a - b);
+            ordinals.set(c.cpu, { nth: ids.indexOf(`${c.package ?? 0}:${c.core}`) + 1, of: ids.length, thread: siblings.indexOf(c.cpu) + 1, threads: siblings.length });
+        }
+    }
+    const period = (info.sampling && info.sampling.period_us) || 200;
+    // the rows by core need the CPU of the runs: a trace made on macOS does not have it (cpu is -1)
+    const open = threads.open !== false, byCore = threads.mode === 'by-core' && threads.runs.some(r => r[3] >= 0);
+    const kindOf = cpu => (cpus.get(cpu) || {}).type || null;
+    const coreColor = cpu => CORE_COLORS[kindOf(cpu)] || CORE_COLORS.other;
+    const addRow = (kind, label, h, shade, extra) => { rows.push({ kind, label, y, h, shade, ...extra }); y += h; return rows.length - 1; };
+    const mode = byCore ? 'by-core' : 'by-thread';
+    addRow('threads', byCore ? 'Cores' : 'Threads', METRICS.headerH, 'rowRank', { toggle: open ? 'open' : 'closed', toggleKind: 'threads', mode });
+    const items = [];
+    if (!open) return { items, end: y };
+
+    const byThread = new Map();
+    for (const r of threads.runs) { if (!byThread.has(r[0])) byThread.set(r[0], []); byThread.get(r[0]).push({ thread: r[0], t0: r[1], t1: r[2], cpu: r[3] }); }
+    for (const list of byThread.values()) list.sort((a, b) => a.t0 - b.t0);
+    const threadInfo = new Map((info.threads || []).map(t => [t.index, t]));
+    const threadName = i => (threadInfo.get(i) || {}).main || i === 0 ? 'main' : 'thread ' + i;
+
+    // the rows: a thread, or a CPU that a thread ran on (performance cores first)
+    const rowOf = new Map(), order = [...byThread.keys()].sort((a, b) => a - b);
+    // Rows are thinner than a line of text, so a label does not go with every row: a thread has one on every other row (the rest are told by the tooltip of a run),
+    // and a core one that is centred on its threads (every other core, where a core has one thread and so one row).
+    if (!byCore) order.forEach((t, k) => rowOf.set(t, addRow('strip', t === 0 ? 'main' : (k % 2 === 0 ? 'T' + t : ''), METRICS.stripH, k % 2 ? 'rowOdd' : 'rowEven', { thread: t })));
+    else {
+        // the CPUs that ran something, by kind of core, then core: the hardware threads of one core (they share its units) are next to each other and have one shade
+        const coreKey = c => `${(cpus.get(c) || {}).package ?? 0}:${(cpus.get(c) || {}).core ?? c}`;
+        const used = [...new Set(threads.runs.map(r => r[3]))].sort((a, b) => ({ P: 0, E: 2 }[kindOf(a)] ?? 1) - ({ P: 0, E: 2 }[kindOf(b)] ?? 1)
+            || ((cpus.get(a) || {}).package ?? 0) - ((cpus.get(b) || {}).package ?? 0) || ((cpus.get(a) || {}).core ?? a) - ((cpus.get(b) || {}).core ?? b) || a - b);
+        let shade = -1, last = null, group = null;
+        const groups = [];
+        used.forEach(c => {
+            if (coreKey(c) !== last) { shade++; last = coreKey(c); group = { cpus: [], shade, kind: kindOf(c), nth: (ordinals.get(c) || {}).nth }; groups.push(group); }
+            group.cpus.push(c);
+        });
+        let lone = 0;       // the cores of one row, counted: every other one is labelled
+        groups.forEach(g => {
+            const labelled = g.cpus.length > 1 || lone++ % 2 === 0;
+            g.cpus.forEach((c, i) => rowOf.set(c, addRow('strip', i === 0 && labelled ? `${g.kind || 'core'}${g.nth ?? ''}` : '', METRICS.stripH, g.shade % 2 ? 'rowOdd' : 'rowEven',
+                { cpu: c, ...(i === 0 ? { labelSpan: g.cpus.length } : {}) })));
+        });
+    }
+
+    for (const [thread, list] of byThread) {
+        list.forEach((run, k) => {
+            const row = rowOf.get(byCore ? run.cpu : thread);
+            const cpuInfo = cpus.get(run.cpu) ? { ...cpus.get(run.cpu), ...ordinals.get(run.cpu) } : null;
+            items.push({ row, style: 'thread-run', shape: 'bar', id: `thread:${thread}`, iter: 0, rank: null, spans: [{ t0: run.t0, t1: run.t1, light: false }],
+                         // the kind of core; by core the main thread has a colour of its own, and a hover follows one thread (draw.js, TimelineView.js)
+                         fill: byCore && thread === 0 ? CORE_COLORS.main : coreColor(run.cpu), thread, depth: 0, hidden: false, label: '',
+                         src: { run, name: threadName(thread), cpu: cpuInfo, kind: kindOf(run.cpu) } });
+            const before = list[k - 1];
+            if (before && before.cpu !== run.cpu) {
+                const gap = run.t0 - before.t1, moved = gap <= 3 * period;    // went on without a pause: the system moved it
+                // by thread: where it moved, in its row. By core: where it arrived (from a move, not from a wait)
+                if (!byCore || moved)
+                    items.push({ row, style: 'migration', shape: 'tick', id: `thread:${thread}`, iter: 0, rank: null, spans: [{ t0: run.t0, t1: run.t0, light: false }], fill: null, thread, depth: 0,
+                                 hidden: false, label: '', moved, src: { thread, name: threadName(thread), from: before.cpu, to: run.cpu, gap, fromKind: kindOf(before.cpu), toKind: kindOf(run.cpu) } });
+            }
+        });
+    }
+    return { items, end: y };
+}
+
+const isFlexRow = row => row.kind !== 'rank' && row.kind !== 'strip' && row.kind !== 'threads' && !row.fixedH;
+const rowHeight = (row, rowH) => row.kind === 'rank' || row.kind === 'threads' ? METRICS.headerH : row.kind === 'strip' ? METRICS.stripH : row.kind === 'memory' ? (row.fixedH || Math.max(rowH, METRICS.memoryH)) : rowH;
 
 /**
  * Stacks the rows, `rowH` high for all but the rank headers, and updates the heights of the model. Items name their row, so they need no change.
@@ -153,11 +280,12 @@ export function stackRows(model, rowH) {
     let y = 0;
     for (const row of model.rows) {
         row.y = y;
-        row.h = row.kind === 'rank' ? METRICS.headerH : rowH;
+        row.h = rowHeight(row, rowH);
         y += row.h;
     }
     model.rowsHeight = y;
     model.height = y + METRICS.axisH;   // naturalHeight is that of the normal row height
+    if (model.memoryRow) refreshMemoryAxis(model);
 }
 
 /** The flexible row height that fills `rowsPx` (without the axis), between METRICS.rowH and METRICS.maxRowH. */
@@ -165,7 +293,8 @@ export function fitRowHeight(model, rowsPx) {
     const flex = model.rows.filter(isFlexRow).length;
     if (!flex) return METRICS.rowH;
     const fixed = model.rows.reduce((h, row) => h + (isFlexRow(row) ? 0 : row.h), 0);
-    return Math.min(METRICS.maxRowH, Math.max(METRICS.rowH, Math.floor((rowsPx - fixed) / flex)));
+    const most = model.view === 'memory' ? METRICS.maxMemoryH : METRICS.maxRowH;
+    return Math.min(most, Math.max(METRICS.rowH, Math.floor((rowsPx - fixed) / flex)));
 }
 
 /** Calls `fn(item)` for the items of a row that overlap [t0, t1], in the order they are drawn. */
@@ -183,8 +312,18 @@ export function itemOfNode(model, id, iter = 0) {
 }
 
 export function tooltip(item, model) {
+    if (item.style === 'thread-run') {
+        const { run, name, cpu, kind } = item.src;
+        const which = cpu && cpu.nth ? ` ${cpu.nth} of ${cpu.of}${cpu.threads > 1 ? `, thread ${cpu.thread} of ${cpu.threads}` : ''}` : '';      // the place among the cores of its kind, not the id that the system gives the core
+        return `${name}\nran ${fmt(run.t1 - run.t0)}${run.cpu < 0 ? '' : ` on CPU ${run.cpu}`}${kind ? ' (' + (kind === 'P' ? 'performance' : 'efficiency') + ' core' + which + ')' : (cpu ? ' (core' + which + ')' : '')}`;
+    }
+    if (item.style === 'migration') {
+        const { name, from, to, gap, fromKind, toKind } = item.src, kinds = fromKind && toKind && fromKind !== toKind ? `, ${fromKind}-core to ${toKind}-core` : '';
+        return `${name}\n${item.moved ? 'moved' : 'resumed'} from CPU ${from} to CPU ${to}${kinds}${item.moved ? '' : '\nafter not running for ' + fmt(gap)}`;
+    }
     const { d, iv, seg, summary, rankComm, total } = item.src;
     const iterLabel = total > 1 ? ` [${item.iter + 1}/${total}]` : '';
+    if (item.shape === 'marker') return `${d.label}${iterLabel}\n${d.type}\n@+${fmt(item.t0 - model.range.minT)}`;
     switch (item.style) {
         case 'region': return `${d.label}\nRegion [depth ${d.nesting_level || 0}]\n${fmt(iv[1] - iv[0])}`;
         case 'call': {
@@ -200,6 +339,7 @@ export function tooltip(item, model) {
             return tip;
         }
         case 'transfer': return `${d.label}${iterLabel}\n${d.direction || 'transfer'}\n${fmt(iv[1] - iv[0])}`;
+        case 'snapshot': return `${d.label}${iterLabel}\nsnapshot\n${fmt(iv[1] - iv[0])}`;
         case 'build': case 'build-failed':
             return `${d.label}${iterLabel}\n${d.device || 'OpenCL'}${d.ok === false ? '\nthe build failed' : ''}\n${fmt(iv[1] - iv[0])}`;
         case 'comm':
@@ -208,6 +348,6 @@ export function tooltip(item, model) {
             if (summary)
                 return `${d.label}${iterLabel}\n${d.operation || 'communication'}\nall ranks: ${fmt(summary.interval.end - summary.interval.start)}\nwaiting for the last to arrive: ${fmt(summary.max_wait_us)} (rank ${summary.last_arrival_rank})\n${summary.bytes_sent} bytes moved`;
             return `${d.label}${iterLabel}\n${d.operation || 'communication'}\n${fmt(iv[1] - iv[0])}`;
-        default: return `${d.label}\n${d.type}\n@+${fmt(d.timestamp - model.range.minT)}`;
+        default: return `${d.label}\n${d.type}`;
     }
 }

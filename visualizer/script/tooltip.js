@@ -2,8 +2,22 @@
 // designer. One tooltip for the page: only one element can be pointed at at a time.
 
 import { formatDuration } from './format.js';
+import { totalTime, regionTime } from './aggregate.js';
 
 var _tip   = null;
+
+var _enabled = true;
+
+/** View > Enable Tooltips: off hides the tooltip and none is shown. */
+export function setTooltipsEnabled(on) {
+  _enabled = !!on;
+  if (!_enabled) hideTooltip();
+}
+
+/** Whether no tooltip is shown: they are off, or a menu is open (a tooltip never covers one). */
+function tooltipBlocked() { return !_enabled || !!document.querySelector('.menu.open'); }
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('menuopen', function() { hideTooltip(); });
+
 var _timer = null;
 
 function ensureTooltip() {
@@ -13,7 +27,7 @@ function ensureTooltip() {
     _tip.style.cssText =
       'position:fixed;display:none;background:rgba(30,30,30,0.92);color:#eee;' +
       'font:12px/1.4 monospace;padding:6px 9px;border-radius:4px;' +
-      'white-space:pre;pointer-events:none;z-index:9999;max-width:320px;' +
+      'white-space:pre-wrap;pointer-events:none;z-index:9999;max-width:320px;' +
       'box-shadow:0 2px 8px rgba(0,0,0,0.4);';
     document.body.appendChild(_tip);
   }
@@ -25,10 +39,21 @@ export function showTooltip(content, x, y) {
   var tip = ensureTooltip();
   clearTimeout(_timer);
   _timer = setTimeout(function() {
+    if (tooltipBlocked()) return;
     tip.textContent = content;
     tip.style.display = 'block';
     positionTooltip(x, y);
   }, 500);
+}
+
+/** Shows `content` at once, at each call: a reading that follows the pointer (memory plot), not a description after a rest. */
+export function moveTooltip(content, x, y) {
+  var tip = ensureTooltip();
+  clearTimeout(_timer);
+  if (tooltipBlocked()) { tip.style.display = 'none'; return; }
+  if (tip.textContent !== content) tip.textContent = content;
+  tip.style.display = 'block';
+  positionTooltip(x, y);
 }
 
 export function hideTooltip() {
@@ -51,12 +76,20 @@ export function positionTooltip(x, y) {
   tip.style.top  = top  + 'px';
 }
 
-/** The text for a node, from its data: label, time, size, backend, pattern and place in the source. */
+/** Shows `content` (a string or a function) while the pointer rests on `el`, following it. For the views that are not Cytoscape. */
+export function attachTooltip(el, content) {
+  el.addEventListener('mouseenter', function(e) { showTooltip(typeof content === 'function' ? content() : content, e.clientX, e.clientY); });
+  el.addEventListener('mousemove', function(e) { positionTooltip(e.clientX, e.clientY); });
+  el.addEventListener('mouseleave', hideTooltip);
+}
+
+/** The text for a node: label, time (the total of aggregated iterations), size, backend, pattern, source place. */
 export function nodeTooltipText(d) {
   var lines = [];
-  if (d.label) lines.push(d.label);
-  var dur = formatDuration(d.duration);
-  if (dur) lines.push('time     ' + dur);
+  var runs = d.iteration_count > 1 ? d.iteration_count : 0;
+  if (d.label) lines.push(d.label + (runs ? ' \xd7' + runs : ''));
+  var dur = formatDuration(d.type === 'region' ? regionTime(d) : (d.durations && d.durations.length ? totalTime(d) : d.duration));
+  if (dur) lines.push('time     ' + dur + (runs && d.type !== 'region' ? '  (mean ' + formatDuration(totalTime(d) / runs) + ')' : ''));
   if (d.elements && d.elements.length) lines.push('size     ' + d.elements.join(' \xd7 '));
   if (d.backend) lines.push('backend  ' + d.backend);
   if (d.pattern) lines.push('pattern  ' + d.pattern);

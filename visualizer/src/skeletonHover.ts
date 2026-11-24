@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { afterSkepuNamespace, GUIDE_COMMANDS, guideHoverMarkdown, skeletonAnchor, skeletonOfDetail } from './guideLinks.js';
-import { callsMarkdown, summarizeCalls } from './traceFacts.js';
+import { callsMarkdown, summarizeCalls, TraceCalls } from './traceFacts.js';
 import { SkevuEditorProvider } from './skevuEditor.js';
 
 /** The name of the skeleton of an instance that is declared at the position: the outline of the language server has it ("Skeletons", with the kind in the detail). */
@@ -13,7 +13,7 @@ async function skeletonOfInstance(document: vscode.TextDocument, name: string, l
 
 function trusted(text: string): vscode.MarkdownString {
 	const markdown = new vscode.MarkdownString(text);
-	markdown.isTrusted = { enabledCommands: [...GUIDE_COMMANDS, 'skevu.highlightNode'] };
+	markdown.isTrusted = { enabledCommands: [...GUIDE_COMMANDS, 'skevu.highlightNodes'] };
 	return markdown;
 }
 
@@ -35,14 +35,15 @@ export function registerSkeletonHover(): vscode.Disposable {
 			const skeleton = afterSkepuNamespace(before) ? (skeletonAnchor(word) ? word : undefined) : await skeletonOfInstance(document, word, range.start.line);
 			if (skeleton) contents.push(trusted(guideHoverMarkdown(skeletonAnchor(skeleton)!, skeleton)));
 
-			// the calls on this line if there are, else all the calls of the instance: at its declaration, say
-			for (const { sessionId, calls } of SkevuEditorProvider.current?.callsOfInstance(document.fileName, word) ?? []) {
+			// the calls on this line if there are, else all the calls of the instance: at its declaration, say. One entry for all the open traces.
+			const entries: TraceCalls[] = [];
+			for (const { sessionId, trace, calls } of SkevuEditorProvider.current?.callsOfInstance(document.fileName, word) ?? []) {
 				const here = calls.filter(call => call.line === range.start.line + 1);
 				const shown = here.length ? here : calls;
 				const facts = summarizeCalls(shown);
-				if (facts) contents.push(trusted(callsMarkdown(word, facts,
-					{ fileName: document.fileName, line: range.start.line, nodeIDs: shown.map(call => call.id), sessionId })));
+				if (facts) entries.push({ trace, sessionId, facts, nodeIDs: shown.map(call => call.id) });
 			}
+			if (entries.length) contents.push(trusted(callsMarkdown(word, entries, { fileName: document.fileName, line: range.start.line })));
 			return contents.length ? new vscode.Hover(contents, range) : undefined;
 		},
 	});

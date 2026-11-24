@@ -1,0 +1,62 @@
+/* Treemap and Circle Packing (TreemapView.js) */
+#hier { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: hidden; }
+body.hierarchy-mode #hier { display: flex; }
+.hv-plot { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; }
+.hv-path { flex: 0 0 auto; display: flex; align-items: baseline; gap: 0.3em; height: 1.6em; line-height: 1.6em; padding: 0 6px; overflow: hidden; white-space: nowrap; font: 12px/1.6em monospace; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+.hv-seg { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; background: none; border: none; padding: 0 2px; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; }
+.hv-seg:hover { text-decoration: underline; }
+.hv-here { font-weight: bold; }
+.hv-sep { flex: 0 0 auto; opacity: 0.5; }
+.hv-ghost { opacity: 0.5; }
+span.hv-ghost { cursor: default; text-decoration: none; }
+.hv-outlines { transition: opacity 0.15s ease-out; }
+@media (prefers-reduced-motion: reduce) { .hv-outlines { transition: none; } }
+.hv-outlines rect { fill: none; stroke: var(--highlight, #4a90d9); stroke-width: 3px; pointer-events: none; }
+body.hierarchy-mode #cy { display: none; }
+.hv-svg { display: block; font: 11px monospace; }
+.hv-item { stroke: transparent; stroke-width: 1px; cursor: pointer; transition: opacity 0.18s ease-out, stroke 0.18s ease-out, stroke-width 0.18s ease-out; }   /* legend marks fade: the pointer crosses gaps */
+@media (prefers-reduced-motion: reduce) { .hv-item { transition: none; } }
+.hv-other { fill: rgba(128, 128, 128, 0.18); }
+.hv-region { fill: none; stroke: rgba(128, 128, 128, 0.35); cursor: pointer; }   /* the fill is set by depth, as in the graph (regionColor) */
+.hv-over { stroke: #d9534f; stroke-dasharray: 4 3; }
+/* label colour is set by the view from the fill under it */
+.hv-label { pointer-events: none; transition: opacity 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .hv-label { transition: none; } }
+.hv-center, .hv-region-label { text-anchor: middle; }
+.hv-label2 { opacity: 0.6; }
+.hv-region-label { font-weight: bold; }
+.hv-panning { cursor: grabbing; }
+.hv-empty { padding: 1em; }
+/* the legend entry's leaves in the graph's orange, the others faded (LegendView) */
+.hv-dim, .hv-label2.hv-dim { opacity: 0.25; }
+/* TreemapView.pulse: a ring over the node that swells and shrinks */
+.hv-pulse { fill: none; stroke: var(--highlight, #4a90d9); stroke-width: 4px; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; pointer-events: none; }
+
+/* MemoryOverlay.js: the memory at a time, over the graph area */
+#memory-overlay { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #fff; }
+#memory-overlay[hidden] { display: none; }
+html.dark-mode #memory-overlay { background: rgb(26, 24, 31); }
+.hv-float { flex: 0 0 auto; margin-left: auto; padding-left: 1em; display: flex; align-items: baseline; gap: 0.6em; }
+.hv-total { opacity: 0.75; }
+.hv-total.hv-ghost { opacity: 0.45; }   /* hover info: lighter, like the path ghost */
+.mo-close { flex: 0 0 auto; background: none; border: none; color: inherit; font: 16px/1 monospace; cursor: pointer; padding: 0 4px; opacity: 0.7; }
+.mo-close:hover { opacity: 1; }
+.mo-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+
+/* Graph: None. The timeline is in the left pane (graph.js: _placeTimeline) in the place of the graph. The splash, if any, stays. */
+body.no-graph #visualization { flex: 0 0 auto; }
+body.no-graph #visualization > :not(#welcome-panel) { display: none; }
+body.no-graph #left_pane > #gantt-pane { flex: 1 1 0; width: auto; }
+body.no-graph #gantt-resizer { display: none; }
+
+/* Borders over the nodes (TreemapView._border): a legend mark, the selection, the pointer */
+.hv-frame { fill: none; pointer-events: none; }
+.hv-frame-match { stroke: #ff9a2e; stroke-width: 3px; }
+.hv-frame-sel { stroke: var(--highlight, #4a90d9); stroke-width: 5px; }
+.hv-frame-hov { stroke: #000; stroke-width: 3px; }   /* a region; a node is lifted */
+.hv-lift { pointer-events: none; transition: transform 0.12s ease-out, opacity 0.15s ease-out; }
+.hv-frame-hov { transition: opacity 0.15s ease-out; }
+@media (prefers-reduced-motion: reduce) { .hv-lift, .hv-frame-hov { transition: none; } }
+html.dark-mode .hv-frame-match { stroke: #ff8c1a; }
+html.dark-mode .hv-frame-hov { stroke: #fff; }

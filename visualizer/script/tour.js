@@ -8,7 +8,7 @@ import { State } from './state.js';
 import { SETTINGS_KEY } from './appearance.js';
 import { hideShortcuts } from './shortcuts.js';
 import { visibleSteps, stepIndex, spotRect, placePopover, placeInCorner } from './tour_core.js';
-import { closeGanttPane, openGanttPane, openSourcePane, closeSourcePane, toggleLegend } from './ui.js';
+import { closeGanttPane, openGanttPane, openSourcePane, closeSourcePane, toggleLegend, applyMenubar } from './ui.js';
 
 const STORAGE_KEY = 'skevu-tour';   // 'offered' (the offer has been made) or 'done' (the tour was finished)
 const PAD = 6;
@@ -104,9 +104,9 @@ export const STEPS = [
   { id: 'simulate', target: () => dropdownOf('Actions'), title: 'Actions', side: 'right',
     text: 'Simulate replays the run node by node (P starts and pauses it; the arrow keys step through it). The remaining groups collapse or expand the selected node, all regions, or fusion nodes.',
     prepare: async function() { openMenu('Actions'); await wait(120); } },
-  { id: 'files', target: () => dropdownOf('Files'), title: 'Loading traces', side: 'right', when: ctx => !ctx.vscode,
-    text: 'A trace is loaded here together with the source files that it refers to; the other example traces can be opened from the same menu.',
-    prepare: async function() { openMenu('Files'); await wait(120); } },
+  { id: 'files', target: () => dropdownOf('Trace'), title: 'Loading traces', side: 'right', when: ctx => !ctx.vscode,
+    text: 'A trace is loaded here together with the source files that it refers to; the other example traces can be opened from the same menu. The start of a backend can be left out of the trace here.',
+    prepare: async function() { openMenu('Trace'); await wait(120); } },
   { id: 'help', target: '.menu-help-title', title: 'Keyboard shortcuts', side: 'bottom',
     text: 'The key ? opens the list of keyboard shortcuts, from which this tour can be started again.',
     prepare: async function() { closeMenus(); await wait(60); } },
@@ -278,6 +278,7 @@ function restore(found) {
   if (found.source && !State.settings.get('source-open')) openSourcePane(false);
   if (!found.timeline && State.settings.get('gantt-open')) closeGanttPane();
   if (!found.legend && State.settings.get('legend-open')) toggleLegend();
+  if (found.menubar) applyMenubar(true, false);
   // those functions save the settings: what was saved before is written back last
   try {
     if (found.stored === null) localStorage.removeItem(SETTINGS_KEY); else localStorage.setItem(SETTINGS_KEY, found.stored);
@@ -306,7 +307,8 @@ export async function startTour() {
   }
   let stored = null;
   try { stored = localStorage.getItem(SETTINGS_KEY); } catch (e) { /* no storage */ }
-  _found = { source: !!State.settings.get('source-open'), timeline: !!State.settings.get('gantt-open'), legend: !!State.settings.get('legend-open'), stored };
+  _found = { source: !!State.settings.get('source-open'), timeline: !!State.settings.get('gantt-open'), legend: !!State.settings.get('legend-open'), menubar: !!State.settings.get('menubar-collapsed'), stored };
+  if (_found.menubar) applyMenubar(false, false);   // the steps point at the menus
   const ctx = { vscode: !!(window.skevu && window.skevu.vscode) || typeof acquireVsCodeApi === 'function' };
   const steps = visibleSteps(STEPS, ctx);
   const ui = build();

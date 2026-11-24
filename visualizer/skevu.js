@@ -47,13 +47,19 @@ window.addEventListener('message', event => {
 			window.skevu.sourceFiles = new Set(message.files.map((f) => String(f).split('/').pop().split('\\').pop()));
 			return;
 
+		case 'clear_node':
+			// another trace's viewer was cleared: this one clears without telling the extension again
+			window.skevu.relayedClear = true;
+			try { State.provider?._emit('clear', { background: true }); } finally { window.skevu.relayedClear = false; }
+			return;
+
 		case 'highlight_node':
 			State.provider?._emit('select', {
 				nodeId:  message.node_id,
 				source:  'code-listing',
 				focusId: message.node_id,
 				allIds:  [message.node_id],
-				iterIdx: 0,
+				iterIdx: message.iter ?? 0,
 			});
 			return;
 	}

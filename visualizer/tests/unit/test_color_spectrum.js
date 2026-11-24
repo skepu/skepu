@@ -1,6 +1,7 @@
-// test_color_spectrum.js — the rainbow spectrum: a backend or a pattern gets a colour of a hue that differs clearly from the others'.
+// test_color_spectrum.js — the rainbow spectrum: a backend gets a colour of a hue that differs clearly from the others'; the categories of Color by pattern share the spectrum.
 import { describe, it, expect } from 'vitest';
-import { TraceDataProvider, COLOR_SPECTRUMS, BACKEND_ORDER, PATTERN_ORDER } from '../../script/TraceDataProvider.js';
+import { TraceDataProvider, COLOR_SPECTRUMS, BACKEND_ORDER, PATTERN_ORDER, CATEGORY_ORDER, OTHER_CATEGORIES, callCategory } from '../../script/TraceDataProvider.js';
+import { presentCategories } from '../../script/categories.js';
 
 const provider = colorSpectrum => new TraceDataProvider({ fetchGraph: () => Promise.reject(new Error('none')), settings: {}, colorSpectrum });
 const rgb = css => css.match(/\d+/g).map(Number);
@@ -27,10 +28,8 @@ describe('the rainbow spectrum', () => {
         for (let i = 1; i < hues.length; i++) expect(Math.abs(hues[i - 1] - hues[i] - 40)).toBeLessThan(2);
     });
 
-    it('gives every backend and every pattern a hue that differs from all the others', () => {
+    it('gives every backend a hue that differs from all the others', () => {
         expect(minGap(BACKEND_ORDER.map(b => p.backendColor(b)))).toBeGreaterThanOrEqual(38);
-        expect(minGap(PATTERN_ORDER.map(b => p.patternColor(b)))).toBeGreaterThanOrEqual(38);
-        expect(new Set(PATTERN_ORDER.map(b => p.patternColor(b))).size).toBe(PATTERN_ORDER.length);
     });
 
     it('puts the categories on the hues themselves, and keeps the colour of each whatever else there is', () => {
@@ -43,7 +42,6 @@ describe('the rainbow spectrum', () => {
     it('does not change what the other spectra give', () => {
         const v = provider('viridis');
         expect(v.backendColor('OpenMP')).toBe(v.spectrumColor(0.25));
-        expect(v.patternColor('Scan')).toBe(v.spectrumColor(3 / 7));
     });
 });
 
@@ -62,3 +60,50 @@ describe('the default spectrum', () => {
         for (let i = 0; i <= 20; i++) { const c = rgb(p.spectrumColor(i / 20)); expect(Math.max(...c) - Math.min(...c)).toBeGreaterThanOrEqual(250); }
     });
 });
+
+describe('the categories of Color by pattern', () => {
+    it('share the spectrum: the skeleton patterns first, then the other kinds of node, each with a colour of its own', () => {
+        expect(CATEGORY_ORDER).toEqual([...PATTERN_ORDER, ...OTHER_CATEGORIES]);
+        for (const spectrum of ['default', 'viridis', 'rainbow']) {
+            const p = provider(spectrum);
+            const colors = CATEGORY_ORDER.map(n => p.patternColor(n));
+            expect(new Set(colors).size).toBe(CATEGORY_ORDER.length);
+            colors.forEach(c => expect(c).toMatch(/^rgb\(\d+,\d+,\d+\)$/));
+            expect(p.patternColor('Map 2D')).toBe(p.patternColor('Map'));
+            expect(p.patternColor('Nothing')).toBeNull();
+        }
+    });
+
+    it('have the darkened colour of the borders too', () => {
+        const p = provider('viridis');
+        for (const name of CATEGORY_ORDER) expect(p.patternColor(name, true)).not.toBe(p.patternColor(name));
+    });
+
+    it('name the nodes by their type', () => {
+        expect(['skeleton_call', 'external', 'snapshot', 'transfer', 'communication', 'allocation'].map(type => callCategory({ type, pattern: 'Map 1D', label: 'x' })))
+            .toEqual(['Map', 'External', 'Snapshot', 'Transfer', 'Communication', '']);
+        expect(callCategory({ type: 'external', label: 'OpenCL initialization' })).toBe('Initialization');
+    });
+});
+
+describe('the categories of Color by pattern that a trace has', () => {
+    it('are the ones that its nodes or events are of, in the order of the pool', () => {
+        expect(presentCategories([{ type: 'snapshot' }, { type: 'skeleton_call', pattern: 'MapOverlap 2D' }, { type: 'skeleton_call', pattern: 'Map 1D' },
+                                  { type: 'copy' }, { type: 'allocation' }, { type: 'external', label: 'OpenCL initialization' }]))
+            .toEqual(['Map', 'MapOverlap', 'External', 'Initialization', 'Snapshot']);
+        expect(presentCategories([])).toEqual([]);
+    });
+
+    it('are the only ones that share the spectrum, and are spread over all of it', async () => {
+        const fetchGraph = async () => ({ nodes: [], edges: [], timeline_nodes: [], categories: ['Map', 'MapOverlap', 'Snapshot'] });
+        const p = new TraceDataProvider({ fetchGraph, settings: {}, colorSpectrum: 'viridis' });
+        const before = p.patternColor('Snapshot');                                        // no trace yet: all categories share it
+        await p.fetch();
+        expect(p.patternColor('Map')).toBe(p.spectrumColor(0));
+        expect(p.patternColor('MapOverlap')).toBe(p.spectrumColor(0.5));
+        expect(p.patternColor('Snapshot')).toBe(p.spectrumColor(1));
+        expect(p.patternColor('Snapshot')).not.toBe(before);
+        expect(p.patternColor('Reduce')).toBeNull();                                      // not in the trace
+    });
+});
+

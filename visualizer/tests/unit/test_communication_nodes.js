@@ -12,7 +12,7 @@ import { mergeMpiTraces } from '../../script/backend/mpi.js';
 import { parseTrace } from '../../script/backend/trace.js';
 import { builder, trace } from '../event_builders.js';
 import { testSettings } from '../helpers.js';
-import { TraceDataProvider } from '../../script/TraceDataProvider.js';
+import { TraceDataProvider, NORM_MISSING } from '../../script/TraceDataProvider.js';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/mpi/trace_map_3');
 const merged = mergeMpiTraces(['skepu_trace.json', 'skepu_trace.rank1.json', 'skepu_trace.rank2.json']
@@ -293,8 +293,7 @@ describe('the imbalance of the calls of an MPI program', () => {
         const mm = { imbalance: { min: 1, max: 3 }, 'comm-bytes': { min: 0, max: 100 } };
         expect(provider.normFromData('node-color-call', { imbalance: 3 }, mm)).toBe(1);
         expect(provider.normFromData('node-color-call', { imbalance: 2 }, mm)).toBeCloseTo(0.5, 6);
-        const degenerate = provider.normFromData('node-color-call', {}, mm);
-        expect(degenerate).not.toBe(1);
+        expect(provider.normFromData('node-color-call', {}, mm)).toBe(NORM_MISSING);      // a node without the measure: gray
         provider.settings.set('node-color-call', 'comm-bytes');
         expect(provider.normFromData('node-color-call', { comm_bytes: 50 }, mm)).toBeCloseTo(0.5, 6);
         expect(data.some(d => d.imbalance != null)).toBe(true);

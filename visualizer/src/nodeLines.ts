@@ -7,6 +7,8 @@ export interface NodeData {
 	line?: number;
 	trace_index?: number;
 	iteration_count?: number;
+	total_order?: number;
+	total_orders?: number[];
 }
 
 /**
@@ -99,4 +101,91 @@ export function lensTitle(lens: LineLens): string {
 /** The index of the node that a click on a lens selects, after `previous` (undefined: the first click). */
 export function nextNodeIndex(previous: number | undefined, count: number): number {
 	return previous === undefined ? 0 : (previous + 1) % count;
+}
+
+/** What one open trace has at a line: its lens (from lensesOfBadges), and the name of the trace for the tooltip. */
+export interface SessionLens extends LineLens {
+	sessionId: number;
+	trace: string;
+}
+
+/** The lens of a line in a file: one for all the open traces that have badges there. A click signals each of them. */
+export interface MergedLens {
+	line: number;
+	targets: SessionLens[];
+}
+
+/** One lens for each line, with the lenses of all the traces that have one there, in the order of the traces. */
+export function mergeLenses(perTrace: { sessionId: number; trace: string; lenses: LineLens[] }[]): MergedLens[] {
+	const merged = new Map<number, MergedLens>();
+	for (const { sessionId, trace, lenses } of perTrace)
+		for (const lens of lenses) {
+			const entry = merged.get(lens.line);
+			const target = { ...lens, sessionId, trace };
+			if (entry) entry.targets.push(target);
+			else merged.set(lens.line, { line: lens.line, targets: [target] });
+		}
+	return [...merged.values()];
+}
+
+/** The title of a merged lens: that of the lens if one trace has it; else what each trace has (the iteration count of a single node, else the number of nodes). */
+export function mergedTitle(lens: MergedLens): string {
+	if (lens.targets.length === 1) return lensTitle(lens.targets[0]);
+	const parts = lens.targets.map(t => t.nodeIDs.length === 1 ? String(t.count) : `${t.nodeIDs.length} nodes`);
+	return `${parts.join(' · ')} | Highlight in ${lens.targets.length} traces`;
+}
+
+/** The tooltip of a merged lens: a line for each trace, which says which number is which. Nothing for one trace. */
+export function mergedTooltip(lens: MergedLens): string | undefined {
+	if (lens.targets.length === 1) return undefined;
+	return lens.targets.map(t => `${t.trace}: ${t.nodeIDs.length === 1 ? `${t.count} iterations` : `${t.nodeIDs.length} nodes`}`).join('\n');
+}
+
+/** A place in a source file as the traces name it, for comparing: the file as the end of a path (traceSuffix), and the line (from 1). */
+export function placeKey(file: string, line: number): string {
+	return `${traceSuffix(file)}:${line}`;
+}
+
+/** Whether a node of a trace is at a place; the traces may name the same file in different ways. */
+function isAt(data: NodeData, file: string, line: number): boolean {
+	return SOURCE_NODE_TYPES.includes(data.type) && !!data.file && data.line === line
+		&& (pathEndsWith(data.file, traceSuffix(file)) || pathEndsWith(file, traceSuffix(data.file)));
+}
+
+/** The first node (of the types that have a place in the source) of a trace at a place. */
+export function nodeAtPlace(nodes: NodeData[], file: string, line: number): NodeData | undefined {
+	return nodes.find(data => isAt(data, file, line));
+}
+
+/** One execution of the code at a place: a node of a trace stands for `iteration_count` of them (aggregated), `iter` of them is this one. */
+export interface Execution {
+	nodeId: string;
+	iter: number;
+	order: number;
+}
+
+/**
+ * The executions of the code at a place in a trace, in program order. The same program traced twice has the same executions at a place, in the same order, whichever
+ * way the nodes are made (aggregated or not), so the position in this list says which execution is meant in another trace.
+ */
+export function executionsAt(nodes: NodeData[], file: string, line: number): Execution[] {
+	const found: Execution[] = [];
+	for (const data of nodes) {
+		if (!isAt(data, file, line)) continue;
+		const orders = data.total_orders?.length ? data.total_orders : [data.total_order ?? data.trace_index ?? 0];
+		const count = Math.max(1, data.iteration_count ?? 1, orders.length);
+		for (let iter = 0; iter < count; iter++) found.push({ nodeId: data.id, iter, order: orders[iter] ?? orders[orders.length - 1] + iter / 1e6 });
+	}
+	return found.sort((a, b) => a.order - b.order);
+}
+
+/** The position of an execution (a node and its iteration) in the executions at a place; 0 if it is not there. */
+export function ordinalOf(executions: Execution[], nodeId: string, iter: number): number {
+	const at = executions.findIndex(e => e.nodeId === nodeId && e.iter === iter);
+	return at < 0 ? 0 : at;
+}
+
+/** The execution in another trace that is the same as the one at position `ordinal` here: the same position, or the last if that trace has fewer. */
+export function matchingExecution(executions: Execution[], ordinal: number): Execution | undefined {
+	return executions[Math.min(Math.max(0, ordinal), executions.length - 1)];
 }

@@ -41,7 +41,7 @@ python3 serve.py 5005        # from any directory; → open http://localhost:500
 ```
 
 Upload a trace file via the file picker, or load one of the built-in examples
-from the **Files** menu.
+from the **Trace** menu.
 
 > **HTTP is required.**  The visualizer starts Web Workers for layout and graph
 > processing.  Browsers block Worker creation from `file://` URLs, so the page
@@ -120,7 +120,7 @@ separate series. (A value that is not finite leaves a gap.) A scalar node is in 
 ## Snapshots of containers
 
 A program that is built for snapshots (`SKEPU_TRACE_SNAPSHOT(container)` in the program, `make TRACE_SNAPSHOTS=1` for the examples) writes the contents of
-a container to a file each time, and the trace has a `snapshot` event for it. The archive of the files (`snapshot_archive` of an example, or **Files › Load
+a container to a file each time, and the trace has a `snapshot` event for it. The archive of the files (`snapshot_archive` of an example, or **Trace › Load
 Trace** with the files) gives the node that made the data its heat maps, in the info pane. A snapshot is also a node of its own, a **yellow star**, when
 **Nodes > Snapshots** (key **K**) is on (it is on from the start): it hangs on the node that made the data, is in the Events row of the timeline
 (Gantt chart) like the allocations and deallocations, has a badge at the line of the `SKEPU_TRACE_SNAPSHOT` call in the source, and has the contents of its

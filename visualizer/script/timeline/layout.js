@@ -23,7 +23,7 @@ export function rankCount(nodes) {
  * With rankComm (the collectives expanded) every rank also has a row for what it did in them: rowY.commY of its group.
  * Returns { groups: [{ rank, headerY, headerH, rowY: { backend: y }, commY }], transferY, compileY, commY, eventY, axisY, height }.
  */
-export function layoutRows({ ranks, backends, regionH, rowH, headerH, transferH, compileH = 0, commH, eventH, axisH, rankComm = false }) {
+export function layoutRows({ ranks, backends, regionH, rowH, headerH, transferH, snapshotH = 0, compileH = 0, commH, eventH, axisH, rankComm = false }) {
     const groups = [];
     let y = regionH;
     const groupCount = ranks > 0 ? ranks : 1;
@@ -35,10 +35,11 @@ export function layoutRows({ ranks, backends, regionH, rowH, headerH, transferH,
         groups.push(g);
     }
     const transferY = y; y += transferH;
+    const snapshotY = y; y += snapshotH;
     const compileY  = y; y += compileH;
     const commY     = y; y += commH;
     const eventY    = y; y += eventH;
-    return { groups, transferY, compileY, commY, eventY, axisY: y, height: y + axisH };
+    return { groups, transferY, snapshotY, compileY, commY, eventY, axisY: y, height: y + axisH };
 }
 
 /**

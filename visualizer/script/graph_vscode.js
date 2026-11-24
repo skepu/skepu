@@ -21,6 +21,8 @@ function highlightVSCodeText(data) {
         type: 'highlight_source_file',
         source_file: file,
         source_file_line_index: line,
+        // which iteration of an aggregated node: the one that the selection is of
+        iteration: Math.max(0, (data.trace_indices || []).indexOf(data.trace_index)),
         node_id: data.node_id
     });
   }

@@ -40,9 +40,10 @@ import { buildGraphStyle } from './graph_style.js';
 import { PAN_ZOOM_OPTIONS, bindPanZoom, ZOOM_FIT_PAD, roomAround, animateFit, animateFitUnlessInView, FitKeeper } from './panzoom.js';
 import { showTooltip, hideTooltip, positionTooltip, nodeTooltipText, edgeTooltipText } from './tooltip.js';
 import { highlightSelection, bindHover } from './graph_interaction.js';
-import { basePattern } from './TraceDataProvider.js';
+import { basePattern, callCategory } from './TraceDataProvider.js';
 import { badgeNodesToShow } from './badges.js';
 import { toSettings } from './settings_model.js';
+import { isHierarchyMode, isDagless } from './treemap_model.js';
 import { showContextMenu, hideContextMenu } from './context_menu.js';
 import { definitionPlace } from './badges.js';
 import { LAYOUT_NODE_SEP, LAYOUT_RANK_SEP } from './layout_options.js';
@@ -168,11 +169,13 @@ export class GraphView {
     // Clear event — emitted by this GraphView's own background click.  Handled
     // here so the visual state is reset via the same code path as any other
     // initiator that might emit 'clear' in future.
-    this._provider.on('clear', function() {
+    this._provider.on('clear', function(ev) {
       self.clearSelection();
 
-      window.skevu.vscode?.postMessage({
-          type: 'clear_highlight'
+      // a clear that another trace's viewer made is not told back (skevu.js: 'clear_node')
+      if (!window.skevu.relayedClear) window.skevu.vscode?.postMessage({
+          type: 'clear_highlight',
+          background: !!(ev && ev.background)
       });
     });
   }
@@ -331,6 +334,10 @@ export class GraphView {
   }
   get darkMode() { return this._darkMode; }
 
+  /** The TreemapView, which draws in the Treemap and Circle Packing modes; `shownIds()` says which nodes it shows. */
+  set hierarchyView(v) { this._hierarchyView = v; }
+  get hierarchyView() { return this._hierarchyView || null; }
+
   /** Attach a LegendView so node/edge hover events highlight the matching entry. */
   set legendView(v) { this._legendView = v; }
 
@@ -470,7 +477,36 @@ export class GraphView {
     // Keep a local copy of nodes for _resolveVisible parent-map lookup.
     this._lastGraphNodes = nodes;
 
+    if (isDagless(this.settings.get('graph-mode'))) {   // TreemapView draws, or nothing
+      var shown = this._renderStats(rawData, nodes, edges, minmax);
+      if (this.hierarchyView) {   // it shows only some of the nodes: only those have badges
+        var ids = isHierarchyMode(this.settings.get('graph-mode')) ? this.hierarchyView.shownIds() : new Set(this._provider.lastTimelineNodes.map(function(n) { return n.data.id; }));
+        shown.badgeNodes = shown.badgeNodes.filter(function(n) { return ids.has(n.data.id); });
+      }
+      this._hideOverlay();
+      if (this._onRenderEnd) this._onRenderEnd(shown);
+      this._provider._emit('renderend', shown);
+      this._provider._emit('rendersettled', shown);
+      return;
+    }
     this._startCytoscapeRender(rawData, nodes, edges, minmax, mySeq);
+  }
+
+  /** What the listeners of 'renderend' get. */
+  _renderStats(rawData, nodes, edges, minmax) {
+    return {
+      nodeCount:     nodes.length,
+      edgeCount:     edges.length,
+      eventCount:    rawData.event_count    || 0,
+      snapshotCount: rawData.snapshot_count || 0,
+      modelingMs: (rawData.request_time != null && rawData.response_time != null)
+        ? Math.round((rawData.response_time - rawData.request_time) * 1000) : null,
+      renderingMs:   null,
+      timelineNodes: rawData.timeline_nodes || [],
+      graphNodes:    nodes,
+      badgeNodes:    badgeNodesToShow(rawData.badge_nodes || nodes, this.settings.get('show_regions')),
+      lastMinmax:    minmax,
+    };
   }
 
   /**
@@ -492,19 +528,7 @@ export class GraphView {
     };
 
     var renderStart = Date.now();
-    var stats = {
-      nodeCount:     nodes.length,
-      edgeCount:     edges.length,
-      eventCount:    rawData.event_count    || 0,
-      snapshotCount: rawData.snapshot_count || 0,
-      modelingMs: (rawData.request_time != null && rawData.response_time != null)
-        ? Math.round((rawData.response_time - rawData.request_time) * 1000) : null,
-      renderingMs:   null,
-      timelineNodes: rawData.timeline_nodes || [],
-      graphNodes:    nodes,
-      badgeNodes:    badgeNodesToShow(rawData.badge_nodes || nodes, this.settings.get('show_regions')),
-      lastMinmax:    minmax,
-    };
+    var stats = this._renderStats(rawData, nodes, edges, minmax);
 
     // Yield one animation frame so the overlay is painted before the
     // synchronous Cytoscape init blocks the thread.
@@ -584,8 +608,15 @@ export class GraphView {
 
   /** The names of the backends or the patterns (`mode`: 'backend' or 'pattern') that the calls in the graph have (LegendView puts them in order). */
   callCategories(mode) {
-    if (!this._cy) return [];
     var seen = {};
+    if (isDagless(this.settings.get('graph-mode'))) {   // no graph: the timeline's calls
+      this._provider.lastTimelineNodes.forEach(function(n) {
+        var name = mode === 'backend' ? (n.data.type === 'skeleton_call' && n.data.backend) : callCategory(n.data);
+        if (name) seen[name] = true;
+      });
+      return Object.keys(seen);
+    }
+    if (!this._cy) return [];
     this._cy.nodes('[type="skeleton_call"]').forEach(function(n) {
       var name = mode === 'backend' ? n.data('backend') : basePattern(n.data('pattern'));
       if (name) seen[name] = true;

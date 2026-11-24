@@ -49,9 +49,20 @@ describe('the calls of an instance', () => {
     });
 
     it('have a link that shows them in the viewer, with the nodes as the argument', () => {
-        const md = callsMarkdown('dotp', summarizeCalls(callsOfInstance(nodes, 'dotp')), { fileName: '/a.cpp', line: 39, nodeIDs: ['a', 'b'], sessionId: 2 });
+        const entry = { trace: 'a.json', sessionId: 2, facts: summarizeCalls(callsOfInstance(nodes, 'dotp')), nodeIDs: ['a', 'b'] };
+        const md = callsMarkdown('dotp', [entry], { fileName: '/a.cpp', line: 39 });
         expect(md).toContain('**dotp**: 2 calls');
-        expect(md).toContain('[Show in SkeVU](command:skevu.highlightNode?' + encodeURIComponent(JSON.stringify(['/a.cpp', 39, ['a', 'b'], 2])) + ')');
+        expect(md).toContain('[Show in SkeVU](command:skevu.highlightNodes?' + encodeURIComponent(JSON.stringify(['/a.cpp', 39, [{ sessionId: 2, nodeIDs: ['a', 'b'] }]])) + ')');
+    });
+
+    it('are one text for several traces: a line of facts for each, and one link that has all of them', () => {
+        const facts = summarizeCalls(callsOfInstance(nodes, 'dotp'));
+        const md = callsMarkdown('dotp', [{ trace: 'a.json', sessionId: 1, facts, nodeIDs: ['a'] }, { trace: 'b.json', sessionId: 2, facts, nodeIDs: ['b'] }], { fileName: '/a.cpp', line: 39 });
+        expect(md.startsWith('**dotp**')).toBe(true);
+        expect(md).toContain('- a.json: 2 calls');
+        expect(md).toContain('- b.json: 2 calls');
+        expect(md.match(/Show in SkeVU/g)).toHaveLength(1);
+        expect(md).toContain(encodeURIComponent(JSON.stringify([{ sessionId: 1, nodeIDs: ['a'] }, { sessionId: 2, nodeIDs: ['b'] }])).slice(0, 30));
     });
 });
 

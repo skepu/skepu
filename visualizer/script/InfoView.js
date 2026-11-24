@@ -71,6 +71,7 @@ const HIDDEN_KEYS = new Set([
   'content_snapshot_labels', 'content_snapshot_virtual_label',
   'scalar_values',
   'definitions',
+  'counters_data', 'counters_runs', 'counters_source',
 ]);
 
 // ── Definitions ───────────────────────────────────────────────────────────────
@@ -109,6 +110,34 @@ export function definitionRows(definitions, canShow) {
   fns.forEach(function(f, i) {
     row(fns.length > 1 ? 'User function ' + (i + 1) : 'User function', f.kind === 'lambda' ? 'lambda' : (f.name || 'function'), f);
   });
+  return rows.join('');
+}
+
+/**
+ * The counters of a call: what the host did during it. `data` is the mean of the iterations (node.js: meanCounters), `source` the header's account of where the values
+ * come from (a tooltip on each row). Rows for what the trace has.
+ */
+export function counterRows(data, runs, source) {   // (the keys: TRACE_FORMAT.md, Counters)
+  if (!data) return '';
+  var rows = [];
+  function row(key, text, tip) {
+    rows.push('<div class="info-row"' + (tip ? ' title="' + _escapeHtml(tip) + '"' : '') + '><span class="info-key">' + key + '</span><span class="info-value">' + _escapeHtml(text) + '</span></div>');
+  }
+  function count(v) { return v >= 1e9 ? (v / 1e9).toFixed(2) + ' G' : v >= 1e6 ? (v / 1e6).toFixed(2) + ' M' : v >= 1e3 ? (v / 1e3).toFixed(1) + ' k' : String(Math.round(v)); }
+  var s = source || {};
+  row('Host counters', runs > 1 ? 'mean of ' + runs + ' iterations' : 'one call', s.calls);
+  if ('cpu_time_us' in data) row('CPU time', formatDuration(Math.round(data.cpu_time_us)) + ' (all threads)', s.cpu_time_us);
+  if ('busy_threads' in data) row('Busy threads', data.busy_threads.toFixed(1), s.cpu_time_us);
+  if ('ipc' in data) row('IPC', data.ipc.toFixed(2) + ('ipc_p_core' in data && 'ipc_e_core' in data ? ' (P-cores ' + data.ipc_p_core.toFixed(2) + ', E-cores ' + data.ipc_e_core.toFixed(2) + ')' : ''), s.hardware);
+  if ('p_core_share' in data) row('Time on P-cores', Math.round(100 * data.p_core_share) + ' %' + (data.p_core_share < 0.999 ? ', the rest on E-cores' : ''), s.hardware);
+  if ('coverage' in data) row('Counter coverage', Math.round(100 * data.coverage) + ' % of the time of the threads: the counts are short', s.hardware);
+  if ('instructions' in data) row('Instructions', count(data.instructions), s.hardware);
+  if ('cycles' in data) row('Cycles', count(data.cycles), s.hardware);
+  if ('cache_misses' in data) row('Cache misses', count(data.cache_misses) + (data.instructions > 0 ? ' (' + (1000 * data.cache_misses / data.instructions).toFixed(1) + ' per 1000 instructions)' : ''), s.hardware);
+  if ('branch_misses' in data) row('Branch misses', count(data.branch_misses) + (data.instructions > 0 ? ' (' + (1000 * data.branch_misses / data.instructions).toFixed(3) + ' per 1000 instructions)' : ''), s.hardware);
+  if (!('cycles' in data) && s.hardware) row('Hardware counters', String(s.hardware).split(':')[0], s.hardware);
+  if ('minor_faults' in data) row('Page faults', count(data.minor_faults) + ' minor, ' + count(data.major_faults || 0) + ' major', s.faults_switches);
+  if ('voluntary_switches' in data) row('Context switches', count(data.voluntary_switches) + ' voluntary, ' + count(data.involuntary_switches || 0) + ' involuntary', s.faults_switches);
   return rows.join('');
 }
 
@@ -210,6 +239,7 @@ export class InfoView {
         html += '<div class="info-row"><span class="info-key">' + key +
                 '</span><span class="info-value">' + value + '</span></div>';
       }
+      html += counterRows(data.counters_data, data.counters_runs, data.counters_source);
       html += definitionRows(data.definitions, this._onShowSource ? this._canShowSource : function() { return false; });
       bodyEl.innerHTML = html;
       var onShowSource = this._onShowSource;

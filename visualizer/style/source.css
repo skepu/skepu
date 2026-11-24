@@ -17,6 +17,18 @@ pre code.hljs
   margin-right: 1em;
 }
 
+/* View > Source Browser > Wrap Lines (SourceCodeView.setWrapLines) */
+.wrap-lines .hljs-ln-code
+{
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wrap-lines .hljs-ln-n
+{
+  white-space: nowrap;
+}
+
 /* for block of code */
 .hljs-ln-code
 {

@@ -47,18 +47,36 @@ async function execute(plan: RunPlan): Promise<void> {
 	const task = new vscode.Task(
 		{ type: 'shell' }, vscode.TaskScope.Workspace, `SkeVU: ${plan.program}`, 'skevu',
 		new vscode.ShellExecution(line, { cwd: plan.cwd }), '$gcc');
-	task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, clear: true, panel: vscode.TaskPanelKind.Dedicated };
+	// With no trace open this is probably the first run: the terminal shows what it does. Later runs leave the layout alone (the terminal comes forward if the
+	// compiler reports a problem, and below if the run fails).
+	task.presentationOptions = { reveal: viewerIsOpen() ? vscode.TaskRevealKind.Silent : vscode.TaskRevealKind.Always, focus: false, clear: true, panel: vscode.TaskPanelKind.Dedicated };
 	const execution = await vscode.tasks.executeTask(task);
 	const code = await new Promise<number | undefined>(resolve => {
 		const done = vscode.tasks.onDidEndTaskProcess(e => {
 			if (e.execution === execution) { done.dispose(); resolve(e.exitCode); }
 		});
 	});
-	if (code !== 0) return void vscode.window.showErrorMessage(`SkeVU: ${plan.program} failed${code === undefined ? '' : ` (exit code ${code})`}.`);
+	if (code !== 0) {
+		vscode.window.terminals.find(terminal => terminal.name.includes(task.name))?.show(true);   // the output of the failed run
+		return void vscode.window.showErrorMessage(`SkeVU: ${plan.program} failed${code === undefined ? '' : ` (exit code ${code})`}.`);
+	}
 	if (!plan.trace) return;
 	const trace = vscode.Uri.file(path.join(plan.cwd, plan.trace));
 	if (!fs.existsSync(trace.fsPath)) return void vscode.window.showErrorMessage(`SkeVU: no trace at ${plan.trace}.`);
-	await vscode.commands.executeCommand('vscode.openWith', trace, 'skepu.skevu', vscode.ViewColumn.Beside);
+	await vscode.commands.executeCommand('vscode.openWith', trace, 'skepu.skevu', viewerColumn(trace));
+}
+
+/** Whether any trace is open in SkeVU. */
+function viewerIsOpen(): boolean {
+	return vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === 'skepu.skevu'));
+}
+
+/** The group where the trace is already open in SkeVU, wherever the user put it; else beside the editor. */
+function viewerColumn(trace: vscode.Uri): vscode.ViewColumn {
+	for (const group of vscode.window.tabGroups.all)
+		for (const tab of group.tabs)
+			if (tab.input instanceof vscode.TabInputCustom && tab.input.viewType === 'skepu.skevu' && tab.input.uri.fsPath === trace.fsPath) return group.viewColumn;
+	return vscode.ViewColumn.Beside;
 }
 
 /** The Makefile's values for a program as make resolves them; missing if make fails. */

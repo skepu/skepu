@@ -23,7 +23,7 @@ const KEY = (await import('../../script/appearance.js')).SETTINGS_KEY;
 let view;
 beforeEach(() => {
     for (const k of Object.keys(store)) delete store[k];
-    view = { codePaths: true, pin: false, setCodePaths(v) { this.codePaths = !!v; }, setPinDefinitions(v) { this.pin = !!v; } };
+    view = { codePaths: true, pin: false, setCodePaths(v) { this.codePaths = !!v; }, setPinDefinitions(v) { this.pin = !!v; }, setWrapLines(v) { this.wrap = !!v; } };
     State.sourceView = view;
     State.settings.set('code-paths', true);
     State.settings.set('pin-definitions', false);

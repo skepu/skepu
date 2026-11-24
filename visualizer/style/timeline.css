@@ -26,6 +26,9 @@
 .tl-axis-svg { position: relative; z-index: 1; }
 .tl-corner { position: sticky; left: 0; z-index: 2; height: 100%; }
 .tl-toggle, .tl-click { cursor: pointer; }
+/* the runs of the threads fade in and out (following a thread, TimelineView.js), not at once: the pointer crosses gaps */
+.tl-plot [data-thread] { transition: opacity 0.14s ease-out; }
+@media (prefers-reduced-motion: reduce) { .tl-plot [data-thread] { transition: none; } }
 
 .gantt-bar { cursor: pointer; }
 .gantt-bar.gantt-selected { stroke: var(--highlight, #0055cc) !important; stroke-width: 2.5 !important; }
@@ -42,3 +45,8 @@
 html.dark-mode .tl-zoom-track { background: #3a3848; }
 html.dark-mode .tl-zoom-thumb { background: #cfcbe0; border-color: #6a6480; }
 html.dark-mode .tl-zoom-text { color: #a09ab8; }
+
+/* Bars faded by a legend mark (TimelineView.markMatching) */
+.tl-plot.tl-marking .gantt-bar[data-i]:not(.tl-match) { opacity: 0.2; }
+.tl-plot .gantt-bar { transition: opacity 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .tl-plot .gantt-bar { transition: none; } }

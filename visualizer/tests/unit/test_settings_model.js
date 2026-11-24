@@ -145,6 +145,66 @@ describe('definitions', () => {
         expect(s.get('show_regions')).toBe(false);
     });
 
+    it('of the viewer: Treemap and Circle Packing show regions (their badges are in the source)', () => {
+        const s = appSettings();
+        for (const mode of ['treemap', 'circle-packing']) {
+            s.set('graph-mode', mode);
+            expect([s.get('show_regions'), s.lock('show_regions')]).toEqual([true, 'Always on in Treemap and Circle Packing mode']);
+        }
+    });
+
+    it('of the viewer: what only the graph has is off, and locked, in the Treemap and Circle Packing, and the preference comes back with the graph', () => {
+        const s = appSettings();
+        const keys = ['container-updates', 'container-allocations', 'container-deallocations', 'element-accesses', 'anti-deps', 'virtual-alias-edges', 'edge-labels', 'fusion_analysis'];
+        keys.forEach(k => s.set(k, true));
+        expect(keys.map(k => s.get(k))).toEqual(keys.map(() => true));
+        for (const mode of ['treemap', 'circle-packing']) {
+            s.set('graph-mode', mode);
+            expect(keys.map(k => s.get(k))).toEqual(keys.map(() => false));
+            expect(keys.every(k => /Not in the Treemap/.test(s.lock(k)))).toBe(true);
+            expect(keys.map(k => s.raw(k))).toEqual(keys.map(() => true));
+            expect([s.get('dag-features'), s.lock('dag-features')]).toEqual([false, expect.stringMatching(/Not in the Treemap/)]);
+            expect(s.toggle('container-allocations')).toBe(false);
+            expect(s.get('data_as_edges')).toBe(true);        // the updates are off
+        }
+        for (const mode of ['dependence-dag', 'program-tree']) {
+            s.set('graph-mode', mode);
+            expect(keys.map(k => s.get(k))).toEqual(keys.map(() => true));
+            expect([s.get('dag-features'), s.lock('dag-features')]).toEqual([true, null]);
+        }
+    });
+
+    it('of the viewer: without a graph the graph-only items are locked, the regions are on and one part of the timeline stays on', () => {
+        const s = appSettings();
+        s.set('timeline-gantt', false);
+        s.set('graph-mode', 'none');
+        expect([s.get('container-allocations'), s.lock('container-allocations'), s.get('dag-features'), s.get('show_regions')]).toEqual([false, 'Not without a graph', false, true]);
+        expect([s.get('timeline-gantt'), s.lock('timeline-gantt')]).toEqual([true, 'The only view']);
+        s.set('timeline-memory', true);
+        expect([s.get('timeline-gantt'), s.lock('timeline-gantt')]).toEqual([false, null]);
+        s.set('graph-mode', 'dependence-dag');
+        expect([s.get('dag-features'), s.get('timeline-gantt')]).toEqual([true, false]);
+    });
+
+    it('of the viewer: Show Untraced Time is available in the Treemap only, and keeps the preference elsewhere', () => {
+        const s = appSettings();
+        s.set('untraced-time', false);
+        s.set('graph-mode', 'treemap');
+        expect([s.get('untraced-time'), s.lock('untraced-time')]).toEqual([false, null]);
+        for (const mode of ['dependence-dag', 'circle-packing', 'none']) {
+            s.set('graph-mode', mode);
+            expect([s.get('untraced-time'), s.lock('untraced-time')]).toEqual([false, 'Only in the Treemap']);
+        }
+    });
+
+    it('of the viewer: the node types that the Treemap and Circle Packing draw stay available', () => {
+        const s = appSettings();
+        s.set('graph-mode', 'treemap');
+        for (const k of ['container-snapshots', 'container-transfers', 'kernel-compiles', 'communications', 'initialization-events'])
+            expect(s.lock(k)).toBeNull();
+        expect(s.lock('show_regions')).toMatch(/Always on in Treemap/);       // the regions are always there: the lock of an older rule
+    });
+
     it('of the viewer: the updates of a container are edges unless they are shown as nodes', () => {
         const s = appSettings();
         expect(s.get('data_as_edges')).toBe(true);

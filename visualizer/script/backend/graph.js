@@ -608,7 +608,9 @@ export class DirectedGraph {
                     can.locations.push({ file: node.file, line: node.line });
                 }
                 if (node.durations) can.durations.push(...node.durations);
+                if (node.counterSets) can.counterSets.push(...node.counterSets);
                 if (node.intervals) can.intervals.push(...node.intervals);
+                if (node.timestamps) can.timestamps.push(...node.timestamps);
                 if (node.rankDatas) can.rankDatas.push(...node.rankDatas);
                 if (node.rankSummaries) can.rankSummaries.push(...node.rankSummaries);
                 if (node.snapshotDataFiles) can.snapshotDataFiles.push(...node.snapshotDataFiles);

@@ -23,6 +23,7 @@
 !SkeVU logo*.png
 !static/cytoscape/**
 !static/cytoscape-dagre/**
+!static/d3/**
 !static/dagre/**
 !static/highlight/**
 !static/highlight-line-numbers/**

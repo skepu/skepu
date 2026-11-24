@@ -17,6 +17,10 @@ The calls of a trace are marked in the source files that the trace names, with b
 hash equals the hash recorded for it in `header.files` of the trace. The file is looked up at the recorded path, and otherwise in the workspace by
 name. A file that has changed since the run is not annotated. The SkePU library headers (`skepu-lib`) that a program used are annotated in the same way.
 
+With several traces open, a line has one badge for all of them (a click signals each trace; the tooltip names the traces), and so has the hover link of a skeleton
+instance. A selection in one SkeVU editor also selects the same execution of the same file and line in the others (the second execution of a line is the second in the other trace, also if one trace aggregates the iterations of a loop and the other does not), and a click on the background of one clears the selection in
+the others. The setting `skevu.linkTraces` (on by default) turns this off.
+
 ## Running a program
 
 `SkeVU: Run and Show the Trace` (`skevu.runTrace`) is available for `.cpp` files, in the run menu of the editor title and in the Explorer context

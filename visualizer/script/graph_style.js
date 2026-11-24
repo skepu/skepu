@@ -4,6 +4,8 @@
 //   settings, _darkMode, _highlightColor(), _spectrumColor(t), _spectrumColorDark(t), _normProp(key, ele, minmax),
 //   _opaqueNodes (ids), _groupedEdgeReps (a Set), _provider (backendColor, patternColor).
 
+import { callCategory } from './categories.js';
+
 export function toSubscript(val) {
   return ('' + val).replace(/[0-9]/g, function (d) { return '₀₁₂₃₄₅₆₇₈₉'[d]; });
 }
@@ -46,6 +48,10 @@ export function buildGraphStyle(self, minmax) {
   function sc(t)      { return self._spectrumColor(t); }
   function scd(t)     { return self._spectrumColorDark(t); }
   function norm(k, e) { return self._normProp(k, e, minmax); }
+  // Color by pattern: the category colour of a non-call node; null in the other modes
+  function kind(ele, border) {
+    return self.settings.get('node-color-call') === 'pattern' ? self._provider.patternColor(callCategory(ele.data()), border) : null;
+  }
 
   return [
     {
@@ -101,8 +107,8 @@ export function buildGraphStyle(self, minmax) {
         'text-valign':      'center',
         'shape':            'star',
         'border-width':     1,
-        'background-color': COLORS.snapshot.fill,
-        'border-color':     COLORS.snapshot.stroke,
+        'background-color': function(ele) { return kind(ele) || sc(norm('node-color-call', ele)); },
+        'border-color':     function(ele) { return kind(ele, true) || scd(norm('node-color-call', ele)); },
       }
     },
     {
@@ -111,11 +117,11 @@ export function buildGraphStyle(self, minmax) {
         'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
         'text-valign':      'center',
         'shape':            'octagon',
-        'background-color': function(ele) { return sc(norm('node-color-call', ele)); },
+        'background-color': function(ele) { return kind(ele) || sc(norm('node-color-call', ele)); },
         'border-width':     3,
-        'border-color':     function(ele) { return scd(norm('node-color-call', ele)); },
-        'width':  function(ele) { return NODE_SIZE_SCALE * Math.sqrt(norm('node-size-call', ele)) + NODE_SIZE_MIN; },
-        'height': function(ele) { return NODE_SIZE_SCALE * Math.sqrt(norm('node-size-call', ele)) + NODE_SIZE_MIN; },
+        'border-color':     function(ele) { return kind(ele, true) || scd(norm('node-color-call', ele)); },
+        'width':  function(ele) { return NODE_SIZE_SCALE * Math.sqrt(Math.max(0, norm('node-size-call', ele))) + NODE_SIZE_MIN; },
+        'height': function(ele) { return NODE_SIZE_SCALE * Math.sqrt(Math.max(0, norm('node-size-call', ele))) + NODE_SIZE_MIN; },
       }
     },
     {
@@ -124,9 +130,9 @@ export function buildGraphStyle(self, minmax) {
         'content':          function(ele) { return node_labels ? ele.data('label') + (transfer_map[ele.data('direction')] || '') : ''; },
         'text-valign':      'center',
         'shape':            'diamond',
-        'background-color': function(ele) { return sc(norm('node-color-call', ele)); },
+        'background-color': function(ele) { return kind(ele) || sc(norm('node-color-call', ele)); },
         'border-width':     3,
-        'border-color':     function(ele) { return scd(norm('node-color-call', ele)); },
+        'border-color':     function(ele) { return kind(ele, true) || scd(norm('node-color-call', ele)); },
       }
     },
     {
@@ -146,9 +152,9 @@ export function buildGraphStyle(self, minmax) {
         'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
         'text-valign':      'center',
         'shape':            'hexagon',
-        'background-color': COLORS.communication.fill,
+        'background-color': function(ele) { return kind(ele) || sc(norm('node-color-call', ele)); },
         'border-width':     3,
-        'border-color':     COLORS.communication.stroke,
+        'border-color':     function(ele) { return kind(ele, true) || scd(norm('node-color-call', ele)); },
       }
     },
     {
@@ -216,8 +222,8 @@ export function buildGraphStyle(self, minmax) {
           }
           return scd(norm('node-color-call', ele));
         },
-        'width':  function(ele) { return NODE_SIZE_SCALE * Math.sqrt(norm('node-size-call', ele)) + NODE_SIZE_MIN; },
-        'height': function(ele) { return NODE_SIZE_SCALE * Math.sqrt(norm('node-size-call', ele)) + NODE_SIZE_MIN; },
+        'width':  function(ele) { return NODE_SIZE_SCALE * Math.sqrt(Math.max(0, norm('node-size-call', ele))) + NODE_SIZE_MIN; },
+        'height': function(ele) { return NODE_SIZE_SCALE * Math.sqrt(Math.max(0, norm('node-size-call', ele))) + NODE_SIZE_MIN; },
       }
     },
     {

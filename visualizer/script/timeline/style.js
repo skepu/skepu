@@ -6,7 +6,13 @@ export const METRICS = {
     labelW:     72,
     endPad:     16,
     rowH:       22,   // least height; rows stretch with the pane
+    stripH:     7,    // a row of the threads group (the thread or the CPU, thin: there are many)
     maxRowH:    80,
+    memoryH:    80,    // least height of the memory plot alone; it fills the pane up to maxMemoryH
+    memorySquishH: 56, // its height below the Gantt chart
+    memoryShortH: 70,  // a plot shorter than this has fewer steps and a short name
+    memoryLabelGap: 12, // least distance between two labels of its axis
+    maxMemoryH: 600,
     headerH:    14,   
     axisH:      18,   // ticks and cursor times
     barPad:     2,    
@@ -27,29 +33,36 @@ export const METRICS = {
     lockHitPx:  4,    // click distance that counts as on the locked line
 };
 
+/** The colours of the runs of the threads: the kind of core that it ran on (a hybrid CPU: P, E; else other), and the main thread by core (it is the one that is looked for). */
+export const CORE_COLORS = { P: '#4c8bd9', E: '#e8963a', other: '#5aa58a', main: '#4b4a63' };
+
 /** Opacity of the light part of a bar (waiting, communication). */
 export const LIGHT_OPACITY = 0.38;
 
 /** Colours of the chart that are not those of the data. `dark`: the palette of the dark mode. */
 export function palette(dark) {
     const p = dark ? {
-        rowA: '#1e1c2e', rowEven: '#1a1824', rowOdd: '#201e2c', rowRank: '#26233a', rowTransfer: '#221e2e', rowBuild: '#2e2a1e',
+        rowA: '#1e1c2e', rowEven: '#1a1824', rowOdd: '#201e2c', rowRank: '#26233a', rowTransfer: '#221e2e', rowSnapshot: '#2a2820', rowBuild: '#2e2a1e',
         rowComm: '#182529', rowEvent: '#1e1c28', beyond: 'rgba(0,0,0,0.28)',
         label: '#a09ab8', tickText: '#706880', grid: '#2a2838', separator: '#3a3848', axis: '#3a3848', tickMark: '#504860', end: '#504860',
         barText: 'rgba(255,255,255,0.9)', barTextDark: 'rgba(0,0,0,0.8)', lightBarText: 'rgba(255,255,255,0.9)', regionText: 'rgba(240,200,130,0.90)', buildText: 'rgba(0,0,0,0.8)',
         regionStroke: 'rgba(200,160,80,0.45)', buildFill: '#f0b44c', buildFailed: '#d9534f', comm: '#17a2b8',
+        memoryLine: '#7aa2f7', memoryFill: 'rgba(122,162,247,0.28)', memoryLow: '#8b8f99', memoryHigh: '#ff4d4d', memoryMark: '#ffb454', memoryMarkFill: 'rgba(255,180,84,0.55)', memoryAlloc: '#56d364', memoryFree: '#ff7b72',
         hoverStroke: '#504860', hoverChip: '#2a2838', hoverText: '#888090',
         lockStroke: '#8878a8', lockChip: '#22202a', lockChipStroke: '#604878', lockText: '#c0b8d8',
         delta: '#8878a8', deltaChip: '#22202a', deltaChipStroke: '#3a3848', deltaText: '#c0b8d8',
+        tick: '#f4f4f8',
     } : {
-        rowA: '#f0f7ff', rowEven: '#fff', rowOdd: '#f8f8f8', rowRank: '#e4eefb', rowTransfer: '#f8f4ff', rowBuild: '#fff9ef',
+        rowA: '#f0f7ff', rowEven: '#fff', rowOdd: '#f8f8f8', rowRank: '#e4eefb', rowTransfer: '#f8f4ff', rowSnapshot: '#fffbe6', rowBuild: '#fff9ef',
         rowComm: '#f0fafb', rowEvent: '#fff8f5', beyond: 'rgba(0,0,0,0.05)',
         label: '#555', tickText: '#777', grid: '#efefef', separator: '#ccc', axis: '#bbb', tickMark: '#aaa', end: '#bbb',
         barText: 'rgba(255,255,255,0.9)', barTextDark: 'rgba(0,0,0,0.8)', lightBarText: 'rgba(0,0,0,0.75)', regionText: 'rgba(0,70,160,0.80)', buildText: 'rgba(0,0,0,0.8)',
         regionStroke: 'rgba(70,155,220,0.5)', buildFill: '#f0b44c', buildFailed: '#d9534f', comm: '#17a2b8',
+        memoryLine: '#2b6cb0', memoryFill: 'rgba(43,108,176,0.22)', memoryLow: '#8a8d93', memoryHigh: '#8f0000', memoryMark: '#ff8c1a', memoryMarkFill: 'rgba(255,140,26,0.5)', memoryAlloc: '#1a7f37', memoryFree: '#cf222e',
         hoverStroke: '#ccc', hoverChip: 'white', hoverText: '#aaa',
         lockStroke: '#888', lockChip: 'white', lockChipStroke: '#999', lockText: '#555',
         delta: '#888', deltaChip: 'white', deltaChipStroke: '#bbb', deltaText: '#555',
+        tick: '#1d1d2a',
     };
     p.regionFill = depth => dark
         ? `rgba(${Math.min(185, 80 + depth * 25)},${Math.min(140, 60 + depth * 18)},${Math.min(70, 28 + depth * 10)},0.60)`

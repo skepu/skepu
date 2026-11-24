@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { basename } from 'node:path';
 import { getHtmlForWebview, hashContent, hashFile } from './util.js';
 import { callsOfInstance, CallData } from './traceFacts.js';
-import { linesOfNode, nodesWithBadges, pathEndsWith, traceSuffix, lensesOfBadges, lensTitle, nextNodeIndex, NodeData } from './nodeLines.js';
+import { linesOfNode, nodesWithBadges, pathEndsWith, traceSuffix, lensesOfBadges, mergeLenses, mergedTitle, mergedTooltip, nextNodeIndex, NodeData, LineLens, executionsAt, ordinalOf, matchingExecution, placeKey } from './nodeLines.js';
 
 
 /** What the extension did with the source files of a trace (View > Output > SkeVU): which were found, which were not, and the badges made. */
@@ -15,33 +15,36 @@ interface TextBadge {
 	type: string
 }
 
+/**
+ * The badges of the source files: one lens for each line, for all the open traces that have badges there (not one lens for each trace, which could not be told apart).
+ * A click signals each of the traces.
+ */
 class TraceCodeLensProvider implements vscode.CodeLensProvider {
 
-	badges: Array<TextBadge> = [];
-	constructor(badges: Array<TextBadge>, private readonly sessionId: number) {
-		this.badges = badges;
+	private readonly changed = new vscode.EventEmitter<void>();
+	readonly onDidChangeCodeLenses = this.changed.event;
+
+	constructor(private readonly sessions: () => Iterable<SkevuSession>) { }
+
+	/** The badges of a trace have changed. */
+	refresh() { this.changed.fire(); }
+
+	provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
+		const perTrace = [...this.sessions()].map(session => ({ sessionId: session.id, trace: basename(session.traceFileName), lenses: session.lensesOf(document.fileName) }))
+			.filter(found => found.lenses.length > 0);
+		return mergeLenses(perTrace).map(lens => new vscode.CodeLens(new vscode.Range(lens.line, 0, lens.line, 0), {
+			title: mergedTitle(lens),
+			tooltip: mergedTooltip(lens),
+			command: 'skevu.highlightNodes',
+			arguments: [document.fileName, lens.line, lens.targets.map(t => ({ sessionId: t.sessionId, nodeIDs: t.nodeIDs }))],
+		}));
 	}
-
-    provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
-		const lenses: Array<vscode.CodeLens> = [];
-
-		for (const lens of lensesOfBadges(this.badges)) {
-			lenses.push(new vscode.CodeLens(new vscode.Range(lens.line, 0, lens.line, 0), {
-				title: lensTitle(lens),
-				command: 'skevu.highlightNode',
-				arguments: [document.fileName, lens.line, lens.nodeIDs, this.sessionId]
-			}));
-		}
-
-		return lenses;
-    }
 }
 
 interface SkePUTextDocument {
 	highlightRange: Array<vscode.Range>;
 	/** The places of the selected call (instance, user functions, the call), lightly shaded. Lines with the strong highlight are not shaded again. */
 	placeRange: Array<vscode.Range>;
-	badges?: vscode.Disposable;
 }
 
 interface SkePUTextDocumentData {
@@ -90,8 +93,56 @@ class SkevuSession {
 
 	constructor(
 		private readonly context: vscode.ExtensionContext,
-		public readonly id: number
+		public readonly id: number,
+		/** Tells the lens provider that the badges changed. */
+		private readonly badgesChanged: () => void,
+		/** Tells the other traces what this one's viewer did (the user selected something, or cleared the selection). */
+		private readonly link: { selected(from: SkevuSession, file: string, line: number, ordinal: number): void; cleared(from: SkevuSession): void }
 	) { }
+
+	/** The execution (a place in the source, and the position among the executions there) that the user selected in this viewer, or another trace's selection selected here. */
+	private selectedPlace: string | undefined;
+
+	private nodeData(): NodeData[] {
+		return (this.lastGraph?.nodes ?? []).map((n: { data: NodeData }) => n.data);
+	}
+
+	/** The position, among the executions at the place, of the execution that the user selected in this viewer (`iteration` of the node). */
+	public ordinalAt(file: string, line: number, nodeId: string, iteration: number): number {
+		return ordinalOf(executionsAt(this.nodeData(), file, line), nodeId, iteration);
+	}
+
+	/**
+	 * Another trace's viewer selected the execution at position `ordinal` among those at a place: the same position here is selected (the last if this trace has fewer;
+	 * nothing changes if it has none, or if that execution is selected already). The viewer is told with 'highlight_node', which it does not report back (source
+	 * 'code-listing' is not sent on to the extension).
+	 */
+	public linkedSelect(file: string, line: number, ordinal: number) {
+		const nodes = this.nodeData(), executions = executionsAt(nodes, file, line);
+		const found = matchingExecution(executions, ordinal);
+		if (!found) return;
+		const key = `${placeKey(file, line)}#${executions.indexOf(found)}`;
+		if (this.selectedPlace === key) return;
+		const node = nodes.find(n => n.id === found.nodeId)!;
+		this.selectedPlace = key;
+		this.panel?.webview.postMessage({ type: 'highlight_node', node_id: node.id, iter: found.iter });
+		this.highlightSourceFile(node.file!, node.id);
+		this.highlightTraceFile(node.id);
+	}
+
+	/** Another trace's viewer was cleared by a click on the background. */
+	public linkedClear() {
+		if (this.selectedPlace === undefined) return;
+		this.selectedPlace = undefined;
+		this.panel?.webview.postMessage({ type: 'clear_node' });
+		this.clearHighlights();
+	}
+
+	/** The lenses of the file: one for each line that has badges of this trace (none if the file is not a source file of it). */
+	public lensesOf(fileName: string): LineLens[] {
+		const badges = this.textDocuments.has(fileName) ? this.relevantTextDocuments.get(fileName)?.badges : undefined;
+		return badges ? lensesOfBadges(badges) : [];
+	}
 
 	public async open(
 		document: vscode.TextDocument,
@@ -153,9 +204,6 @@ class SkevuSession {
 			changeActiveTextEditorSubscription.dispose();
 			this.highlightDecoration.dispose();
 			this.placeDecoration.dispose();
-			this.textDocuments.forEach(document => {
-				document.badges?.dispose();
-			})
 		});
 
 		// Receive message from the webview.
@@ -178,6 +226,11 @@ class SkevuSession {
 
 				case 'highlight_source_file':
 					this.highlightSourceFile(e.source_file, e.node_id);
+					{
+						const ordinal = this.ordinalAt(e.source_file, e.source_file_line_index, e.node_id, e.iteration ?? 0);
+						this.selectedPlace = `${placeKey(e.source_file, e.source_file_line_index)}#${ordinal}`;
+						this.link.selected(this, e.source_file, e.source_file_line_index, ordinal);
+					}
 					return;
 
 				case 'reveal_source':
@@ -190,6 +243,8 @@ class SkevuSession {
 
 				case 'clear_highlight':
 					this.clearHighlights();
+					this.selectedPlace = undefined;
+					if (e.background) this.link.cleared(this);
 					return;
 
 				case 'build_documents':
@@ -299,12 +354,6 @@ class SkevuSession {
 			}
 			if (relevantTextDocument) {
 				textDocument.highlightRange = relevantTextDocument.currentHighlight;
-				if (relevantTextDocument.badges) {
-					textDocument.badges = vscode.languages.registerCodeLensProvider(
-						{pattern: fileName},
-						new TraceCodeLensProvider(relevantTextDocument.badges, this.id)
-					);
-				}
 			} else {
 				this.relevantTextDocuments.set(fileName,
 				{
@@ -313,6 +362,7 @@ class SkevuSession {
 				});
 			}
 			this.textDocuments.set(fileName, textDocument);
+			this.badgesChanged();
 			this.highlightAllRelevantEditors();
 			return this.relevantTextDocuments.get(fileName)!;
 		}
@@ -321,9 +371,9 @@ class SkevuSession {
 
 	private removeTextDocumentToHighlight(textDocument: string) {
 		if (this.textDocuments.has(textDocument)) {
-			this.textDocuments.get(textDocument)?.badges?.dispose();
 			this.clearHighlightsOf(textDocument);
 			this.textDocuments.delete(textDocument);
+			this.badgesChanged();
 			return true;
 		}
 		return false;
@@ -489,13 +539,9 @@ class SkevuSession {
 				});
 			}
 			output.appendLine(`badges in ${fileName}: ${badges.length} (from ${rawData.nodes?.length ?? 0} nodes)`);
-			document.badges?.dispose();
 			documentData.badges = badges;
-			document.badges = vscode.languages.registerCodeLensProvider(
-				{pattern: fileName},
-				new TraceCodeLensProvider(badges, this.id)
-			);
 		});
+		this.badgesChanged();
 	}
 }
 
@@ -503,13 +549,35 @@ class SkevuSession {
 export class SkevuEditorProvider implements vscode.CustomTextEditorProvider {
 
 	private readonly sessions = new Map<number, SkevuSession>();
+	private readonly lenses = new TraceCodeLensProvider(() => this.sessions.values());
+
+	/**
+	 * Linked selection (setting skevu.linkTraces): what the user selects in one viewer is selected in the others, at the same place in the source. The messages to the others
+	 * never come back: a viewer reports a selection to the extension unless the selection was made by 'highlight_node' (skevu.js; InfoView), and a clear unless it was made
+	 * by 'clear_node'; a trace that has the place selected already is left alone; and the extension does not relay while it is relaying.
+	 */
+	private relaying = false;
+	private readonly linking = {
+		selected: (from: SkevuSession, file: string, line: number, ordinal: number) => this.relay(from, session => session.linkedSelect(file, line, ordinal)),
+		cleared: (from: SkevuSession) => this.relay(from, session => session.linkedClear()),
+	};
+
+	private relay(from: SkevuSession, send: (session: SkevuSession) => void) {
+		if (this.relaying || !vscode.workspace.getConfiguration('skevu').get<boolean>('linkTraces', true)) return;
+		this.relaying = true;
+		try {
+			for (const session of this.sessions.values()) if (session !== from) send(session);
+		} finally {
+			this.relaying = false;
+		}
+	}
 	/** The provider of this window (the hover of a skeleton asks it for what the open traces say about an instance). */
 	public static current?: SkevuEditorProvider;
 
 	/** The calls of the instance with this name, in each open trace that has the file as its source. */
-	public callsOfInstance(fileName: string, name: string): { sessionId: number; calls: CallData[] }[] {
+	public callsOfInstance(fileName: string, name: string): { sessionId: number; trace: string; calls: CallData[] }[] {
 		return [...this.sessions.values()]
-			.map(session => ({ sessionId: session.id, calls: session.callsOfInstance(fileName, name) }))
+			.map(session => ({ sessionId: session.id, trace: basename(session.traceFileName), calls: session.callsOfInstance(fileName, name) }))
 			.filter(found => found.calls.length > 0);
 	}
 	private nextId = 1;
@@ -520,9 +588,12 @@ export class SkevuEditorProvider implements vscode.CustomTextEditorProvider {
 		SkevuEditorProvider.current = provider;
 		return [
 			vscode.window.registerCustomEditorProvider(SkevuEditorProvider.viewType, provider),
-			// a badge in a source file has the session that made it: a command is registered once, not for each editor
-			vscode.commands.registerCommand('skevu.highlightNode', (fileName: string, line: number, nodeIDs: string[], sessionId: number) =>
-				provider.sessions.get(sessionId)?.highlightNode(fileName, line, nodeIDs)),
+			// one lens provider for the window, for the badges of all the open traces
+			vscode.languages.registerCodeLensProvider({ scheme: 'file' }, provider.lenses),
+			// the command is registered once, not for each editor; a click on a lens or a hover link signals each trace that has badges at the line
+			vscode.commands.registerCommand('skevu.highlightNodes', (fileName: string, line: number, targets: { sessionId: number; nodeIDs: string[] }[]) => {
+				for (const target of targets) provider.sessions.get(target.sessionId)?.highlightNode(fileName, line, target.nodeIDs);
+			}),
 		];
 	}
 
@@ -536,9 +607,9 @@ export class SkevuEditorProvider implements vscode.CustomTextEditorProvider {
 		_token: vscode.CancellationToken
 	): Promise<void> {
 		const id = this.nextId++;
-		const session = new SkevuSession(this.context, id);
+		const session = new SkevuSession(this.context, id, () => this.lenses.refresh(), this.linking);
 		this.sessions.set(id, session);
-		webviewPanel.onDidDispose(() => this.sessions.delete(id));
+		webviewPanel.onDidDispose(() => { this.sessions.delete(id); this.lenses.refresh(); });
 		await session.open(document, webviewPanel);
 	}
 }
