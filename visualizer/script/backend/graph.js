@@ -824,7 +824,8 @@ export class DirectedGraph {
         for (const node of this._nodes) {
             const hidden = !visibleIds.has(node.id);
             const t = node.toTimeline();
-            if (t !== null) { if (hidden) t.hidden = true; tl.push({ data: t }); }
+            // repeat: what the iterations of an operation share
+            if (t !== null) { t.repeat = node.keypath; if (hidden) t.hidden = true; tl.push({ data: t }); }
             const b = node.toSourceBadge();
             if (b !== null) { if (hidden) b.hidden = true; sb.push({ data: b }); }
         }

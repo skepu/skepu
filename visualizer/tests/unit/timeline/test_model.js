@@ -4,6 +4,7 @@ import { buildTimeline, forEachItemIn, itemOfNode, tooltip, stackRows, fitRowHei
 import { makeView, drawPlot, drawAxis, drawLabels, scaleToFit, labelColor } from '../../../script/timeline/draw.js';
 import { formatTick, niceStep, ticks, formatDuration } from '../../../script/timeline/axis.js';
 import { palette, METRICS } from '../../../script/timeline/style.js';
+import { overlapDepth, assignLanes } from '../../../script/timeline/lanes.js';
 import { releaseVelocity, decayVelocity, isMoving, FLING } from '../../../script/timeline/fling.js';
 import { scaleToFraction, fractionToScale, formatScale } from '../../../script/timeline/zoombar.js';
 
@@ -104,11 +105,28 @@ describe('the height of the rows', () => {
 
     it('fill the room that the rows have, but not less than the normal height or more than the largest', () => {
         const m = buildTimeline(nodes);
-        const fixed = 2 * METRICS.headerH;
+        const fixed = 2 * METRICS.headerH, heights = px => { stackRows(m, fitRowHeight(m, px)); return m.rows.filter(r => r.kind !== 'rank').map(r => r.h); };
         expect(fitRowHeight(m, fixed + 4 * 40)).toBe(40);
         expect(fitRowHeight(m, fixed + 4 * 41 + 3)).toBe(41);
-        expect(fitRowHeight(m, 10)).toBe(METRICS.rowH);
-        expect(fitRowHeight(m, 5000)).toBe(METRICS.maxRowH);
+        expect(heights(10)).toEqual([METRICS.rowH, METRICS.rowH, METRICS.rowH, METRICS.rowH]);
+        expect(heights(5000)).toEqual([METRICS.maxRegionsH, METRICS.maxRowH, METRICS.maxRowH, METRICS.maxRowH]);
+        // the regions take height first: their row grows with the number of lanes that they need
+        const nested = buildTimeline([0, 1, 2, 3].map(d => ({ data: { id: 'r' + d, type: 'region', label: 'r', region_start: d, region_end: 20 - d, region_depth: d } }))
+            .concat(call('a', 0, 10)));
+        stackRows(nested, fitRowHeight(nested, 115));
+        expect(nested.rows[0].h).toBe(4 * nested.rows[1].h);
+    });
+
+    it('grow with what they have to show: a row of overlapping calls and the memory plot faster than a row of one lane', () => {
+        const overlap = [call('a', 0, 10), call('b', 1, 9), call('c', 2, 8), { data: { id: 't', type: 'transfer', label: 't', start: 1, end: 2 } }];
+        const m = buildTimeline(overlap, { view: 'both' });
+        stackRows(m, fitRowHeight(m, 400));
+        const [calls, transfers, memory] = m.rows.map(r => r.h);
+        expect(calls).toBe(3 * transfers);
+        expect(memory).toBe(3 * transfers);
+        expect(400 - m.rowsHeight).toBeLessThan(10);
+        stackRows(m, fitRowHeight(m, 5000));
+        expect(m.rows.map(r => r.h)).toEqual([3 * METRICS.maxSubRowH, METRICS.maxRowH, METRICS.maxMemoryH]);
     });
 });
 
@@ -289,5 +307,89 @@ describe('the momentum of a drag', () => {
         expect(decayVelocity({ x: 1, y: 0 }, FLING.tauMs).x).toBeCloseTo(Math.exp(-1));
         expect(isMoving({ x: 0.5, y: 0 })).toBe(true);
         expect(isMoving({ x: 0.01, y: 0.01 })).toBe(false);
+    });
+});
+
+describe('sub-rows for overlapping bars', () => {
+    const bar = (t0, t1, group) => ({ t0, t1, group });
+    const key = b => b.group;
+    const overlaps = (bars, lanes) => bars.filter((a, i) => bars.some((b, j) => j < i && lanes[i] === lanes[j] && b.t1 > a.t0)).length;
+
+    it('counts the most bars at one time, and none for bars that touch', () => {
+        expect(overlapDepth([])).toBe(1);
+        expect(overlapDepth([bar(0, 5), bar(5, 9)])).toBe(1);
+        expect(overlapDepth([bar(0, 9), bar(1, 3), bar(2, 4), bar(5, 7)])).toBe(3);
+        expect(overlapDepth([bar(2, 2), bar(2, 5)])).toBe(1);
+    });
+
+    it('overlaps nothing with as many lanes as the depth, and keeps a group on its lane', () => {
+        // three operations that repeat, each overlapping the next
+        const bars = [0, 1, 2, 3].flatMap(i => [bar(10 * i, 10 * i + 5, 'a'), bar(10 * i + 3, 10 * i + 8, 'b'), bar(10 * i + 7, 10 * i + 9, 'c')]);
+        const lanes = assignLanes(bars, overlapDepth(bars), key);
+        expect(overlaps(bars, lanes)).toBe(0);
+        for (const g of ['a', 'b', 'c']) expect(new Set(lanes.filter((_, i) => bars[i].group === g)).size).toBe(1);
+    });
+
+    it('moves a bar off the lane of its group rather than overlap', () => {
+        const bars = [bar(0, 2, 'a'), bar(3, 9, 'b'), bar(4, 6, 'a')];
+        const lanes = assignLanes(bars, 2, key);
+        expect(overlaps(bars, lanes)).toBe(0);
+    });
+
+    it('with too few lanes puts a bar where one is free first', () => {
+        const bars = [bar(0, 10, 'a'), bar(1, 4, 'b'), bar(2, 8, 'c')];
+        expect(assignLanes(bars, 2, key)).toEqual([0, 1, 1]);
+    });
+
+    const overlapping = () => buildTimeline([call('a', 0, 10, { repeat: 'x' }), call('b', 5, 15, { repeat: 'y' }), call('c', 12, 20, { repeat: 'x' })]);
+    const rowH = lanes => 2 * METRICS.barPad + lanes * METRICS.subRowH;
+
+    // the unit of stackRows with which a row that needs `needs` lanes is high enough for `lanes`, and not for more
+    const unit = (lanes, needs) => Math.ceil(rowH(lanes) / needs);
+
+    it('are only in a row that is high enough, and no more than it needs', () => {
+        const m = overlapping();
+        stackRows(m, 0);
+        expect(m.rows[0].lanes ?? 1).toBe(1);
+        stackRows(m, 100);
+        expect(m.rows[0].lanes).toBe(2);
+        expect(m.items.map(i => i.lane)).toEqual([0, 1, 0]);
+        stackRows(m, 0);
+        expect(m.rows[0].lanes).toBe(1);
+    });
+
+    const region = (id, depth, start, end) => ({ data: { id, type: 'region', label: id, region_start: start, region_end: end, region_depth: depth } });
+
+    it('of the regions are nesting depths', () => {
+        const m = buildTimeline([region('all', 0, 0, 30), region('step', 2, 1, 9), region('part', 3, 2, 5), region('step 2', 2, 10, 19)]);
+        const lanes = () => Object.fromEntries(m.items.map(i => [i.id, i.lane]));
+        stackRows(m, 100);
+        expect(m.rows[0].lanes).toBe(3);
+        expect(lanes()).toEqual({ all: 0, step: 1, part: 2, 'step 2': 1 });
+        stackRows(m, unit(2, 3));
+        expect(lanes()).toEqual({ all: 0, step: 1, part: 1, 'step 2': 1 });
+    });
+
+    it('of the regions are several for a depth whose regions overlap, in order of depth', () => {
+        const m = buildTimeline([region('all', 0, 0, 30), region('a', 1, 1, 12), region('b', 1, 10, 22), region('part', 2, 2, 5)]);
+        const lanes = () => Object.fromEntries(m.items.map(i => [i.id, i.lane]));
+        stackRows(m, 100);
+        expect(m.rows[0].lanes).toBe(4);
+        expect(lanes()).toEqual({ all: 0, a: 1, b: 2, part: 3 });
+        stackRows(m, unit(3, 4));   // a lane for each depth only
+        expect(lanes()).toEqual({ all: 0, a: 1, b: 1, part: 2 });
+    });
+
+    it('draw the bars one above the other, and none over another', () => {
+        const m = overlapping(), view = makeView(m, 800), win = { x0: 0, x1: 800 };
+        const boxes = () => [...drawPlot(m, view, win, palette(false), null).matchAll(/<rect [^>]*data-i="(\d)"[^>]* y="([\d.]+)"[^>]* height="([\d.]+)"/g)]
+            .map(([, i, y, h]) => [+i, +y, +h]);
+        stackRows(m, 0);
+        expect(new Set(boxes().map(b => b[1])).size).toBe(1);
+        stackRows(m, unit(2, 2));
+        const [a, b, c] = boxes().sort((p, q) => p[0] - q[0]);
+        expect(a[1] + a[2]).toBeLessThanOrEqual(b[1]);
+        expect(c[1]).toBe(a[1]);
+        expect(b[1] + b[2]).toBeLessThanOrEqual(rowH(2) - METRICS.barPad);
     });
 });

@@ -29,6 +29,9 @@ jobs:
         with:
           version: 1.10.18
 
+      - name: Build the guide that SkeVU shows (the simple edition, in visualizer/guide)
+        run: make -C visualizer guide
+
       - name: Build the user guide
         run: make -C user-guide html
 

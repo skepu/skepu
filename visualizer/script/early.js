@@ -8,11 +8,16 @@
   // removes the class if no trace comes.
   try {
     if (typeof acquireVsCodeApi === 'function' || /[#&]example=/.test(location.hash) || /[?&]example=/.test(location.search)
-        || sessionStorage.getItem('skevu-upload-kept') === '1')
+        || sessionStorage.getItem('skevu-upload-kept') === '1') {
       document.documentElement.classList.add('no-splash');
+      // the beta page has no splash: the graph is under a curtain, and the legend, timeline and source browser wait off-screen, until they are drawn (ui.js)
+      if (document.documentElement.dataset && document.documentElement.dataset.profile === 'beta')
+        ['curtain-held', 'hold-timeline', 'hold-source'].forEach(function(c) { document.documentElement.classList.add(c); });
+    }
   } catch (e) { /* no storage: the splash */ }
   try {
-    var s = JSON.parse(localStorage.getItem('skepu-visualizer-settings-v1'));
+    var profile = document.documentElement.dataset.profile;   // as appearance.js: PROFILE_SUFFIX
+    var s = JSON.parse(localStorage.getItem('skepu-visualizer-settings-v1' + (profile ? '-' + profile : '')));
     if (s && s.layout && s.layout['dark-mode']) document.documentElement.classList.add('dark-mode');
   } catch (e) { /* nothing remembered, or not readable: the light page */ }
 })();

@@ -314,7 +314,14 @@ export class SourceCodeView {
     var link = this._hljsThemeLinkEl;
     if (link) {
       var base = link.href.replace(/\/[^/]+\.css(\?.*)?$/, '/');
-      link.href = base + theme + '.css';
+      if (link.href !== base + theme + '.css') {
+        // a new stylesheet is not applied until it has loaded
+        this._themePending = true;
+        var done = function() { this._themePending = false; }.bind(this);
+        link.addEventListener('load', done, { once: true });
+        link.addEventListener('error', done, { once: true });
+        link.href = base + theme + '.css';
+      }
     }
     this._themeTargetEl.classList.toggle('hljs-theme-dark', isDarkTheme(theme));
   }
@@ -668,7 +675,10 @@ export class SourceCodeView {
     if (typeof document === 'undefined') return view;
     var info = document.getElementById('info_window'), column = document.getElementById('right_pane');
     if (!info || !column || !column.contains(pane)) return view;
-    var height = flexBasisPx(info.style.flex, parseFloat(getComputedStyle(info).fontSize));
+    // the info panel of index-beta.html covers the code only fused to the bottom of the column, with the height that it has set
+    var fused = info.dataset.dock === 'pane';
+    if (!fused && !column.contains(info)) return view;
+    var height = fused ? parseFloat(info.style.height) || null : flexBasisPx(info.style.flex, parseFloat(getComputedStyle(info).fontSize));
     if (height != null) view.bottom = Math.min(view.bottom, column.getBoundingClientRect().bottom - height);
     return view;
   }
@@ -868,6 +878,19 @@ export class SourceCodeView {
 
     if (this._panesPending) { this._placing = true; setTimeout(place, SourceCodeView.BADGE_PLACEMENT_DELAY_MS); }
     else place();
+  }
+
+  /**
+   * Calls `callback` when the shown pane has its code highlighted, its line numbers in (the plugin builds them a tick after highlighting) and the
+   * theme's stylesheet loaded; after HIGHLIGHT_WAIT_MS at the latest.
+   */
+  whenHighlighted(callback) {
+    var self = this, deadline = Date.now() + SourceCodeView.HIGHLIGHT_WAIT_MS;
+    (function check() {
+      var pane = self._tabPanesEl && self._tabPanesEl.querySelector('.cpp-tab-pane.active');
+      var pending = self._themePending || (pane && (pane.classList.contains('hljs-loading') || !pane.querySelector('code table')));
+      if (pending && Date.now() < deadline) setTimeout(check, 30); else callback();
+    })();
   }
 
   /** Calls `callback` when the badges are in the source panes: at once, or after the placement that waits for the line numbers of new panes. */
@@ -1258,4 +1281,5 @@ export class SourceCodeView {
 // canonical values from state.js.  The defaults match those values so the view
 // is functional even when used standalone.
 SourceCodeView.BADGE_PLACEMENT_DELAY_MS = 200;  // ms before badge DOM insertion
+SourceCodeView.HIGHLIGHT_WAIT_MS = 1500;  // the longest whenHighlighted waits
 SourceCodeView._arrowCounter            = 0;    // unique marker-id counter

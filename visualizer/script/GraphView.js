@@ -45,6 +45,7 @@ import { badgeNodesToShow } from './badges.js';
 import { toSettings } from './settings_model.js';
 import { isHierarchyMode, isDagless } from './treemap_model.js';
 import { showContextMenu, hideContextMenu } from './context_menu.js';
+import { nodeGuideItems, showNodeGuideMenu } from './guide_links.js';
 import { definitionPlace } from './badges.js';
 import { LAYOUT_NODE_SEP, LAYOUT_RANK_SEP } from './layout_options.js';
 import { startLayout } from './layout.js';
@@ -124,9 +125,10 @@ export class GraphView {
     this._fit = new FitKeeper(this._cyEl, LAYOUT_FIT_PAD);
 
     this._overlayEl = document.createElement('div');
+    this._overlayEl.className = 'gv-overlay';   // its opaque background is in the style sheets
     this._overlayEl.style.cssText =
       'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;' +
-      'z-index:10;background:inherit;opacity:0;';
+      'z-index:10;opacity:0;';
 
     container.appendChild(this._cyEl);
     container.appendChild(this._overlayEl);
@@ -469,7 +471,7 @@ export class GraphView {
    * @param {number} mySeq     sequence guard
    */
   _renderFromData(rawData, minmax, mySeq) {
-    if (mySeq !== this._renderSeq) { this._hideOverlay(); return; }
+    if (mySeq !== this._renderSeq) return;   // a newer render has the overlay
 
     var nodes = rawData.nodes;
     var edges = rawData.edges;
@@ -532,8 +534,15 @@ export class GraphView {
 
     // Yield one animation frame so the overlay is painted before the
     // synchronous Cytoscape init blocks the thread.
-    requestAnimationFrame(function() {
-      if (mySeq !== self._renderSeq) { self._hideOverlay(); return; }
+    var gated = false;
+    requestAnimationFrame(function start() {
+      if (mySeq !== self._renderSeq) return;
+      // The timeline that slides in at the first load (index-beta.html) is given frames to start before this blocks the thread: its animation then runs on.
+      if (!gated && typeof document !== 'undefined' && /\benter-timeline\b/.test(document.documentElement.className)) {
+        gated = true;
+        requestAnimationFrame(function() { requestAnimationFrame(start); });
+        return;
+      }
 
       // Destroy the previous instance to release memory and event listeners.
       if (self._cy) self._cy.destroy();
@@ -686,7 +695,7 @@ export class GraphView {
       self._provider._emit('clear', { background: false });
       selectNode(ele, reveal);
     }
-    // A region has the collapse and expand items of Actions > Selected Node (not the root of the program tree); a call has Show call, Show instance and
+    // A region has the collapse and expand items of the menu's Selected Node (not the root of the program tree); a call has Show call, Show instance and
     // Show user function. Menus open on press, as on macOS. The browser's menu is suppressed over the graph.
     cy.container().addEventListener('contextmenu', function(event) { event.preventDefault(); });
     cy.on('cxttapstart', 'node[type="region"], node[type="tree-region"]', function(event) {
@@ -695,7 +704,7 @@ export class GraphView {
       var items = [['Collapse Recursive', true, true], ['Expand Recursive', false, true], ['Collapse Once', true, false], ['Expand Once', false, false]];
       if (mouse) showContextMenu(mouse.clientX, mouse.clientY, items.map(function(item) {
         return { label: item[0], onClick: function() { window.setRegionsOf(data, item[1], item[2]); } };
-      }));
+      }).concat(nodeGuideItems(data)));
     });
     cy.on('cxttapstart', 'node[type="skeleton_call"]', function(event) {
       var ele = event.target, mouse = event.originalEvent;
@@ -705,11 +714,16 @@ export class GraphView {
         { label: 'Show call',          onClick: reveal(undefined) },
         { label: 'Show instance',      onClick: reveal('instance') },
         { label: 'Show user function', onClick: reveal('function') },
-      ]);
+      ].concat(nodeGuideItems(ele.data())));
       self._provider.fetchNodeData(ele.data('id')).then(function(data) {
         buttons[1].disabled = !definitionPlace(data.definitions, 'instance');
         buttons[2].disabled = !definitionPlace(data.definitions, 'function');
       }).catch(function() {});
+    });
+    // the other nodes have their links to the user guide, where the page shows it
+    cy.on('cxttapstart', 'node', function(event) {
+      var ele = event.target, mouse = event.originalEvent;
+      if (!['region', 'tree-region', 'skeleton_call'].includes(ele.data('type')) && !ele.hasClass('layout-phantom') && mouse) showNodeGuideMenu(mouse, ele.data());
     });
     cy.on('cxttapstart', function(event) { hideTooltip(); if (event.target === cy) hideContextMenu(); });
 

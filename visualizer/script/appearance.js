@@ -4,7 +4,11 @@
 import { COLOR_SPECTRUMS } from './TraceDataProvider.js';
 import { showContextMenu } from './context_menu.js';
 
-export const SETTINGS_KEY = 'skepu-visualizer-settings-v1';
+/** `-beta` for a page with `data-profile="beta"` (index-beta.html): its stored settings and tour state are its own, not the page's. */
+export const PROFILE_SUFFIX = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.profile)
+  ? '-' + document.documentElement.dataset.profile : '';
+
+export const SETTINGS_KEY = 'skepu-visualizer-settings-v1' + PROFILE_SUFFIX;
 
 // ── The themes of the code ───────────────────────────────────────────────────
 

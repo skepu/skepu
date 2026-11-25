@@ -70,6 +70,7 @@ import { toSettings } from './settings_model.js';
 import { isDagless } from './treemap_model.js';
 import { PATTERN_ORDER, OTHER_CATEGORIES, CATEGORY_ORDER, basePattern, callCategory } from './categories.js';
 import { aggregateValue } from './aggregate.js';
+import { placeItems } from './build_state.js';
 
 /** What dataValue() returns for a mode that has no value. */
 export const UNKNOWN_MODE = Symbol('unknown mode');
@@ -235,14 +236,14 @@ export class TraceDataProvider {
     this._lastNodeCount     = 0;
 
     // Event listener registry.
-    this._listeners = { fetchstart: [], data: [], renderend: [], rendersettled: [], select: [], clear: [], error: [] };
+    this._listeners = { fetchstart: [], data: [], renderend: [], rendersettled: [], select: [], clear: [], error: [], simframe: [], simend: [] };
   }
 
   // ── Event emitter ────────────────────────────────────────────────────────────
 
   /**
    * Register a listener for an event.
-   * @param {'fetchstart'|'data'|'renderend'|'rendersettled'|'select'|'clear'|'error'} event   other events are ignored
+   * @param {'fetchstart'|'data'|'renderend'|'rendersettled'|'select'|'clear'|'simframe'|'simend'|'error'} event   other events are ignored
    * @param {Function} handler
    * @returns {TraceDataProvider}  this (chainable)
    */
@@ -373,6 +374,7 @@ export class TraceDataProvider {
       self._lastMinmax        = minmax;
       self._lastGraphNodes    = rawData.nodes;
       self._lastTimelineNodes = rawData.timeline_nodes || [];
+      placeItems(self._lastTimelineNodes, rawData.badge_nodes || []);
       self._categories        = rawData.categories || null;
       self._lastMemory        = rawData.memory || null;
       self._lastNodeCount     = rawData.nodes.length;

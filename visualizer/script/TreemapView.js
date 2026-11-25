@@ -1,19 +1,24 @@
 // TreemapView.js — Treemap and Circle Packing (d3, experimental) of the timeline items, nested by region and sized by time or by Nodes > Size. It replaces the graph while
 // `graph-mode` is one of HIERARCHY_MODES (treemap_model.js).
 'use strict';
-import { buildTimeTree, isHierarchyMode, pathTo, diveTarget, secondaryText, SECONDARY_LABELS, viewToShow, groupOf, shownIds, timeSpanOf } from './treemap_model.js';
+import { buildTimeTree, isHierarchyMode, pathTo, diveTarget, regionTarget, secondaryText, SECONDARY_LABELS, viewToShow, groupOf, shownIds, timeSpanOf } from './treemap_model.js';
 import { UNKNOWN_MODE, callCategory } from './TraceDataProvider.js';
 import { totalTime } from './aggregate.js';
+import { reachedAt, orderOf } from './build_state.js';
+import { indexDependences, dependenceArc } from './pack_edges.js';
+import { showNodeGuideMenu } from './guide_links.js';
 import { regionColor } from './graph_style.js';
 import { attachTooltip, nodeTooltipText } from './tooltip.js';
 import { formatDuration } from './format.js';
 import { parseColor, contrast } from './source_highlight.js';
-import { wheelAction, wheelPan, wheelZoomFactor, ANIM_ZOOM_MS } from './panzoom.js';
+import { wheelAction, wheelPan, wheelZoomFactor, ANIM_ZOOM_MS, freeRect, FLOATING_IDS, FIT_SETTLE_MS } from './panzoom.js';
 
 // the gap between circles: PACK_GAP_SHARE of the median radius around it, within PACK_GAP_PX px at zoom 1
 const PACK_GAP_SHARE = 0.12, PACK_GAP_PX = [0.25, 3];
 const OUTLINE_FADE_MS = 150, OUTLINE_REST_MS = 120;   // the outlines of the regions around a hovered node
 const PULSE_MS = 520;
+// the pointer's mark on a node: false, a border, as a region has; true, an enlarged copy over its neighbours (_lift), which hides them and the arcs
+const LIFT_HOVERED = false;
 const LABEL_PX = 11, LABEL_MIN_PX = 7, MIN_CHARS = 4, ZOOM_RANGE = [0.5, 2000], DRAG_PX = 5;
 const BLACK = { r: 0, g: 0, b: 0 }, WHITE = { r: 255, g: 255, b: 255 };
 /** Black or white text, whichever contrasts more with `css`; `halo` is a weak outline of the other, for text that crosses shapes. */
@@ -48,6 +53,7 @@ export class TreemapView {
     this.legend = null;     // the LegendView: hovering a leaf marks its entry
     this._circles = new Map();   // id -> { x, y, r, region } in the layout of the packing
     this._view = { x: 0, y: 0, k: 1 };   // the pan and zoom of the packing: screen = view.k * layout + (view.x, view.y)
+    this._homed = true;   // the view is the whole packing in the free area, not panned or zoomed since: a render puts it there again
     this._labels = [];
 
     this._path = document.createElement('div');
@@ -56,18 +62,36 @@ export class TreemapView {
     this._plot.className = 'hv-plot';
     container.append(this._path, this._plot);
     new ResizeObserver(() => this.render()).observe(this._plot);
+    // the packing at its home view follows the free area, as the graph does: when a floating view changes size it is laid out in the new area
+    let settling = null;
+    const followArea = () => {
+      clearTimeout(settling);
+      settling = setTimeout(() => {
+        if (this.mode !== 'circle-packing' || !this.active || !this._homed) return;
+        const a = this._area();
+        if ([a.x, a.y, a.w, a.h].map(Math.round).join() !== this._areaKey) this.render();
+      }, FIT_SETTLE_MS);
+    };
+    const floating = new ResizeObserver(followArea);
+    for (const id of FLOATING_IDS) { const view = document.getElementById(id); if (view) floating.observe(view); }
     if (options.standalone) return;   // a subclass that has data of its own: it draws when told to, and follows nothing
 
     const p = this._provider;
-    p.on('data', () => { this._lastTimelineNodes = p.lastTimelineNodes; this.render(); });
+    p.on('data', rawData => { this._lastTimelineNodes = p.lastTimelineNodes; this._deps = indexDependences(rawData?.edges || []); this.render(); });
     p.on('select', ev => {
       if (ev.source === 'treemap') return;
       const id = ev.focusId || ev.nodeId;
       this._mark(id);
-      if (this.mode === 'circle-packing') this.reveal(id);   // a selection from another view: the packing shows it
-      else this.pulse(id);
+      if (this.mode === 'circle-packing') { this.reveal(id); return; }   // a selection from another view: the packing shows it
+      // a region (or an aggregated one, which is several): the treemap is rooted there
+      const region = this._model && regionTarget(this._model.root, ev.allIds && ev.allIds.length > 1 ? ev.allIds : [id]);
+      if (region && region.id !== (this._focus ?? 'root')) this._goto(region.kind === 'root' ? null : region.id);
+      else if (!region) this.pulse(id);
     });
     p.on('clear', () => this._mark(null));
+    // the playback builds the packing (build_state.js)
+    p.on('simframe', ev => { this._reached = reachedAt(ev.entries, ev.index); this._applyBuild(); });
+    p.on('simend', () => { this._reached = null; this._applyBuild(); });
   }
 
   /** What an empty view says. */
@@ -84,9 +108,12 @@ export class TreemapView {
     return d => { const v = p.dataValue(mode, d); return typeof v === 'number' && v > 0 ? v : 0; };
   }
 
+  /** The setting that says what the items are grouped by. */
+  _groupSetting() { return 'group-by'; }
+
   _buildModel(timelineNodes) {
     const settings = this._provider.settings;
-    return buildTimeTree(timelineNodes, { measure: this._measure(), untraced: settings.get('untraced-time'), group: groupOf(settings.get('group-by')) });
+    return buildTimeTree(timelineNodes, { measure: this._measure(), untraced: settings.get('untraced-time'), group: groupOf(settings.get(this._groupSetting())) });
   }
 
   /** The ids of the nodes that the view shows with the current settings: the source panes have badges for these. */
@@ -114,6 +141,8 @@ export class TreemapView {
     }
     const treemap = this.mode === 'treemap', path = pathTo(this._model.root, this._focus ?? 'root') ?? [this._model.root];
     if (!pathTo(this._model.root, this._focus ?? 'root')) this._focus = null;
+    this._frames = null;   // the layers of the last drawing
+    this._pointed = null;
     this._shown = treemap ? path : [];
     this._drawPath(this._shown);
     const w = c.clientWidth, h = c.clientHeight;
@@ -129,12 +158,60 @@ export class TreemapView {
     svg.addEventListener('click', e => { if (e.target === svg && !this._dragged) this._clear(); });
     const g = el('g', {}, svg);
     this._labels = [];
-    if (treemap) this._treemap(g, path[path.length - 1], w, h); else this._pack(svg, g, this._model, w, h);
+    if (treemap) this._treemap(g, path[path.length - 1], w, h);
+    else {
+      const area = this._area();
+      this._areaKey = [area.x, area.y, area.w, area.h].map(Math.round).join();
+      if (this._homed) Object.assign(this._view, { x: area.x, y: area.y, k: 1 });
+      this._pack(svg, g, this._model, area.w, area.h);
+    }
     this._frames = {};   // above all nodes and labels, lowest first: SVG has no z-order, and a border under a neighbour is cut
     const frames = el('g', { class: 'hv-frames' }, g);
-    for (const kind of ['match', 'sel', 'hov']) this._frames[kind] = el('g', { class: 'hv-frames-' + kind }, frames);
+    // the arcs cross the borders; a lifted node lies over the arcs
+    const layers = LIFT_HOVERED ? ['deps', 'match', 'sel', 'hov'] : ['match', 'sel', 'hov', 'deps'];
+    for (const kind of layers) this._frames[kind] = el('g', { class: 'hv-frames-' + kind }, frames);
+    for (const { data, labels } of this._shapes) if (data.hidden) for (const label of labels) label.classList.add('hv-hidden');
     this._mark(this._selected);
     this.markMatching(this._legendMark);
+    this._applyBuild();
+  }
+
+  /** Hides the circles that the playback has not reached: a node's, and a region's until a node inside it is there. The program and the groups stay. */
+  _applyBuild() {
+    if (this.mode !== 'circle-packing' || !this._parts) return;
+    const reached = this._reached;
+    const there = n => n.data.kind === 'item' && reached.node(n.data.id, orderOf(n.data.data));
+    for (const { node, els } of this._parts) {
+      const hidden = !!reached && !(node.data.kind === 'item' ? there(node) : node.descendants().some(there));
+      for (const e of els) e.classList.toggle('hv-unbuilt', hidden);
+    }
+    this._drawDeps();
+  }
+
+  /** The pointer on the node `id`, or off it (null): its dependences go after a short rest, as the pointer's other marks do. */
+  _pointAt(id) {
+    clearTimeout(this._pointTimer);
+    const point = () => { this._pointed = id; this._drawDeps(); };
+    if (id == null) this._pointTimer = setTimeout(point, OUTLINE_REST_MS); else point();
+  }
+
+  /** Circle Packing: the dependences into and out of the node under the pointer, else the selected one, to the circles that are shown. */
+  _drawDeps() {
+    const group = this._frames?.deps;
+    if (!group) return;
+    group.textContent = '';
+    if (this.mode !== 'circle-packing') return;
+    const id = this._pointed ?? this._selected;
+    const shown = node => { const c = this._circles.get(node); return c && !c.el.classList.contains('hv-unbuilt') ? c : null; };
+    if (id == null || !shown(id)) return;
+    for (const { source, target } of this._deps?.get(id) || []) {
+      const from = shown(source), to = shown(target), arc = from && to && dependenceArc(from, to, this._view.k);
+      if (!arc) continue;
+      const way = target === id ? 'hv-dep-in' : 'hv-dep-out';
+      el('path', { d: arc.line, class: 'hv-dep-halo', 'vector-effect': 'non-scaling-stroke' }, group);
+      el('path', { d: arc.line, class: 'hv-dep ' + way, 'vector-effect': 'non-scaling-stroke' }, group);
+      el('path', { d: arc.head, class: 'hv-dep-head ' + way }, group);
+    }
   }
 
   /**
@@ -314,6 +391,8 @@ export class TreemapView {
   _leaf(shape, node) {
     shape.setAttribute('data-id', node.id);
     shape.setAttribute('class', node.kind === 'other' ? 'hv-other' : 'hv-item');
+    // inside a region that is collapsed in the graph: faded, as in the timeline
+    if (node.hidden || node.data?.hidden) shape.classList.add('hv-hidden');
     if (node.kind === 'item') {
       shape.style.fill = this._color(node.data);
       shape.addEventListener('click', e => { e.stopPropagation(); if (!this._dragged) this._select(node.id); });
@@ -321,12 +400,13 @@ export class TreemapView {
       this._shapes.push(record);
       this._record.set(node.id, record);
       // the legend entry that this leaf is coloured by (1:1) while the pointer is on it
-      shape.addEventListener('mouseenter', () => { this._border('hov', [shape]); if (this.legend) this.legend.highlightKey(this.legend.swatchKeyOf(node.data)); });
-      shape.addEventListener('mouseleave', () => { this._border('hov', []); if (this.legend) this.legend.clearHighlight(); });
+      shape.addEventListener('mouseenter', () => { this._border('hov', [shape]); this._pointAt(node.id); if (this.legend) this.legend.highlightKey(this.legend.swatchKeyOf(node.data)); });
+      shape.addEventListener('mouseleave', () => { this._border('hov', []); this._pointAt(null); if (this.legend) this.legend.clearHighlight(); });
     }
     // untraced time is background
     else shape.addEventListener('click', e => { e.stopPropagation(); if (!this._dragged) this._clear(); });
     attachTooltip(shape, () => this._tip(node));
+    if (node.kind === 'item') shape.addEventListener('contextmenu', e => showNodeGuideMenu(e, node.data));
   }
 
   /** The tooltip: the graph's for a node, then, if the area is not time, what it measures. */
@@ -345,7 +425,8 @@ export class TreemapView {
       const x = n.x0, y = n.y0, rw = n.x1 - n.x0, rh = n.y1 - n.y0;
       const r = el('rect', { x, y, width: rw, height: rh }, g);
       this._leaf(r, n.data);
-      const around = n.ancestors().slice(1);
+      // one that fills the plot, as the root does, holds every node: no outline
+      const around = n.ancestors().slice(1).filter(a => a.x1 - a.x0 < w || a.y1 - a.y0 < h);
       r.addEventListener('mouseenter', () => this._hover(n.data, around));
       r.addEventListener('mouseleave', () => this._hover(null));
       if (n.data.kind === 'item') this._text(g, n.data, x, y, rw, rh, this._color(n.data.data), this._rows(n.data));
@@ -364,10 +445,14 @@ export class TreemapView {
     d3.pack().size([w, h]).padding(gap)(h0);
     this._circles = new Map();
     this._g = g;
+    this._parts = [];   // { node (of the layout), els }: what a playback that builds the packing shows and hides
+    const parts = new Map();
     for (const n of h0.descendants()) {
       if (n.data.kind === 'region' || n.data.kind === 'item')   // a group is not a node: it is not shown by a selection
         this._circles.set(n.data.id, { x: n.x, y: n.y, r: n.r, region: n.data.kind === 'region', parent: n.parent ? { x: n.parent.x, y: n.parent.y, r: n.parent.r } : null });
       const circle = el('circle', { cx: n.x, cy: n.y, r: n.r, 'vector-effect': 'non-scaling-stroke' }, g);
+      const drawn = this._circles.get(n.data.id);
+      if (drawn) drawn.el = circle;
       if (n.data.kind === 'region' || n.data.kind === 'group' || n.data.kind === 'root') {   // also one without calls left
         circle.setAttribute('class', 'hv-region' + (n.data.over ? ' hv-over' : ''));
         attachTooltip(circle, () => n.data.kind === 'root' ? 'program' : this._tip(n.data));
@@ -377,9 +462,11 @@ export class TreemapView {
           circle.setAttribute('data-id', n.data.id);
           circle.addEventListener('mouseenter', () => this._border('hov', [circle]));
           circle.addEventListener('mouseleave', () => this._border('hov', []));
+          circle.addEventListener('contextmenu', e => showNodeGuideMenu(e, n.data.data));
         }
         circle.addEventListener('click', e => { e.stopPropagation(); if (this._dragged) return; if (n.data.kind === 'region') this._select(n.data.id); else if (n.data.kind === 'root') this._clear(); });
       } else this._leaf(circle, n.data);
+      if (n.data.kind === 'region' || n.data.kind === 'item') { const part = { node: n, els: [circle] }; this._parts.push(part); parts.set(n, part); }
     }
     // labels after the circles so that none is covered; a region's at the top of its circle
     for (const n of h0.descendants()) {
@@ -387,6 +474,7 @@ export class TreemapView {
       const region = n.data.kind !== 'item', t = el('text', { class: region ? 'hv-label hv-region-label' : 'hv-label hv-center', x: n.x, y: n.y }, g);
       t.textContent = n.data.label;
       if (!region) this._record.get(n.data.id)?.labels.push(t);
+      parts.get(n)?.els.push(t);
       const ink = textOn(region ? regionColor(n.data.data ? (n.data.data.region_depth ?? n.depth - 1) : n.depth - 1, document.documentElement.classList.contains('dark-mode')) : this._color(n.data.data));
       t.style.fill = ink.fill;
       if (region) { t.style.stroke = ink.halo; t.style.paintOrder = 'stroke'; }   // a region's label can reach over the circles inside it
@@ -395,6 +483,7 @@ export class TreemapView {
         const t2 = el('text', { class: 'hv-label hv-label2 hv-center', x: n.x, y: n.y }, g);
         t2.textContent = text; t2.style.fill = ink.fill;
         this._record.get(n.data.id)?.labels.push(t2);
+        parts.get(n)?.els.push(t2);
         return { t: t2, text, shown: text, chars: [...text].length };
       });
       this._labels.push({ t, x: n.x, y: n.y, r: n.r, region, text: n.data.label, shown: n.data.label, chars, charW: t.getComputedTextLength() / chars, subs });
@@ -410,6 +499,7 @@ export class TreemapView {
     svg.addEventListener('wheel', e => {
       e.preventDefault();
       this._stopAnimation();
+      this._homed = false;
       const r = svg.getBoundingClientRect();
       if (wheelAction(e) === 'zoom') {
         const k = Math.max(ZOOM_RANGE[0], Math.min(ZOOM_RANGE[1], v.k * wheelZoomFactor(e.deltaY, e.deltaMode, r.height))), px = e.clientX - r.left, py = e.clientY - r.top;
@@ -431,6 +521,7 @@ export class TreemapView {
       if (!drag.moved && Math.hypot(dx, dy) < DRAG_PX) return;
       if (!drag.moved) { drag.moved = true; svg.setPointerCapture(e.pointerId); svg.classList.add('hv-panning'); }
       v.x = drag.vx + dx; v.y = drag.vy + dy;
+      this._homed = false;
       this._applyView(g);
     });
     const end = e => {
@@ -448,6 +539,7 @@ export class TreemapView {
   _applyView(g) {
     this._applyViewNow(g);
     this._syncLift();
+    this._drawDeps();   // the arrowheads keep their size on the screen
   }
 
   _applyViewNow(g) {
@@ -498,7 +590,8 @@ export class TreemapView {
   reveal(id) {
     const circle = this._circles.get(id), plot = this._plot;
     if (!circle || !this._g || !plot.clientWidth) return;
-    const target = viewToShow(circle, { w: plot.clientWidth, h: plot.clientHeight }, this._view, { range: ZOOM_RANGE });
+    const area = this._area();
+    const target = viewToShow(circle, area, this._view, { range: ZOOM_RANGE });
     if (target) this._animateTo(target);
     else this.pulse(id);   // no need to move: "here I am"
   }
@@ -533,6 +626,7 @@ export class TreemapView {
   /** A smooth move to the view `to` (zoom eased in its logarithm), which a wheel or drag ends. */
   _animateTo(to) {
     this._stopAnimation();
+    this._homed = false;
     const from = { ...this._view }, start = performance.now(), g = this._g, v = this._view;
     const step = now => {
       const t = Math.min(1, (now - start) / ANIM_ZOOM_MS), e = 1 - Math.pow(1 - t, 3);
@@ -545,9 +639,15 @@ export class TreemapView {
     this._frame = requestAnimationFrame(step);
   }
 
-  /** The packing's pan and zoom back to the whole. */
+  /** The part of the plot that the floating views of the beta page leave free (what is docked is outside it); the whole plot elsewhere. */
+  _area() {
+    const plot = this._plot, free = freeRect(plot, true);
+    return free ? { x: free.x1, y: free.y1, w: free.x2 - free.x1, h: free.y2 - free.y1 } : { x: 0, y: 0, w: plot.clientWidth, h: plot.clientHeight };
+  }
+
+  /** The packing's pan and zoom back to the whole, in the free area. */
   resetView() {
-    this._view.x = 0; this._view.y = 0; this._view.k = 1;
+    this._homed = true;
     this.render();
   }
 
@@ -595,7 +695,7 @@ export class TreemapView {
   }
 
   /**
-   * The pointer's mark: a lifted node, or a border for a region. It fades in and out, and stays for a short rest after the pointer leaves, so that crossing the gap between
+   * The pointer's mark (LIFT_HOVERED says which for a node). It fades in and out, and stays for a short rest after the pointer leaves, so that crossing the gap between
    * two nodes does not flicker it; the same node keeps it.
    */
   _hoverBorder(group, shapes) {
@@ -613,7 +713,7 @@ export class TreemapView {
     fade(current);
     for (const shape of shapes) {
       let mark;
-      if (shape.classList.contains('hv-item')) mark = this._lift(group, shape);
+      if (LIFT_HOVERED && shape.classList.contains('hv-item')) mark = this._lift(group, shape);
       else {
         mark = shape.cloneNode(false);
         mark.removeAttribute('data-id');
@@ -670,6 +770,7 @@ export class TreemapView {
       s.classList.toggle('hv-selected', s.getAttribute('data-id') === id);
     const selected = id != null && this._plot.querySelector(`[data-id="${id}"]`);
     this._border('sel', selected ? [selected] : []);
+    this._drawDeps();
     if (this._model && this._shown && this._shown.length) this._drawPath(this._shown, this._ghostOf(id));
   }
 }

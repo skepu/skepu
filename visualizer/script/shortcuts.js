@@ -9,6 +9,8 @@ export const EXTRA_SHORTCUTS = [
   { group: 'General', keys: 'X', label: 'Close pop-up', handles: ['x'] },
   { group: 'View', keys: 'G', label: 'Show or hide the timeline', handles: ['g'] },
   { group: 'View', keys: 'H', label: 'Hide or show the menu bar', handles: ['h'] },
+  { group: 'Actions', keys: 'P', label: 'Play or pause', handles: ['p'], page: 'beta' },
+  { group: 'Actions', keys: 'Tab', label: 'Next source tab', handles: ['Tab'], only: 'web', page: 'beta' },
   { group: 'Actions', keys: 'Shift+Tab', label: 'Previous source tab', handles: [], only: 'web' },
   { group: 'Actions', keys: '←, →', label: 'Previous / next simulation step or heat map iteration', handles: ['ArrowLeft', 'ArrowRight'] },
   { group: 'Actions', keys: '+, −', label: 'Treemap: dive into / out of the selected node\'s region', handles: ['+', '-'] },
@@ -40,6 +42,9 @@ function text(el) {
   return clone.textContent.replace(/\s+/g, ' ').trim();
 }
 
+/** The extra shortcuts of a variant of the page ('web' or 'editor') and of its profile; `page`: only that profile's menus have no item for the key. */
+export const extraShortcuts = (variant, profile) => EXTRA_SHORTCUTS.filter(e => (!e.only || e.only === variant) && (!e.page || e.page === profile));
+
 /** The shortcuts of the menus of the page (a menu is a group), and the extra ones. */
 export function collectShortcuts(root, editor) {
   const variant = (editor === undefined ? document.documentElement.classList.contains('editor') : editor) ? 'editor' : 'web';
@@ -53,7 +58,7 @@ export function collectShortcuts(root, editor) {
     if (only && only.dataset.only !== variant) return;
     items.push({ group: text(title), keys: key.textContent.trim(), label: text(button) });
   });
-  return groupShortcuts(items.concat(EXTRA_SHORTCUTS.filter(function(e) { return !e.only || e.only === variant; })));
+  return groupShortcuts(items.concat(extraShortcuts(variant, document.documentElement.dataset.profile)));
 }
 
 // ── The dialog ────────────────────────────────────────────────────────────────

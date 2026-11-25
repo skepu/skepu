@@ -42,6 +42,8 @@ export function buildGraphStyle(self, minmax) {
   var node_labels  = self.settings.get('node-labels');
   var edge_labels  = self.settings.get('edge-labels');
   var transfer_map = { 'host-to-device': '↑', 'device-to-host': '↓' };
+  // a node that stands for several operations says how many
+  var counted = function(ele, label) { return ele.data('iteration_count') > 1 ? label + ' ×' + ele.data('iteration_count') : label; };
 
   function dark()     { return self._darkMode; }
   function hcol()     { return self._highlightColor(); }
@@ -71,7 +73,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="allocation"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-valign':      'center',
         'shape':            'star',
         'border-width':     1,
@@ -92,7 +94,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="deallocation"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-valign':      'center',
         'shape':            'star',
         'border-width':     1,
@@ -103,7 +105,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="snapshot"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-valign':      'center',
         'shape':            'star',
         'border-width':     1,
@@ -114,7 +116,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="external"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-valign':      'center',
         'shape':            'octagon',
         'background-color': function(ele) { return kind(ele) || sc(norm('node-color-call', ele)); },
@@ -127,7 +129,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="transfer"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') + (transfer_map[ele.data('direction')] || '') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label') + (transfer_map[ele.data('direction')] || '')) : ''; },
         'text-valign':      'center',
         'shape':            'diamond',
         'background-color': function(ele) { return kind(ele) || sc(norm('node-color-call', ele)); },
@@ -138,7 +140,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="compile"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-valign':      'center',
         'shape':            'cut-rectangle',
         'background-color': COLORS.compile.fill,
@@ -149,7 +151,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="communication"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-valign':      'center',
         'shape':            'hexagon',
         'background-color': function(ele) { return kind(ele) || sc(norm('node-color-call', ele)); },
@@ -163,7 +165,7 @@ export function buildGraphStyle(self, minmax) {
         'content': function(ele) {
           if (!node_labels) return '';
           return ele.data('iteration_count') > 1
-            ? ele.data('label') + ' ×' + ele.data('iteration_count')
+            ? counted(ele, ele.data('label'))
             : ele.data('label') + (ele.data('version_count') > 1 ? toSubscript(ele.data('version')) : '');
         },
         'text-valign':      'center',
@@ -184,7 +186,7 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="scalar"]',
       style: {
-        'content':       function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':       function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-margin-y': 2,
         'shape':         'triangle',
         'height':        20, 'width': 25,
@@ -195,9 +197,7 @@ export function buildGraphStyle(self, minmax) {
       style: {
         'content': function(ele) {
           if (!node_labels) return '';
-          return ele.data('iteration_count') > 1
-            ? ele.data('label') + ' ×' + ele.data('iteration_count')
-            : ele.data('label');
+          return counted(ele, ele.data('label'));
         },
         'shape':      'ellipse',
         'text-valign': 'center',
@@ -231,9 +231,7 @@ export function buildGraphStyle(self, minmax) {
       style: {
         'content': function(ele) {
           if (!node_labels) return '';
-          return ele.data('iteration_count') > 1
-            ? ele.data('label') + ' ×' + ele.data('iteration_count')
-            : ele.data('label');
+          return counted(ele, ele.data('label'));
         },
         'border-color':     function() { return dark() ? '#170D00' : '#006770'; },
         'border-width':     0,
@@ -246,14 +244,14 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'node[type="fusion"]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'background-color': COLORS.fusion.fill,
       }
     },
     {
       selector: 'node[type="fusion"][collapsed]',
       style: {
-        'content':          function(ele) { return node_labels ? ele.data('label') : ''; },
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
         'text-halign':      'center', 'text-valign': 'center',
         'background-color': COLORS.fusion.fill,
       }
@@ -263,9 +261,7 @@ export function buildGraphStyle(self, minmax) {
       style: {
         'content': function(ele) {
           if (!node_labels) return '';
-          return ele.data('iteration_count') > 1
-            ? ele.data('label') + ' ×' + ele.data('iteration_count')
-            : ele.data('label');
+          return counted(ele, ele.data('label'));
         },
         'shape':            'round-rectangle',
         'text-valign':      'center',

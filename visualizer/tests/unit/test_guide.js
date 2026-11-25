@@ -159,6 +159,13 @@ describe('the sections of the guide', () => {
         expect(guideTarget('toString')).toBe('index.html');
     });
 
+    it('are in modules that the package has, if the extension takes them from the viewer', () => {
+        const source = readFileSync(join(ROOT, 'src/guideLinks.ts'), 'utf8');
+        const shared = [...source.matchAll(/from '\.\.\/(script\/[\w.]+)'/g)].map(m => m[1]);
+        expect(shared).toEqual(['script/guide_sections.js']);
+        for (const file of shared) expect(readFileSync(join(ROOT, '.vscodeignore'), 'utf8')).toContain('\n!' + file + '\n');
+    });
+
     it('have an anchor for each skeleton', () => {
         for (const anchor of SKELETON_ANCHORS) expect(GUIDE_ANCHORS).toContain(anchor);
     });

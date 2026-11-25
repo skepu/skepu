@@ -7,10 +7,12 @@
 //
 // Kinds: 'check' and 'select' are in the menu; 'layout' is other remembered state (panes, sizes, appearance). `editorDefault`: default in an editor.
 // `restore: false` survives restoring the defaults.
+// `floating`: a page whose views float over the graph; one without them shows the timeline in the place of a graph that is off.
 
 const inHierarchy = s => ['treemap', 'circle-packing'].includes(s.get('graph-mode'));
 // Graph-only (node types the Treemap and Circle Packing do not draw, edges, fusion): off in them whatever the preference, locked with this reason
 const noGraph = s => s.get('graph-mode') === 'none';
+const standsIn = s => noGraph(s) && !s.floating;
 const graphOnly = s => inHierarchy(s) ? { value: false, reason: 'Not in the Treemap and Circle Packing' } : noGraph(s) ? { value: false, reason: 'Not without a graph' } : null;
 
 export const SETTING_DEFS = {
@@ -29,16 +31,17 @@ export const SETTING_DEFS = {
   'show_regions':            { kind: 'check', default: false,
     override: s => s.get('graph-mode') === 'program-tree' ? { value: true, reason: 'Always on in Program Tree mode' }
       : inHierarchy(s) ? { value: true, reason: 'Always on in Treemap and Circle Packing mode' }
-      : noGraph(s) ? { value: true, reason: 'Always on without a graph' } : null },
+      : standsIn(s) ? { value: true, reason: 'Always on without a graph' } : null },
   'initialization-events':   { kind: 'check', default: true },   // off: backend start-up events are dropped from the trace for all views
   'group-by':        { kind: 'select', default: 'region' },   // region | pattern | backend | file (treemap_model.js: GROUPINGS)
+  'diagram-group-by': { kind: 'select', default: 'region' },   // the same for the beta page's Time-Spent Diagram (FloatingTreemap.js)
   // the rows under a leaf's name in the Treemap and Circle Packing, in this order (treemap_model.js: SECONDARY_LABELS)
   'label-value':             { kind: 'check', default: true },
   'label-kind':              { kind: 'check', default: false },
   'label-place':             { kind: 'check', default: false },
-  // Treemap: the time no call accounts for; locked in the other modes, with the preference as the value
+  // Time-Spent Diagram: the time no call accounts for; locked while no diagram is drawn (the graph mode, or the beta page's window), with the preference as the value
   'untraced-time':           { kind: 'check', default: true,
-    override: s => s.get('graph-mode') !== 'treemap' ? { value: s.raw('untraced-time'), reason: 'Only in the Treemap' } : null },
+    override: s => s.get('graph-mode') !== 'treemap' && !s.get('treemap-open') ? { value: s.raw('untraced-time'), reason: 'Only in the Time-Spent Diagram' } : null },
   'fusion_analysis':         { kind: 'check', default: false, override: graphOnly },
   'fusion-ignore-regions':   { kind: 'check', default: false },
   'fusion-ignore-snapshots': { kind: 'check', default: false },
@@ -47,9 +50,9 @@ export const SETTING_DEFS = {
   'graph-last':      { kind: 'select', default: 'dependence-dag' },   // the mode that Graph turns on again after None
   'node-color-call': { kind: 'select', default: 'duration-total' },
   'node-size-call':  { kind: 'select', default: 'fixed' },
-  // the parts of the timeline pane; whether the pane is open is gantt-open. Without a graph one part stays on.
+  // the parts of the timeline pane; whether the pane is open is gantt-open. Where the timeline stands in for the graph, one part stays on.
   'timeline-gantt':  { kind: 'check', default: true,
-    override: s => noGraph(s) && !s.raw('timeline-memory') ? { value: true, reason: 'The only view' } : null },
+    override: s => standsIn(s) && !s.raw('timeline-memory') ? { value: true, reason: 'The only view' } : null },
   'timeline-memory': { kind: 'check', default: false },
   'timeline-threads': { kind: 'select', default: 'by-thread' },   // by-thread | by-core | off: the rows of the threads under the timeline, for a trace that has them
   'direction':       { kind: 'select', default: 'vertical' },
@@ -64,13 +67,31 @@ export const SETTING_DEFS = {
     'gantt-height':     { kind: 'layout', default: 0 },   // px chosen by the user; 0 fits the trace
     'gantt-scale':      { kind: 'layout', default: 1 },   // 1 fits the trace in the pane
   'legend-open':      { kind: 'layout', default: true },
+  'corner':           { kind: 'layout', default: 'source' },   // source | timeline: the view that reaches the bottom right corner of the window (corner_toggle.js)
+  'info-float':       { kind: 'layout', default: '' },   // where the info panel floats (info_float.js): "corner:br", "edge:top", "x,y"; empty: the bottom right corner
+  'info-size':        { kind: 'layout', default: '' },   // "w,h" in px of the floating info panel; empty: the default
+  'dock-order':       { kind: 'layout', default: '' },   // the docked views of the beta page by priority, the first keeps its place (dock_manager.js)
+  'treemap-open':     { kind: 'layout', default: false },   // the floating Treemap is shown (treemap_float.js)
+  'treemap-float':    { kind: 'layout', default: '' },   // where it floats: "corner:br", "edge:top", "x,y"; empty: the bottom left of the free area
+  'treemap-size':     { kind: 'layout', default: '' },   // "w,h" in px; empty: the default
+  'guide-open':       { kind: 'layout', default: false },   // the user guide's window is shown (guide_view.js)
+  'guide-float':      { kind: 'layout', default: '' },   // where it floats, as the diagram's; empty: the top right corner
+  'guide-size':       { kind: 'layout', default: '' },   // "w,h" in px; empty: the default
+  'guide-text':       { kind: 'layout', default: 14 },   // px of the text in the guide's window
+  'guide-invert':     { kind: 'layout', default: null },   // its colours inverted; null: in the dark mode
+  'playback-float':   { kind: 'layout', default: '' },   // where the playback control floats (playback_float.js): "corner:br", "edge:top", "x,y"; empty: the top edge
+  'playback-width':   { kind: 'layout', default: 0 },   // px of the playback control that its width handle set; 0: the default
+  'legend-width':     { kind: 'layout', default: 0 },   // px of the legend that the right-edge handle set (legend_float.js); 0: as wide as its content
+  'legend-float':     { kind: 'layout', default: '' },   // "x,y,v" of a legend that was dragged away from its place (legend_float.js); empty: docked
   'menubar-collapsed': { kind: 'layout', default: false },
     'info-enabled':     { kind: 'layout', default: true },   // the info panel opens on selection
-  'code-paths':       { kind: 'layout', default: true },
+  'code-paths':       { kind: 'layout', default: false },
   'wrap-lines':       { kind: 'layout', default: false },
   'tooltips':         { kind: 'layout', default: true },
     'pin-definitions':  { kind: 'layout', default: false },   // marks of all definitions stay in the source
     'progress-bar':     { kind: 'layout', default: false },   // turned on when a simulation starts
+  'playback-speed':   { kind: 'layout', default: 1 },   // of the simulation (simulation.js: setSpeed)
+  'playback-build':   { kind: 'layout', default: false },   // the simulation builds the graph and the timeline (build_state.js)
     'wheel-zoom':       { kind: 'layout', default: false },   // a plain wheel zooms instead of panning
   'color-spectrum':   { kind: 'layout', default: 'default' },
   'hljs-theme':       { kind: 'layout', default: 'default' },
@@ -87,12 +108,13 @@ export const SETTING_DEFS = {
 
 export class Settings {
   /** `initial`: raw values over the defaults. Keys without a definition are kept as given: readable and settable, not persisted. */
-  constructor(defs, initial, { editor = false } = {}) {
+  constructor(defs, initial, { editor = false, floating = false } = {}) {
     this._defs = defs;
     this._values = {};
     this._listeners = [];
     this._resolving = [];
     this._editor = editor;
+    this.floating = floating;
     for (const [key, def] of Object.entries(defs)) if (def.kind !== 'derived') this._values[key] = this._default(key, editor);
     Object.assign(this._values, initial || {});
     // property access (`settings['key']`) would give undefined: throws with the call to use

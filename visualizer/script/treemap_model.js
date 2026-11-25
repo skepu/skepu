@@ -63,7 +63,9 @@ export function buildTimeTree(timelineNodes, options = {}) {
             }
         }
         const sum = kids.reduce((s, k) => s + k.value, 0), rest = exact ? span - sum : 0;
-        if (rest > 0) kids.push({ kind: 'other', id: (d ? d.id : 'root') + ':other', label: 'untraced', value: rest });
+        // a region that is collapsed in the graph has its contents marked hidden (backend/graph.js): its untraced time is of them
+        const folded = kids.some(k => k.data?.hidden);
+        if (rest > 0) kids.push({ kind: 'other', id: (d ? d.id : 'root') + ':other', label: 'untraced', value: rest, ...(folded ? { hidden: true } : {}) });
         return { kind, id: d ? d.id : 'root', label: d ? d.label : 'program', value: exact ? Math.max(span, sum) : sum, ...(rest < 0 ? { over: true } : {}), ...(d ? { data: d } : {}), children: kids };
     };
 
@@ -97,6 +99,19 @@ export function diveTarget(root, focus, selected) {
     return next && (next.kind === 'region' || next.kind === 'group') ? next : null;
 }
 
+/**
+ * The region that a highlight of the nodes `ids` re-roots the Treemap to, or null: for one node that is a region, that region; for several (an aggregated region has the
+ * nodes of its iterations), the deepest region that holds them all (or the program, as the root); null if none of them is a region of the tree.
+ */
+export function regionTarget(root, ids) {
+    const paths = ids.map(id => pathTo(root, id)).filter(Boolean);
+    if (!paths.some(p => p[p.length - 1].kind === 'region')) return null;
+    if (paths.length === 1) return paths[0][paths[0].length - 1];
+    const common = [];
+    for (let i = 0; paths.every(p => p[i] && p[i].id === paths[0][i].id); i++) common.push(paths[0][i]);
+    return common.reverse().find(n => n.kind === 'region' || n.kind === 'root') ?? null;
+}
+
 /** What the rows under a leaf's name can say, in order (the settings `label-value`, `label-kind`, `label-place`). */
 export const SECONDARY_LABELS = ['value', 'kind', 'place'];
 
@@ -120,13 +135,14 @@ export function secondaryText(mode, d, valueText) {
  * (`circle.parent`) fitted, but at least `minSize` px across (which can cut the region off) and at most 1/`share` of the shorter side; a zoom in between is kept and only the pan
  * changes. `view` is { x, y, k }: screen = k * layout + (x, y).
  * @param {{ x: number, y: number, r: number, region?: boolean, parent?: { r: number } | null }} circle  in the layout
- * @param {{ w: number, h: number }} size  of the view
+ * @param {{ w: number, h: number, x?: number, y?: number }} size  of the view; { x, y } is its corner if it is a part of the plot
  * @param {{ x: number, y: number, k: number }} view
  * @param {{ share?: number, minSize?: number, margin?: number, least?: number, range?: [number, number] }} [options]
  */
 export function viewToShow(circle, size, view, { share = 5, minSize = 28, margin = 16, least = 8, range = [0.5, 200] } = {}) {
     const sx = circle.x * view.k + view.x, sy = circle.y * view.k + view.y, sr = circle.r * view.k;
-    const inView = sx - sr >= margin && sx + sr <= size.w - margin && sy - sr >= margin && sy + sr <= size.h - margin;
+    const x0 = size.x || 0, y0 = size.y || 0;
+    const inView = sx - sr >= x0 + margin && sx + sr <= x0 + size.w - margin && sy - sr >= y0 + margin && sy + sr <= y0 + size.h - margin;
     if (inView && sr >= least) return null;
     const side = Math.min(size.w, size.h), clamp = k => Math.max(range[0], Math.min(range[1], k));
     let k;
@@ -136,7 +152,7 @@ export function viewToShow(circle, size, view, { share = 5, minSize = 28, margin
         const around = circle.parent ? 0.9 * side / (2 * circle.parent.r) : kMax;
         k = view.k >= kMin && view.k <= kMax ? view.k : clamp(Math.min(Math.max(around, kMin), kMax));
     }
-    return { k, x: size.w / 2 - k * circle.x, y: size.h / 2 - k * circle.y };
+    return { k, x: x0 + size.w / 2 - k * circle.x, y: y0 + size.h / 2 - k * circle.y };
 }
 
 /** What the items can be grouped by (the setting `group-by`), region first. */

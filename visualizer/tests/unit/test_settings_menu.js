@@ -1,6 +1,6 @@
 // test_settings_menu.js — settings in the page: the menu follows effective values and disables a locked item with its reason; shortcuts respect the lock;
 // a stored preference returns when the lock ends; backend requests use effective values.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 const store = {};
 const element = () => {
@@ -41,6 +41,40 @@ describe('the request to the backend', () => {
     it('has the updates of a container as edges unless they are shown as nodes', async () => {
         expect((await request({})).data_as_edges).toBe(true);
         expect((await request({ 'container-updates': true })).data_as_edges).toBe(false);
+    });
+});
+
+describe('drawing the graph again for a choice in the menu', () => {
+    let redraws = 0;
+    const pick = (ctrl, value) => menuSelectRadio({ dataset: { ctrl, value } });
+    beforeEach(() => { State.settings.restoreDefaults(); redraws = 0; globalThis.settingChanged = () => { redraws++; }; });
+    afterEach(() => { delete globalThis.settingChanged; });
+
+    it('does not happen for what only the hierarchies draw while the graph is not one', () => {
+        pick('group-by', 'pattern');
+        expect([State.settings.get('group-by'), redraws]).toEqual(['pattern', 0]);
+        mode('none');
+        redraws = 0;
+        pick('group-by', 'file');
+        expect(redraws).toBe(0);
+    });
+
+    it('never happens for the grouping of the diagram, which has its own', () => {
+        mode('circle-packing');
+        redraws = 0;
+        pick('diagram-group-by', 'pattern');
+        expect([State.settings.get('diagram-group-by'), State.settings.get('group-by'), redraws]).toEqual(['pattern', 'region', 0]);
+    });
+
+    it('happens for it in a hierarchy, and for any other choice', () => {
+        mode('circle-packing');
+        redraws = 0;
+        pick('group-by', 'pattern');
+        expect(redraws).toBe(1);
+        mode('dependence-dag');
+        redraws = 0;
+        pick('direction', 'horizontal');
+        expect(redraws).toBe(1);
     });
 });
 

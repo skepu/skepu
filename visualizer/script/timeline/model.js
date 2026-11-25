@@ -1,8 +1,9 @@
 // timeline/model.js — what the timeline shows, as rows and items, apart from how it is drawn. Pure: no DOM.
 //
 // The timeline nodes of a trace (`timeline_nodes` of TraceDataProvider) become
-//   rows:  { kind, label, y, h, shade, rank?, toggle? }, top to bottom (the rows of layout.js)
-//   items: { idx, row, style, shape, id, iter, rank, t0, t1, spans, fill, depth, label, hidden, src }
+//   rows:  { kind, label, y, h, shade, rank?, toggle?, lanes? }, top to bottom (the rows of layout.js)
+//   items: { idx, row, style, shape, id, iter, rank, t0, t1, spans, fill, depth, label, hidden, src, lane? }
+// A row that is high enough has `lanes` sub-rows for bars that overlap, and `lane` is that of a bar in it (stackRows).
 // `spans` are the filled parts of a bar ({ t0, t1, light }; light: waiting and communication); t0 and t1 are their extent.
 // `fill` is a colour from the data; the others follow from `style` and the palette (style.js).
 // Items are sorted by time in every row, for `forEachItemIn`.
@@ -11,6 +12,7 @@
 import { rankCount, layoutRows, rankSegments, segmentExtent, collectiveParts, commSegments } from './layout.js';
 import { METRICS, CORE_COLORS, MARKERS } from './style.js';
 import { memorySeries, memoryMax, memoryAxis } from './memory.js';
+import { overlapDepth, assignLanes } from './lanes.js';
 import { formatDuration as fmt } from './axis.js';
 
 const timed = n => n.data.start != null && n.data.end != null;
@@ -155,6 +157,8 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
         return list.map(it => (m = Math.max(m, it.t1)));
     });
 
+    rows.forEach((row, r) => { if (LANE_ROWS.has(row.kind)) row.needs = lanesNeeded(row, barsOf(byRow[r])); });
+
     let count = markers.length;
     for (const group of [calls, transfers, snapshots, builds, comms]) for (const n of group) count += intervalsOf(n.data).length;
     for (const n of regions) count += regionIntervalsOf(n.data).length;
@@ -270,31 +274,99 @@ export function threadStrips(threads, y, rows) {
     return { items, end: y };
 }
 
-const isFlexRow = row => row.kind !== 'rank' && row.kind !== 'strip' && row.kind !== 'threads' && !row.fixedH;
-const rowHeight = (row, rowH) => row.kind === 'rank' || row.kind === 'threads' ? METRICS.headerH : row.kind === 'strip' ? METRICS.stripH : row.kind === 'memory' ? (row.fixedH || Math.max(rowH, METRICS.memoryH)) : rowH;
+const isHeader = row => row.kind === 'rank' || row.kind === 'threads';
 
 /**
- * Stacks the rows, `rowH` high for all but the rank headers, and updates the heights of the model. Items name their row, so they need no change.
+ * How a row grows with the pane: for the unit `u` it is weight * u high, but between min and max. Null: its height is fixed. The weight of a
+ * row of calls and the like is the number of lanes that it needs; that of the regions has a limit.
  */
-export function stackRows(model, rowH) {
+function growth(row) {
+    const M = METRICS;
+    if (isHeader(row) || row.kind === 'strip') return null;
+    if (row.kind === 'memory') return { weight: M.memoryWeight, min: row.fixedH || M.memoryH, max: M.maxMemoryH };
+    const needs = row.needs ?? 1;
+    if (row.kind === 'regions') return { weight: Math.min(needs, M.maxRegionsWeight), min: M.rowH, max: Math.max(M.maxRegionsH, needs * M.maxRegionSubRowH) };
+    if (row.kind === 'events') return { weight: 1, min: M.rowH, max: M.maxEventsH };
+    return { weight: needs, min: M.rowH, max: Math.max(M.maxRowH, needs * M.maxSubRowH) };
+}
+
+function rowHeight(row, u) {
+    const g = growth(row);
+    if (g) return Math.min(g.max, Math.max(g.min, Math.floor(g.weight * u)));
+    return isHeader(row) ? METRICS.headerH : row.h;
+}
+
+/**
+ * Stacks the rows, as high as they are for the unit `u` (growth), and updates the heights of the model. Items name their row, so they need no
+ * change.
+ */
+export function stackRows(model, u) {
     let y = 0;
     for (const row of model.rows) {
         row.y = y;
-        row.h = rowHeight(row, rowH);
+        row.h = rowHeight(row, u);
         y += row.h;
     }
     model.rowsHeight = y;
     model.height = y + METRICS.axisH;   // naturalHeight is that of the normal row height
     if (model.memoryRow) refreshMemoryAxis(model);
+    layLanes(model);
 }
 
-/** The flexible row height that fills `rowsPx` (without the axis), between METRICS.rowH and METRICS.maxRowH. */
+const LANE_ROWS = new Set(['regions', 'backend', 'rank-comm', 'transfers', 'snapshots', 'builds', 'comm']);
+const barsOf = items => items.filter(item => item.shape === 'bar');
+const repeatOf = item => item.src.d.repeat ?? item.src.d.label;
+
+/** The regions of each nesting depth, the outermost first. */
+const byDepth = bars => [...new Set(bars.map(b => b.depth))].sort((a, b) => a - b).map(depth => bars.filter(b => b.depth === depth));
+
+/** The lanes in which no bar of the row is over another: the regions of one nesting depth have lanes of their own. */
+const lanesNeeded = (row, bars) => row.kind === 'regions' ? Math.max(1, byDepth(bars).reduce((n, level) => n + overlapDepth(level), 0)) : overlapDepth(bars);
+
+/**
+ * The lanes of the regions, outer ones above inner ones. Every nesting depth has a lane, the deepest ones sharing the last if there are too
+ * few; more lanes than that go to the depths with regions that overlap.
+ */
+function regionLanes(bars, count) {
+    const levels = byDepth(bars), needs = levels.map(overlapDepth), share = levels.map(() => 1);
+    for (let spare = count - levels.length; spare > 0; spare--) {
+        let most = 0;
+        needs.forEach((n, i) => { if (n / share[i] > needs[most] / share[most]) most = i; });
+        share[most]++;
+    }
+    const lane = new Map();
+    let first = 0;
+    levels.forEach((level, i) => {
+        assignLanes(level, share[i], repeatOf).forEach((l, k) => lane.set(level[k], Math.min(first + l, count - 1)));
+        first += share[i];
+    });
+    return bars.map(b => lane.get(b));
+}
+
+/** Puts the bars of each row of calls and the like in as many lanes as fit in its height and as it needs. */
+function layLanes(model) {
+    model.rows.forEach((row, r) => {
+        if (!LANE_ROWS.has(row.kind)) return;
+        const lanes = Math.max(1, Math.min(row.needs, Math.floor((row.h - 2 * METRICS.barPad) / METRICS.subRowH)));
+        if (lanes === (row.lanes ?? 1)) return;
+        row.lanes = lanes;
+        const bars = barsOf(model.byRow[r]);
+        const lane = row.kind === 'regions' ? regionLanes(bars, lanes) : assignLanes(bars, lanes, repeatOf);
+        bars.forEach((item, i) => { item.lane = lane[i]; });
+    });
+}
+
+/** The largest unit (growth) with which the rows fit in `rowsPx` (without the axis); 0 if they do not fit at their least. */
 export function fitRowHeight(model, rowsPx) {
-    const flex = model.rows.filter(isFlexRow).length;
-    if (!flex) return METRICS.rowH;
-    const fixed = model.rows.reduce((h, row) => h + (isFlexRow(row) ? 0 : row.h), 0);
-    const most = model.view === 'memory' ? METRICS.maxMemoryH : METRICS.maxRowH;
-    return Math.min(most, Math.max(METRICS.rowH, Math.floor((rowsPx - fixed) / flex)));
+    const height = u => model.rows.reduce((h, row) => h + rowHeight(row, u), 0);
+    // from this unit on every row is at its largest
+    let low = 0, high = Math.max(0, ...model.rows.map(row => { const g = growth(row); return g ? Math.ceil(g.max / g.weight) : 0; }));
+    while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (height(mid) <= rowsPx) low = mid;
+        else high = mid - 1;
+    }
+    return low;
 }
 
 /** Calls `fn(item)` for the items of a row that overlap [t0, t1], in the order they are drawn. */

@@ -5,12 +5,12 @@
 // It starts from the ? dialog or the welcome panel, and is offered once after the first trace is drawn. Without a trace it loads an example
 // (web only: window.loadTourExample).
 import { State } from './state.js';
-import { SETTINGS_KEY } from './appearance.js';
+import { SETTINGS_KEY, PROFILE_SUFFIX } from './appearance.js';
 import { hideShortcuts } from './shortcuts.js';
 import { visibleSteps, stepIndex, spotRect, placePopover, placeInCorner } from './tour_core.js';
-import { closeGanttPane, openGanttPane, openSourcePane, closeSourcePane, toggleLegend, applyMenubar } from './ui.js';
+import { closeGanttPane, openGanttPane, openSourcePane, closeSourcePane, toggleLegend, applyMenubar, setProgressBar } from './ui.js';
 
-const STORAGE_KEY = 'skevu-tour';   // 'offered' (the offer has been made) or 'done' (the tour was finished)
+const STORAGE_KEY = 'skevu-tour' + PROFILE_SUFFIX;   // 'offered' (the offer has been made) or 'done' (the tour was finished)
 const PAD = 6;
 const SWAP_MS = 130;    // the text fades out (main.css: .tour-card)
 const GLIDE_MS = 200;   // the spotlight moves to the next part (main.css: .tour-spot)
@@ -64,10 +64,11 @@ let _found = null;
 function ensureSource() { if (!State.settings.get('source-open')) openSourcePane(false); }
 function ensureTimeline() { if (!State.settings.get('gantt-open')) openGanttPane(); }
 function ensureLegend() { if (!State.settings.get('legend-open')) toggleLegend(); }
+function ensurePlayback() { if (!State.settings.get('progress-bar')) setProgressBar(true); }
 
 // ── The steps ─────────────────────────────────────────────────────────────────
 // target: a selector or a function that gives the element (no target: the text is in the middle); prepare: puts the viewer in the state of the
-// step (it may wait); when: false leaves the step out (context: { vscode }); side: where the text goes, if it fits.
+// step (it may wait); when: false leaves the step out (context: { vscode, beta }); side: where the text goes, if it fits.
 
 export const STEPS = [
   { id: 'graph', target: '#cy', title: 'Execution graph',
@@ -101,9 +102,12 @@ export const STEPS = [
   { id: 'edges', target: () => dropdownOf('Edges'), title: 'Edge options', side: 'right',
     text: 'Selects anti-dependences, virtual datasets and edge labels, the direction of the layout, and the width and opacity of edges by a measure such as element count or critical path.',
     prepare: async function() { openMenu('Edges'); await wait(120); } },
-  { id: 'simulate', target: () => dropdownOf('Actions'), title: 'Actions', side: 'right',
+  { id: 'simulate', target: () => dropdownOf('Actions'), title: 'Actions', side: 'right', when: ctx => !ctx.beta,
     text: 'Simulate replays the run node by node (P starts and pauses it; the arrow keys step through it). The remaining groups collapse or expand the selected node, all regions, or fusion nodes.',
     prepare: async function() { openMenu('Actions'); await wait(120); } },
+  { id: 'playback', target: () => document.getElementById('playback-box'), title: 'Playback', side: 'bottom', when: ctx => ctx.beta,
+    text: 'Replays the run event by event: P plays and pauses, the arrow keys step, and the speed is chosen at the right. View › Playback shows or hides it.',
+    prepare: async function() { closeMenus(); ensurePlayback(); await wait(300); } },
   { id: 'files', target: () => dropdownOf('Trace'), title: 'Loading traces', side: 'right', when: ctx => !ctx.vscode,
     text: 'A trace is loaded here together with the source files that it refers to; the other example traces can be opened from the same menu. The start of a backend can be left out of the trace here.',
     prepare: async function() { openMenu('Trace'); await wait(120); } },
@@ -278,6 +282,7 @@ function restore(found) {
   if (found.source && !State.settings.get('source-open')) openSourcePane(false);
   if (!found.timeline && State.settings.get('gantt-open')) closeGanttPane();
   if (!found.legend && State.settings.get('legend-open')) toggleLegend();
+  if (!found.playback && State.settings.get('progress-bar')) setProgressBar(false);
   if (found.menubar) applyMenubar(true, false);
   // those functions save the settings: what was saved before is written back last
   try {
@@ -307,9 +312,9 @@ export async function startTour() {
   }
   let stored = null;
   try { stored = localStorage.getItem(SETTINGS_KEY); } catch (e) { /* no storage */ }
-  _found = { source: !!State.settings.get('source-open'), timeline: !!State.settings.get('gantt-open'), legend: !!State.settings.get('legend-open'), menubar: !!State.settings.get('menubar-collapsed'), stored };
+  _found = { source: !!State.settings.get('source-open'), timeline: !!State.settings.get('gantt-open'), legend: !!State.settings.get('legend-open'), playback: !!State.settings.get('progress-bar'), menubar: !!State.settings.get('menubar-collapsed'), stored };
   if (_found.menubar) applyMenubar(false, false);   // the steps point at the menus
-  const ctx = { vscode: !!(window.skevu && window.skevu.vscode) || typeof acquireVsCodeApi === 'function' };
+  const ctx = { vscode: !!(window.skevu && window.skevu.vscode) || typeof acquireVsCodeApi === 'function', beta: document.documentElement.dataset.profile === 'beta' };
   const steps = visibleSteps(STEPS, ctx);
   const ui = build();
   _active = { steps, index: 0, token: 0, found: _found, ...ui };

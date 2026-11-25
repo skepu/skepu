@@ -563,6 +563,10 @@ html.dark-mode .shortcuts-body kbd { background: #1e1c28; border-color: #4a4660;
 #cy-stop-btn:hover { border-color: #666; color: #222; opacity: 1; }
 
 html.dark-mode #cy-layout-overlay { background: rgba(26, 24, 31, 1); }
+
+/* The graph's cover while it is laid out: opaque, over the graph and the snapshot of the previous one (GraphView) */
+.gv-overlay { background-color: white; }
+html.dark-mode .gv-overlay { background-color: rgb(26, 24, 31); }
 html.dark-mode #cy-stop-btn { border-color: #555; color: #aaa; }
 html.dark-mode #cy-stop-btn:hover { border-color: #999; color: #ddd; }
 

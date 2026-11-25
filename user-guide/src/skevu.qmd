@@ -2,7 +2,8 @@
 
 SkeVU [@Ernstsson2025SkeVU] is an interactive browser-based visualization tool for SkePU trace files.
 It renders the task graph of a SkePU program execution as a directed acyclic graph
-(DAG), a timeline (Gantt chart), and an annotated source code view — all
+(DAG) or a circle packing of the calls, a time-spent diagram (a treemap), a timeline (Gantt chart and host memory plot),
+and an annotated source code view. The views are
 synchronized so that navigating in one view updates the others.
 
 SkeVU comes with SkePU, in the `visualizer/` directory. It is a static web app, so there is
@@ -31,8 +32,10 @@ HTTP is needed because SkeVU does its graph processing and layout in Web Workers
 browsers do not allow from `file://` URLs. Everything runs in the browser; no trace or source
 file leaves your machine.
 
+`make guide` in `visualizer/` builds this guide for the [User Guide view](#sec-guide-view) and the help links, with [Quarto](https://quarto.org); without it SkeVU has neither.
+
 Optionally, `make skepu-lib` in `visualizer/` copies the SkePU library headers (`skepu-lib/`)
-next to the app, so that the source panel can show the library code that a trace refers to,
+next to the app, so that the source browser can show the library code that a trace refers to,
 for instance the SkePU-DNN layers.
 
 ## Generating Execution Traces {#sec-tracing}
@@ -61,25 +64,28 @@ to a `trace/` directory):
 - with CMake: configure with `-DSKEPU_EXAMPLES_TRACING=ON`, and also
   `-DSKEPU_EXAMPLES_TRACING_SNAPSHOTS=ON` for snapshots.
 
-Traces carry the file name and line of each call. For the source panel, load the source files
+Container allocation and deallocation events carry the number of elements, the size of an element in bytes and the name of the element type. SkeVU derives the
+[memory plot](#sec-memory) from them; traces written before these fields existed get estimated sizes (see [Memory Pressure](#sec-memory)).
+
+Traces carry the file name and line of each call. For the source browser, load the source files
 of the program together with the trace.
 
 ## Loading a Trace {#sec-loading}
 
-Open the **Files** menu in the menu bar.
+Open the **Trace** menu in the menu bar.
 
 | Field | Description |
 |---|---|
 | **Trace File** | A SkePU JSON trace file (`.json`). Required. |
 | **Source File(s)** | One or more `.cpp` / `.hpp` source files. Optional, enables source-line highlighting. |
-| **Snapshots (zip)** | A zip archive of container snapshot data files. Optional, enables heatmap visualization in the info pane. |
+| **Snapshots (zip)** | A zip archive of container snapshot data files. Optional, enables heatmap visualization in the info panel. |
 
 Click **Load Trace** to load the files. The graph is rendered immediately with the current
 settings.
 
 ### Example traces
 
-The **Examples** submenu at the top of the Files menu lists the traces shipped in
+The **Examples** submenu at the top of the Trace menu lists the traces shipped in
 `visualizer/examples/`, with their source files; selecting one loads it. The entries (a trace per
 backend, source files and an optional snapshot archive) are listed in
 `visualizer/examples/examples.json`.
@@ -88,32 +94,40 @@ backend, source files and an optional snapshot archive) are listed in
 
 ## Interface Layout {#sec-layout}
 
-The interface is divided into four main areas:
+The graph fills the window. The other views lie over it:
 
 ```
-┌───────── Menu  ─────────────────────────────────────────────────────┐
-│                                                                     │
-│  ┌──────────────────────────────────┐  ┌─────────────────────────┐  │
-│  │          Graph view (DAG)        │  │    Source / Trace panel │  │
-│  │                                  │  │                         │  │
-│  ├──────────────────────────────────┤  ├─────────────────────────┤  │
-│  │              Legend              │  │       Info pane         │  │
-│  └──────────────────────────────────┘  └─────────────────────────┘  │
-│  ┌───────────────────────────────────────────────────────────────┐  │
-│  │                  Timeline (Gantt chart)                       │  │
-│  └───────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────┬──────────────────┐
+│ [ Menu bar ]                                 │                  │
+│ [ Playback                                 ] │                  │
+│                                              │                  │
+│                    Graph                     │  Source browser  │
+│                                              │                  │
+│ [ Time-Spent Diagram ]        [ Info panel ] │                  │
+│ [ Legend ]                                   │                  │
+│ [ Timeline                                 ] │                  │
+└──────────────────────────────────────────────┴──────────────────┘
 ```
 
-- The **vertical divider** between the graph and the source panel can be dragged
-  left or right to resize those two areas.
-- The **info pane** sits at the bottom of the source panel and can be resized by
-  dragging its top edge.
-- The **timeline** runs along the bottom of the window.
-- A **legend** strip appears below the graph.
+Each view except the menu bar is shown and hidden in the [View menu](#sec-view-menu). The menu bar [folds](#sec-menus).
 
-The source panel and timeline can each be hidden independently (see
-[View menu](#sec-view-menu)).
+**Source browser and timeline.** Drag the edge of either to resize it, or to the edge of the window to hide it. The arrow on the edge's handle also hides it,
+and a tab on the window's edge shows it again. Handles appear when the pointer is near. A double-click on the timeline's edge restores its automatic height.
+The button where the two meet chooses which of them reaches the bottom right corner of the window.
+
+**Floating views.** The legend, the playback control, the Time-Spent Diagram, the User Guide and the info panel can be moved:
+
+| View | Move | Resize |
+|---|---|---|
+| **Legend** | Drag it. Near the left edge of the window it turns vertical. | The handle on its edge sets the width. |
+| **Playback** | Drag it by its grip. | The handle on its end sets the width. |
+| **Time-Spent Diagram**, **User Guide** | Drag the heading. | The grip at a corner. |
+| **Info panel** | Drag it. Dropped on the lower part of the source browser, it becomes the bottom of the browser, with a height set by its top edge. | The grip at a corner. |
+
+A view dropped near a corner or an edge of the free space docks there and follows it. Docked views do not cover each other, and the graph is fitted into the space they leave.
+A double-click on a view (on its heading, if it has one) returns it to its default place.
+
+The VS Code extension has a layout of fixed panes instead, and its menus differ: **View** has a **Treemap** graph mode, **None** and a **Progress Bar**, and there is an **Actions** menu.
 
 ---
 
@@ -167,13 +181,15 @@ Similarly, multiple parallel edges with the same type are grouped into one label
 | **Scroll wheel** | Pan horizontally and vertically. |
 | **(Ctrl/⌘/⊞Win/Super)+Scroll wheel** | Zoom in / out at the cursor position. |
 | **Two-finger pinch** (trackpad) | Zoom in / out around the pinch centre. |
-| **Click empty canvas** | Deselect all and close the info pane. |
+| **Click empty canvas** | Deselect all and close the info panel. |
 | **Space** | Re-apply current settings and re-render the graph. |
 
 **View › Reset View** (or re-applying settings) re-runs the automatic layout and
-fits the graph to the window.
+fits the graph into the free space.
 
-**Actions › Save Graph as Image** exports the current graph as a PNG file.
+**View › Scroll Behaviour** can make the wheel zoom instead of pan.
+
+**View › Save Graph Image** exports the current graph as a PNG file.
 
 ### Selecting a node
 
@@ -182,9 +198,9 @@ fits the graph to the window.
 - Highlights the node with a coloured border in the graph.
 - Highlights all directly connected edges.
 - Scrolls the **timeline** to centre the corresponding bar.
-- Highlights the corresponding **source line** in the source panel (or the
+- Highlights the corresponding **source line** in the source browser (or the
   corresponding entry in the trace JSON tab) and switches to the correct file tab.
-- Opens the **info pane** with metadata about the node.
+- Opens the **info panel** with metadata about the node.
 
 ### Regions {#sec-regions}
 
@@ -194,13 +210,13 @@ code region are nested inside the corresponding region node.
 | Action | Effect |
 |---|---|
 | **Double-click** a region node | Toggle collapsed / expanded. |
-| **Actions › Selected Node › Collapse Recursive** (`C`) | Collapse the selected region and all nested regions. |
-| **Actions › Selected Node › Expand Recursive** (`E`) | Expand the selected region and all nested regions. |
-| **Actions › Selected Node › Collapse Once** (`-`) | Collapse the selected region without affecting nested ones. |
-| **Actions › Selected Node › Expand Once** (`+`) | Expand the selected region one level. |
-| **Actions › All Regions › Collapse** | Collapse all regions at once. |
-| **Actions › All Regions › Expand Once** | Expand every region one level. |
-| **Actions › All Regions › Expand Recursive** | Expand all regions and the regions nested in them. |
+| **Nodes › Actions › Selected Node › Collapse Recursive** (`C`) | Collapse the selected region and all nested regions. |
+| **Nodes › Actions › Selected Node › Expand Recursive** (`E`) | Expand the selected region and all nested regions. |
+| **Nodes › Actions › Selected Node › Collapse Once** (`-`) | Collapse the selected region without affecting nested ones. |
+| **Nodes › Actions › Selected Node › Expand Once** (`+`) | Expand the selected region one level. |
+| **Nodes › Actions › All Regions › Collapse** | Collapse all regions at once. |
+| **Nodes › Actions › All Regions › Expand Once** | Expand every region one level. |
+| **Nodes › Actions › All Regions › Expand Recursive** | Expand all regions and the regions nested in them. |
 
 When a region is collapsed, its child nodes are hidden from the graph.
 Edges that cross the region boundary are *promoted*: they appear as edges
@@ -223,42 +239,140 @@ will look similar whether regions are displayed or not.
 ### Hover tooltips
 
 Hovering over a node or edge shows a tooltip with a brief summary (label, type,
-duration, backend, etc.).
+duration, backend, etc.). All views share one tooltip, which appears when the pointer rests on an item and follows it, and is hidden while a menu is open. **View › Enable Tooltips** turns tooltips off.
 
 ![](../figures/skevu/hover_example.png){#hover-example style="border: 2px solid black;" fig-alt="Hover example." width=30%}
+
+### Time-Spent Diagram and Circle Packing {#sec-hierarchy}
+
+Two views lay out the calls by area:
+
+- the **Time-Spent Diagram**, a treemap in a floating window (**View › Time-Spent Diagram**), shown beside any graph;
+- **Circle Packing** (**View › Graph**, experimental), which replaces the DAG. It is drawn without the DAG layout, so it opens quickly on large traces and has no [auto-render threshold](#sec-settings).
+
+Both show the same items as the timeline's call rows: skeleton calls, external accesses, transfers, snapshots and communications,
+nested by the instrumented regions that contain them.
+
+**Area.** In the diagram an item's area is its time. The area of the whole diagram is the time from the start to the end of the trace, and the part of each region that no
+call accounts for is an *untraced* block, shown if **View › Time-Spent Diagram › Show Untraced Time** is on. Concurrent calls can add up to more than the span of their region.
+In Circle Packing, **Nodes › Size** sets the area: **Total Time**, **Fixed** (every item the same) or another measure, in which items without a positive value are not shown.
+
+With aggregation on (**Nodes › Aggregate**), an aggregated item stands for all its iterations: its time is the *sum* over the iterations, and the other measures follow
+the same rule as in the graph. Iteration counts are shown as `×N`.
+
+**Group By** chooses the nesting: by **Region** (the default), by **Pattern**, by **Backend** or by **Source File**. In the last three, an item has a group in place of its regions.
+Each view has its own setting.
+
+| | Time-Spent Diagram | Circle Packing |
+|---|---|---|
+| Layout | Squarified rectangles. Regions are implied by the layout and not drawn. | Circles packed inside their region's circle. Regions are drawn as circles. The area does not correspond to the time of a region. |
+| Pan and zoom | — | Drag pans. The wheel and pinch pan or zoom as set in **View › Scroll Behaviour**. |
+| Dive | `+` goes a level toward the selected node; `-` goes up a level. | — |
+| Select from another view | A region becomes the root of the diagram; another item pulses. | The view pans and zooms to an item that is outside it or too small to read, keeping its surroundings in view; an item already in view pulses in place. |
+
+**Header.** A path above the view shows the region or group that is the root of the current view, with the path from the program to it. Each name on the path is a link back to that level.
+In the diagram, the right end shows the span that the root covers, as a sum of times, and hovering an item shows, after the path, the names between the root and the item in a lighter shade; clicking one of them sets it as the root. Selecting an item keeps that continuation.
+
+**Interaction.**
+
+| Action | Effect |
+|---|---|
+| **Click an item** (a region circle in Circle Packing) | Selects the node: the other views highlight it, the source browser scrolls to its line and the info panel opens. |
+| **Click the background** | Deselects, and lets go of a [legend mark](#sec-legend-marks). |
+| **Hover** | Borders the item or region circle, shows the tooltip and marks the item's [legend](#sec-legend-marks) entry. The diagram also outlines the regions that contain the item, except any that fills the view. |
+
+**Dependences.** Circle Packing draws arcs for the data dependences of the node under the pointer, else of the selected node: those into it in blue, those out of it in orange.
+A node type that the graph leaves out, such as transfers while they are off, has circles but no dependences.
+
+Items in regions that are collapsed in the DAG are faded.
+
+**Labels.** An item is labelled with its name, in the largest size that fits, turned vertical where the item is narrow, and cut with an ellipsis. Text colour follows the item's colour.
+**Nodes › Extra Labels** adds rows under the name: **Value** (the area's value, with the iteration count), **Pattern and Backend** (or the node kind) and **Source Place** (file and line).
+
+**Colour.** **Nodes › Color** applies as in the DAG, and **Nodes › Color Spectrum** too. In Circle Packing, regions are shaded by nesting depth as in the DAG.
+
+**Source badges.** In Circle Packing, the source browser shows badges only for the nodes that the view draws.
+
+**Menu items without a DAG.** In Circle Packing, and with the graph off, the node types that only the graph has (Updates, Allocations, Deallocations, Element Accesses), the anti-dependence, virtual-alias and label options of the Edges menu,
+**Fusion Candidates** and **Nodes › Actions** are turned off and greyed out; the tooltip of an item gives the reason. The preference is kept and applies again with the DAG.
+In Circle Packing, **Regions** is always on.
+
+#### Legend marks {#sec-legend-marks}
+
+Hovering a legend entry of a node type, or of a category in **Color › Pattern** and **Backend**, fades the other items; hovering an item highlights the entry of its category.
+A click on an entry keeps the mark until a click on the background of a view or on the entry again.
+
+### Without a graph
+
+A click on the **View › Graph** title turns the graph off: no layout is done, and the background is empty. The other views stay as they are, to be shown, hidden and placed as before,
+for instance the timeline and the playback control alone. Selecting from the timeline still opens the info panel and highlights the source line.
 
 ---
 
 ## Menu Bar {#sec-menus}
 
+The menu bar floats at the top left of the window. Its **◂** button (`H`) folds it into a **▸** button, which unfolds it.
+
 Items marked *web* are present only in the web version, items marked *extension* only in the VS Code extension. Where an item has a key, the key is given in parentheses.
 
-### Files {#sec-files-menu}
-
-Web version only. See [Loading a Trace](#sec-loading).
-
-### View {#sec-view-menu}
+### Trace {#sec-trace-menu}
 
 | Item | Description |
 |---|---|
-| **Dependence DAG** / **Program Tree** | Graph mode: the data-flow graph of the run, or the call tree of the program. |
-| **Reset View** | Re-run the layout and fit the graph to the window; settings are unchanged. |
-| **Scroll Behaviour** | **Pan**: the wheel and a two-finger swipe pan the graph. **Zoom**: they zoom it. Shift+wheel always pans sideways; Ctrl or ⌘+wheel and pinch zoom in the pan mode. |
-| **Legend** | Show or hide the colour legend below the graph. |
-| **Timeline** (`G`) | Show or hide the Gantt chart. |
-| **Source Panel** (`S`) | Show or hide the source panel (web). |
-| **Info Panel** (`O`) | Whether the info panel opens when a node is selected. |
-| **Progress Bar** | Show the position of the selected node, or of the [simulation](#sec-simulation), in the run. |
-| **Source Code ›** | *Web.* **Code Paths**: arrows for the execution order in the source view. **Definitions**: mark where skeleton instances and user functions are defined. **Theme ›**: syntax-highlighting theme. |
+| **Examples**, **Load Trace** | *Web.* See [Loading a Trace](#sec-loading). |
+| **Include Initialization Events** | Whether the backend start-up events (`OpenCL initialization`, `CUDA initialization`) are in the trace. Off: all views drop them. |
+| **Include Kernel Builds** | Whether the run-time GPU kernel builds are in the trace. Off (the default): all views drop them. |
+
+Events that are left out are removed before any view reads the trace, so they take no part in the layout, the colour scales, the badges or the event count.
+The trace starts at its first event that is kept.
+
+### View {#sec-view-menu}
+
+Items with a **›** have a submenu, which stays open for a moment after the pointer leaves it. The titles of **Graph**, **Timeline**, **Source Browser** and **Time-Spent Diagram** are also toggles: a click on the title switches the view on or off, and hovering opens the submenu. The same holds
+for **Fusion Candidates** in the Nodes menu.
+
+| Item | Description |
+|---|---|
+| **Graph ›** | What the graph shows: the **Dependence DAG**, the **Program Tree** or **Circle Packing** (experimental, see [Time-Spent Diagram and Circle Packing](#sec-hierarchy)). A click on the title turns the graph off, and on again with the mode it had, which stays checked meanwhile. **Group By ›** nests Circle Packing by region, pattern, backend or source file. |
+| **Timeline ›** | A click on the title shows or hides the timeline pane, as `G` does. **Gantt Chart** and **Memory Pressure** are its parts (see [The Timeline](#sec-timeline)): turning both off closes the pane, and a pane opened with both off shows the Gantt chart. **Threads ›** sets the thread rows of the Gantt chart: **By Thread**, **By Core** or **Off** (traces with thread runs). |
+| **Source Browser ›** | *Web.* A click on the title toggles the source browser. **Source Panel** (`S`): show or hide the panel. **Code Paths** (off by default): arrows for the execution order in the source view. **Wrap Lines**: wrap long lines instead of scrolling. **Definitions**: mark where skeleton instances and user functions are defined. **Theme ›**: syntax-highlighting theme. |
+| **Legend** | Show or hide the colour legend, which floats over the graph. |
+| **Time-Spent Diagram ›** | A click on the title opens or closes a floating window with the calls as a [treemap](#sec-hierarchy), sized by time. A click in the [memory plot](#sec-memory) shows the containers live at that time in the same window. **Group By ›** nests the diagram by region, pattern, backend or source file, independently of the graph. **Show Untraced Time** shows the time that no call accounts for; it is greyed while the window is closed. |
+| **Playback** | Show or hide a floating control with play/pause and the position of the selected node, or of the [simulation](#sec-simulation), in the run. A click or a drag on its track plays from there. Starting a simulation shows it. |
+| **Info Panel** (`O`) | Whether the info panel opens when a node is selected. The panel's **✕** turns this off. |
+| **User Guide** | Show or hide a floating window with this guide (see [Help](#sec-guide-view)). |
 | **Dark mode** (`M`) | Toggle between light and dark appearance (web). |
+| **Enable Tooltips** | Whether the tooltips of the graph, Time-Spent Diagram, Circle Packing, timeline and memory plot are shown (on by default). Off hides them. |
+| **Reset View** | Re-run the layout and fit the graph into the space that the docked views leave free; settings are unchanged. In Circle Packing, return to the whole view. |
+| **Save Graph Image** | Export the graph as a PNG file. |
+| **Scroll Behaviour** | **Pan**: the wheel and a two-finger swipe pan the graph. **Zoom**: they zoom it. Shift+wheel always pans sideways; Ctrl or ⌘+wheel and pinch zoom in the pan mode. |
 | **Apply Settings** (`Space`) | Fetch the graph from the trace worker with the current settings and re-run the layout. |
 | **Restore Defaults** | Reset all settings to their defaults and re-render. |
 
+**Right click.** A right click on a view opens its entry of this menu, with **Hide** and the view's name first, and **Help** last. The legend, the playback control and the info panel have only those two items.
+Nodes, and the legend's colour scale, have menus of their own. Selected text, links and text fields keep the browser's menu.
+
+#### Help {#sec-guide-view}
+
+**View › User Guide** shows this guide in a window of SkeVU, in an edition without interactive panels. In its heading, **◐** inverts the colors, which is on in dark mode, **A−** and **A+** set the size of the text, and **↗** opens the full guide in a new tab.
+**Help** in the menu of a view opens the section about that view. The menu of a node, in the graph, Circle Packing, the Time-Spent Diagram or the Gantt chart, links to what the node is:
+for a skeleton call, **Guide** with the skeleton and **API** with the reference of its form.
+
 ### Nodes {#sec-nodes-menu}
+
+#### Actions {#sec-actions-menu}
+
+| Item | Description |
+|---|---|
+| **Selected Node ›** | **Collapse Recursive** (`C`), **Expand Recursive** (`E`), **Collapse Once** (`-`), **Expand Once** (`+`) for the selected region. |
+| **All Regions ›** | **Collapse**, **Expand Once**, **Expand Recursive** for every region. |
+| **All Fusions ›** | **Collapse**, **Expand** for every fusion group. |
+
+See [Regions](#sec-regions) for the semantics of collapsing and expanding. While the Time-Spent Diagram is open, `-` and `+` instead go up and down a level in it.
 
 #### Aggregate (`I`) {#sec-aggregate}
 
-Merges the iterations of a loop into one node that shows accumulated timing statistics. The key toggles between **Off** and **By Name**.
+Merges the iterations of a loop into one node that shows accumulated timing statistics. The key toggles between **Off** and **By Name**. In the Time-Spent Diagram and Circle Packing, the time of a merged node is the sum over its iterations.
 
 | Mode | Description |
 |---|---|
@@ -275,17 +389,22 @@ Merges the iterations of a loop into one node that shows accumulated timing stat
 | **Deallocations** | `D` | Container deallocation events. |
 | **Snapshots** | `K` | Container snapshots. |
 | **Transfers** | `T` | Device↔host data transfers. |
-| **Kernel Builds** | — | Run-time GPU kernel builds. |
 | **Communications** | — | MPI calls (e.g. bcast, gather). Present for MPI traces. |
 | **Element Accesses** | — | Scalar element-access nodes. |
 | **Regions** | `R` | Instrumented regions as compound nodes (see [Regions](#sec-regions)). |
-| **Fusion Candidates** | `F` | Mark chains of calls that could be fused into one (see [Fusion Analysis](#sec-fusion)). |
 
-**Fusion Options ›** modify the analysis: **Ignore Regions** fuses calls across region boundaries and **Ignore Snapshots** does not let a snapshot of a container stop its fusion. Regions and snapshots exist only in traced runs.
+In Circle Packing, and with the graph off, Updates, Allocations, Deallocations and Element Accesses are off, as are the options listed under [Time-Spent Diagram and Circle Packing](#sec-hierarchy).
+
+**Fusion Candidates ›** marks chains of calls that could be fused into one (see [Fusion Analysis](#sec-fusion)). A click on the title toggles it (`F`), and the first item of the submenu is the same toggle.
+**Ignore Regions** fuses calls across region boundaries and **Ignore Snapshots** does not let a snapshot of a container stop its fusion. Regions and snapshots exist only in traced runs.
+
+**Kernel Builds** are selected in the [Trace menu](#sec-trace-menu) (**Include Kernel Builds**), not here.
 
 #### Color {#sec-nodes-color}
 
-The metric mapped to the colour of skeleton-call and external-access nodes.
+The metric mapped to the colour of skeleton-call and external-access nodes. Transfers, snapshots and communications are coloured by the same measure in the graph and the timeline.
+
+**Color** and **Size** also offer experimental measures from performance counters, marked *(Host)*, if counters are enabled and supported in the traced program and its execution environment.
 
 | Mode | Description |
 |---|---|
@@ -298,12 +417,12 @@ The metric mapped to the colour of skeleton-call and external-access nodes.
 | **Busiest Rank's Bytes (MPI)** | Bytes sent plus received by the rank that moves the most, averaged over the iterations of a call. |
 | **DAG Depth** | Longest-path depth in the dependence graph. |
 | **Program Sequence** | Position in the execution order of the trace. |
-| **Pattern** | Skeleton pattern (Map, Reduce, …); each pattern has a fixed colour. |
+| **Pattern** | Skeleton pattern (Map, Reduce, …) and, for the other kinds of node present in the trace, External, Initialization, Transfer, Communication and Snapshot. Each category present has a colour of its own, taken from the selected spectrum, the patterns first. Applies to the graph, the timeline, the Time-Spent Diagram and Circle Packing. |
 | **Backend** | Execution backend (CPU, OpenMP, CUDA, OpenCL); each backend has a fixed colour. |
 
 #### Size
 
-The metric mapped to node size.
+The metric mapped to node size. In Circle Packing it sets the area of the items (see [Time-Spent Diagram and Circle Packing](#sec-hierarchy)); the Time-Spent Diagram is always sized by time.
 
 | Mode | Description |
 |---|---|
@@ -313,6 +432,10 @@ The metric mapped to node size.
 | **Time/element** | Larger nodes had a higher per-element cost. |
 | **Iterations** | Larger nodes were executed more times. |
 | **Duration Variance** | Larger nodes varied more in duration between iterations. |
+
+#### Extra Labels
+
+Rows under the name of an item in the Time-Spent Diagram and Circle Packing: **Value**, **Pattern and Backend**, **Source Place**. Any combination.
 
 #### Color Spectrum
 
@@ -356,19 +479,6 @@ The colour scale for nodes and Gantt bars (see [Color](#sec-nodes-color)).
 | **Critical Path** | Edges on the critical path are thick or opaque, the others thin or faded. |
 | **Cross-Backend** | Edges that cross a backend boundary (e.g. CPU → OpenCL) are thick or opaque, the others thin or faded. |
 
-### Actions {#sec-actions-menu}
-
-| Item | Description |
-|---|---|
-| **Simulate** (`P`) | Play back the trace node by node in execution order, highlighting each node in all views. See [Simulation Mode](#sec-simulation). |
-| **Save Graph as Image** | Export the graph as a PNG file. |
-| **Next Source Tab** (`Tab`) | Cycle forward through the source tabs (web). `Shift+Tab` cycles backward. |
-| **Selected Node ›** | **Collapse Recursive** (`C`), **Expand Recursive** (`E`), **Collapse Once** (`-`), **Expand Once** (`+`) for the selected region. |
-| **All Regions ›** | **Collapse**, **Expand Once**, **Expand Recursive** for every region. |
-| **All Fusions ›** | **Collapse**, **Expand** for every fusion group. |
-
-See [Regions](#sec-regions) for the semantics of collapsing and expanding.
-
 ### ? Help button
 
 Shows the keyboard shortcuts, from which the **Guided Tour** can be started.
@@ -382,7 +492,7 @@ Trace statistics for the loaded graph:
 - Number of trace events, graph nodes, edges, timeline bars and snapshot files.
 - Server-side analysis time, client-side rendering time and total response time.
 
-While the graph is being laid out, a **Rendering…** indicator in the menu bar offers **Stop rendering**.
+While the graph is being laid out, a **Rendering…** indicator beside the menu bar offers **Stop rendering**.
 
 ---
 
@@ -396,14 +506,14 @@ enabled and its results are overlaid on the graph without altering the underlyin
 trace data.
 
 Detected groups are shown as **Fusion** compound nodes (blue rounded containers)
-enclosing their member skeleton calls. The same groups also appear in the **Actions
-› All Fusions** collapse/expand menu item.
+enclosing their member skeleton calls. The same groups are collapsed and expanded with
+**Nodes › Actions › All Fusions**.
 
 ### Kinds of fusion
 
 **Parallel fusion** — two or more Map skeleton calls that operate on the same
 domain and have no ordering constraint between them.  Because they access data
-independently they can be merged into a single pass over the data.  The info pane
+independently they can be merged into a single pass over the data.  The info panel
 for a parallel fusion node shows the element sizes of the participating Maps and
 whether they all share the same domain (Uniform elements: yes / no).  Non-uniform
 sizes can still be fused but may require size specialisation in the generated code.
@@ -420,7 +530,7 @@ Supported chain patterns:
 | **Map → MapReduce** | Maps feeding a combined map-reduce stage. |
 | **Map → MapOverlap** | Maps feeding a stencil stage. |
 
-The **Fusion pattern** shown in the info pane for a serial fusion node is the
+The **Fusion pattern** shown in the info panel for a serial fusion node is the
 pattern of the *sink* (final) skeleton in the chain and indicates what type of
 fused kernel would be generated.
 
@@ -443,10 +553,9 @@ compiler level.
 
 ## The Timeline {#sec-timeline}
 
-The Gantt chart at the bottom of the window shows the real-time execution of the
-trace on a shared time axis. It is always rendered from all trace nodes regardless
-of collapse state in the graph; nodes inside collapsed regions are shown at reduced
-opacity.
+The timeline pane at the bottom of the window has two parts that share one time axis, each switched on and off in **View › Timeline**: the **Gantt Chart**, which shows the real-time execution of the
+trace, and the **Memory Pressure** plot. With both on, the plot is a short strip below the chart; alone, it has a shorter minimum height than the chart. The Gantt chart is always
+rendered from all trace nodes regardless of collapse state in the graph; nodes inside collapsed regions are shown at reduced opacity.
 
 ### Rows
 
@@ -455,12 +564,15 @@ opacity.
 | **Regions** *(top row)* | One bar per instrumented region per iteration. Coloured by nesting depth. |
 | **CPU / OpenMP / CUDA / …** | One row per backend. Each row contains bars for skeleton calls and external accesses executed on that backend. |
 | **Transfers** | Bars for device↔host data transfers. |
+| **Snapshots** | One bar per container snapshot, from the start to the end of the snapshot. Each snapshot has its own bar, also when the graph aggregates. |
 | **Events** | Star markers for allocation (white star) and deallocation (black star) events. |
+| **Threads** | The runs of the threads or cores of the host, if the trace has them (**View › Timeline › Threads**). |
+| **Memory** | The memory pressure plot, if it is on (see below). |
 
 ### Interacting with the timeline
 
 **Click a bar or marker** — selects the corresponding node in the graph, highlights
-the source line, and opens the info pane.
+the source line, and opens the info panel.
 
 **Click empty timeline area** — sets the *locked cursor line* at that time
 position. A labelled vertical line marks the time offset from the start of the
@@ -468,17 +580,42 @@ trace. Click again to move it.
 
 **Hover** — a second *hover cursor line* tracks the mouse. When the locked cursor
 is set, a double-headed arrow and a value appears between the two lines,
-measuring the elapsed time between them.
+measuring the elapsed time between them. A bar shows its tooltip after the pointer rests on it.
 
 **Drag** pans the timeline and **Shift+drag** zooms to the dragged range.
 **Ctrl or ⌘+wheel** and pinch zoom; the vertical zoom slider (1× – 1000×) sets the
-scale, and a double-click on it resets to 1×.
+scale, and a double-click on it resets to 1×. A zoomed timeline keeps its interval in view when its width changes.
+
+**Colour legend.** In **Color › Pattern** and **Backend**, hovering an entry of the legend fades the bars of the other categories in the Gantt chart; clicking the entry keeps the mark until a click on the background.
+Regions and thread runs are not faded.
+
+### Memory Pressure {#sec-memory}
+
+The plot shows the host memory held by SkePU containers over time. It is computed from the allocation and deallocation events of the trace: each event changes the level by the container's size, which is its number
+of elements times the size of an element. The plot is a step line with a shaded area; its red is transparent at low pressure and opaque at the peak of the trace. The vertical axis ends 10 % above the peak and
+has gridlines at round values.
+
+Allocation (white) and deallocation (black) events are marked on the plot as triangles. Hovering a mark shows the time, the event (allocated or freed), the container and its size. Hovering elsewhere in the plot shows the time and the level; the readings appear after the
+pointer rests and then follow it.
+
+Traces made before the tracer recorded sizes have no sizes of their own. SkeVU estimates them (4 bytes per element, with the element count taken from the transfers, copies and calls that name the container), and the
+plot is labelled *est.* (*\** in a short row), and its readings say *estimated*. Traces made with the current tracer have exact sizes.
+
+#### The Memory-Usage Diagram {#sec-memory-overlay}
+
+**Click** in the plot to pick a time. A marker line shows the time, and the window of the [Time-Spent Diagram](#sec-hierarchy), opened if it is closed, shows a treemap of the containers that are live at that time.
+Block area is the container's size in bytes, and blocks are
+nested by the region in which the container was allocated. The header shows the time, and on the right the total held, with the share of the block under the pointer, as in *10.4 MiB (50 %) of 20.8 MiB*.
+
+- Hovering a block marks the lifetime of its container in the plot, with its size over time.
+- **Escape** or the **×** in the header returns to the Time-Spent Diagram, as does a click on the plot's marker line. The window's **✕** closes the window.
+- A block selects no node of the graph: containers are not nodes.
 
 ---
 
-## The Source Panel {#sec-source}
+## The Source Browser {#sec-source}
 
-The source panel on the right side of the window shows the loaded source files
+The source browser on the right side of the window shows the loaded source files
 and the trace JSON, each in its own tab. Source code is syntax-highlighted.
 
 ### Tabs
@@ -486,13 +623,16 @@ and the trace JSON, each in its own tab. Source code is syntax-highlighted.
 - One tab per loaded source file (`.cpp` / `.hpp`).
 - A final tab showing the raw SkePU trace JSON (`.json` / `.skevu`).
 
-Switch tabs with the tab buttons, or with the `Tab` / `Shift+Tab` keyboard
-shortcuts (or **Actions › Next Source Tab**).
+Tabs that do not fit are reached with the **‹** and **›** buttons. Switch tabs with the tab buttons, or with the `Tab` / `Shift+Tab` keyboard
+shortcuts.
+
+Lines are not wrapped by default and the panel scrolls sideways. **View › Source Browser › Wrap Lines** wraps long lines
+at the width of the panel; line numbers and badges stay at the first line of a wrapped line, and the code-path arrows follow the new layout.
 
 ### Line highlighting
 
 When a node is selected (by clicking in the graph, timeline, or via a badge),
-the source panel automatically:
+the source browser automatically:
 
 1. Switches to the tab corresponding to the node's source file.
 2. Scrolls to and highlights the source line where the skeleton call or region
@@ -511,7 +651,7 @@ of each source file next to lines that correspond to one or more trace events.
 - The number on the badge is the **total count** of trace events (including all
   iterations when aggregation is off) originating from that line.
 - **Clicking** a badge selects the corresponding node in the graph, scrolls the
-  timeline, and opens the info pane. If multiple nodes or iterations share the
+  timeline, and opens the info panel. If multiple nodes or iterations share the
   same source line, successive clicks **cycle** through them.
 - Badges for nodes that are currently **hidden** (inside collapsed regions) are
   rendered at reduced opacity. If some events at a line are visible and some are
@@ -519,14 +659,17 @@ of each source file next to lines that correspond to one or more trace events.
   dimmed (e.g. `3` `+2`).
 - Equivalent badges appear in the gutter of the **trace JSON tab**, positioned at
   the first line of the relevant trace entry.
+- In Circle Packing, and with the graph off, badges appear only for the nodes that the view draws (not for container allocations and deallocations, for instance).
+
+In the VS Code extension each open trace is an editor of its own, and the source files are annotated for all of them: a line has one badge (a code lens) for all the open traces, and a click on it highlights a node in each trace. A selection in one SkeVU editor selects the same execution of the same file and line in the others (the second execution of a line in one trace is the second in the others, whether or not they aggregate iterations), and a click on the background clears them; the setting `skevu.linkTraces` turns this off.
 
 ---
 
-## The Info Pane {#sec-info}
+## The Info Panel {#sec-info}
 
-The info pane opens at the bottom of the source panel when a node is selected.
-It shows metadata computed by the trace worker for that node. The pane can be resized
-by dragging its top edge, and closed with `x` or `Escape`.
+The info panel opens when a node is selected, if **View › Info Panel** is on. It shows metadata computed by the trace worker for that node.
+It floats at the bottom right of the graph until [moved](#sec-layout).
+`x`, `Escape` or a click on the graph's background closes it; its **✕** turns **Info Panel** off.
 
 ### Node information
 
@@ -553,7 +696,7 @@ Displayed fields depend on node type and may include:
 ![](../figures/skevu/iteration_durations.png){#iteratio-durations style="border: 2px solid black;" fig-alt="Duration plot." width=50%}
 
 For skeleton-call and external nodes executed more than once (aggregated
-iteration mode), the info pane shows a horizontal bar chart of per-iteration
+iteration mode), the info panel shows a horizontal bar chart of per-iteration
 durations. Summary statistics (min, max, mean, median, standard deviation) are
 displayed above the chart.
 
@@ -579,32 +722,41 @@ point in the execution.
 
 ## Simulation Mode {#sec-simulation}
 
-Simulation mode replays the trace in execution order, visiting each event one
-step per second and synchronizing all views.
+Simulation mode replays the trace in execution order, visiting each event in
+turn and synchronizing all views.
 
 ### Controls
 
 | Action | Effect |
 |---|---|
-| **Actions › Simulate › Play** (`p`) | Start playback from the beginning, or resume after a pause. |
-| **Actions › Simulate › Pause** (`p` again) | Pause playback at the current position. |
-| **Actions › Simulate › Stop** | Stop playback and reset to the beginning. |
-| `←` / `→` | Step backward / forward one event while paused. |
+| **Play** on the [playback control](#sec-playback) (`p`) | Start playback from the selected event, or from the beginning; resume after a pause. |
+| **Pause** (the same item, `p`) | Pause playback at the current position. |
+| `←` / `→` | Step backward / forward one event while paused, or from the selected event. |
 
-### Progress bar
+### Playback control {#sec-playback}
 
-A progress bar appears at the bottom of the graph view when the simulation is
-active. The bar shows the current position as a fraction of the total event
-sequence.
+A floating control (**View › Playback**), which starting a simulation shows. It has a play/pause button, a track with the events in execution order, evenly spaced and not by time, and a speed button: ½×, 1× (one event a second), 2×, 3× or 4×.
+The left end of the track is step 0, before the first event, where nothing is selected. The handle is at the selected event, or at the simulation's position; it is hidden when the selection is not a single event.
 
-- **Click** anywhere on the bar to jump to that point in the sequence.
-- **Drag** along the bar to scrub through events continuously. Animations are
-  suppressed while dragging to keep the UI responsive.
-- **Clicking a Gantt bar** while the simulation is active jumps to the
-  corresponding event and pauses playback.
+- **Click** on the track to jump to that event, paused.
+- **Drag** along the track to scrub through the events.
+- **Hover** over the track to see a mark for each place that a click can take. A track too narrow to tell them apart has none.
+- **Selecting** a single event in another view during a simulation moves the simulation there and pauses it.
 
 Region and fusion nodes are skipped; only events with a direct trace-event
 counterpart are visited.
+
+**Build the graph and timeline as it plays.** The button beside play/pause makes a simulation show only what has happened: nothing at step 0, and each step adds what it reaches.
+Stepping back and scrubbing hide again what is ahead, and stopping the simulation shows everything. A setting that redraws the graph stops the simulation.
+
+| View | What appears |
+|---|---|
+| **Dependence DAG**, **Program Tree** | The step's node and the edges into it; a region with the first node inside it, a collapsed region when the playback passes its start. |
+| **Circle Packing** | Circles appear in their final places: a node's at its step, a region's with the first node inside it. The program and the groups are always drawn. |
+| **Gantt chart** | The bars and markers of the events reached, whole; a region's bar with the first event inside it, a thread's runs up to the end of those events. |
+
+Steps follow the order of the trace, which is not the order of the start times: in the Gantt chart, concurrent events can appear before ones that started earlier.
+Items that are not steps, for instance transfers that the graph leaves out, appear when the playback passes their place in the trace. The memory plot and the Time-Spent Diagram show the whole run.
 
 ---
 
@@ -620,6 +772,7 @@ Shortcuts are active when the focus is not on a text input field. Modifier keys
 | `Space` | Apply Settings |
 | `a` | Toggle Allocations |
 | `d` | Toggle Deallocations |
+| `k` | Toggle Snapshots |
 | `n` | Toggle Anti-Dependences |
 | `t` | Toggle Transfers |
 | `r` | Toggle Regions |
@@ -632,11 +785,14 @@ Shortcuts are active when the focus is not on a text input field. Modifier keys
 
 | Key | Action |
 |---|---|
-| `g` | Toggle Timeline |
-| `s` | Toggle Source Panel |
+| `g` | Show or hide the timeline |
+| `h` | Fold or unfold the menu bar |
+| `s` | Show or hide the source browser |
+| `o` | Toggle the Info Panel |
 | `m` | Toggle Dark Mode |
 | `Tab` | Next Source Tab |
 | `Shift+Tab` | Previous Source Tab |
+| `?` | Show the keyboard shortcuts |
 
 ### Graph navigation
 
@@ -644,30 +800,37 @@ Shortcuts are active when the focus is not on a text input field. Modifier keys
 |---|---|
 | `e` | Expand selected region (recursive) |
 | `c` | Collapse selected region (recursive) |
-| `+` | Expand selected region (one level) |
-| `-` | Collapse selected region (one level) |
+| `+` | Expand selected region (one level); with the [Time-Spent Diagram](#sec-hierarchy) open, a level toward the selected node in it |
+| `-` | Collapse selected region (one level); with the diagram open, up a level in it |
 
 ### Simulation
 
 | Key | Action |
 |---|---|
 | `p` | Play / Pause |
-| `←` | Step backward (while paused) |
-| `→` | Step forward (while paused) |
+| `←` | Step backward (while paused, or from the selected event) |
+| `→` | Step forward (while paused, or from the selected event) |
 
-### Info pane
+### Info panel
 
 | Key | Action |
 |---|---|
 | `←` / `→` | Navigate heatmap slices or snapshot iterations |
-| `x` or `Escape` | Close info pane |
+| `x` or `Escape` | Close the info panel |
+
+### Memory-Usage Diagram
+
+| Key | Action |
+|---|---|
+| `Escape` | Return to the Time-Spent Diagram |
+| `+` / `-` | Dive toward the selected block / go up a level |
 
 ---
 
 ## Settings Persistence {#sec-settings}
 
 All settings (node/edge visibility, colour mode, direction, aggregation flags,
-panel visibility, dark mode, source code theme, pane sizes, colour spectrum, and
+which views are shown, their places and sizes, graph and timeline views, grouping, line wrapping, tooltips, dark mode, source code theme, colour spectrum, and
 Gantt scale) are automatically saved to the browser's `localStorage` and restored
 on the next page load. Settings are stored per browser and are not shared between
 machines.
@@ -678,16 +841,17 @@ immediately re-renders.
 ### Auto-render threshold
 
 For graphs with **200 nodes or fewer**, every setting change triggers an immediate
-re-render. For larger graphs, changing a setting shows a warning banner asking you
+re-render. For larger graphs, changing a setting shows a warning beside the menu bar asking you
 to apply settings manually with `Space` or **View › Apply Settings**. This
-prevents slow re-renders during rapid checkbox toggling.
+prevents slow re-renders during rapid checkbox toggling. The threshold applies to the layout of the DAG and the Program Tree only: Circle Packing, the view without a graph
+and the Time-Spent Diagram's own settings take effect at once.
 
 ---
 
 ## Rendering Indicator
 
 While the trace worker is processing a request or the layout engine is running, a
-**Rendering…** spinner appears in the menu bar. Opening the indicator dropdown
+**Rendering…** spinner appears beside the menu bar. Opening the indicator dropdown
 reveals a **Stop rendering** button, which cancels the in-flight request and
 layout computation. The same button is also accessible as an overlay on the graph
 canvas during layout.

@@ -1,0 +1,828 @@
+/* index-beta.html: the graph fills the window; the menu bar, legend, source browser and timeline float over it. */
+html[data-profile="beta"] {
+  --float-gap: 10px;
+  --pane-slide-time: 0.15s;
+  --float-radius: 6px;
+  --float-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --page-color: #ffffff;
+  /* fine monochrome noise */
+  --page-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0.9 -0.35'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.2'/%3E%3C/svg%3E");
+  --panel-bg: #fff;             /* the floating views */
+  --panel-border: #ddd;
+  --bar-border: #aaa;           /* the menu bar */
+  --tab-border: #bbb;           /* the handle tabs and the corner button */
+  --divider: #e4e4e4;
+  --hover-bg: #ddd;
+  --item-hover: #ddeeff;   /* the item of a drop-down menu under the pointer */
+  --menu-bg: rgba(255, 255, 255, 0.95);
+  --menu-pad: 6px;
+  --text: #444;
+  --grip: #888;
+  --grip-hover: #444;
+  --line: #999;                 /* the width line and the size grip */
+  --close: #888;
+  --close-hover: #222;
+}
+/* The page background keeps its colour in the dark and has no texture */
+html.dark-mode[data-profile="beta"] {
+  --page-color: rgb(32, 32, 43);
+  --page-texture: none;
+  --panel-bg: #101015;
+  --panel-border: #3a3848;
+  --bar-border: #3a3848;
+  --tab-border: #3a3848;
+  --divider: #3a3848;
+  --hover-bg: #2c283c;
+  --item-hover: rgba(232, 114, 12, 0.24);
+  --menu-bg: rgba(30, 28, 38, 0.95);
+  --text: #d8d4e2;
+  --grip: #8a86a0;
+  --grip-hover: #d8d4e2;
+  --line: #8a86a0;
+  --close: #888;
+  --close-hover: #fff;
+}
+/* The column of the menu bar keeps the width that the bar needs at least (menu.js: --bar-min); the source browser gives way for it, in a narrow window as well */
+html[data-profile="beta"] #left_pane { flex: 1 1 0; min-width: var(--bar-min, 0px); }   /* its content, a zoomed timeline for one, does not set its width: the space left over does */
+html[data-profile="beta"] #right_pane { flex-shrink: 1 !important; min-width: 0; }   /* the inline flex of its stored width does not keep it from shrinking */
+html[data-profile="beta"] .outer_container {
+  position: relative;
+  padding: var(--float-gap);
+  box-sizing: border-box;
+  background: transparent;
+}
+html[data-profile="beta"] #visualization {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: auto;
+  background-color: var(--page-color);
+  background-image: var(--page-texture);
+}
+html[data-profile="beta"] #cy-layout-overlay:not(.has-snapshot) { background: var(--page-texture), var(--page-color); }
+html[data-profile="beta"] .gv-overlay { background-color: var(--page-color); background-image: var(--page-texture); }
+
+/* Column of floating views; the gaps between them are the empty parts, which let the pointer through to the graph */
+html[data-profile="beta"] #left_pane { position: static; pointer-events: none; }
+html[data-profile="beta"] #left_pane > * { pointer-events: auto; }
+html[data-profile="beta"] #left_pane > #visualization { pointer-events: auto; }
+
+html[data-profile="beta"] nav#menubar {
+  flex-shrink: 0;
+  min-height: 31px;   /* the height with the logo: the same folded */
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  border: none;
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+  background: var(--menu-bg);
+  color: var(--text);
+  padding: 0 calc(var(--menu-pad) - 2px);
+}
+html[data-profile="beta"] #menubar > .menu { background: transparent; }
+html[data-profile="beta"] #menubar .menu-title:hover,
+html[data-profile="beta"] #menubar .menu.open > .menu-title { background-color: var(--item-hover); }
+/* The bar and, beside it, the render indicator and the alert. They float on the page, so that their changes move nothing. The status is under the bar: the
+   alert slides out from under it and has its left corners tucked behind it, as an extension of the bar. What is left of the corner's reach is cut. */
+html[data-profile="beta"] #menu-row {
+  display: flex;
+  align-items: flex-start;
+  align-self: flex-start;
+  flex-shrink: 0;
+  max-width: 100%;
+  position: relative;
+}
+html[data-profile="beta"] #menu-row > #menubar { order: 1; }
+html[data-profile="beta"] #bar-status {
+  order: 2;
+  position: relative;
+  z-index: 99;   /* over the graph and the views, under the bar (z-index 100, main.css) */
+  flex: 0 0 0;
+  width: 0;
+  height: 31px;
+  font-family: sans-serif;   /* as the bar */
+  font-size: 0.8em;
+  clip-path: inset(-40px -2000px -400px calc(-1 * var(--float-radius)));   /* shadows and the indicator's menu reach out; the left is a cut */
+}
+html[data-profile="beta"] #render-indicator {
+  position: absolute;
+  left: var(--float-gap);
+  top: 0;
+  height: 31px;
+  white-space: nowrap;
+  /* in and out by fading; a short render is over before it shows */
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.3s ease, visibility 0s 0.3s;
+}
+html[data-profile="beta"] #render-indicator.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.3s ease 0.2s, visibility 0s 0.2s;
+}
+html[data-profile="beta"] #alert-bar {
+  --alert-under: 14px;   /* how far it reaches under the bar */
+  display: block !important;   /* hidden by position: ui.js clears its text after it has slid out */
+  position: absolute;
+  left: calc(-1 * var(--alert-under));
+  top: 0;
+  width: max-content;
+  max-width: min(110ch, 60vw);
+  box-sizing: border-box;
+  padding: 0.65em 0.9em 0.65em calc(var(--alert-under) + 0.9em);   /* one line is as high as the bar */
+  border: none;
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+  background-color: #fff1a8;
+  color: #5a4300;
+  font-family: inherit;
+  font-size: 0.92em;
+  line-height: 1.3;
+  text-align: left;
+  translate: -100% 0;
+  visibility: hidden;
+  transition: translate 0.25s ease, visibility 0s 0.25s;
+}
+html[data-profile="beta"] #alert-bar.alert-shown {
+  translate: 0 0;
+  visibility: visible;
+  transition: translate 0.25s ease;
+}
+html.dark-mode[data-profile="beta"] #alert-bar { background-color: #5c4a00; color: #ffe9a0; }
+@media (prefers-reduced-motion: reduce) { html[data-profile="beta"] #alert-bar { transition: none; } }
+/* Folded: only the fold button is left; max-width is animated by ui.js: applyMenubar */
+html[data-profile="beta"] #menubar.menubar-sliding { white-space: nowrap; }
+html[data-profile="beta"] #menubar.menubar-collapsed { max-height: none; border-bottom: none; cursor: auto; }
+html[data-profile="beta"] #menubar.menubar-collapsed:not(.menubar-sliding) > :not(.menu-fold-btn) { display: none; }
+html[data-profile="beta"] #menubar.menubar-collapsed:not(.menubar-sliding) > .menu-fold-btn { visibility: visible; }
+html[data-profile="beta"] #menubar.menubar-collapsed:hover { background-color: var(--item-hover); }
+html[data-profile="beta"] .menu-fold-btn { flex: 0 0 auto; }
+html[data-profile="beta"] .fold-closed,
+html[data-profile="beta"] #menubar.menubar-collapsed .fold-open { display: none; }
+html[data-profile="beta"] #menubar.menubar-collapsed .fold-closed { display: inline; }
+
+/* The legend sits in a box with its handle; the box is what floats (legend_float.js) */
+html[data-profile="beta"] #legend-box {
+  position: relative;
+  z-index: 5;
+  flex-shrink: 0;
+  margin-top: auto;
+  align-self: flex-start;
+  max-width: 100%;
+  pointer-events: none;
+}
+html[data-profile="beta"] #legend-box:has(> #legend.pane-closed) { display: none; }
+html[data-profile="beta"] #legend-box.floating { position: absolute; margin: 0; z-index: 6; transform-origin: 0 0; }
+html[data-profile="beta"] #legend {
+  pointer-events: auto;
+  box-sizing: border-box;
+  border: none;
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+  background: var(--menu-bg);   /* as the menu bar */
+  color: var(--text);
+}
+
+/* The handle is the gap above the timeline */
+html[data-profile="beta"] #gantt-resizer {
+  position: relative;
+  z-index: 9;   /* its tab is over the floating views (6, 7) */
+  flex: 0 0 var(--float-gap);
+  background: transparent;
+}
+html[data-profile="beta"] #gantt-resizer:hover { background: transparent; }
+html[data-profile="beta"] #gantt-pane {
+  position: relative;
+  z-index: 5;
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+}
+/* No gap or shadow while closed; the handle stays until the pane has slid away */
+html[data-profile="beta"] #gantt-resizer { transition: flex-basis var(--pane-slide); }
+html[data-profile="beta"] #gantt-resizer[hidden] { display: block; visibility: hidden; flex-basis: 0; transition: flex-basis var(--pane-slide), visibility 0s var(--pane-slide-time); }
+html.no-pane-anim[data-profile="beta"] #gantt-resizer { transition: none; }
+html[data-profile="beta"] #gantt-resizer[hidden] + #gantt-pane { box-shadow: none; }
+
+/* The source browser; its gutter is the gap beside it */
+html[data-profile="beta"] #split-gutter {
+  flex: 0 0 var(--float-gap);
+  background: transparent;
+}
+html[data-profile="beta"] #split-gutter:hover { background: transparent; }
+html[data-profile="beta"] #right_pane {
+  position: relative;
+  z-index: 5;
+  overflow: hidden;
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+  background: var(--panel-bg);
+}
+
+/* Handle tab on the edge of a pane: a grip that drags (the bar it is in) and a button that hides the pane */
+html[data-profile="beta"] .edge-tab {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  background: var(--panel-bg);
+  border: 1px solid var(--tab-border);
+  color: var(--text);
+  box-shadow: var(--float-shadow);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+/* Handles show while the pointer is near them (handle_reveal.js) */
+html[data-profile="beta"] :is(.edge-tab, .edge-line).near,
+html[data-profile="beta"] .edge-tab:focus-within { opacity: 1; }
+/* The grip: two parallel lines, across the way the handle is dragged (the timeline's is dragged up and down, the source browser's sideways) */
+html[data-profile="beta"] .edge-grip {
+  --grip-color: var(--grip);
+  flex: 1 1 auto;
+  align-self: stretch;
+}
+html[data-profile="beta"] #gantt-resizer .edge-grip {
+  background:
+    linear-gradient(var(--grip-color), var(--grip-color)) center calc(50% - 2px) / 20px 1px no-repeat,
+    linear-gradient(var(--grip-color), var(--grip-color)) center calc(50% + 2px) / 20px 1px no-repeat;
+}
+html[data-profile="beta"] #split-gutter .edge-grip {
+  background:
+    linear-gradient(var(--grip-color), var(--grip-color)) calc(50% - 2px) center / 1px 20px no-repeat,
+    linear-gradient(var(--grip-color), var(--grip-color)) calc(50% + 2px) center / 1px 20px no-repeat;
+}
+html[data-profile="beta"] #gantt-resizer:hover .edge-grip,
+html[data-profile="beta"] #split-gutter:hover .edge-grip { --grip-color: var(--grip-hover); }
+html[data-profile="beta"] .edge-hide {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: 11px/1 sans-serif;
+  cursor: pointer;
+  opacity: 0.7;
+}
+html[data-profile="beta"] .edge-hide:hover { opacity: 1; background: rgba(128, 128, 128, 0.25); }
+
+/* Timeline: on the top edge, standing up from it */
+html[data-profile="beta"] #gantt-resizer .edge-tab {
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 72px;
+  height: 18px;
+  border-bottom: none;
+  border-radius: var(--float-radius) var(--float-radius) 0 0;
+}
+html[data-profile="beta"] #gantt-resizer .edge-hide { width: 22px; align-self: stretch; }
+
+/* Source browser: on the left edge, standing out from it */
+html[data-profile="beta"] #split-gutter .edge-tab {
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  flex-direction: column;
+  width: 18px;
+  height: 72px;
+  border-right: none;
+  border-radius: var(--float-radius) 0 0 var(--float-radius);
+}
+html[data-profile="beta"] #split-gutter .edge-hide { height: 22px; align-self: stretch; }
+html[data-profile="beta"] #split-gutter { position: relative; z-index: 9; }   /* its tab is over the floating views (6, 7) */
+
+/* The page background, opaque: the layout overlay inherits it and must hide the graph behind it */
+html[data-profile="beta"] #cy { background-color: var(--page-color); background-image: var(--page-texture); }
+
+/* The timeline stays at the bottom when the legend does not push it there: it is floating, or closed */
+html[data-profile="beta"] :is(#legend-box.floating, #legend-box:has(> #legend.pane-closed)) ~ #gantt-resizer { margin-top: auto; }
+
+/* The corner button (corner_toggle.js) */
+html[data-profile="beta"] #corner-toggle {
+  position: absolute;
+  z-index: 10;   /* over the resize handles (9) */
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--tab-border);
+  border-radius: 50%;
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: var(--float-shadow);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+/* shown while the pointer is near it (handle_reveal.js), like the handles */
+html[data-profile="beta"] #corner-toggle:is(.near, :focus-visible) { opacity: 1; }
+html[data-profile="beta"] #corner-toggle[hidden] { display: none; }
+/* the glyph shows what a click does: it gives the corner to the other view */
+html[data-profile="beta"] .corner-source { display: none; }
+html[data-profile="beta"].corner-timeline .corner-source { display: inline; }
+html[data-profile="beta"].corner-timeline .corner-timeline { display: none; }
+
+/* The timeline reaches the corner: it spans the window under the source browser, which ends above it */
+html[data-profile="beta"].corner-timeline #gantt-pane {
+  position: absolute;
+  left: var(--float-gap);
+  right: var(--float-gap);
+  bottom: var(--float-gap);
+  width: auto;
+  height: var(--gantt-height, 0px);
+  transition: height var(--pane-slide);
+}
+html[data-profile="beta"].corner-timeline #gantt-resizer {
+  position: absolute;
+  left: var(--float-gap);
+  right: var(--float-gap);
+  bottom: calc(var(--float-gap) + var(--gantt-height, 0px));
+  height: var(--float-gap);
+  z-index: 9;   /* its tab stands up over the source browser and the floating views (6, 7) */
+}
+html[data-profile="beta"].corner-timeline #left_pane { padding-bottom: var(--gantt-stack, 0px); }
+html[data-profile="beta"].corner-timeline :is(#right_pane, #split-gutter) { margin-bottom: var(--gantt-stack, 0px); }
+/* What the timeline's height moves slides with it */
+html[data-profile="beta"].corner-timeline #gantt-resizer { transition: bottom var(--pane-slide); }
+html[data-profile="beta"].corner-timeline #gantt-resizer[hidden] { transition: bottom var(--pane-slide), visibility 0s var(--pane-slide-time); }
+html[data-profile="beta"].corner-timeline #left_pane { transition: padding-bottom var(--pane-slide); }
+html[data-profile="beta"].corner-timeline :is(#right_pane, #split-gutter) { transition: margin-bottom var(--pane-slide), padding-bottom var(--pane-slide); }
+/* ...and the slide of closing and opening, which a transition of its own here would replace (main.css: .pane-sliding) */
+html[data-profile="beta"].corner-timeline :is(#right_pane, #split-gutter).pane-sliding {
+  transition: margin-bottom var(--pane-slide), padding-bottom var(--pane-slide), max-width var(--pane-slide), padding var(--pane-slide), border-width var(--pane-slide);
+}
+html.no-pane-anim[data-profile="beta"].corner-timeline :is(#gantt-pane, #gantt-resizer, #left_pane, #right_pane, #split-gutter),
+html[data-profile="beta"].corner-timeline:has(#gantt-pane.resizing) :is(#gantt-pane, #gantt-resizer, #left_pane, #right_pane, #split-gutter) { transition: none; }
+
+/* The legend: a drag anywhere on it moves it (legend_float.js); the width line is inside its right edge */
+html[data-profile="beta"] #legend { cursor: grab; user-select: none; touch-action: none; }
+html[data-profile="beta"] .edge-line {
+  position: absolute;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: auto;
+}
+/* The width handle has the glyph of the playback control's: two thin lines */
+html[data-profile="beta"] #legend-width-line {
+  right: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 22px;
+  cursor: col-resize;
+  --grip-color: var(--grip);
+  background:
+    linear-gradient(var(--grip-color), var(--grip-color)) calc(50% - 2px) center / 1px 14px no-repeat,
+    linear-gradient(var(--grip-color), var(--grip-color)) calc(50% + 2px) center / 1px 14px no-repeat;
+}
+html[data-profile="beta"] #legend-box.vertical #legend-width-line { cursor: row-resize; }
+html[data-profile="beta"] #legend-width-line:hover { --grip-color: var(--grip-hover); }
+html[data-profile="beta"] #legend-box.dock-right #legend-width-line { right: auto; left: 1px; }
+html[data-profile="beta"] #legend-box.spanned #legend-width-line { display: none; }
+
+/* The info panel floats (info_float.js): shown while it is open (ui.js: openInfoPane), dragged by its heading, sized by the grip at a corner */
+html[data-profile="beta"] #info_window {
+  position: absolute;
+  display: none;
+  z-index: 7;
+  box-sizing: border-box;
+  transition: none;
+  background: var(--menu-bg);   /* as the menu bar and the legend */
+  color: var(--text);
+  border: none;
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+}
+html[data-profile="beta"] #info_window.info-open { display: flex; }
+/* a press anywhere on it drags it (info_float.js): no text is selected */
+html[data-profile="beta"] #info_window { cursor: grab; user-select: none; }
+html[data-profile="beta"] #info-resizer { display: none; }
+/* Fused to the bottom of the source browser (info_float.js: 'pane'): the code gives way for it, and its top edge sets its height */
+html[data-profile="beta"] #right_pane { box-sizing: border-box; padding-bottom: var(--info-pane-h-now, 0px); transition: padding-bottom var(--pane-slide); }
+html[data-profile="beta"].info-in-pane #right_pane { --info-pane-h-now: var(--info-pane-h, 0px); }
+html[data-profile="beta"].info-sizing #right_pane { transition: none !important; }
+html[data-profile="beta"] #info_window.info-closing { display: flex; }
+html[data-profile="beta"] #info_window.info-sliding { overflow: hidden; transition: height var(--pane-slide), top var(--pane-slide); }
+html[data-profile="beta"] #info_window.in-pane {
+  z-index: 6;
+  border-radius: 0 0 var(--float-radius) var(--float-radius);   /* the bottom corners are the browser's; the top is a straight edge across it */
+  box-shadow: none;
+}
+html[data-profile="beta"] #info_window.in-pane #info-resizer {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -5px;
+  height: 10px;   /* invisible, like the gap above the timeline: a click target only */
+  background: transparent;   /* main.css gives the old bar a colour */
+  z-index: 3;
+  cursor: ns-resize;
+  touch-action: none;
+}
+html[data-profile="beta"] #info_window.in-pane #info-resizer:hover { background: transparent; }
+html[data-profile="beta"] #info_window.in-pane #info-resize { display: none; }
+html[data-profile="beta"] #info-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+html[data-profile="beta"] #info-heading { flex: 1 1 auto; border-bottom: none; }
+html[data-profile="beta"] #info-close {
+  flex: 0 0 auto;
+  margin: 0 0.4em;
+  padding: 0 0.3em;
+  border: none;
+  background: none;
+  color: var(--close);
+  font: 12px/1.4 sans-serif;
+  cursor: pointer;
+}
+html[data-profile="beta"] #info-close:hover { color: var(--close-hover); }
+
+html[data-profile="beta"] #info-resize { width: 16px; height: 16px; z-index: 2; pointer-events: auto; }
+html[data-profile="beta"] #info-resize::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background: linear-gradient(135deg, transparent 0 45%, var(--line) 45% 55%, transparent 55% 70%, var(--line) 70% 80%, transparent 80%);
+}
+html[data-profile="beta"] #info_window.grip-br #info-resize { right: 1px; bottom: 1px; cursor: nwse-resize; }
+html[data-profile="beta"] #info_window.grip-tl #info-resize { left: 1px; top: 1px; cursor: nwse-resize; transform: rotate(180deg); }
+html[data-profile="beta"] #info_window.grip-bl #info-resize { left: 1px; bottom: 1px; cursor: nesw-resize; transform: scaleX(-1); }
+html[data-profile="beta"] #info_window.grip-tr #info-resize { right: 1px; top: 1px; cursor: nesw-resize; transform: scaleY(-1); }
+html[data-profile="beta"] #info_window.held-wide #info-resize { cursor: ns-resize; }
+html[data-profile="beta"] #info_window.held-high #info-resize { cursor: ew-resize; }
+
+/* Closed views: a tab on the window edge where the view was, shown by the pointer being near its middle (handle_reveal.js) */
+html[data-profile="beta"] :is(#gantt-reopen, #source-reopen) { display: none; }
+html[data-profile="beta"] #gantt-resizer[hidden] ~ #gantt-reopen {
+  display: block;
+  position: relative;
+  z-index: 9;   /* over the floating views (6, 7) */
+  flex: 0 0 0;
+  align-self: stretch;
+}
+html[data-profile="beta"].corner-timeline #gantt-resizer[hidden] ~ #gantt-reopen {
+  position: absolute;
+  left: var(--float-gap);
+  right: var(--float-gap);
+  bottom: var(--float-gap);
+  height: 0;
+}
+/* A closed view's tab has nothing to drag: only the arrow, larger to make up for the grip. It is where the view's own tab would be: centred on the view's
+   edge, not on the window's. */
+html[data-profile="beta"] :is(#gantt-reopen, #source-reopen) .edge-grip { display: none; }
+html[data-profile="beta"] :is(#gantt-reopen, #source-reopen) .edge-hide { flex: 1 1 auto; align-self: stretch; font-size: 13px; }   /* the whole tab is the button */
+html[data-profile="beta"] #gantt-reopen .edge-tab {
+  left: 50%;
+  bottom: calc(-1 * var(--float-gap));   /* against the window edge */
+  transform: translateX(-50%);
+  width: 56px;
+  height: 20px;
+  border-bottom: none;
+  border-radius: var(--float-radius) var(--float-radius) 0 0;
+}
+html[data-profile="beta"] #right_pane.pane-closed ~ #source-reopen {
+  display: block;
+  position: absolute;
+  right: 0;
+  /* the middle of the height the source browser has: below the top gap, above the bottom gap and, when the timeline reaches the corner, above it */
+  top: calc(var(--float-gap) + (100% - 2 * var(--float-gap) - var(--source-below, 0px)) / 2);
+  width: 0;
+  height: 0;
+  z-index: 9;   /* over the floating views (6, 7) */
+}
+html[data-profile="beta"].corner-timeline #source-reopen { --source-below: var(--gantt-stack, 0px); }
+html[data-profile="beta"] #source-reopen .edge-tab {
+  right: 0;
+  top: 0;
+  transform: translateY(-50%);
+  flex-direction: column;
+  width: 20px;
+  height: 56px;
+  border-right: none;
+  border-radius: var(--float-radius) 0 0 var(--float-radius);
+}
+
+/* A submenu held open while the pointer travels to it (script/menu.js: installLazySubmenus) */
+html[data-profile="beta"] .submenu.menu-lazy > .dropdown { display: block; }
+
+/* One hover colour for every kind of item of a drop-down menu */
+html[data-profile="beta"] .dropdown button:not(:disabled):is(:hover, .menu-hot),
+html[data-profile="beta"] .submenu:not(.menu-locked):is(:hover, .menu-hot, .menu-lazy) > .submenu-title {
+  background-color: var(--item-hover);
+}
+
+/* The drop-down menus are floating views too, and so are the context menus (of a node, of a legend swatch) */
+html[data-profile="beta"] :is(.menu, .submenu) > .dropdown,
+html[data-profile="beta"] .context-menu {
+  background: var(--menu-bg);
+  color: var(--text);
+  border: none;
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+  padding: var(--menu-pad);
+  box-sizing: border-box;
+}
+html[data-profile="beta"] .menu > .dropdown { margin-top: 4px; }
+/* a submenu's first item is level with its title */
+html[data-profile="beta"] .submenu > .dropdown { top: calc(0px - var(--menu-pad)); margin-left: 2px; }
+html[data-profile="beta"] .dropdown :is(button, .submenu-title) { border-radius: calc(var(--float-radius) - 2px); }
+
+/* The View menu entry of a view, at the pointer (script/view_menu.js) */
+html[data-profile="beta"] .menu.view-context {
+  position: fixed;
+  width: 0;
+  height: 0;
+  z-index: 2000;
+  background: none;
+  font-family: sans-serif;
+  font-size: 0.8em;
+}
+html[data-profile="beta"] .view-context > .dropdown { top: 0; margin-top: 0; }
+html[data-profile="beta"] .view-context .submenu > .dropdown.opens-left { left: auto; right: 100%; margin: 0 2px 0 0; }
+/* its Hide item does what this one does */
+html[data-profile="beta"] .view-context :is(#menu-check-source, #menu-check-source + .menu-sep) { display: none; }
+
+/* First load (ui.js: releaseView): the graph is under a curtain, above it and below the views. The legend and the timeline wait off-screen and slide in
+   when drawn; the source browser waits in place, all but invisible (opacity 0 would not be painted), so that its large content is already painted when
+   it fades in. */
+html[data-profile="beta"] #load-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background-color: var(--page-color);
+  background-image: var(--page-texture);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--reveal-fade), visibility 0s var(--reveal-fade);
+}
+html[data-profile="beta"].curtain-held #load-curtain {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+}
+html[data-profile="beta"].curtain-held #legend-box { translate: calc(-100% - 80px) 0; }
+html[data-profile="beta"].enter-curtain #legend-box { animation: enter-from-left 0.4s ease-out; }
+@keyframes enter-from-left { from { translate: calc(-100% - 80px) 0; } }
+/* The playback control and the Treemap come in with the legend, from the side that they are docked at (the data-dock that playback_float.js and treemap_float.js set) */
+html[data-profile="beta"] :is(#playback-box, #treemap-box, #guide-box) { --from: calc(-100% - 80px) 0; }   /* free, or at the left */
+html[data-profile="beta"] :is(#playback-box, #treemap-box, #guide-box):is([data-dock$=":tr"], [data-dock$=":br"], [data-dock$=":right"]) { --from: calc(100% + 80px) 0; }
+html[data-profile="beta"] :is(#playback-box, #treemap-box, #guide-box)[data-dock$=":top"] { --from: 0 calc(-100% - 60px); }
+html[data-profile="beta"] :is(#playback-box, #treemap-box, #guide-box)[data-dock$=":bottom"] { --from: 0 calc(100% + 80px); }
+html[data-profile="beta"].curtain-held :is(#playback-box, #treemap-box, #guide-box) { translate: var(--from); }
+html[data-profile="beta"].enter-curtain :is(#playback-box, #treemap-box, #guide-box) { animation: enter-from 0.4s ease-out; }
+@keyframes enter-from { from { translate: var(--from); } }
+html[data-profile="beta"].hold-timeline :is(#gantt-pane, #gantt-resizer) { translate: 0 calc(var(--gantt-stack, 0px) + 80px); }
+html[data-profile="beta"].hold-source :is(#right_pane, #split-gutter) { opacity: 0.001; pointer-events: none; }
+html[data-profile="beta"].enter-timeline :is(#gantt-pane, #gantt-resizer) { animation: enter-from-bottom 0.4s ease-out; }
+html[data-profile="beta"].enter-source :is(#right_pane, #split-gutter) { animation: enter-from-right 0.4s ease-out; }
+@keyframes enter-from-bottom { from { translate: 0 calc(var(--gantt-stack, 0px) + 80px); } }
+@keyframes enter-from-right { from { opacity: 0.001; translate: 48px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-profile="beta"] :is(#gantt-pane, #gantt-resizer, #right_pane, #split-gutter, #legend-box, #playback-box, #treemap-box, #guide-box) { animation: none !important; }
+}
+html[data-profile="beta"] body { overflow: hidden; }   /* the timeline waiting off-screen makes no scrollbar */
+
+/* The tab bar scrolls sideways only: a fraction of a pixel of height must not make it scroll up and down */
+html[data-profile="beta"] #cpp_tab_bar { overflow-y: hidden; }
+
+/* The logo is centred in the bar, which is taller than the page's own (31 px): it is level with the labels, as in index.html */
+html[data-profile="beta"] #menubar .menu:has(> .menu-anfang) { display: flex; }
+html[data-profile="beta"] #menubar .menu-anfang { display: flex; align-items: center; flex: 1; height: auto; box-sizing: border-box; top: 0; }
+html[data-profile="beta"] #menubar .logo-small { margin: 0 0 0 0.272em; position: relative; top: -1px; }
+html[data-profile="beta"] #menubar .menu-anfang { padding-left: 0.25em; }   /* closer to the fold button */
+
+/* Folded, the whole bar is the button: its title has no highlight of its own, which would show as a darker square inside the bar's */
+html[data-profile="beta"] #menubar.menubar-collapsed .menu-title:hover { background-color: transparent; }
+
+/* The tab bar of the code view: buttons beside it step along it when it overflows (tab_scroll.js); they are outside what scrolls */
+html[data-profile="beta"] #cpp_tab_strip { display: flex; flex: 0 0 auto; }
+html[data-profile="beta"] #cpp_tab_strip > #cpp_tab_bar { flex: 1 1 auto; min-width: 0; position: relative; }   /* the offset parent of the tabs */
+html[data-profile="beta"] .cpp-tabs-step {
+  display: none;
+  flex: 0 0 auto;
+  width: 22px;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid #ccc;
+  background: #f0f0f0;
+  color: #555;
+  font-size: 1.1em;
+  line-height: 1;
+  cursor: pointer;
+}
+html[data-profile="beta"] #cpp_tab_strip.scrollable .cpp-tabs-step { display: block; }
+html[data-profile="beta"] #cpp-tabs-prev { border-right: 1px solid #ccc; }
+html[data-profile="beta"] #cpp-tabs-next { border-left: 1px solid #ccc; }
+html[data-profile="beta"] .cpp-tabs-step:disabled { color: rgba(85, 85, 85, 0.35); cursor: default; }   /* the glyph only: the borders stay the bar's */
+html.dark-mode[data-profile="beta"] .cpp-tabs-step { background: #22202a; color: #c0bcd0; border-color: #3a3848; }
+html.dark-mode[data-profile="beta"] .cpp-tabs-step:disabled { color: rgba(192, 188, 208, 0.35); }
+
+/* The tabs and their step buttons take the menus' highlight colour */
+html[data-profile="beta"] .cpp-tab:not(.active):hover,
+html[data-profile="beta"] .cpp-tabs-step:hover:not(:disabled) { background-color: var(--item-hover); }
+
+/* Playback (simulation.js, playback_float.js): a view of its own like the legend: the move grip, the play and pause button, the track, the width handle. The
+   engine shows and hides the box by its display. Held at the right, the row is turned round, so that the width handle is away from the held end. */
+html[data-profile="beta"] #playback-box {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  background: var(--menu-bg);   /* as the menu bar and the legend */
+  color: var(--text);
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+html[data-profile="beta"] #playback-row { display: flex; align-items: center; gap: 8px; }
+html[data-profile="beta"] #playback-box.dock-right #playback-row { flex-direction: row-reverse; }
+html[data-profile="beta"] :is(#playback-grip, #playback-width-line) {
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: 12px;
+  min-height: 22px;
+  --grip-color: var(--grip);
+}
+/* the width handle has two vertical lines, as the legend's; the move grip two horizontal ones, for the other function */
+html[data-profile="beta"] #playback-width-line {
+  background:
+    linear-gradient(var(--grip-color), var(--grip-color)) calc(50% - 2px) center / 1px 14px no-repeat,
+    linear-gradient(var(--grip-color), var(--grip-color)) calc(50% + 2px) center / 1px 14px no-repeat;
+}
+html[data-profile="beta"] #playback-grip {
+  background:
+    linear-gradient(var(--grip-color), var(--grip-color)) center calc(50% - 2px) / 12px 1px no-repeat,
+    linear-gradient(var(--grip-color), var(--grip-color)) center calc(50% + 2px) / 12px 1px no-repeat;
+}
+html[data-profile="beta"] #playback-width-line { cursor: col-resize; }
+html[data-profile="beta"] :is(#playback-grip, #playback-width-line):hover { --grip-color: var(--grip-hover); }
+html[data-profile="beta"] #playback-box.spanned #playback-width-line { display: none; }
+html[data-profile="beta"] #sim-play {
+  flex: 0 0 auto;
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--float-radius);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+html[data-profile="beta"] #sim-play:hover { background: var(--item-hover); }
+/* the play triangle, or the two bars of pause while it runs */
+html[data-profile="beta"] #sim-play::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  border-style: solid;
+  border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent currentColor;
+}
+html[data-profile="beta"] #playback-box.sim-running #sim-play::before {
+  left: 6px;
+  top: 6px;
+  width: 3px;
+  height: 10px;
+  border: none;
+  background: currentColor;
+  box-shadow: 7px 0 0 currentColor;
+}
+/* The graph and the timeline are built as it plays (script/build_state.js) */
+html[data-profile="beta"] #sim-build {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--float-radius);
+  background: none;
+  color: var(--text);
+  opacity: 0.45;
+  cursor: pointer;
+}
+html[data-profile="beta"] #sim-build:hover { background: var(--item-hover); }
+html[data-profile="beta"] #sim-build[aria-pressed="true"] { background: var(--item-hover); opacity: 1; }
+html[data-profile="beta"] #sim-speed {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--float-radius);
+  background: none;
+  color: var(--text);
+  font: 12px sans-serif;
+  cursor: pointer;
+}
+html[data-profile="beta"] #sim-speed:hover { background: var(--item-hover); }
+html[data-profile="beta"] #sim-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.3);
+  cursor: pointer;
+}
+html[data-profile="beta"] #sim-track::before { content: ''; position: absolute; inset: -9px 0; }   /* a larger target than the line */
+html[data-profile="beta"] #sim-progress-fill { border-radius: 3px; background: var(--highlight); }
+html[data-profile="beta"] #sim-progress-handle { background: var(--highlight); border-radius: 1px; height: 14px; width: 4px; opacity: 1; }
+html[data-profile="beta"] #sim-track.sim-dragging #sim-progress-fill { transition: none; }
+html[data-profile="beta"] #sim-track:is(:hover, .sim-dragging) #sim-ticks { display: block; }
+/* over the fill, and standing out above and below the track */
+html[data-profile="beta"] #sim-ticks { z-index: 2; }
+html[data-profile="beta"] .sim-tick { top: -4px; bottom: -4px; background: var(--text); opacity: 0.65; transform: translateX(-50%); }
+
+/* The floating windows (float_window.js): the Time-Spent Diagram and the user guide: shown while it is open, dragged by its heading, sized by the grip at a corner. The memory at a time covers its body. */
+html[data-profile="beta"] :is(#treemap-box, #guide-box) {
+  position: absolute;
+  display: none;
+  z-index: 6;
+  box-sizing: border-box;
+  flex-direction: column;
+  background: var(--menu-bg);   /* as the menu bar and the legend */
+  color: var(--text);
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow);
+}
+html[data-profile="beta"] :is(#treemap-box, #guide-box).float-open { display: flex; }
+html[data-profile="beta"] :is(#treemap-head, #guide-head) {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+html[data-profile="beta"] :is(#treemap-heading, #guide-heading) { flex: 1 1 auto; margin: 0; padding: 0.45em 0.8em; font-size: 0.75em; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.75; }
+html[data-profile="beta"] #treemap-heading .when-memory,
+html[data-profile="beta"] #treemap-box:has(#memory-overlay:not([hidden])) #treemap-heading .when-time { display: none; }
+html[data-profile="beta"] #treemap-box:has(#memory-overlay:not([hidden])) #treemap-heading .when-memory { display: inline; }
+html[data-profile="beta"] :is(#treemap-close, #guide-close) {
+  flex: 0 0 auto;
+  margin: 0 0.4em;
+  padding: 0 0.3em;
+  border: none;
+  background: none;
+  color: var(--close);
+  font: 12px/1.4 sans-serif;
+  cursor: pointer;
+}
+html[data-profile="beta"] :is(#treemap-close, #guide-close):hover { color: var(--close-hover); }
+html[data-profile="beta"] #treemap-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-radius: 0 0 var(--float-radius) var(--float-radius); overflow: hidden; }
+html[data-profile="beta"] #treemap-hier { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+html[data-profile="beta"] #memory-overlay { background: var(--panel-bg); z-index: 3; }
+html[data-profile="beta"] :is(#treemap-resize, #guide-resize) { width: 16px; height: 16px; z-index: 5; pointer-events: auto; }
+html[data-profile="beta"] :is(#treemap-resize, #guide-resize)::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background: linear-gradient(135deg, transparent 0 45%, var(--line) 45% 55%, transparent 55% 70%, var(--line) 70% 80%, transparent 80%);
+}
+html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-br :is(#treemap-resize, #guide-resize) { right: 1px; bottom: 1px; cursor: nwse-resize; }
+html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-tl :is(#treemap-resize, #guide-resize) { left: 1px; top: 1px; cursor: nwse-resize; transform: rotate(180deg); }
+html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-bl :is(#treemap-resize, #guide-resize) { left: 1px; bottom: 1px; cursor: nesw-resize; transform: scaleX(-1); }
+html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-tr :is(#treemap-resize, #guide-resize) { right: 1px; top: 1px; cursor: nesw-resize; transform: scaleY(-1); }
+html[data-profile="beta"] :is(#treemap-box, #guide-box).held-wide :is(#treemap-resize, #guide-resize) { cursor: ns-resize; }
+html[data-profile="beta"] :is(#treemap-box, #guide-box).held-high :is(#treemap-resize, #guide-resize) { cursor: ew-resize; }
+
+
+/* The user guide (guide_view.js): the frame fills the window; the text size buttons and the link to the full edition are beside the close button */
+html[data-profile="beta"] .guide-button { flex: 0 0 auto; padding: 0 0.35em; border: none; border-radius: var(--float-radius); background: none; color: var(--close); font: 12px/1.6 sans-serif; cursor: pointer; }
+html[data-profile="beta"] .guide-button:hover:not(:disabled) { color: var(--close-hover); background: var(--item-hover); }
+html[data-profile="beta"] .guide-button:disabled { opacity: 0.35; cursor: default; }
+html[data-profile="beta"] .guide-button[aria-pressed="true"] { color: var(--close-hover); background: var(--item-hover); }
+/* a dark rendering of the light guide: white becomes near black, and hues stay (guide_view.js turns the pictures back) */
+html[data-profile="beta"] #guide-box.inverted #guide-body { background: #1a1a1a; }
+html[data-profile="beta"] #guide-box.inverted #guide-frame { filter: invert(0.9) hue-rotate(180deg); }
+html[data-profile="beta"] #guide-box { z-index: 7; }   /* in a window too narrow for both, over the other views: its controls stay in reach */
+html[data-profile="beta"] #guide-full { flex: 0 0 auto; padding: 0 0.3em; color: var(--close); font: 14px/1.4 sans-serif; text-decoration: none; }
+html[data-profile="beta"] #guide-full[hidden] { display: none; }
+html[data-profile="beta"] #guide-full:hover { color: var(--close-hover); }
+html[data-profile="beta"] #guide-body { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; border-radius: 0 0 var(--float-radius) var(--float-radius); background: #fff; }
+html[data-profile="beta"] #guide-frame { flex: 1 1 auto; width: 100%; border: none; }
+html[data-profile="beta"].pointer-busy #guide-frame { pointer-events: none; }
+html[data-profile="beta"] #menubar button[hidden] { display: none; }

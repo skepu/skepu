@@ -5,6 +5,7 @@ import { State } from './state.js';
 import { setPaneOpen } from './panes.js';
 import { setWheelZooms } from './panzoom.js';
 import { setTooltipsEnabled } from './tooltip.js';
+import { isHierarchyMode } from './treemap_model.js';
 
 var STORAGE_KEY = SETTINGS_KEY;
 
@@ -62,6 +63,7 @@ export function loadSettings() {
     // a choice the menu no longer offers (a removed colour scheme) is dropped
     State.settings.keys('select').forEach(function(id) {
       var items = Array.from(document.querySelectorAll('.menu-radio[data-ctrl="' + id + '"]'));
+      if (id === 'graph-mode' && kept[id] === 'none') return;   // the Graph title's off, which a menu need not list
       if (id in kept && items.length && !items.some(function(b) { return b.dataset.value === kept[id]; })) delete kept[id];
     });
     if ('hljs-theme' in kept) kept['hljs-theme'] = knownTheme(kept['hljs-theme']);
@@ -80,8 +82,11 @@ State.settings.onChange(function(keys) {
   var get = function(key) { return State.settings.get(key); };
   if (keys.includes('wheel-zoom')) setWheelZooms(get('wheel-zoom'));
   if (keys.includes('progress-bar') && State.simEngine) State.simEngine.setProgressBarEnabled(get('progress-bar'));
+  if (keys.includes('playback-build') && State.simEngine) State.simEngine.setBuildUp(get('playback-build'));
+  if (keys.includes('playback-speed') && State.simEngine) State.simEngine.setSpeed(get('playback-speed'));
   if (keys.includes('tooltips')) applyTooltips();
   if (keys.includes('code-paths') || keys.includes('pin-definitions') || keys.includes('wrap-lines')) applyToSourceView();
+  if (keys.includes('gantt-open')) syncSettingsMenu();
   if (typeof syncExternalMenuIcons === 'function') syncExternalMenuIcons();
 });
 
@@ -113,10 +118,13 @@ export function syncSettingsMenu() {
   var graph = document.getElementById('menu-check-graph');
   if (graph) graph.querySelector('.menu-icon').textContent = settings.get('graph-mode') !== 'none' ? '✓' : '';
   var timeline = document.getElementById('menu-check-timeline');
-  if (timeline) timeline.querySelector('.menu-icon').textContent = settings.get('timeline-gantt') || settings.get('timeline-memory') ? '✓' : '';
+  if (timeline) timeline.querySelector('.menu-icon').textContent = settings.get('gantt-open') && (settings.get('timeline-gantt') || settings.get('timeline-memory')) ? '✓' : '';
   settings.keys('select').forEach(function(id) {
-    document.querySelectorAll('.menu-radio[data-ctrl="' + id + '"]').forEach(function(b) {
-      b.querySelector('.menu-icon').textContent = b.dataset.value === settings.get(id) ? '✓' : '';
+    var radios = Array.from(document.querySelectorAll('.menu-radio[data-ctrl="' + id + '"]')), value = settings.get(id);
+    // a graph that is off shows the mode it comes back with, where the menu has no item for None
+    if (id === 'graph-mode' && value === 'none' && !radios.some(function(b) { return b.dataset.value === 'none'; })) value = lastGraphMode();
+    radios.forEach(function(b) {
+      b.querySelector('.menu-icon').textContent = b.dataset.value === value ? '✓' : '';
     });
   });
   // an element with `data-lock` follows that setting's lock like a check: greyed, closed, the reason as its tooltip
@@ -141,27 +149,42 @@ export function toggleSetting(id) {
   if (typeof settingChanged === 'function') settingChanged();
 }
 
+// what only the Treemap and Circle Packing draw; the beta page's diagram follows these by itself (graph.js)
+const HIERARCHY_ONLY = new Set(['group-by', 'untraced-time', 'label-value', 'label-kind', 'label-place']);
+
+/** The graph is drawn again for a choice in the menu, unless it is not affected: the diagram's own, or a hierarchy setting while the graph is not a hierarchy. */
+function redrawFor(id) {
+  if (id === 'diagram-group-by') return;
+  if (HIERARCHY_ONLY.has(id) && !isHierarchyMode(State.settings.get('graph-mode'))) return;
+  if (typeof settingChanged === 'function') settingChanged();
+}
+
 export function menuToggleCheck(btn) {
   if (!State.settings.toggle(btn.dataset.ctrl)) return;
   saveSettings();
   if (typeof menuClose === 'function') menuClose();
-  if (typeof settingChanged === 'function') settingChanged();
+  redrawFor(btn.dataset.ctrl);
 }
 
-/** Timeline title: off when any part is on, otherwise both parts on. Not a setting of its own. */
+/** Timeline title: shows or hides the pane, as the pane's own handle does; the parts are set under it. */
 export function toggleTimeline() {
-  var on = !(State.settings.get('timeline-gantt') || State.settings.get('timeline-memory'));
-  State.settings.update({ 'timeline-gantt': on, 'timeline-memory': on });
+  if (State.settings.get('gantt-open')) window.closeGanttPane(); else window.openGanttPane();
   saveSettings();
   if (typeof menuClose === 'function') menuClose();
   if (typeof settingChanged === 'function') settingChanged();
 }
 
-/** Graph title: off (None) when any graph is on, otherwise the Dependence DAG. Not a setting of its own. */
+/** The mode that the Graph title turns on: the last one, or the default if the menu no longer offers it. */
+function lastGraphMode() {
+  var last = State.settings.get('graph-last'), radios = Array.from(document.querySelectorAll('.menu-radio[data-ctrl="graph-mode"]'));
+  return !radios.length || radios.some(function(b) { return b.dataset.value === last; }) ? last : 'dependence-dag';
+}
+
+/** Graph title: off (None) when any graph is on, otherwise the mode it had. Not a setting of its own. */
 export function toggleGraph() {
   var mode = State.settings.get('graph-mode');
   if (mode !== 'none') State.settings.set('graph-last', mode);
-  State.settings.set('graph-mode', mode === 'none' ? State.settings.get('graph-last') : 'none');
+  State.settings.set('graph-mode', mode === 'none' ? lastGraphMode() : 'none');
   saveSettings();
   if (typeof menuClose === 'function') menuClose();
   if (typeof settingChanged === 'function') settingChanged();
@@ -171,7 +194,7 @@ export function menuSelectRadio(btn) {
   State.settings.set(btn.dataset.ctrl, btn.dataset.value);
   saveSettings();
   if (typeof menuClose === 'function') menuClose();
-  if (typeof settingChanged === 'function') settingChanged();
+  redrawFor(btn.dataset.ctrl);
 }
 
 export function menuRestoreDefaults() {
@@ -180,6 +203,7 @@ export function menuRestoreDefaults() {
   syncSettingsMenu();
   applyStoredLayout();
   document.getElementById('info_window').style.flex = '0 0 0em';
+  document.getElementById('info_window').classList.remove('info-open');
   setPaneOpen(document.getElementById('legend'), get('legend-open'), 'height', false);
   if (typeof setHljsTheme === 'function') setHljsTheme(get('hljs-theme'));
   if (get('source-open')) { if (typeof openSourcePane === 'function') openSourcePane(); }

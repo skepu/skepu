@@ -61,7 +61,7 @@ var _examples    = null;
 /** The splash is for a blank session (early.js keeps it away where a trace is on its way): when the trace does not come, it is shown. */
 function _showSplash() {
     if (window.skevu?.vscode || typeof acquireVsCodeApi === 'function') return;   // an editor has never a blank session: no splash
-    document.documentElement.classList.remove('no-splash');
+    document.documentElement.classList.remove('no-splash', 'curtain-held', 'hold-timeline', 'hold-source');
     try { sessionStorage.removeItem('skevu-upload-kept'); } catch (e) { /* no storage */ }
 }
 var _initialHash = window.location.hash;
@@ -428,6 +428,7 @@ function _applyLoadResult(result) {
     var wp = document.getElementById('welcome-panel');
     var held = holdForReveal(document.documentElement, wp, document.body);
     document.body.classList.remove('welcome-mode');
+    if (!wp && !State._traceLoaded) document.documentElement.classList.add('curtain-held', 'hold-timeline', 'hold-source');   // the beta page: ui.js releases them
     if (!held && wp) wp.classList.add('hidden');
 
     // Mark trace as loaded so the menubar render indicator activates.

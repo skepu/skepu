@@ -16,12 +16,14 @@ import { GraphView }                                  from './GraphView.js';
 import { TreemapView }                                from './TreemapView.js';
 import { MemoryOverlay }                              from './MemoryOverlay.js';
 import { isHierarchyMode }                            from './treemap_model.js';
+import { FloatingTreemap }                          from './FloatingTreemap.js';
 import { LegendView }                                 from './LegendView.js';
 import { showSpectrumMenu, showChoiceMenu }                           from './appearance.js';
 import { InfoView }                                     from './InfoView.js';
 import { SourceCodeView }                               from './SourceCodeView.js';
 import { TimelineView }                                 from './TimelineView.js';
 import { SimulationEngine }                             from './simulation.js';
+import { ReplayFx }                                     from './replay_fx.js';
 import { showDarkMode } from './appearance.js';
 
 // ── Menubar render indicator ──────────────────────────────────────────────────
@@ -157,8 +159,12 @@ State.graphView = _view;
 var _treemapView = new TreemapView(document.getElementById('hier'), { provider: _provider });
 State.treemapView = _treemapView;
 _view.hierarchyView = _treemapView;
+// The Treemap of the beta page floats over the graph, whatever the graph mode is (treemap_float.js)
+var _floatTreemap = document.getElementById('treemap-hier') ? new FloatingTreemap(document.getElementById('treemap-hier'), { provider: _provider }) : null;
+State.floatTreemap = _floatTreemap;
 // Without a graph the timeline sits in the left pane, below the legend, so that the source pane keeps the full height; otherwise it spans the window
 function _placeTimeline(inLeftPane) {
+  if (document.documentElement.dataset.profile === 'beta') return;   // always in the left column
   var pane = document.getElementById('gantt-pane'), left = document.getElementById('left_pane');
   if (inLeftPane === (pane.parentNode === left)) return;
   if (inLeftPane) left.appendChild(pane); else document.getElementById('gantt-resizer').after(pane);
@@ -166,8 +172,11 @@ function _placeTimeline(inLeftPane) {
 }
 function _showHierarchy() {
   document.body.classList.toggle('hierarchy-mode', isHierarchyMode(State.settings.get('graph-mode')));
-  document.body.classList.toggle('no-graph', State.settings.get('graph-mode') === 'none');
-  _placeTimeline(State.settings.get('graph-mode') === 'none');
+  var off = State.settings.get('graph-mode') === 'none';
+  document.body.classList.toggle('graph-off', off);
+  // on the pages of fixed panes the timeline takes the place of the graph
+  document.body.classList.toggle('no-graph', off && document.documentElement.dataset.profile !== 'beta');
+  _placeTimeline(off);
   _treemapView.render();
 }
 _showHierarchy();
@@ -187,6 +196,7 @@ State.memoryOverlay = _memoryOverlay;
 
 var _legendView = new LegendView(document.getElementById('legend'), _view, { hoverGraph: function() { return _view._cy; },
   markHierarchy: function(predicate) { return _treemapView.markMatching(predicate); },
+  markFloating: function(predicate) { return _floatTreemap ? _floatTreemap.markMatching(predicate) : 0; },
   markTimeline: function(predicate) { return _timelineView.markMatching(predicate); },
   clearHighlight: function() { _view._provider._emit('clear', { background: false }); },
   onSelect: function(callback) { _view._provider.on('select', callback); }, onColorByClick: function(x, y) { showChoiceMenu(x, y, document.querySelectorAll('[data-ctrl="node-color-call"]'), function(b) { return State.settings.get('node-color-call') === b.dataset.value; }); }, onSpectrumClick: function(x, y) { showSpectrumMenu(x, y, State.settings.get('color-spectrum'), function(name) { window.colorSpectrumChanged(name); }); } });
@@ -198,6 +208,7 @@ _view.legendView = _legendView;
 // Expose to ui.js (syncSpectrumMenuIcons) and settings.js (window.renderLegend).
 State.legendView = _legendView;
 _treemapView.legend = _legendView;   // hovering a leaf marks its entry
+if (_floatTreemap) _floatTreemap.legend = _legendView;
 window.renderLegend = function() { _legendView.render(State.settings.get('dark-mode')); };
 
 // ── SourceCodeView singleton ──────────────────────────────────────────────────
@@ -308,7 +319,10 @@ var _timelineView = new TimelineView(
     onPaneToggle:    function() { if (typeof syncExternalMenuIcons === 'function') syncExternalMenuIcons(); },
     onSettingsChange: function() { if (typeof saveSettings === 'function') saveSettings(); },
     onScaleChange:   function(scale) { State.settings.set('gantt-scale', scale); },
-    onMemoryPick:    function(time, start) { if (State.settings.get('graph-mode') === 'none') return;   // no graph area for the overlay
+    onMemoryPick:    function(time, start) {
+      var floating = !!document.getElementById('treemap-box');   // its window has the overlay on the beta page
+      if (!floating && State.settings.get('graph-mode') === 'none') return;   // no graph area for the overlay
+      if (time !== null && floating && !State.settings.get('treemap-open')) { State.settings.set('treemap-open', true); if (typeof saveSettings === 'function') saveSettings(); }
       if (time === null) _memoryOverlay.close(); else _memoryOverlay.show(time, start); },
     onSimBarClick:   function(nodeId, iterIdx) {
       return !!(_simEngine && _simEngine.ganttClick(nodeId, iterIdx));
@@ -329,7 +343,11 @@ _timelineView.attachProvider(_provider);
 // registered its own listener to update its visual state (skipping its own
 // source to prevent echo-back).  graph.js only handles the concerns that live
 // outside the individual view classes: the InfoView and State tracking.
+var _infoCloseTimer = null;
+var INFO_CLOSE_GRACE_MS = 100;   // a click on an element clears and then selects: the info panel stays open for the one that follows
+
 _provider.on('select', function(ev) {
+  clearTimeout(_infoCloseTimer);
   State._ganttSelectedNodeId = ev.nodeId;
   State._selectedRank = ev.rank != null ? ev.rank : null;
   // traceIdx is the raw trace-file index used by InfoView for line highlighting.
@@ -343,17 +361,21 @@ _provider.on('select', function(ev) {
 // clears its own visual selection via its own listener (registered in
 // attachProvider).  graph.js handles the State-level cleanup that lives
 // outside the view classes.
-_provider.on('clear', function() {
+_provider.on('clear', function(ev) {
   State.opaqueNodes          = [];   // setter also calls view.setOpaqueNodes([])
   State._ganttSelectedNodeId = null;
-  if (typeof closePopup === 'function') closePopup();
+  clearTimeout(_infoCloseTimer);
+  if (typeof closePopup !== 'function') return;
+  // not a click on the background: a selection may follow at once, and the panel that closed and opened again would flash (slide, fused)
+  if (ev && ev.background === false) _infoCloseTimer = setTimeout(closePopup, INFO_CLOSE_GRACE_MS);
+  else closePopup();
 });
 
 // ── The views follow the settings ─────────────────────────────────────────────
 // A setting change reaches the views whoever makes it (menu, loadSettings, Restore Defaults).
 State.settings.onChange(function(keys) {
   var get = function(key) { return State.settings.get(key); };
-  if (keys.includes('graph-mode')) { _showHierarchy(); if (get('graph-mode') === 'none') _memoryOverlay.close(); }
+  if (keys.includes('graph-mode')) { _showHierarchy(); if (get('graph-mode') === 'none' && !_floatTreemap) _memoryOverlay.close(); }   // the overlay of the other pages is over the graph
   if (keys.includes('gantt-open')) {
     _timelineView._paneOpen = get('gantt-open');
     // closed by the setting alone, not by close(): collapsed at once
@@ -361,14 +383,18 @@ State.settings.onChange(function(keys) {
   }
   if (keys.includes('gantt-scale')) _timelineView.setScale(get('gantt-scale'));
   if (keys.includes('gantt-height')) _timelineView.setPaneHeight(get('gantt-height'));
+  // the floating Treemap lays out again for what changes how it is drawn (the graph's follows the fetch that these also cause)
+  if (_floatTreemap && _floatTreemap.active && keys.some(function(k) { return k === 'diagram-group-by' || k === 'untraced-time' || k === 'node-color-call' || k === 'color-spectrum' || k.indexOf('label-') === 0; })) _floatTreemap.render();
   if (keys.includes('dark-mode')) {
     showDarkMode(get('dark-mode'));   // the timeline reads the class
     _view.darkMode = get('dark-mode');
     _treemapView.render();   // region shades
+    if (_floatTreemap) _floatTreemap.render();
     _sourceView.refreshSelectionColors();   // the accent changed
     if (_timelineView._paneOpen) _timelineView.reRenderPreservingScroll();
   }
   if (keys.includes('timeline-threads') && _timelineView._paneOpen) _timelineView.reRenderPreservingScroll();
+  if (keys.includes('treemap-open') && !get('treemap-open')) _memoryOverlay.close();   // closing the window ends the memory view in it: it opens as the trace treemap
   if (keys.includes('gantt-open') && !get('gantt-open') || keys.includes('timeline-memory') && !get('timeline-memory')) _memoryOverlay.close();   // it belongs to the memory plot
   if (keys.includes('timeline-gantt') || keys.includes('timeline-memory')) {
     // the pane is open while a part is on: turning the last off closes it, turning one on opens it
@@ -397,7 +423,8 @@ Object.defineProperty(State, 'opaqueNodes', {
 // ── SimulationEngine singleton ────────────────────────────────────────────────
 
 _simEngine = new SimulationEngine(_provider, {
-  progressEl:  document.getElementById('sim-progress'),
+  progressEl:  document.getElementById('playback-box') || document.getElementById('sim-progress'),
+  trackEl:     document.getElementById('sim-track'),
   fillEl:      document.getElementById('sim-progress-fill'),
   handleEl:    document.getElementById('sim-progress-handle'),
   ticksEl:     document.getElementById('sim-ticks'),
@@ -406,6 +433,7 @@ _simEngine = new SimulationEngine(_provider, {
   onActivate:  function() { if (!State.settings.get('progress-bar') && typeof window.setProgressBar === 'function') window.setProgressBar(true); },
 });
 State.simEngine = _simEngine;
+new ReplayFx(_provider, _view);   // acts while the engine builds the graph
 
 export function renderImage() {
   _view.exportImage('graph.png');

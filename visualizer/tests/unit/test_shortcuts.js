@@ -4,13 +4,15 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { groupShortcuts, EXTRA_SHORTCUTS } from '../../script/shortcuts.js';
+import { groupShortcuts, EXTRA_SHORTCUTS, extraShortcuts } from '../../script/shortcuts.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const page = readFileSync(join(ROOT, 'index.html'), 'utf8');
+const beta = readFileSync(join(ROOT, 'index-beta.html'), 'utf8');
 const ui = readFileSync(join(ROOT, 'script/ui.js'), 'utf8');
 
-const menuKeys = [...page.matchAll(/<span class="menu-key">([^<]+)<\/span>/g)].map(m => m[1]);
+const keysIn = html => [...html.matchAll(/<span class="menu-key">([^<]+)<\/span>/g)].map(m => m[1]);
+const menuKeys = keysIn(page);
 const handledKeys = [...ui.matchAll(/event\.key === "([^"]+)"/g)].map(m => m[1]);
 
 describe('the groups of the dialog', () => {
@@ -43,6 +45,19 @@ describe('the keys of the page and of the menus', () => {
       const name = key === ' ' ? 'space' : key.toLowerCase();
       expect(inMenus.has(name) || extra.has(name), `${key} is handled and not in a menu or the extra list`).toBe(true);
     }
+  });
+});
+
+describe('the keys of the beta page', () => {
+  it('are each in a menu or the extra list, and not in both', () => {
+    const inMenus = new Set(keysIn(beta).map(k => k.toLowerCase()));
+    const extras = extraShortcuts('web', 'beta');
+    const extra = new Set(extras.flatMap(e => (e.handles ?? [e.keys]).map(k => k.toLowerCase())));
+    for (const key of handledKeys) {
+      const name = key === ' ' ? 'space' : key.toLowerCase();
+      expect(inMenus.has(name) || extra.has(name), `${key} is handled and not listed`).toBe(true);
+    }
+    for (const e of extras.filter(e => e.page)) expect(inMenus.has(e.keys.toLowerCase()), `${e.keys} is listed twice`).toBe(false);
   });
 });
 

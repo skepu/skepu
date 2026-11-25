@@ -186,15 +186,25 @@ describe('definitions', () => {
         expect([s.get('dag-features'), s.get('timeline-gantt')]).toEqual([true, false]);
     });
 
-    it('of the viewer: Show Untraced Time is available in the Treemap only, and keeps the preference elsewhere', () => {
+    it('of the viewer: with floating views a graph that is off leaves the regions and the timeline parts as chosen', () => {
+        const s = appSettings(undefined, { floating: true });
+        s.set('timeline-gantt', false);
+        s.set('graph-mode', 'none');
+        expect([s.get('show_regions'), s.lock('show_regions'), s.get('timeline-gantt'), s.lock('timeline-gantt')]).toEqual([false, null, false, null]);
+        expect(s.lock('container-allocations')).toBe('Not without a graph');
+    });
+
+    it('of the viewer: Show Untraced Time is available while the Treemap is drawn only, and keeps the preference elsewhere', () => {
         const s = appSettings();
         s.set('untraced-time', false);
         s.set('graph-mode', 'treemap');
         expect([s.get('untraced-time'), s.lock('untraced-time')]).toEqual([false, null]);
         for (const mode of ['dependence-dag', 'circle-packing', 'none']) {
             s.set('graph-mode', mode);
-            expect([s.get('untraced-time'), s.lock('untraced-time')]).toEqual([false, 'Only in the Treemap']);
+            expect([s.get('untraced-time'), s.lock('untraced-time')]).toEqual([false, 'Only in the Time-Spent Diagram']);
         }
+        s.set('treemap-open', true);   // the beta page's window, with any graph mode
+        expect([s.get('untraced-time'), s.lock('untraced-time')]).toEqual([false, null]);
     });
 
     it('of the viewer: the node types that the Treemap and Circle Packing draw stay available', () => {

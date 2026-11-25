@@ -5,18 +5,26 @@
 export const METRICS = {
     labelW:     72,
     endPad:     16,
-    rowH:       22,   // least height; rows stretch with the pane
+    rowH:       22,   // least height; rows stretch with the pane, the more the more they have to show (model.js, growth)
     stripH:     7,    // a row of the threads group (the thread or the CPU, thin: there are many)
-    maxRowH:    80,
+    maxRowH:    120,   // of a row, or what its lanes need if that is more
+    maxSubRowH: 80,
+    maxRegionSubRowH: 24,
+    maxRegionsH: 80,
+    maxRegionsWeight: 6,   // the row of the regions grows no faster than this many rows of one lane
+    maxEventsH: 60,
+    memoryWeight: 3,   // how fast the memory plot grows, in rows of calls without overlap
     memoryH:    80,    // least height of the memory plot alone; it fills the pane up to maxMemoryH
     memorySquishH: 56, // its height below the Gantt chart
     memoryShortH: 70,  // a plot shorter than this has fewer steps and a short name
     memoryLabelGap: 12, // least distance between two labels of its axis
-    maxMemoryH: 600,
+    maxMemoryH: 1200,
     headerH:    14,   
     axisH:      18,   // ticks and cursor times
     barPad:     2,    
     barRadius:  2,
+    subRowH:    13,   // least height of a sub-row: a row has as many as fit, and as it has bars at one time
+    subRowGap:  1,
     minBarW:    2,    
     minLabelW:  24,   // no label on thinner bars
     labelPadX:  4,
@@ -47,7 +55,7 @@ export function palette(dark) {
         label: '#a09ab8', tickText: '#706880', grid: '#2a2838', separator: '#3a3848', axis: '#3a3848', tickMark: '#504860', end: '#504860',
         barText: 'rgba(255,255,255,0.9)', barTextDark: 'rgba(0,0,0,0.8)', lightBarText: 'rgba(255,255,255,0.9)', regionText: 'rgba(240,200,130,0.90)', buildText: 'rgba(0,0,0,0.8)',
         regionStroke: 'rgba(200,160,80,0.45)', buildFill: '#f0b44c', buildFailed: '#d9534f', comm: '#17a2b8',
-        memoryLine: '#7aa2f7', memoryFill: 'rgba(122,162,247,0.28)', memoryLow: '#8b8f99', memoryHigh: '#ff4d4d', memoryMark: '#ffb454', memoryMarkFill: 'rgba(255,180,84,0.55)', memoryAlloc: '#56d364', memoryFree: '#ff7b72',
+        memoryLine: '#7aa2f7', memoryFill: 'rgba(122,162,247,0.28)', memoryHigh: '#ff4d4d', memoryMark: '#ffb454', memoryMarkFill: 'rgba(255,180,84,0.55)', memoryAlloc: '#ffffff', memoryFree: '#000000',
         hoverStroke: '#504860', hoverChip: '#2a2838', hoverText: '#888090',
         lockStroke: '#8878a8', lockChip: '#22202a', lockChipStroke: '#604878', lockText: '#c0b8d8',
         delta: '#8878a8', deltaChip: '#22202a', deltaChipStroke: '#3a3848', deltaText: '#c0b8d8',
@@ -58,7 +66,7 @@ export function palette(dark) {
         label: '#555', tickText: '#777', grid: '#efefef', separator: '#ccc', axis: '#bbb', tickMark: '#aaa', end: '#bbb',
         barText: 'rgba(255,255,255,0.9)', barTextDark: 'rgba(0,0,0,0.8)', lightBarText: 'rgba(0,0,0,0.75)', regionText: 'rgba(0,70,160,0.80)', buildText: 'rgba(0,0,0,0.8)',
         regionStroke: 'rgba(70,155,220,0.5)', buildFill: '#f0b44c', buildFailed: '#d9534f', comm: '#17a2b8',
-        memoryLine: '#2b6cb0', memoryFill: 'rgba(43,108,176,0.22)', memoryLow: '#8a8d93', memoryHigh: '#8f0000', memoryMark: '#ff8c1a', memoryMarkFill: 'rgba(255,140,26,0.5)', memoryAlloc: '#1a7f37', memoryFree: '#cf222e',
+        memoryLine: '#2b6cb0', memoryFill: 'rgba(43,108,176,0.22)', memoryHigh: '#8f0000', memoryMark: '#ff8c1a', memoryMarkFill: 'rgba(255,140,26,0.5)', memoryAlloc: '#ffffff', memoryFree: '#000000',
         hoverStroke: '#ccc', hoverChip: 'white', hoverText: '#aaa',
         lockStroke: '#888', lockChip: 'white', lockChipStroke: '#999', lockText: '#555',
         delta: '#888', deltaChip: 'white', deltaChipStroke: '#bbb', deltaText: '#555',

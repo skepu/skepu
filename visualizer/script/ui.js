@@ -13,6 +13,15 @@ import { reveal } from './reveal.js';
 import { isDagless } from './treemap_model.js';
 import { installShortcuts, shortcutsOpen, toggleShortcuts } from './shortcuts.js';
 import { installTour } from './tour.js';
+import { initLegendFloat } from './legend_float.js';
+import { initCornerToggle } from './corner_toggle.js';
+import { initHandleReveal } from './handle_reveal.js';
+import { initInfoFloat } from './info_float.js';
+import { initTabScroll } from './tab_scroll.js';
+import { initPlaybackFloat } from './playback_float.js';
+import { initTreemapFloat } from './treemap_float.js';
+import { initViewMenu } from './view_menu.js';
+import { initGuideView } from './guide_view.js';
 import { buildThemeMenu, buildSpectrumMenu } from './appearance.js';
 import './graph.js';   // side-effect: creates GraphView, LegendView, SimulationEngine, sets State.*, wires window globals
 
@@ -53,7 +62,7 @@ export function openGanttPane() {
 }
 
 export function closeGanttPane() {
-  if (State.settings.get('graph-mode') === 'none') return;   // the only view
+  if (document.body.classList.contains('no-graph')) return;   // the timeline stands in for the graph: it stays
   State.settings.set('gantt-open', false);
   if (State.timelineView) State.timelineView.close();
 }
@@ -61,6 +70,7 @@ export function closeGanttPane() {
 export function toggleGanttPane() {
   enablePaneAnimation();
   if (State.settings.get('gantt-open')) closeGanttPane(); else openGanttPane();
+  saveSettings();
 }
 
 function reRenderGanttPreservingScroll() {
@@ -81,6 +91,22 @@ function treemapShown() {
   return !!State.treemapView && State.settings.get('graph-mode') === 'treemap';
 }
 
+function floatTreemapShown() {
+  return !!State.floatTreemap && State.floatTreemap.active;
+}
+
+/** The user guide of the beta page (guide_view.js). */
+export function toggleGuide() {
+  State.settings.set('guide-open', !State.settings.get('guide-open'));
+  saveSettings();
+}
+
+/** The floating Treemap of the beta page: shown and hiding with the menu item. */
+export function toggleTreemap() {
+  State.settings.set('treemap-open', !State.settings.get('treemap-open'));
+  saveSettings();
+}
+
 export function recenterGraph() {
   if (State.settings.get('graph-mode') === 'none') return;
   if (State.treemapView && State.treemapView.active) State.treemapView.resetView();
@@ -98,6 +124,19 @@ window.recenterGraph               = recenterGraph;
 export function fetchViewDataAndRender() {
   closePopup();
   if (State.graphView) State.graphView.render();
+}
+
+/**
+ * The beta page draws the graph under a curtain and holds the other views off-screen at the first load (the classes of early.js); each slides in when its
+ * own load is done. `name`: 'curtain' drops the curtain and brings the legend in, 'timeline' and 'source' the views of those names.
+ */
+function releaseView(name) {
+  var html = document.documentElement, held = name === 'curtain' ? 'curtain-held' : 'hold-' + name;
+  if (!html.classList.contains(held)) return;
+  html.classList.remove(held);
+  var entering = 'enter-' + name;
+  html.classList.add(entering);
+  setTimeout(function() { html.classList.remove(entering); }, 600);
 }
 
 /** Panes slide only when the user opens or closes them, not for the first trace (early.js sets the class; this removes it). */
@@ -142,6 +181,7 @@ export function toggleSourcePane() {
 export function closePopup()
 {
   document.getElementById('info_window').style.flex = '0 0 0em';
+  document.getElementById('info_window').classList.remove('info-open');
   if (inEditor()) {   // the right pane is only the info pane there: it closes, unless a selection that follows at once opens it again
     clearTimeout(_closeInfoTimer);
     _closeInfoTimer = setTimeout(function() { if (State.settings.get('source-open')) closeSourcePane(true); }, 120);
@@ -149,18 +189,26 @@ export function closePopup()
 }
 let _closeInfoTimer = null;
 
+let _alertTimer = null;
+
 export function showAlert(msg) {
   var bar = document.getElementById('alert-bar');
   if (!bar) return;
+  clearTimeout(_alertTimer);
   bar.textContent = msg;
   bar.style.display = 'block';
+  bar.classList.add('alert-shown');
 }
 
 export function clearAlert() {
   var bar = document.getElementById('alert-bar');
   if (!bar) return;
-  bar.style.display = 'none';
-  bar.textContent = '';
+  bar.classList.remove('alert-shown');
+  clearTimeout(_alertTimer);
+  // the beta page's alert slides out with its text (index-beta.html)
+  var slide = document.documentElement.dataset.profile === 'beta' && bar.textContent;
+  var done = function() { bar.style.display = 'none'; bar.textContent = ''; };
+  if (slide) _alertTimer = setTimeout(done, 400); else done();
 }
 
 // Called whenever a menu setting changes.  For small graphs it triggers an immediate
@@ -177,9 +225,7 @@ export function settingChanged() {
       clearAlert();
       fetchViewDataAndRender();
     } else {
-      showAlert('⚠ Live re-render is disabled for large graphs ('
-        + State._lastNodeCount + ' nodes > threshold ' + AUTO_RENDER_THRESHOLD
-        + '). Use View › Apply settings to update.');
+      showAlert('⚠ Live re-render is disabled for large graphs. Use View › Apply settings to update.');
     }
   }, SETTING_CHANGED_DEBOUNCE_MS);
 }
@@ -252,15 +298,19 @@ export function applyMenubar(collapsed, animate) {
   if (unfold) unfold.hidden = !collapsed;
   if (collapsed === bar.classList.contains('menubar-collapsed')) return;
   menuClose();
-  var from = bar.offsetHeight;
+  // the beta page folds the bar sideways into its fold button; the other pages fold it up to a sliver
+  var wide = document.documentElement.dataset.profile === 'beta', prop = wide ? 'maxWidth' : 'maxHeight';
+  var size = function() { return wide ? bar.offsetWidth : bar.offsetHeight; };
+  var shut = wide ? bar.querySelector('.menu-fold-btn').offsetWidth + 2 : MENUBAR_SLIVER_PX;
+  var from = size();
   bar.classList.toggle('menubar-collapsed', collapsed);
   var slide = animate && bar.animate && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (!slide) return;
-  var to = collapsed ? MENUBAR_SLIVER_PX : bar.offsetHeight;   // the open height is measured with the bar open
-  from = collapsed ? from : MENUBAR_SLIVER_PX;
+  var to = collapsed ? shut : size();   // the open size is measured with the bar open
+  from = collapsed ? from : shut;
   bar.classList.add('menubar-sliding');
-  var animation = bar._slide = bar.animate([{ maxHeight: from + 'px' }, { maxHeight: to + 'px' }], { duration: PANE_SLIDE_MS, easing: 'ease' });
-  var end = function() { if (bar._slide === animation) { bar._slide = null; bar.classList.remove('menubar-sliding'); } };
+  var animation = bar._slide = bar.animate([{ [prop]: from + 'px' }, { [prop]: to + 'px' }], { duration: PANE_SLIDE_MS, easing: 'ease' });
+  var end = function() { if (bar._slide === animation) { bar._slide = null; bar.classList.remove('menubar-sliding'); window.dispatchEvent(new Event('resize')); } };
   animation.onfinish = end;
   animation.oncancel = end;
   setTimeout(function() { if (bar._slide === animation) { animation.cancel(); end(); } }, PANE_SLIDE_MS + 100);   // frames can be withheld (an unfocused webview): the end state does not wait for them
@@ -289,7 +339,7 @@ export function load()
   installMenus();
   installShortcuts();
   installTour();
-  document.getElementById('menu-actions').addEventListener('menuopen', updateActionsMenu);
+  document.addEventListener('menuopen', updateNeededItems);
   buildThemeMenu(document.getElementById('hljs-theme-menu'), function(theme) { window.setHljsTheme(theme); });
   buildSpectrumMenu(document.getElementById('spectrum-menu'), function(name) { colorSpectrumChanged(name); });
 
@@ -297,6 +347,8 @@ export function load()
   // DOM is manipulated below.
   loadSettings();
   if (State.simEngine) State.simEngine.setProgressBarEnabled(State.settings.get('progress-bar'));
+  if (State.simEngine) State.simEngine.setBuildUp(State.settings.get('playback-build'));
+  if (State.simEngine) State.simEngine.setSpeed(State.settings.get('playback-speed'));
 
   // Sliding starts after the first trace is drawn, which happens with the panes already in place.
   if (State.provider) {
@@ -306,13 +358,22 @@ export function load()
       if (!State._traceLoaded) return;
       var go = function() {
         reveal(document.documentElement, panel);       // the splash fades out: reveal.js; nothing if it is not held
+        releaseView('curtain');
         requestAnimationFrame(enablePaneAnimation);    // after the frame that has the panes in place: nothing that is pending slides
       };
       // the badges of the source pane are put in a little after the render: they would come in while the splash is half gone
       if (State.sourceView) State.sourceView.whenPlaced(go); else go();
     });
+    // the timeline's content is in with the data (GraphView leaves it frames to slide in), the source browser's when its code is highlighted
+    State.provider.on('data', function() {
+      if (!State._traceLoaded) return;
+      releaseView('timeline');
+      if (State.sourceView) State.sourceView.whenHighlighted(function() { releaseView('source'); }); else releaseView('source');
+    });
+    var releaseAll = function() { ['curtain', 'timeline', 'source'].forEach(releaseView); };
     // a first trace that fails to be drawn is no reason to keep the splash
-    State.provider.on('error', function() { reveal(document.documentElement, panel); });
+    State.provider.on('error', function() { reveal(document.documentElement, panel); releaseAll(); });
+    setTimeout(releaseAll, 8000);   // a first render that never settles
   }
 
   // ── The gutter between the graph and the right pane (script/resizer.js, as in the designer) ─────────
@@ -320,13 +381,35 @@ export function load()
   var rightEl = document.getElementById('right_pane');
   if (gutter && rightEl) attachResizer(gutter, {
     axis: 'x', min: 120,
-    max:     function() { return (rightEl.parentElement ? rightEl.parentElement.clientWidth : window.innerWidth) - 200; },
+    max:     function() {
+      var room = rightEl.parentElement ? rightEl.parentElement.clientWidth : window.innerWidth;
+      var barMin = document.documentElement.dataset.profile === 'beta' ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-min')) + 40 : 0;   // the bar and the gaps around it
+      return room - Math.max(200, barMin);
+    },
     size:    function() { return rightEl.offsetWidth; },
     setSize: function(px) { rightEl.style.flex = '0 0 ' + px + 'px'; },
     onEnd:   saveSettings,
+    // dragged to the edge: it closes from the size it has, and has its old one again when it opens
+    onHide:  document.documentElement.dataset.profile === 'beta' ? function(before) {
+      enablePaneAnimation();
+      closeSourcePane(true);
+      setTimeout(function() { rightEl.style.flex = '0 0 ' + before + 'px'; State.settings.set('right-pane-width', before); saveSettings(); }, PANE_SLIDE_MS + 100);
+    } : undefined,
   });
 
+  // the buttons on a handle tab (index-beta.html) are in the bar that drags
+  document.querySelectorAll('.edge-hide').forEach(function(b) { b.addEventListener('pointerdown', function(e) { e.stopPropagation(); }); });
+
   applyStoredLayout();
+  initLegendFloat();
+  initCornerToggle();
+  initInfoFloat();
+  initPlaybackFloat();
+  initTreemapFloat();
+  initViewMenu();
+  initGuideView();
+  initHandleReveal();
+  initTabScroll();
   initGanttPinchZoom();
   // Apply legend visibility now that #legend is in the DOM (_legendOpen was set by loadSettings).
   setPaneOpen(document.getElementById('legend'), State.settings.get('legend-open'), 'height', false);
@@ -347,7 +430,7 @@ export function load()
 
 
   var infoWindow = document.getElementById('info_window');
-  attachResizer(document.getElementById('info-resizer'), {
+  if (document.documentElement.dataset.profile !== 'beta') attachResizer(document.getElementById('info-resizer'), {   // the beta page's panel has its own (info_float.js)
     axis: 'y', min: INFO_PANE_MIN_H,
     size:    function() { return infoWindow.offsetHeight; },
     setSize: function(px) { infoWindow.style.flex = '0 0 ' + px + 'px'; },
@@ -376,6 +459,12 @@ export function load()
         State.settings.set('gantt-height', State.timelineView.chosenHeight);
         saveSettings();
       },
+      onHide:  document.documentElement.dataset.profile === 'beta' ? function(before) {   // as the source browser's
+        enablePaneAnimation();
+        closeGanttPane();
+        saveSettings();
+        setTimeout(function() { State.timelineView.setPaneHeight(before); State.settings.set('gantt-height', State.timelineView.chosenHeight); saveSettings(); }, PANE_SLIDE_MS + 100);
+      } : undefined,
     });
     ganttBar.addEventListener('dblclick', function() {
       State.timelineView.setPaneHeight(0);
@@ -406,8 +495,8 @@ export function load()
     else if (event.key === "l") { toggleSetting('edge-labels'); }
     else if (event.key === "e") { if (!State.settings.lock('dag-features')) expandSelectedRecursively(); }
     else if (event.key === "c") { if (!State.settings.lock('dag-features')) collapseSelectedRecursively(); }
-    else if (event.key === "+") { if (memoryShown()) State.memoryOverlay.tree.dive(); else if (treemapShown()) State.treemapView.dive(); else expandSelected(); }
-    else if (event.key === "-") { if (memoryShown()) State.memoryOverlay.tree.surface(); else if (treemapShown()) State.treemapView.surface(); else collapseSelected(); }
+    else if (event.key === "+") { if (memoryShown()) State.memoryOverlay.tree.dive(); else if (treemapShown()) State.treemapView.dive(); else if (floatTreemapShown()) State.floatTreemap.dive(); else expandSelected(); }
+    else if (event.key === "-") { if (memoryShown()) State.memoryOverlay.tree.surface(); else if (treemapShown()) State.treemapView.surface(); else if (floatTreemapShown()) State.floatTreemap.surface(); else collapseSelected(); }
     else if (event.key === "i") { State.settings.set('aggregate', State.settings.get('aggregate') === 'none' ? 'name' : 'none'); saveSettings(); settingChanged(); }
     else if (event.key === "f") { toggleSetting('fusion_analysis'); }
     else if (event.key === "g") { toggleGanttPane(); }
@@ -511,9 +600,9 @@ function _setAllFusions(collapsed) {
   fetchViewDataAndRender();
 }
 
-// ── Which of the Actions would do something now ──────────────────────────────
+// ── Which of the menu actions would do something now ─────────────────────────
 
-// Set when the Actions menu opens (menu.js says 'menuopen'): an item that would do nothing is disabled, and its title says what it needs.
+// Set when a menu opens (menu.js says 'menuopen'): an item with `data-needs` that would do nothing is disabled, and its title says what it needs.
 // The actions themselves still tell the same, if they are called some other way.
 var ACTION_NEEDS = {
   trace:     { has: function() { return State._traceLoaded; },
@@ -528,8 +617,8 @@ var ACTION_NEEDS = {
                why: 'There are no fusion nodes: turn on Nodes › Fusion Candidates and apply the settings' },
 };
 
-function updateActionsMenu() {
-  document.querySelectorAll('#menu-actions [data-needs]').forEach(function(item) {
+function updateNeededItems() {
+  document.querySelectorAll('[data-needs]').forEach(function(item) {
     var need = ACTION_NEEDS[item.dataset.needs];
     var ok = !!(need && need.has());
     enableMenuItem(item, ok);
@@ -555,6 +644,8 @@ export function syncExternalMenuIcons() {
     if (b) b.querySelector('.menu-icon').textContent = on ? '✓' : '';
   }
   mark('menu-check-legend',      State.settings.get('legend-open'));
+  mark('menu-check-treemap',     State.settings.get('treemap-open'));
+  mark('menu-check-guide',       State.settings.get('guide-open'));
   mark('menu-check-source',      State.settings.get('source-open'));
   mark('menu-check-source-title', State.settings.get('source-open'));
   mark('menu-check-info',        State.settings.get('info-enabled'));
@@ -582,6 +673,7 @@ export function openInfoPane() {
     infoEl.style.flex = '1 1 auto';
     return;
   }
+  infoEl.classList.add('info-open');   // the floating panel of index-beta.html shows by it
   if (State.settings.get('info-pane-ratio') > 0 && rightEl)
     infoEl.style.flex = '0 0 ' + Math.round(State.settings.get('info-pane-ratio') * rightEl.offsetHeight) + 'px';
   else
@@ -598,6 +690,7 @@ window.openSourcePane              = openSourcePane;
 window.closeSourcePane             = closeSourcePane;
 window.toggleSourcePane            = toggleSourcePane;
 window.toggleInfoPanel             = toggleInfoPanel;
+window.setInfoEnabled              = setInfoEnabled;
 window.setRegionsOf                = setRegionsOf;
 window.toggleCodePaths             = toggleCodePaths;
 window.toggleDefinitions           = toggleDefinitions;
@@ -607,6 +700,8 @@ window.toggleLegend                = toggleLegend;
 window.toggleMenubar               = toggleMenubar;
 window.applyMenubar                = applyMenubar;
 window.toggleProgressBar           = toggleProgressBar;
+window.toggleTreemap               = toggleTreemap;
+window.toggleGuide                 = toggleGuide;
 window.setScrollPan                = setScrollPan;
 window.setScrollZoom               = setScrollZoom;
 window.setProgressBar              = setProgressBar;

@@ -58,15 +58,15 @@ describe('Code Paths and Definitions after the page is loaded', () => {
 
 describe('Restore Defaults', () => {
     it('also restores Code Paths and Definitions, in State, in the view and in what is stored', () => {
-        State.settings.set('code-paths', false);
+        State.settings.set('code-paths', true);
         State.settings.set('pin-definitions', true);
-        view.codePaths = false;
+        view.codePaths = true;
         view.pin = true;
         menuRestoreDefaults();
-        expect([State.settings.get('code-paths'), State.settings.get('pin-definitions')]).toEqual([true, false]);
-        expect([view.codePaths, view.pin]).toEqual([true, false]);
+        expect([State.settings.get('code-paths'), State.settings.get('pin-definitions')]).toEqual([false, false]);
+        expect([view.codePaths, view.pin]).toEqual([false, false]);
         const layout = JSON.parse(store[KEY]).layout;
-        expect([layout['code-paths'], layout['pin-definitions']]).toEqual([true, false]);
+        expect([layout['code-paths'], layout['pin-definitions']]).toEqual([false, false]);
     });
 });
 

@@ -50,3 +50,6 @@ html.dark-mode .tl-zoom-text { color: #a09ab8; }
 .tl-plot.tl-marking .gantt-bar[data-i]:not(.tl-match) { opacity: 0.2; }
 .tl-plot .gantt-bar { transition: opacity 0.18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .tl-plot .gantt-bar { transition: none; } }
+
+/* The cover of the graph while it is laid out (GraphView): the colour of the element it covers, unless a page sets one (main.css, beta.css) */
+.gv-overlay { background-color: inherit; }

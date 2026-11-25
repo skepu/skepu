@@ -9,6 +9,8 @@
 //  * Safari reports a pinch as gesturestart / gesturechange, which zoom around the pointer; the wheel is ignored meanwhile.
 // Cytoscape's own wheel zoom is off. Use `PAN_ZOOM_OPTIONS` in cytoscape({...}) and `bindPanZoom(cy, element)` for the element's events.
 
+import { cutFree } from './free_cut.js';
+
 /** Options for cytoscape(): wheel zoom off (the wheel pans), zoom range, touch zoom. */
 export const PAN_ZOOM_OPTIONS = { wheelSensitivity: 0.0, minZoom: 0.01, maxZoom: 5, userZoomingEnabled: true };
 
@@ -99,7 +101,9 @@ export const ZOOM_NODE_DIVISOR = 2.3;      // a node gets 1/this of the view as 
  * view no width for the node, and the zoom would drop to its minimum).
  */
 export function roomAround(cy) {
-  return Math.min(cy.width(), cy.height()) / ZOOM_NODE_DIVISOR;
+  // the view is what the floating views leave free (beta page), not the whole element: with the whole, the room could be more than the view has
+  var free = freeRect(cy.container && cy.container());
+  return (free ? Math.min(free.x2 - free.x1, free.y2 - free.y1) : Math.min(cy.width(), cy.height())) / ZOOM_NODE_DIVISOR;
 }
 
 /**
@@ -109,7 +113,53 @@ export function roomAround(cy) {
   */
 export function animateFit(cy, eles, padding) {
   cy.stop(true);
-  cy.animate({ fit: { eles: eles, padding: padding } }, { duration: ANIM_ZOOM_MS });
+  var target = fitInto(cy, eles, padding, freeRect(cy.container && cy.container()));
+  if (target) cy.animate({ zoom: target.zoom, pan: target.pan }, { duration: ANIM_ZOOM_MS });
+  else cy.animate({ fit: { eles: eles, padding: padding } }, { duration: ANIM_ZOOM_MS });
+}
+
+/** The floating views of index-beta.html that lie over the graph; the graph is fitted to what they leave free. */
+export const FLOATING_IDS = ['menubar', 'right_pane', 'gantt-pane', 'legend'];
+const FLOAT_GAP_PX = 10;
+
+/**
+ * The part of the graph element that no floating view covers, in element pixels ({ x1, y1, x2, y2 }); null where the views do not float over the
+ * graph (the other pages). The menu bar takes the top, the source browser the right side, the timeline the bottom, and the legend, the info panel and the playback
+ * control what they take when they are docked, in a corner or on an edge (unless `withLegend` is false: the part that they dock in).
+ */
+export function freeRect(el, withLegend) {
+  if (!el || typeof document === 'undefined' || document.documentElement.dataset.profile !== 'beta') return null;
+  var box = el.getBoundingClientRect();
+  var rect = { x1: 0, y1: 0, x2: box.width, y2: box.height };
+  function bounds(id) {
+    var e = document.getElementById(id);
+    var b = e && e.getBoundingClientRect();
+    return b && b.width > 0 && b.height > 0 ? b : null;
+  }
+  var menu = bounds('menubar'), right = bounds('right_pane'), gantt = bounds('gantt-pane'), legend = bounds('legend'), docked = !document.getElementById('legend-box')?.classList.contains('floating');
+  if (menu) rect.y1 = Math.max(rect.y1, menu.bottom - box.top + FLOAT_GAP_PX);
+  if (right) rect.x2 = Math.min(rect.x2, right.left - box.left - FLOAT_GAP_PX);
+  if (gantt) rect.y2 = Math.min(rect.y2, gantt.top - box.top - FLOAT_GAP_PX);
+  if (legend && docked && withLegend !== false) rect.y2 = Math.min(rect.y2, legend.top - box.top - FLOAT_GAP_PX);
+  // the legend and the info panel docked in a corner or on an edge; one that floats freely may cover the graph
+  if (withLegend !== false)
+    for (var id of ['legend-box', 'info_window', 'playback-box', 'treemap-box', 'guide-box']) {
+      var view = bounds(id), dock = view && document.getElementById(id).dataset.dock;
+      if (dock) rect = cutFree(rect, { x1: view.left - box.left, y1: view.top - box.top, x2: view.right - box.left, y2: view.bottom - box.top }, dock, FLOAT_GAP_PX);
+    }
+  return rect.x2 - rect.x1 > 50 && rect.y2 - rect.y1 > 50 ? rect : null;
+}
+
+/** Zoom and pan that fit `eles` into `rect` with `padding` around them as Cytoscape's fit would; undefined without a rect or elements. */
+export function fitInto(cy, eles, padding, rect) {
+  if (!rect) return undefined;
+  var bb = (eles || cy.elements()).boundingBox();
+  if (!(bb.w > 0) || !(bb.h > 0)) return undefined;
+  var w = rect.x2 - rect.x1, h = rect.y2 - rect.y1;
+  padding = Math.min(padding, 0.45 * Math.min(w, h));   // the view keeps room for what is fitted
+  var zoom = Math.min((w - 2 * padding) / bb.w, (h - 2 * padding) / bb.h);
+  zoom = Math.max(cy.minZoom(), Math.min(cy.maxZoom(), zoom));
+  return { zoom: zoom, pan: { x: rect.x1 + (w - bb.w * zoom) / 2 - bb.x1 * zoom, y: rect.y1 + (h - bb.h * zoom) / 2 - bb.y1 * zoom } };
 }
 
 /**
@@ -124,13 +174,14 @@ export const VISIBLE_MIN_PX       = 28;
 
 /**
  * Whether something is clearly in view: wholly inside it (VIEW_MARGIN_PX from the edges) and not too small. `box` is { x1, y1, x2, y2 } in view
- * pixels; `view` is { width, height }.
+ * pixels; `view` is { width, height } and, if it is a part of the element, { x, y } of its corner.
  */
 export function isClearlyInView(box, view) {
   var shorter = Math.min(view.width, view.height);
   var margin  = VIEW_MARGIN_PX;
   var minSize = Math.max(VISIBLE_MIN_PX, VISIBLE_MIN_FRACTION * shorter);
-  if (box.x1 < margin || box.y1 < margin || box.x2 > view.width - margin || box.y2 > view.height - margin) return false;
+  var x0 = view.x || 0, y0 = view.y || 0;
+  if (box.x1 < x0 + margin || box.y1 < y0 + margin || box.x2 > x0 + view.width - margin || box.y2 > y0 + view.height - margin) return false;
   return Math.max(box.x2 - box.x1, box.y2 - box.y1) >= minSize;
 }
 
@@ -140,7 +191,9 @@ export function isClearlyInView(box, view) {
  */
 export function animateFitUnlessInView(cy, eles, padding) {
   var b = eles.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
-  if (isClearlyInView(b, { width: cy.width(), height: cy.height() })) return false;
+  var free = freeRect(cy.container && cy.container());
+  var view = free ? { x: free.x1, y: free.y1, width: free.x2 - free.x1, height: free.y2 - free.y1 } : { width: cy.width(), height: cy.height() };
+  if (isClearlyInView(b, view)) return false;
   animateFit(cy, eles, padding);
   return true;
 }
@@ -173,6 +226,7 @@ export const FIT_WAIT_MAX_MS = 800;
 export class FitKeeper {
   /** `observe(el, callback)` is for tests: calls the callback when the size of `el` changes and returns a function that stops it. */
   constructor(el, padding, observe) {
+    this._el      = el;
     this._padding = padding;
     this._timer   = null;
     this._changedAt = 0;
@@ -180,7 +234,12 @@ export class FitKeeper {
     this._cy      = null;
     this._fitted  = false;
     this._moving  = false;   // fit() or resize() is what moves the view just now
-    this._stop    = (observe || observeSize)(el, this._onResize.bind(this));
+    var watch = observe || observeSize, onResize = this._onResize.bind(this);
+    var stops = [watch(el, onResize)];
+    // the floating views change what is free without changing the size of the element
+    if (typeof document !== 'undefined' && document.documentElement.dataset.profile === 'beta')
+      for (var id of FLOATING_IDS) { var view = document.getElementById(id); if (view) stops.push(watch(view, onResize)); }
+    this._stop    = function() { stops.forEach(function(stop) { stop(); }); };
   }
 
   /** For the new graph of each render: its view is not the fitted one until fit() runs. */
@@ -195,7 +254,11 @@ export class FitKeeper {
   fit() {
     if (!this._cy) return;
     this._moving = true;
-    try { this._cy.fit(undefined, this._padding); } finally { this._moving = false; }
+    try {
+      var target = fitInto(this._cy, undefined, this._padding, freeRect(this._el));
+      if (target) this._cy.viewport({ zoom: target.zoom, pan: target.pan });
+      else this._cy.fit(undefined, this._padding);
+    } finally { this._moving = false; }
     this._fitted = true;
   }
 

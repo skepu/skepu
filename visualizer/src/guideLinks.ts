@@ -1,25 +1,23 @@
 // The links to the user guide: what the guide has an anchor for, the address that a link has, and the page that is shown. No editor in it, so that
 // it can be tested (tests/unit/test_guide.js).
 
+import { SKELETONS, guidePage, skeletonReference } from '../script/guide_sections.js';
+
 /** The skeletons that the guide has a section for (a link from the hover of a skeleton names one of them). */
-export const SKELETON_ANCHORS = ['map', 'reduce', 'mapreduce', 'scan', 'mapoverlap', 'mappairs', 'mappairsreduce', 'mappool'];
+export const SKELETON_ANCHORS = SKELETONS.map(name => name.toLowerCase());
+
+/** A link by the name of a skeleton alone is to its reference without a dimension; MapPool has none, so its 2D one. */
+const reference = (name: string) => (skeletonReference(name) ?? skeletonReference(name, 2)!).page;
 
 /**
  * Where each anchor is in the rendered book (user-guide/, in its simple edition): the page and the id of the section, as the sources have them
  * (the page src/documentation.html includes src/skeletons/*.qmd). tests/unit/test_guide.js checks them against the sources.
  */
 export const GUIDE_SECTIONS: Record<string, string> = {
-	map: 'src/documentation.html#sec-map-documentation',
-	reduce: 'src/documentation.html#sec-reduce-documentation',
-	mapreduce: 'src/documentation.html#sec-mapreduce-documentation',
-	scan: 'src/documentation.html#sec-scan-documentation',
-	mapoverlap: 'src/documentation.html#sec-mapoverlap-documentation',
-	mappairs: 'src/documentation.html#sec-mappairs-documentation',
-	mappairsreduce: 'src/documentation.html#sec-mappairsreduce-documentation',
-	mappool: 'src/documentation.html#sec-mappool2d-documentation',
-	programming: 'src/architecture.html#sec-skeletons',
+	...Object.fromEntries(SKELETONS.map(name => [name.toLowerCase(), reference(name)])),
+	programming: guidePage('architecture', 'sec-skeletons'),
 	skevu: 'src/skevu.html',
-	lsp: 'src/lsp.html#sec-lsp',
+	lsp: guidePage('lsp', 'sec-lsp'),
 };
 
 /** All the anchors that a link can have. */

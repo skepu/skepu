@@ -15,6 +15,7 @@
 //   hoverGraph       () -> cytoscape: hovering an entry marks the nodes or edges of that kind in the graph (class legend-match, graph_style.js).
 //                    Omit it, or set HIGHLIGHT_GRAPH_ON_LEGEND_HOVER to false, for no mark.
 //   clearHighlight   () -> (): clears the page's own highlight (a node selection); called when a click locks the mark of an entry
+//   markFloating     (predicate | null) -> count: the same for the floating Treemap (index-beta.html), whatever the graph mode is
 //   markHierarchy    (predicate | null) -> count: the same for the Treemap and Circle Packing: marks the leaves whose data the predicate takes
 //   onSelect         (callback) -> (): the page calls the callback when it highlights something; that ends a locked mark
 //   onSpectrumClick  (x, y) -> (): click on the colour bar; opens the spectrum menu at the click
@@ -42,6 +43,22 @@ export const COLOR_BY_LABELS = {
 
 /** false disables the hover mark for every graph. */
 export const HIGHLIGHT_GRAPH_ON_LEGEND_HOVER = true;
+
+// node type -> data-legend-key of its entry
+const NODE_KEYS = {
+  'skeleton_call':    'skeleton',
+  'external':         'external',
+  'scalar':           'scalar-node',
+  'transfer':         'transfer',
+  'compile':          'compile',
+  'communication':    'communication',
+  'container_update': 'container_update',
+  'allocation':       'allocation',
+  'deallocation':     'deallocation',
+  'snapshot':         'snapshot',
+  'region':           'region',
+  'fusion':           'fusion',
+};
 
 export class LegendView {
   // legendEl  — the #legend container element (safe to pass null; render() is a no-op)
@@ -152,8 +169,7 @@ export class LegendView {
 
   // The leaves of the Treemap or Circle Packing that the entry's swatch colours
   _markHierarchy(key) {
-    var self = this;
-    var count = this._options.markHierarchy ? this._options.markHierarchy(key ? function(d) { return self.swatchKeyOf(d) === key; } : null) : 0;
+    var count = this._options.markHierarchy ? this._options.markHierarchy(this._dataPredicate(key)) : 0;
     var entry = key && this._legendEl.querySelector('[data-legend-key="' + key + '"]');
     if (entry) entry.title = count + ' shown. Click to ' + (key === this._lockedKey ? 'let go of the mark.' : 'keep the mark.');
   }
@@ -162,6 +178,7 @@ export class LegendView {
     var self = this, key = this._lockedKey || this._hoverKey;
     // the bars of the timeline follow too: only the colours of calls are marks
     if (this._options.markTimeline) this._options.markTimeline(key && key.indexOf('swatch:') === 0 ? function(d) { return self.swatchKeyOf(d) === key; } : null);
+    if (this._options.markFloating) this._options.markFloating(this._dataPredicate(key));
     var mode = this.settings.get('graph-mode');
     if (mode === 'none') return;
     if (isHierarchyMode(mode)) { this._markHierarchy(key); return; }
@@ -187,6 +204,7 @@ export class LegendView {
     var cy = this._options.hoverGraph && this._options.hoverGraph();
     if (cy) cy.elements('.legend-match').removeClass('legend-match');
     if (this._options.markHierarchy) this._options.markHierarchy(null);
+    if (this._options.markFloating) this._options.markFloating(null);
     if (this._legendEl) this._showLock();
   }
 
@@ -364,26 +382,29 @@ export class LegendView {
     if (this._legendEl.classList.contains('legend-interactive')) { this._showLock(); this._markSoon(); }
   }
 
+  /** The data-legend-key of the entry for a node's data by its type, or null. */
+  nodeKeyOf(d) {
+    if (d.type === 'allocation' && d.is_prng) return 'prng-node';
+    return (this._options.typeKeys && this._options.typeKeys[d.type]) || NODE_KEYS[d.type] || null;
+  }
+
+  /**
+   * What an entry marks among the data of the Treemap's leaves: those coloured by a swatch, or those of a node entry's type. Null (nothing is faded) for an
+   * entry of what the Treemap does not draw: a dependence, a region.
+   */
+  _dataPredicate(key) {
+    var self = this;
+    if (!key) return null;
+    if (key.indexOf('swatch:') === 0) return function(d) { return self.swatchKeyOf(d) === key; };
+    var types = Object.assign({}, NODE_KEYS, this._options.typeKeys);
+    var drawn = key === 'prng-node' || Object.keys(types).some(function(type) { return type !== 'region' && types[type] === key; });
+    return drawn ? function(d) { return self.nodeKeyOf(d) === key; } : null;
+  }
+
   /** The data-legend-key of the entry for a node or an edge of the graph (a Cytoscape element), or null. */
   keyFor(ele) {
     var d = ele.data();
-    if (ele.isNode()) {
-      if (d.type === 'allocation' && d.is_prng) return 'prng-node';
-      return (this._options.typeKeys && this._options.typeKeys[d.type]) || ({
-        'skeleton_call':    'skeleton',
-        'external':         'external',
-        'scalar':           'scalar-node',
-        'transfer':         'transfer',
-        'compile':          'compile',
-        'communication':    'communication',
-        'container_update': 'container_update',
-        'allocation':       'allocation',
-        'deallocation':     'deallocation',
-        'snapshot':         'snapshot',
-        'region':           'region',
-        'fusion':           'fusion',
-      })[d.type] || null;
-    }
+    if (ele.isNode()) return this.nodeKeyOf(d);
     if (d.type === 'anti-dep')      return 'anti-dep';
     if (d.type === 'virtual-alias') return 'virtual-alias';
     if (d.type === 'prng-dep')      return 'prng-dep';

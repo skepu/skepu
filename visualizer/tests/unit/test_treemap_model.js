@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTimeTree, secondaryText, viewToShow, groupOf, GROUPINGS, shownIds, timeSpanOf, pathTo, diveTarget } from '../../script/treemap_model.js';
+import { buildTimeTree, secondaryText, viewToShow, groupOf, GROUPINGS, shownIds, timeSpanOf, pathTo, diveTarget, regionTarget } from '../../script/treemap_model.js';
 import { aggregateValue, totalTime, regionTime } from '../../script/aggregate.js';
 
 const item = (id, start, end, parent, extra = {}) => ({ data: { id, label: id, type: 'skeleton_call', start, end, duration: end - start, ...(parent ? { parent } : {}), ...extra } });
@@ -148,6 +148,15 @@ describe('showing a circle of the packing', () => {
         expect(viewToShow({ x: 200, y: 150, r: 20 }, size, still)).toBeNull();
     });
 
+    it('takes a part of the plot as the view: in it, and centred in it', () => {
+        const part = { x: 100, y: 50, w: 400, h: 300 };
+        expect(viewToShow({ x: 300, y: 200, r: 20 }, part, still)).toBeNull();            // in the part
+        expect(viewToShow({ x: 30, y: 200, r: 20 }, part, still)).not.toBeNull();         // in the plot, but left of the part
+        const to = viewToShow({ x: 1000, y: 50, r: 20, parent: { r: 60 } }, part, out, wide);
+        expect(1000 * to.k + to.x).toBeCloseTo(300, 6);                                  // the middle of the part
+        expect(50 * to.k + to.y).toBeCloseTo(200, 6);
+    });
+
     it('shows a leaf with the region around it, the leaf not too large', () => {
         const leaf = { x: 1000, y: 50, r: 20, parent: { r: 60 } };
         const to = viewToShow(leaf, size, out, wide);
@@ -282,6 +291,46 @@ describe('the span of the trace, which aggregation does not change', () => {
         loop.data.region_intervals = iterations;
         const t = buildTimeTree([loop, item('x', 12, 14, 'r')]);
         expect([t.start, t.end]).toEqual([10, 220]);
+    });
+});
+
+describe('rooting the treemap at a highlighted region', () => {
+    const t = buildTimeTree([region('r1', 0, 100), region('r2', 10, 60, 'r1'), region('r3', 65, 95, 'r1'), item('a', 20, 30, 'r2'), item('b', 70, 80, 'r3')]).root;
+
+    it('is the region itself for a region', () => {
+        expect(regionTarget(t, ['r2']).id).toBe('r2');
+        expect(regionTarget(t, ['r1']).id).toBe('r1');
+    });
+    it('is the deepest region that holds all the nodes of an aggregate', () => {
+        expect(regionTarget(t, ['r2', 'r3']).id).toBe('r1');
+        expect(regionTarget(t, ['r1', 'r3']).id).toBe('r1');
+        expect(regionTarget(t, ['r1', 'zz']).id).toBe('r1');   // a node that the tree does not have is left out
+    });
+    it('is the program when the regions have only that in common', () => {
+        const flat = buildTimeTree([region('x', 0, 40), region('y', 50, 90)]).root;
+        expect(regionTarget(flat, ['x', 'y']).kind).toBe('root');
+    });
+    it('is nothing for a call, or for what the tree does not have', () => {
+        expect(regionTarget(t, ['a'])).toBeNull();
+        expect(regionTarget(t, ['zz'])).toBeNull();
+        expect(regionTarget(t, [])).toBeNull();
+    });
+});
+
+describe('the contents of a collapsed region', () => {
+    const hidden = d => ({ data: { ...d.data, hidden: true } });
+    // r1 is expanded; r2 in it is collapsed, so what is in r2 is marked hidden
+    const t = buildTimeTree([region('r1', 0, 100), region('r2', 10, 60, 'r1'), hidden(item('a', 20, 30, 'r2')), item('b', 70, 80, 'r1')]).root;
+    const find = id => pathTo(t, id).at(-1);
+
+    it('keeps its mark, which the view fades', () => {
+        expect(find('a').data.hidden).toBe(true);
+        expect(find('b').data.hidden).toBeUndefined();
+    });
+    it('includes its untraced time, and no other', () => {
+        expect(find('r2:other').hidden).toBe(true);
+        expect(find('r1:other').hidden).toBeUndefined();
+        expect(find('r2').data.hidden).toBeUndefined();   // the collapsed region itself shows
     });
 });
 

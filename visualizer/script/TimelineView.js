@@ -19,10 +19,12 @@
 
 import { timelineNodesToShow } from './badges.js';
 import { callCategory } from './categories.js';
+import { reachedAt, timelineShown } from './build_state.js';
+import { showNodeGuideMenu } from './guide_links.js';
 import { buildTimeline, itemOfNode, stackRows, fitRowHeight, forEachItemIn, tooltip as itemTooltip } from './timeline/model.js';
 import { showTooltip, hideTooltip, positionTooltip, moveTooltip } from './tooltip.js';
 import { memoryReading } from './timeline/memory.js';
-import { makeView, drawLabels, drawPlot, drawAxis, tickStepPx, scaleToFit, labelColor } from './timeline/draw.js';
+import { makeView, drawLabels, drawPlot, drawAxis, tickStepPx, scaleToFit, labelColor, barBox } from './timeline/draw.js';
 import { METRICS as M, palette } from './timeline/style.js';
 import { formatDuration } from './timeline/axis.js';
 import { Cursors } from './timeline/cursors.js';
@@ -104,7 +106,7 @@ export class TimelineView {
     this._lastTimelineNodes = [];
 
     this._model = null;
-    this._rowH = M.rowH;        // current height of a flexible row
+    this._rowH = null;          // the unit of the row heights (model.js, stackRows)
     this._view = null;
     this._win = null;          // { x0, x1 } of the content that is drawn
     this._pal = palette(false);
@@ -129,6 +131,10 @@ export class TimelineView {
 
     containerEl.addEventListener('scroll', () => this._onScroll(), { passive: true });
     containerEl.addEventListener('click', ev => this._onClick(ev));
+    containerEl.addEventListener('contextmenu', ev => {
+      const bar = ev.target.closest && ev.target.closest('[data-i]');
+      if (bar && this._model) showNodeGuideMenu(ev, this._model.items[+bar.dataset.i]?.src?.d);
+    });
     containerEl.addEventListener('mousemove', ev => this._onMouseMove(ev));
     containerEl.addEventListener('mouseleave', () => { this._hideHover(); this._followThread(null, true); this._tip(null); this._readingSince = null; hideTooltip(); });
     containerEl.addEventListener('mousedown', ev => this._onMouseDown(ev));
@@ -143,7 +149,7 @@ export class TimelineView {
         width = containerEl.clientWidth;
         height = containerEl.clientHeight;
         if (!this._paneOpen || !this._model) return;
-        if (wider) this._layout(this._centerAnchor());
+        if (wider) this._resized();
         else if (taller && this._fitRows()) this._layout(null);   // only the rows change: the scroll stays
       }).observe(containerEl);
     }
@@ -170,6 +176,12 @@ export class TimelineView {
     };
     this._boundOnClear = () => this.clearSelection();
 
+    // the playback builds the chart: only what it has reached is drawn (build_state.js)
+    this._boundOnFrame = ev => this._build(reachedAt(ev.entries, ev.index));
+    this._boundOnSimEnd = () => this._build(null);
+
+    provider.on('simframe', this._boundOnFrame);
+    provider.on('simend', this._boundOnSimEnd);
     provider.on('data', this._boundOnData);
     provider.on('select', this._boundOnSelect);
     provider.on('clear', this._boundOnClear);
@@ -178,12 +190,20 @@ export class TimelineView {
 
   detachProvider() {
     if (!this._provider) return this;
+    this._provider.off('simframe', this._boundOnFrame);
+    this._provider.off('simend', this._boundOnSimEnd);
     this._provider.off('data', this._boundOnData);
     this._provider.off('select', this._boundOnSelect);
     this._provider.off('clear', this._boundOnClear);
-    this._boundOnData = this._boundOnSelect = this._boundOnClear = null;
+    this._boundOnData = this._boundOnSelect = this._boundOnClear = this._boundOnFrame = this._boundOnSimEnd = null;
     this._provider = null;
     return this;
+  }
+
+  _build(reached) {
+    if (!reached && !this._reached) return;
+    this._reached = reached;
+    if (this._paneOpen && this._model && this._body) this._drawWindow();
   }
 
   // ── Pane ────────────────────────────────────────────────────────────────────
@@ -227,6 +247,11 @@ export class TimelineView {
 
   _applyPaneHeight(px) {
     if (this._paneEl) this._paneEl.style.setProperty('--gantt-height', px + 'px');
+    // for the floating layout (index-beta.html), where other views are sized by the timeline's: the height, and with the gap above it
+    if (this._paneEl && typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--gantt-height', px + 'px');
+      document.documentElement.style.setProperty('--gantt-stack', px > 0 ? (px + 10) + 'px' : '0px');
+    }
     if (this._resizerEl) this._resizerEl.hidden = !(px > 0);
   }
 
@@ -413,7 +438,7 @@ export class TimelineView {
       container.appendChild(msg);
       return;
     }
-    this._rowH = M.rowH;
+    this._rowH = null;
     this._ensureDom();
     if (this._countEl) this._countEl.textContent = this._model.count;
     this._layout(anchor);
@@ -470,6 +495,27 @@ export class TimelineView {
     this._cursors = new Cursors(this._plot, this._axisSvg, () => ({ min: M.labelW, max: this._view.contentW }));
   }
 
+  /**
+   * Records the interval of the trace that the plot shows, in a pane of the width that it was laid out for. A view that has not moved keeps its record: the
+   * interval is not read back from a scroll position that is rounded to pixels.
+   */
+  _noteShown() {
+    const c = this._containerEl, width = c.clientWidth, view = this._view;
+    if (!view || !width || width !== this._layoutWidth) return;
+    const s = this._visible;
+    if (s && s.left === c.scrollLeft && s.perUs === view.pxPerUs && s.width === width) return;
+    this._visible = { t: c.scrollLeft / view.pxPerUs, dt: (width - M.labelW) / view.pxPerUs, left: c.scrollLeft, perUs: view.pxPerUs, width };
+  }
+
+  /** The pane has another width. Zoomed in, the plot keeps showing the same interval of the trace, at another zoom; at 1 and below the zoom stays. */
+  _resized() {
+    const kept = this._visible;
+    if (!kept || this._scale <= 1) { this._layout(this._centerAnchor()); return; }
+    this._zoomTo(scaleToFit(this._model, this._containerEl.clientWidth, kept.dt), { t: kept.t, vx: M.labelW });
+    this._visible = { ...kept, left: this._containerEl.scrollLeft, perUs: this._view.pxPerUs, width: this._containerEl.clientWidth };
+    if (this._onScaleChange) this._onScaleChange(this._scale);
+  }
+
   /** Sizes the content from the zoom and the pane, then draws the window. `anchor`: see _zoomTo. */
   _layout(anchor) {
     this._stopFling();
@@ -492,6 +538,8 @@ export class TimelineView {
     this._cursors.perUs = this._view.pxPerUs;
 
     if (anchor) container.scrollLeft = Math.max(0, this._view.x(model.range.minT + anchor.t) - anchor.vx);
+    this._layoutWidth = container.clientWidth;
+    this._noteShown();
     this._hideHover();
     this._win = null;
     this._drawWindow();
@@ -556,7 +604,8 @@ export class TimelineView {
     }
     this._tickBackground(this._plot, this._pal.grid, win, null);
     this._tickBackground(this._axisSvg, this._pal.tickMark, win, M.tickLen);
-    this._replaceItems(drawPlot(model, view, win, this._pal, this._selectedNodeId, this._mark));
+    this._shown = this._reached && model.items.length ? timelineShown(model.items, this._reached) : null;
+    this._replaceItems(drawPlot(model, view, win, this._pal, this._selectedNodeId, this._mark, this._shown));
     this._applyMark();
     this._labelEls = null;
     this._sticky.replaceChildren();
@@ -598,14 +647,15 @@ export class TimelineView {
     if (!model || !view || !win || !this._plot) return;
     const edge = c.scrollLeft + M.labelW;
     const t = view.minT + view.timeAt(edge);
-    // the last drawn (innermost region) of each row: the labels under it would overlap
+    // the last drawn (innermost region) of each lane of a row: the labels under it would overlap
     const crossing = new Map();
     model.rows.forEach((row, r) => {
-      let top = null;
+      const top = new Map();
       forEachItemIn(model, r, t, t, it => {
-        if (it.shape === 'bar' && it.label && view.x(it.t0) < edge && view.x(it.t1) - view.x(it.t0) > M.minLabelW) top = it;
+        if (this._shown && !this._shown.has(it.idx)) return;
+        if (it.shape === 'bar' && it.label && view.x(it.t0) < edge && view.x(it.t1) - view.x(it.t0) > M.minLabelW) top.set(row.lanes > 1 ? it.lane : 0, it);
       });
-      if (top) crossing.set(top.idx, top);
+      for (const it of top.values()) crossing.set(it.idx, it);
     });
     for (const [idx, pinned] of this._stickyLabels)
       if (!crossing.has(idx)) { pinned.div.remove(); pinned.svg?.firstChild.removeAttribute('visibility'); this._stickyLabels.delete(idx); }
@@ -615,9 +665,9 @@ export class TimelineView {
       let pinned = this._stickyLabels.get(idx);
       if (!pinned) {
         const div = document.createElement('div');
-        const row = model.rows[it.row];
+        const box = barBox(it, model.rows[it.row]);
         div.textContent = it.label;
-        Object.assign(div.style, { top: row.y + M.barPad + 'px', height: row.h - 2 * M.barPad + 'px', left: M.labelW + 'px', paddingLeft: M.labelPadX + 'px',
+        Object.assign(div.style, { top: box.y + 'px', height: box.h + 'px', left: M.labelW + 'px', paddingLeft: M.labelPadX + 'px',
           color: labelColor(it, this._pal), opacity: it.hidden ? 0.3 : '' });
         this._sticky.appendChild(div);
         const svg = this._labelEls && this._labelEls.get(idx);
@@ -634,6 +684,7 @@ export class TimelineView {
     this._tip(null);
     this._readingSince = null;
     this._followLabels();
+    this._noteShown();
     if (!this._win || !this._model) return;
     const c = this._containerEl, vw = c.clientWidth, left = c.scrollLeft, w = this._view.contentW;
     const inside = (from, to) => this._win.x0 <= Math.max(0, from) && this._win.x1 >= Math.min(w, to);

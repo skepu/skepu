@@ -13,7 +13,20 @@
  * @param {number}  [options.step=30] the size that an arrow key changes it by
  * @param {function} [options.onStart]  a drag begins
  * @param {function} [options.onEnd]    a drag ends, or a key moved the bar
+ * @param {function} [options.onHide]   (sizeBefore) the pointer is dragged to the edge of the window (HIDE_EDGE_PX), in the direction that makes the pane
+ *                                      smaller: the pane is to close, from the size it has now; `sizeBefore` is what it had when the drag began
  */
+/** How near the edge of the window a drag must be to mean closing the pane. */
+export const HIDE_EDGE_PX = 12;
+
+/**
+ * Whether the pointer at `pos` (clientX or clientY) in a window `length` px long is at the edge that the drag moves the pane's size to 0 towards: the far one
+ * if the pane gets larger towards the near one (`direction` -1), the near one otherwise.
+ */
+export function atHideEdge(pos, length, direction) {
+  return direction < 0 ? pos >= length - HIDE_EDGE_PX : pos <= HIDE_EDGE_PX;
+}
+
 export function attachResizer(bar, options) {
   var horizontal = options.axis === 'x';
   var direction  = options.direction == null ? -1 : options.direction;
@@ -32,7 +45,15 @@ export function attachResizer(bar, options) {
     bar.setPointerCapture(event.pointerId);
     document.body.style.cursor = horizontal ? 'col-resize' : 'ns-resize';
     if (options.onStart) options.onStart();
-    function move(e) { options.setSize(clamp(startSize + direction * ((horizontal ? e.clientX : e.clientY) - start))); }
+    function move(e) {
+      var pos = horizontal ? e.clientX : e.clientY;
+      if (options.onHide && atHideEdge(pos, horizontal ? window.innerWidth : window.innerHeight, direction)) {
+        up();
+        options.onHide(startSize);   // it slides away from the size it has now
+        return;
+      }
+      options.setSize(clamp(startSize + direction * (pos - start)));
+    }
     function up() {
       bar.removeEventListener('pointermove', move);
       bar.removeEventListener('pointerup', up);

@@ -74,10 +74,9 @@ describe('the memory view of the timeline', () => {
         const view = makeView(model, 600), pal = palette(false);
         const svg = drawPlot(model, view, { x0: 0, x1: 600 }, pal, null);
         expect(svg.match(/<path/g)).toHaveLength(2);
-        expect(svg).toContain('stroke="url(#tl-mem-line)"');                        // from gray to dark red with the pressure
-        expect(svg).toContain(pal.memoryLow);
-        expect(svg).toContain(pal.memoryHigh);
-        expect(svg).toContain('peak 600 B');
+        expect(svg).toContain('stroke="url(#tl-mem-line)"');                        // red, from transparent with the pressure
+        expect(svg).toContain(`stop-color="${pal.memoryHigh}" stop-opacity="0"`);
+        expect(svg).not.toContain('peak');                                          // no peak mark
         expect(svg.match(/<line /g).length).toBe(model.axis.ticks.length);
         const labels = drawLabels(model, pal);
         expect(labels).toContain('Memory');
@@ -114,22 +113,26 @@ describe('the memory view of the timeline', () => {
         expect(tips).toHaveLength(2);
     });
 
-    it('can be a short row below the Gantt chart, which is not stretched, with one axis for both', () => {
+    it('can be a short row below the Gantt chart, which grows with the pane, with one axis for both', () => {
         const both = buildTimeline([call], { view: 'both', memory });
         expect(both.view).toBe('both');
         expect(both.rows.map(r => r.kind)).toEqual(['backend', 'memory']);
         expect(both.memoryRow).toBe(both.rows[1]);
         expect(both.rowsHeight).toBe(both.rows[0].y + both.rows[0].h + both.memoryRow.h);
+        stackRows(both, 0);
+        expect([both.rows[0].h, both.memoryRow.h]).toEqual([22, 56]);
         stackRows(both, 40);
-        expect([both.rows[0].h, both.memoryRow.h]).toEqual([40, 56]);
+        expect([both.rows[0].h, both.memoryRow.h]).toEqual([40, 120]);
         expect(both.memoryRow.y).toBe(40);
         const labelYs = [...drawLabels(both, palette(false)).matchAll(/<text x="66" y="([\d.]+)"/g)].map(m => +m[1]);
         expect(labelYs.length).toBeGreaterThan(0);
         labelYs.slice(1).forEach((y, i) => expect(Math.abs(labelYs[i] - y)).toBeGreaterThanOrEqual(12));      // no two labels of the axis overlap
-        expect(fitRowHeight(both, 300)).toBe(80);                                      // the chart's rows take what is left of the pane, and the plot keeps its height
+        stackRows(both, fitRowHeight(both, 400));                                      // the plot grows faster than a row of calls
+        expect([both.rows[0].h, both.memoryRow.h]).toEqual([100, 300]);
+        stackRows(both, 40);
         const svg = drawPlot(both, makeView(both, 600), { x0: 0, x1: 600 }, palette(false), null);
         expect(svg).toContain('<rect');                                                // the bars of the chart
-        expect(svg).toContain('peak 600 B');                                           // and the plot
+        expect(svg).toContain('<path');                                                // and the plot
         expect(drawLabels(both, palette(false))).toContain('Memory');
         expect(buildTimeline([call], { view: 'both', memory: { ...memory, mocked: true } }).memory.mocked).toBe(true);
     });

@@ -10,7 +10,8 @@ export const State = {
 
   provider: null,
 
-  settings: appSettings(undefined, { editor: typeof document !== 'undefined' && document.documentElement.classList.contains('editor') }),
+  settings: appSettings(undefined, { editor: typeof document !== 'undefined' && document.documentElement.classList.contains('editor'),
+    floating: typeof document !== 'undefined' && document.documentElement.dataset?.profile === 'beta' }),
 
   // Node / edge state
   opaqueNodes:      [],   // node IDs to show at full opacity; others are dimmed

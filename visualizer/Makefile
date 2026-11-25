@@ -15,7 +15,8 @@
 #                    afterwards. Needs npm install first (@vscode/vsce is a dev dependency), and the Node that @vscode/vsce needs (scripts/check_node.cjs says if it is too old).
 #                    Install it with: codium --install-extension skepu-visualizer.vsix  (or code --install-extension ...)
 #
-#   guide            The simple edition of the user guide, in guide/ (what `make vsix` does first; for trying the extension from this directory).
+#   guide            The simple edition of the user guide, in guide/: the viewer shows it (View > User Guide), and the extension has it (`make vsix` builds
+#                    it first).
 #
 #   clean-guide      Remove guide/ and what the guide was built in.
 

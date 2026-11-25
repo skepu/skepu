@@ -118,6 +118,14 @@ function starPoints(cx, cy, outer, inner) {
 }
 const diamondPoints = (cx, cy, r) => `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`;
 
+/** The y and the height of a bar: its row, or its sub-row of it. */
+export function barBox(item, row) {
+    const pad = row.kind === 'strip' ? 1 : M.barPad, lanes = row.lanes ?? 1;
+    if (lanes === 1) return { y: row.y + pad, h: row.h - 2 * pad };
+    const step = (row.h - 2 * pad + M.subRowGap) / lanes;
+    return { y: num(row.y + pad + item.lane * step), h: num(step - M.subRowGap) };
+}
+
 function drawItem(item, model, view, win, pal, selectedId, out) {
     const row = model.rows[item.row], opacity = item.hidden ? ' opacity="0.3"' : '';
     const selected = item.id === selectedId ? ' gantt-selected' : '';
@@ -132,7 +140,7 @@ function drawItem(item, model, view, win, pal, selectedId, out) {
         out.push(`<polygon class="gantt-bar${selected}"${opacity} data-i="${item.idx}" points="${pts}" fill="${m.fill}" stroke="${m.stroke}" stroke-width="${m.strokeW}"></polygon>`);
         return;
     }
-    const pad = row.kind === 'strip' ? 1 : M.barPad, y = row.y + pad, h = row.h - 2 * pad, fill = fillOf(item, pal), stroke = strokeOf(item, pal);
+    const { y, h } = barBox(item, row), fill = fillOf(item, pal), stroke = strokeOf(item, pal);
     const stroke05 = row.kind === 'strip' ? '' : ` stroke="${stroke}" stroke-width="0.5"`;
     const clickable = item.style === 'comm' ? ' tl-click' : '';
     for (const s of item.spans) {
@@ -147,27 +155,29 @@ function drawItem(item, model, view, win, pal, selectedId, out) {
 
 /**
  * The items of the window `win` ({ x0, x1 }, x of the content) as the inside of an svg of width x1 - x0. Not here, because they do not depend on the
- * scroll: the rows, the grid, the end of the trace (layers of the page). A bar thinner than a pixel that starts inside the previous one of its row is left out.
- * The label of a bar is at its start (`data-li`); the view pins it to the left edge of the plot when the start is out of sight.
+ * scroll: the rows, the grid, the end of the trace (layers of the page). A bar thinner than a pixel that starts inside the previous one of its lane is left out.
+ * The label of a bar is at its start (`data-li`); the view pins it to the left edge of the plot when the start is out of sight. `shown`: the `idx` of
+ * the items to draw (null: all).
  */
-export function drawPlot(model, view, win, pal, selectedId, mark = null) {
+export function drawPlot(model, view, win, pal, selectedId, mark = null, shown = null) {
     if (model.view === 'memory') return drawMemory(model, view, win, pal, mark);
     const out = [];
     const margin = M.markerR + 2, tLo = view.timeAt(win.x0 - margin), tHi = view.timeAt(win.x1 + margin);
     const loT = tLo + view.minT, hiT = tHi + view.minT;
     model.rows.forEach((row, r) => {
-        let drawnTo = -Infinity;
+        const drawnTo = [];   // by lane
         forEachItemIn(model, r, loT, hiT, item => {
-            const x1 = view.x(item.t0), x2 = view.x(item.t1);
-            if (item.shape === 'bar' && x2 - x1 < 1 && x1 < drawnTo) return;
-            drawnTo = Math.max(drawnTo, x1 + (item.shape === 'bar' ? M.minBarW : 0));
+            if (shown && !shown.has(item.idx)) return;
+            const x1 = view.x(item.t0), x2 = view.x(item.t1), lane = row.lanes > 1 ? item.lane : 0;
+            if (item.shape === 'bar' && x2 - x1 < 1 && x1 < (drawnTo[lane] ?? -Infinity)) return;
+            drawnTo[lane] = Math.max(drawnTo[lane] ?? -Infinity, x1 + (item.shape === 'bar' ? M.minBarW : 0));
             drawItem(item, model, view, win, pal, selectedId, out);
         });
     });
     return out.join('') + (model.view === 'both' ? drawMemory(model, view, win, pal, mark) : '');
 }
 
-/** The memory plot in the window: gridlines, the level as filled steps, the peak; `mark` ({ t0, t1, bytes }) is a container, drawn as its bytes over its life. */
+/** The memory plot in the window: gridlines, the level as filled steps; `mark` ({ t0, t1, bytes }) is a container, drawn as its bytes over its life. */
 function drawMemory(model, view, win, pal, mark) {
     const out = [], row = model.memoryRow, series = model.series, width = win.x1 - win.x0;
     if (!series.length) return '';
@@ -184,13 +194,13 @@ function drawMemory(model, view, win, pal, mark) {
     let line = `M${num(xOf(series[first][0]))},${num(memoryY(model, series[first][1]))}`;
     for (let i = first + 1; i <= last; i++) line += ` H${num(xOf(series[i][0]))} V${num(memoryY(model, series[i][1]))}`;
     const closed = `${line} V${base} H${num(xOf(series[first][0]))} Z`;
-    // pressure is the colour: from gray at nothing to dark red at the highest level of the trace (the gradient is in the plot's own coordinates)
+    // pressure is the opacity of the red: none at nothing to full at the highest level of the trace (the gradient is in the plot's own coordinates)
     const high = memoryMax(series);
     let fill = pal.memoryFill, stroke = pal.memoryLine;
     if (high > 0) {
-        const y2 = num(memoryY(model, high)), stops = (low, top, opacity) => `<stop offset="0" stop-color="${low}"${opacity ? ` stop-opacity="${opacity[0]}"` : ''}/><stop offset="1" stop-color="${top}"${opacity ? ` stop-opacity="${opacity[1]}"` : ''}/>`;
-        out.push(`<defs><linearGradient id="tl-mem-line" gradientUnits="userSpaceOnUse" x1="0" y1="${base}" x2="0" y2="${y2}">${stops(pal.memoryLow, pal.memoryHigh)}</linearGradient>`
-               + `<linearGradient id="tl-mem-fill" gradientUnits="userSpaceOnUse" x1="0" y1="${base}" x2="0" y2="${y2}">${stops(pal.memoryLow, pal.memoryHigh, [0.2, 0.5])}</linearGradient></defs>`);
+        const y2 = num(memoryY(model, high)), stops = opacity => `<stop offset="0" stop-color="${pal.memoryHigh}" stop-opacity="${opacity[0]}"/><stop offset="1" stop-color="${pal.memoryHigh}" stop-opacity="${opacity[1]}"/>`;
+        out.push(`<defs><linearGradient id="tl-mem-line" gradientUnits="userSpaceOnUse" x1="0" y1="${base}" x2="0" y2="${y2}">${stops([0, 1])}</linearGradient>`
+               + `<linearGradient id="tl-mem-fill" gradientUnits="userSpaceOnUse" x1="0" y1="${base}" x2="0" y2="${y2}">${stops([0, 0.5])}</linearGradient></defs>`);
         fill = 'url(#tl-mem-fill)';
         stroke = 'url(#tl-mem-line)';
     }
@@ -209,15 +219,6 @@ function drawMemory(model, view, win, pal, mark) {
         }
     }
     drawMemoryEvents(model, view, win, pal, out);
-    let peak = series[0];
-    for (const point of series) if (point[1] > peak[1]) peak = point;
-    const px = xOf(peak[0]);
-    if (peak[1] > 0 && px >= -40 && px <= width + 40) {
-        const py = memoryY(model, peak[1]);
-        out.push(`<circle cx="${num(px)}" cy="${num(py)}" r="3" fill="${pal.memoryHigh}"/>`);
-        const left = px > width - 90;   // at the right edge the label goes left of the point
-        out.push(`<text x="${num(left ? px - 6 : px + 6)}" y="${num(py + 3.5)}" text-anchor="${left ? 'end' : 'start'}" fill="${pal.tickText}" font-size="10">peak ${esc(formatBytes(peak[1]))}</text>`);
-    }
     return out.join('');
 }
 
@@ -235,7 +236,7 @@ function drawMemoryEvents(model, view, win, pal, out) {
         const y = memoryY(model, level), up = kind === 1, h = up ? -1 : 1;
         const pts = `${num(x)},${num(y + h * 4)} ${num(x - 3.5)},${num(y - h * 2.5)} ${num(x + 3.5)},${num(y - h * 2.5)}`;
         const tip = `+${formatDuration(t - model.range.minT)}: ${up ? 'allocated' : 'freed'} ${label} (${formatBytes(bytes)})`;
-        out.push(`<polygon points="${pts}" fill="${up ? pal.memoryAlloc : pal.memoryFree}" stroke="${pal.rowEven}" stroke-width="0.5" data-tip="${esc(tip)}"/>`);
+        out.push(`<polygon points="${pts}" fill="${up ? pal.memoryAlloc : pal.memoryFree}" stroke="${up ? pal.memoryFree : pal.memoryAlloc}" stroke-width="0.75" data-tip="${esc(tip)}"/>`);
     }
 }
 
