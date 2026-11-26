@@ -15,7 +15,7 @@ const exists = link => {
 
 const PATTERNS = ['Map', 'MapReduce', 'Reduce', 'Reduce 1D-Full', 'Reduce 2D', 'Scan', 'MapOverlap', 'MapOverlap 1D', 'MapOverlap 2D', 'MapOverlap 3D', 'MapOverlap 4D',
   'MapOverlap RowWise', 'MapOverlap ColWise', 'MapPool 2D', 'MapPool 3D', 'MapPool 4D', 'MapPool 1D', 'MapPairs', 'MapPairsReduce', 'Unknown', undefined];
-const TYPES = ['external', 'transfer', 'region', 'tree-region', 'fusion', 'snapshot', 'allocation', 'deallocation', 'container_update', 'communication', 'compile'];
+const TYPES = ['external', 'transfer', 'region', 'tree-region', 'fusion', 'snapshot', 'allocation', 'deallocation', 'container_update', 'communication', 'compile', 'sync', 'forward'];
 
 describe('the links of the nodes', () => {
   it('are to sections of the guide', () => {

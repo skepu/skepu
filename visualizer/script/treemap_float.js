@@ -1,5 +1,4 @@
-// treemap_float.js — the Time-Spent Diagram of index-beta.html is a floating window (float_window.js). The memory at a time (MemoryOverlay.js) is drawn in the
-// same window, over the diagram.
+// treemap_float.js — the floating Time-Spent Diagram of index-beta.html (float_window.js); the memory diagram (MemoryOverlay.js) covers it.
 import { State } from './state.js';
 import { initFloatingWindow } from './float_window.js';
 

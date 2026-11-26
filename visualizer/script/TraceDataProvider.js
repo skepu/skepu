@@ -232,11 +232,13 @@ export class TraceDataProvider {
     this._lastGraphNodes    = [];
     this._lastTimelineNodes = [];
     this._lastMemory        = null;   // host memory over time (backend/memory.js); null without allocations
+    this._lastDeviceMemory  = [];
+    this._notes             = [];     // { id, anchor_id, of, text, tint }
     this._categories        = null;   // the categories of Color by pattern that the trace has
     this._lastNodeCount     = 0;
 
     // Event listener registry.
-    this._listeners = { fetchstart: [], data: [], renderend: [], rendersettled: [], select: [], clear: [], error: [], simframe: [], simend: [] };
+    this._listeners = { fetchstart: [], data: [], renderend: [], rendersettled: [], select: [], clear: [], error: [], simframe: [], simend: [], notes: [] };
   }
 
   // ── Event emitter ────────────────────────────────────────────────────────────
@@ -329,6 +331,10 @@ export class TraceDataProvider {
       container_snapshots:     this.settings.get('container-snapshots'),
       container_transfers:     this.settings.get('container-transfers'),
       kernel_compiles:         this.settings.get('kernel-compiles'),
+      internal_data:           this.settings.get('internal-data'),
+      prng_forwards:           this.settings.get('prng-forwards'),
+      synchronizations:        this.settings.get('synchronizations'),
+      transfer_copy_times:     true,
       show_communications:     this.settings.get('communications'),
       show_scalars:            this.settings.get('element-accesses'),
       anti_deps:               this.settings.get('anti-deps'),
@@ -376,7 +382,10 @@ export class TraceDataProvider {
       self._lastTimelineNodes = rawData.timeline_nodes || [];
       placeItems(self._lastTimelineNodes, rawData.badge_nodes || []);
       self._categories        = rawData.categories || null;
+      for (const c of rawData.memory?.containers ?? []) { const states = rawData.host_states?.[c.id]; if (states) c.states = states; }
       self._lastMemory        = rawData.memory || null;
+      self._lastDeviceMemory  = rawData.device_memory || [];
+      self._notes             = rawData.notes || [];
       self._lastNodeCount     = rawData.nodes.length;
 
       // ── Notify all registered views ─────────────────────────────────────────
@@ -395,6 +404,8 @@ export class TraceDataProvider {
   get lastGraphNodes()    { return this._lastGraphNodes;    }
   /** The memory profile of the last fetch, or null. */
   get lastMemory()         { return this._lastMemory;        }
+  /** The memory of each device that has buffers, of the last fetch (backend/memory.js, deviceMemory). */
+  get lastDeviceMemory()   { return this._lastDeviceMemory;  }
   /** Timeline node array for the Gantt chart from the last fetch. */
   get lastTimelineNodes() { return this._lastTimelineNodes; }
   /** {mode → {min, max}} normalisation ranges from the last fetch. */
@@ -413,6 +424,24 @@ export class TraceDataProvider {
   get collapsedNodes()    { return this._collapsedNodes;    }
   /** Total node count from the last fetch (used for auto-render threshold). */
   get lastNodeCount()     { return this._lastNodeCount;     }
+
+  // ── Notes ───────────────────────────────────────────────────────────────────
+  // Those of the last fetch, with the changes made since; 'notes' says that they changed.
+
+  /** The user's notes: { id, anchor_id, of, text, tint }. */
+  get notes() { return this._notes; }
+
+  noteAdded(note) {
+    this._notes = this._notes.concat([note]);
+    this._emit('notes');
+  }
+
+  /** `changes`: { text } or { tint }; null: the note was removed. */
+  noteChanged(id, changes) {
+    this._notes = changes ? this._notes.map(function(n) { return n.id === id ? Object.assign({}, n, changes) : n; })
+      : this._notes.filter(function(n) { return n.id !== id; });
+    this._emit('notes');
+  }
 
   // ── Node-detail fetch ─────────────────────────────────────────────────────────
 

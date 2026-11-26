@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSessionStore, sessionId, MAX_AGE_MS, SESSION_KEY } from '../../script/session_store.js';
+import { createSessionStore, sessionId, MAX_AGE_MS, SESSION_KEY, createNoteStore } from '../../script/session_store.js';
 
 // A small IndexedDB: one store of records by sid, the requests answered in a later task as the real ones are.
 function fakeIdb(records = new Map(), failOpen = false) {
@@ -64,4 +64,54 @@ describe('session store', () => {
     expect(data[SESSION_KEY]).toBe('abc');
     expect(sessionId({ getItem() { throw 1; }, setItem() { throw 1; } }, () => 'z')).toBe('z');
   });
+});
+
+describe('the kept notes', () => {
+    const storage = () => {
+        const items = new Map();
+        return { items, getItem: k => items.get(k) ?? null, setItem: (k, v) => { items.set(k, String(v)); }, removeItem: k => { items.delete(k); } };
+    };
+    const change = (uid, text, { mark = 'a', inFile = false } = {}) => ({ mark, uid, note: text === null ? null : { uid, text }, inFile });
+
+    it('are the changes to a trace, for every page that has the storage', () => {
+        const disk = storage(), store = createNoteStore(() => disk);
+        expect(store.kept('a')).toBeNull();
+        store.keep(change('1', 'x'));
+        store.keep(change('1', 'y'));
+        store.keep(change('2', 'z', { mark: 'b' }));
+        expect(createNoteStore(() => disk).kept('a')).toEqual({ 1: { uid: '1', text: 'y' } });
+    });
+
+    it('of two pages add up', () => {
+        const disk = storage(), one = createNoteStore(() => disk), other = createNoteStore(() => disk);
+        one.keep(change('1', 'x'));
+        other.keep(change('2', 'y'));
+        one.keep(change('1', 'z'));
+        expect(Object.values(other.kept('a')).map(n => n.text)).toEqual(['z', 'y']);
+    });
+
+    it('remember the removal of a note of the file, and forget a note of their own that is removed', () => {
+        const disk = storage(), store = createNoteStore(() => disk);
+        store.keep(change('mine', 'x'));
+        store.keep(change('mine', null));
+        expect(disk.items.size).toBe(0);
+        store.keep(change('theirs', null, { inFile: true }));
+        expect(store.kept('a')).toEqual({ theirs: null });
+    });
+
+    it('stay in the page when storage does not take them, and say so', () => {
+        const blocked = createNoteStore(() => { throw new Error('blocked'); });
+        expect(blocked.complete()).toBe(true);
+        expect(() => blocked.keep(change('1', 'x'))).not.toThrow();
+        expect(blocked.kept('a')).toEqual({ 1: { uid: '1', text: 'x' } });
+        expect(blocked.complete()).toBe(false);
+        let full = true;
+        const disk = storage(), store = createNoteStore(() => ({ ...disk, setItem: (k, v) => { if (full) throw new Error('full'); disk.setItem(k, v); } }));
+        store.keep(change('1', 'x'));
+        expect(store.complete()).toBe(false);
+        full = false;
+        store.keep(change('2', 'y'));
+        expect(store.complete()).toBe(true);
+        expect(Object.keys(store.kept('a'))).toEqual(['1', '2']);
+    });
 });

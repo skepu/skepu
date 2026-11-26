@@ -1,6 +1,8 @@
 // timeline/memory.js — the memory plot of the timeline: readings, axis and series of the profile (backend/memory.js) over the Gantt chart's time. Pure: no DOM.
 'use strict';
 
+import { isTemporary } from '../backend/memory.js';
+
 const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
 
 /** A number of bytes as '512 B', '3.4 MiB' or '1.2 GiB'. */
@@ -60,35 +62,66 @@ export function liveAt(memory, t, limit = 5) {
     return { containers: live.slice(0, limit), more: Math.max(0, live.length - limit) };
 }
 
+/** ' of 16 GiB (2.5%)' for a memory of a known size, else nothing. */
+export function ofCapacity(bytes, capacity) {
+    if (!(capacity > 0)) return '';
+    const share = bytes / capacity * 100;
+    return ` of ${formatBytes(capacity)} (${share > 0 && share < 0.1 ? '<0.1' : Number(share.toFixed(1))}%)`;
+}
+
+/** The coherency state at `t` of a copy of a container (its `states`); null where it is not known. */
+export function stateAt(copy, t) {
+    if (!copy.states) return null;
+    let state = 'invalid';
+    for (const [time, next] of copy.states) { if (time > t) break; state = next; }
+    return state;
+}
+
+/** A line for each of the containers holding most of the memory at `t`. */
+function containerLines(memory, t) {
+    const { containers, more } = liveAt(memory, t);
+    const lines = containers.map(c => {
+        const state = stateAt(c, t);
+        return `  ${formatBytes(c.bytes)}  ${c.label}${c.type ? ' (' + c.type + ')' : ''}${state ? ', ' + state : ''}`;
+    });
+    return more ? [...lines, `  and ${more} more`] : lines;
+}
+
+const held = (memory, t, capacity) => `${formatBytes(memoryAt(memory, t))} held${ofCapacity(memoryAt(memory, t), capacity)}${memory.mocked ? ' (estimated)' : ''}`;
+
 /** The reading at `t` (µs): the level and the containers holding most of it. `start`, the first event's time, is what the readings count from. */
 export function memoryReading(memory, t, start, fmt) {
-    const total = memoryAt(memory, t), { containers, more } = liveAt(memory, t);
-    const lines = [`+${fmt(t - start)}`, `${formatBytes(total)} held${memory.mocked ? ' (estimated)' : ''}`];
-    for (const c of containers) lines.push(`  ${formatBytes(c.bytes)}  ${c.label}${c.type ? ' (' + c.type + ')' : ''}`);
-    if (more) lines.push(`  and ${more} more`);
-    return lines.join('\n');
+    return [`+${fmt(t - start)}`, held(memory, t, null), ...containerLines(memory, t)].join('\n');
+}
+
+/** The reading of several memories, `plots` [{ key, name, capacity, memory }]: the level of each, and the containers of the one with the key `focus`. */
+export function memoryReadings(plots, focus, t, start, fmt) {
+    const lines = plots.filter(p => p.memory).flatMap(({ key, name, capacity, memory }) =>
+        key === focus ? [`${name}: ${held(memory, t, capacity)}`, ...containerLines(memory, t)] : [`${name}: ${held(memory, t, null)}`]);
+    return [`+${fmt(t - start)}`, ...lines].join('\n');
 }
 
 /**
- * The containers holding memory at `t` as the tree of a treemap (TreemapView.js): the program at the root, a group for each allocation region, a leaf for each container by size.
- * `age` of a leaf: its life so far as a share of the time since `start`, the first event's time (0: just allocated). Null when no memory is held.
+ * Treemap tree of the memory at `t` in `spaces` [{ key, name, memory }], host first: a group per memory in use, a leaf per allocation, sized in
+ * bytes, ordered by first allocation with SkePU temporaries last. A leaf: `object` (the copied container, if any), `state`, and `range`
+ * [first, past the last] for a part. Null when nothing is held.
  */
-export function snapshotTree(memory, t, start) {
-    if (!memory) return null;
-    const live = memory.containers.filter(c => c.t0 <= t && (c.t1 === null || c.t1 > t) && c.bytes > 0);
-    if (!live.length) return null;
-    const span = Math.max(t - start, 1), groups = new Map();
-    for (const c of live) {
-        const name = c.region || '(no region)';
-        if (!groups.has(name)) groups.set(name, []);
-        groups.get(name).push({ kind: 'item', id: 'container:' + c.id, label: c.label, value: c.bytes,
-                                data: { ...c, type: 'container', elementType: c.type, age: Math.min(1, Math.max(0, (t - c.t0) / span)), at: t, start } });
-    }
-    const kids = [...groups].map(([name, items]) => {
-        items.sort((a, b) => b.value - a.value);
-        return { kind: 'group', id: 'group:' + name, label: name, value: items.reduce((s, i) => s + i.value, 0), children: items };
-    }).sort((a, b) => b.value - a.value);
-    const total = kids.reduce((s, k) => s + k.value, 0);
-    return { root: { kind: 'root', id: 'root', label: 'Memory', value: total, children: kids }, start, end: t };
+export function spacesTree(spaces, t, start) {
+    const first = new Map();
+    for (const c of spaces[0]?.memory?.containers ?? []) first.set(c.id, Math.min(c.t0, first.get(c.id) ?? Infinity));
+    const groups = spaces.map(({ key, name, memory }, nth) => {
+        const items = (memory?.containers ?? []).filter(c => c.t0 <= t && (c.t1 === null || c.t1 > t) && c.bytes > 0).map(c => {
+            const object = nth ? c.object : c.id;
+            const partial = c.whole != null && !(c.offset === 0 && c.count >= c.whole);
+            return { kind: 'item', id: `${key}:${c.id}`, label: c.label, value: c.bytes,
+                     data: { ...c, type: 'container', elementType: c.type, space: key, object, state: stateAt(c, t), temporary: isTemporary(c.label),
+                             range: partial ? [c.offset, c.offset + c.count] : null, at: t, start } };
+        });
+        const order = ({ data: d }) => [d.temporary ? 1 : 0, first.get(d.object) ?? Infinity, d.object ?? Infinity, d.offset ?? 0, d.t0];
+        items.sort((a, b) => { const x = order(a), y = order(b), i = x.findIndex((v, k) => v !== y[k]); return i < 0 ? 0 : x[i] - y[i]; });
+        return { kind: 'group', id: 'space:' + key, label: name, value: items.reduce((s, i) => s + i.value, 0), children: items };
+    }).filter(g => g.children.length);
+    if (!groups.length) return null;
+    return { root: { kind: 'root', id: 'root', label: 'Memory', value: groups.reduce((s, g) => s + g.value, 0), children: groups }, start, end: t };
 }
 

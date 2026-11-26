@@ -29,6 +29,7 @@ export const State = {
 
   // Graph data
   _lastGraphNodes: [],
+  notes:     null,   // note_view.js, on the beta page
   _lastNodeCount:  0,
   _lastMinmax:        null,   // min/max ranges for colour normalisation
 

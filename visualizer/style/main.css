@@ -157,7 +157,8 @@ html.dark-mode #menubar.menubar-collapsed:hover { background-color: #4a4860; }
 .dropdown button:hover,
 .submenu:hover > .submenu-title,
 .dropdown button.menu-hot,
-.submenu.menu-hot > .submenu-title
+.submenu.menu-hot > .submenu-title,
+.submenu.menu-lazy > .submenu-title
 {
   background-color: #ddeeff;
 }
@@ -265,8 +266,10 @@ html.dark-mode .menu-field input { border-color: #4a4660; }
   z-index: 1001;
 }
 
+/* menu-lazy: held open while the pointer travels to it (script/menu.js: installLazySubmenus) */
 .submenu:hover > .dropdown,
-.submenu.menu-hot > .dropdown
+.submenu.menu-hot > .dropdown,
+.submenu.menu-lazy > .dropdown
 {
   display: block;
 }
@@ -289,6 +292,22 @@ html.dark-mode .menu-field input { border-color: #4a4660; }
 {
   display: block;
 }
+
+/* A menu higher than the window scrolls; menu_place.js puts its submenus beside their titles */
+.menu > .dropdown,
+.submenu > .dropdown,
+.context-menu
+{
+  max-height: calc(100vh - 8px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+}
+#menubar > .menu > .dropdown { max-height: calc(100vh - 50px); }   /* the guided tour opens one without 'menuopen' */
+/* over the browser's styles of a popover */
+.submenu > .dropdown { position: fixed; inset: auto; margin: 0; width: max-content; height: fit-content; }
+:where(.submenu > .dropdown) { padding: 0; color: inherit; }
 
 /* Trace form dropdown */
 .dropdown-wide
@@ -692,6 +711,12 @@ html.dark-mode #sim-progress-handle   { background: #e8720c; }
   flex-wrap: wrap;
   gap: 0.15em 1.1em;
 }
+
+/* A legend that does not fit in a row is laid out in rows (legend_wrap.js), which measures the titles and entries as they are here */
+#legend .legend-section-title { align-self: flex-start; white-space: nowrap; }
+#legend .legend-row { flex: 0 0 100%; display: flex; align-items: flex-start; column-gap: inherit; min-width: 0; }
+#legend .legend-row .legend-items { flex-wrap: nowrap; }
+#legend .legend-row.continued { margin-top: -0.45em; }   /* the gap of rows (#legend) down to that of entries */
 
 .legend-item {
   display: flex;
@@ -1450,7 +1475,8 @@ html.dark-mode .hljs-theme-radio:hover {
 html.dark-mode .dropdown button:hover,
 html.dark-mode .submenu:hover > .submenu-title,
 html.dark-mode .dropdown button.menu-hot,
-html.dark-mode .submenu.menu-hot > .submenu-title {
+html.dark-mode .submenu.menu-hot > .submenu-title,
+html.dark-mode .submenu.menu-lazy > .submenu-title {
   background-color: #464359;
 }
 

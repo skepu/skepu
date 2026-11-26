@@ -4,7 +4,7 @@
 import { COLOR_SPECTRUMS } from './TraceDataProvider.js';
 import { showContextMenu } from './context_menu.js';
 
-/** `-beta` for a page with `data-profile="beta"` (index-beta.html): its stored settings and tour state are its own, not the page's. */
+/** `-beta` where `data-profile="beta"`: separate stored settings and tour state. */
 export const PROFILE_SUFFIX = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.profile)
   ? '-' + document.documentElement.dataset.profile : '';
 

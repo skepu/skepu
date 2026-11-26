@@ -37,7 +37,7 @@
 'use strict';
 
 import { buildGraphStyle } from './graph_style.js';
-import { PAN_ZOOM_OPTIONS, bindPanZoom, ZOOM_FIT_PAD, roomAround, animateFit, animateFitUnlessInView, FitKeeper } from './panzoom.js';
+import { PAN_ZOOM_OPTIONS, bindPanZoom, ZOOM_FIT_PAD, roomAround, freeFor, animateFit, animateFitUnlessInView, FitKeeper } from './panzoom.js';
 import { showTooltip, hideTooltip, positionTooltip, nodeTooltipText, edgeTooltipText } from './tooltip.js';
 import { highlightSelection, bindHover } from './graph_interaction.js';
 import { basePattern, callCategory } from './TraceDataProvider.js';
@@ -49,6 +49,7 @@ import { nodeGuideItems, showNodeGuideMenu } from './guide_links.js';
 import { definitionPlace } from './badges.js';
 import { LAYOUT_NODE_SEP, LAYOUT_RANK_SEP } from './layout_options.js';
 import { startLayout } from './layout.js';
+import { freeSpot, freeSpotInside } from './note_place.js';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -107,6 +108,7 @@ export class GraphView {
     this._renderSeq     = 0;
     this._currentLayout = null;
 
+    this.notes     = null;   // note_view.js, on a page that has notes
     this._opaqueNodes    = [];  // node IDs at full opacity; others dimmed
     this._lastGraphNodes = [];  // local copy for _resolveVisible parent-map lookup
 
@@ -415,6 +417,114 @@ export class GraphView {
     if (this._cy) this._cy.style().update();
   }
 
+  // ── Notes ──────────────────────────────────────────────────────────────
+  // The raw nodes are shared with the provider and the other views, so they are changed in place.
+
+  /**
+   * Adds a note to the shown graph without moving anything: where there is room by its node or in its region; a note of the program at `at`
+   * (graph coordinates), else in the free part of the view.
+   */
+  addNote(node, edge, at) {
+    var cy = this._cy;
+    if (!cy || cy.$id(node.data.id).length) return;
+    var by = cy.$id(edge ? edge.data.source : node.data.parent || '');
+    if ((edge || node.data.parent) && !by.length) return;
+    var view = cy.extent(), free = freeFor(cy), pan = cy.pan(), zoom = cy.zoom();
+    if (free) view = { x1: (free.x1 - pan.x) / zoom, y1: (free.y1 - pan.y) / zoom, x2: (free.x2 - pan.x) / zoom, y2: (free.y2 - pan.y) / zoom };
+    var box = by.length ? by.boundingBox() : at ? null : view;
+    // boxes not to cover: all but the regions that hold it
+    var taken = cy.nodes().not(by.ancestors()).not(edge ? cy.collection() : by).not('.layout-phantom').map(function(n) { return n.boundingBox(); });
+    var start = by.length ? by.position() : at || { x: (view.x1 + view.x2) / 2, y: (view.y1 + view.y2) / 2 };
+    var added = cy.add([{ group: 'nodes', data: Object.assign({}, node.data), position: Object.assign({}, start) }]
+      .concat(edge ? [{ group: 'edges', data: Object.assign({}, edge.data) }] : []));
+    if (box) {
+      var own = added.nodes(), place = edge ? freeSpot : freeSpotInside;
+      own.position(place(box, own.boundingBox(), taken, this.settings.get('direction') === 'vertical'));
+    }
+    this._lastGraphNodes.push(node);
+  }
+
+  /** `changes`: { text } or { tint }. */
+  setNote(id, changes) {
+    var node = this._cy && this._cy.nodes('[note_id="' + id + '"]');
+    if (node) node.data(changes);
+    if (node && changes.tint) node.incomers('edge').data('tint', changes.tint);
+    this._lastGraphNodes.forEach(function(n) { if (n.data.note_id === id) Object.assign(n.data, changes); });
+  }
+
+  removeNote(id) {
+    if (this._cy) this._cy.nodes('[note_id="' + id + '"]').remove();
+    var at = this._lastGraphNodes.findIndex(function(n) { return n.data.note_id === id; });
+    if (at >= 0) this._lastGraphNodes.splice(at, 1);
+  }
+
+  /** The graph menu's items (view_menu.js) at the window point (x, y). */
+  backgroundItems(x, y) {
+    var self = this, cy = this._cy, mode = this.settings.get('graph-mode');
+    if (!this.notes) return [];
+    if (mode === 'circle-packing') return this.notes.items(null, { x: x, y: y }, 'treemap');
+    if (!cy || isDagless(mode)) return [];
+    var box = cy.container().getBoundingClientRect(), pan = cy.pan(), zoom = cy.zoom();
+    var at = { x: (x - box.left - pan.x) / zoom, y: (y - box.top - pan.y) / zoom };
+    return [{ label: 'Add Note', onClick: function() { self.notes.add(null, at); } }];
+  }
+
+  /** The target of Add Note: { ele }, the highlighted node or null (the program); { why } if none. */
+  noteTarget() {
+    var mode = this.settings.get('graph-mode'), packing = mode === 'circle-packing';
+    if (isDagless(mode) && !packing) return { why: 'The graph is off' };
+    if (!this._lastGraphNodes.length) return { why: 'No graph' };
+    if (packing) return this.hierarchyView.selection == null ? { ele: null } : { why: 'Use the menu of the circle' };
+    var found = this._cy.nodes('.selected_gutter').not('.layout-phantom');
+    if (!found.length) return { ele: null };
+    if (found.length > 1) return { why: 'Select one node' };
+    if (found.data('type') === 'note') return { why: 'A note is selected' };
+    // the note would be in it
+    return /region$/.test(found.data('type')) && found.data('collapsed') ? { why: 'Expand the region first' } : { ele: found };
+  }
+
+  /** The highlighted note, or null unless the graph shows just one. */
+  highlightedNote() { return this._highlighted('[type = "note"]'); }
+
+  _highlighted(selector) {
+    if (!this._cy || isDagless(this.settings.get('graph-mode'))) return null;
+    var found = this._cy.nodes('.selected_gutter' + selector).not('.layout-phantom');
+    return found.length === 1 ? found : null;
+  }
+
+  /** Highlights a note where the graph shows it. */
+  highlightNote(id) {
+    var note = this.noteElement(id);
+    if (note) highlightSelection(this._cy, note, this._cy.collection());
+  }
+
+  /** The node of a note in the shown graph, or null. */
+  noteElement(id) {
+    if (!this._cy || isDagless(this.settings.get('graph-mode'))) return null;
+    var note = this._cy.nodes('[note_id="' + id + '"]');
+    return note.length ? note : null;
+  }
+
+  /** Highlights a note, and selects the node that it is on in the other views. */
+  _selectNote(note) {
+    highlightSelection(this._cy, note, this._cy.collection());
+    var anchor = note.data('anchor_id');
+    if (anchor) this._provider._emit('select', { nodeId: anchor, source: 'graph', focusId: anchor, allIds: [anchor] });
+  }
+
+  /**
+   * Selects a note as a click does, brings it into view, and calls `done(ele)`. `added`: new, so the view moves only if the note is outside it.
+   */
+  revealNote(id, done, added) {
+    var note = this.noteElement(id);
+    if (!note) return;
+    this._provider._emit('clear', { background: false });
+    this._selectNote(note);
+    var box = note.renderedBoundingBox();
+    if (added && box.x1 >= 0 && box.y1 >= 0 && box.x2 <= this._cy.width() && box.y2 <= this._cy.height()) done(note);
+    else animateFitUnlessInView(this._cy, note.union(note.incomers('node')), roomAround(this._cy), function() { done(note); });
+  }
+
   // ── Read-only data accessors (all delegate to the provider) ──────────────────
 
   /** Raw node array from the last /graph response. */
@@ -537,7 +647,7 @@ export class GraphView {
     var gated = false;
     requestAnimationFrame(function start() {
       if (mySeq !== self._renderSeq) return;
-      // The timeline that slides in at the first load (index-beta.html) is given frames to start before this blocks the thread: its animation then runs on.
+      // lets the first load's sliding timeline (index-beta.html) start its animation before this blocks the thread
       if (!gated && typeof document !== 'undefined' && /\benter-timeline\b/.test(document.documentElement.className)) {
         gated = true;
         requestAnimationFrame(function() { requestAnimationFrame(start); });
@@ -671,6 +781,12 @@ export class GraphView {
     // Shift-click also shows the skeleton instance in the source, alt-click a user function.
     cy.on('click', 'node', function(event) {
       if (event.target.hasClass('layout-phantom')) return;
+      // opens the note's window and selects its node in the other views
+      if (event.target.data('type') === 'note') {
+        self._selectNote(event.target);
+        if (self.notes) self.notes.open(event.target);
+        return;
+      }
       var mouse = event.originalEvent || {};
       selectNode(event.target, mouse.shiftKey ? 'instance' : (mouse.altKey ? 'function' : undefined));
     });
@@ -695,16 +811,22 @@ export class GraphView {
       self._provider._emit('clear', { background: false });
       selectNode(ele, reveal);
     }
-    // A region has the collapse and expand items of the menu's Selected Node (not the root of the program tree); a call has Show call, Show instance and
+    // Regions, except the program tree's root, have collapse and expand; calls have Show call, Show instance and
     // Show user function. Menus open on press, as on macOS. The browser's menu is suppressed over the graph.
+    function noteItems(ele) {
+      if (!self.notes) return [];
+      var hidden = /region$/.test(ele.data('type')) && ele.data('collapsed');   // the note would be in it
+      return [{ label: 'Add Note', disabled: hidden, title: hidden ? 'Expand the region first' : '', onClick: function() { self.notes.add(ele); } }];
+    }
     cy.container().addEventListener('contextmenu', function(event) { event.preventDefault(); });
     cy.on('cxttapstart', 'node[type="region"], node[type="tree-region"]', function(event) {
-      if (event.target.hasClass('layout-phantom') || event.target.data('persistent_region_id') === 'region_global') return;
-      var data = event.target.data(), mouse = event.originalEvent;
-      var items = [['Collapse Recursive', true, true], ['Expand Recursive', false, true], ['Collapse Once', true, false], ['Expand Once', false, false]];
-      if (mouse) showContextMenu(mouse.clientX, mouse.clientY, items.map(function(item) {
+      if (event.target.hasClass('layout-phantom')) return;
+      var data = event.target.data(), mouse = event.originalEvent, root = data.persistent_region_id === 'region_global';
+      var collapses = root ? [] : [['Collapse Recursive', true, true], ['Expand Recursive', false, true], ['Collapse Once', true, false], ['Expand Once', false, false]];
+      var items = collapses.map(function(item) {
         return { label: item[0], onClick: function() { window.setRegionsOf(data, item[1], item[2]); } };
-      }).concat(nodeGuideItems(data)));
+      }).concat(noteItems(event.target), root ? [] : nodeGuideItems(data));
+      if (mouse && items.length) showContextMenu(mouse.clientX, mouse.clientY, items);
     });
     cy.on('cxttapstart', 'node[type="skeleton_call"]', function(event) {
       var ele = event.target, mouse = event.originalEvent;
@@ -714,16 +836,21 @@ export class GraphView {
         { label: 'Show call',          onClick: reveal(undefined) },
         { label: 'Show instance',      onClick: reveal('instance') },
         { label: 'Show user function', onClick: reveal('function') },
-      ].concat(nodeGuideItems(ele.data())));
+      ].concat(noteItems(ele), nodeGuideItems(ele.data())));
       self._provider.fetchNodeData(ele.data('id')).then(function(data) {
         buttons[1].disabled = !definitionPlace(data.definitions, 'instance');
         buttons[2].disabled = !definitionPlace(data.definitions, 'function');
       }).catch(function() {});
     });
-    // the other nodes have their links to the user guide, where the page shows it
+    // other nodes: Add Note and user guide links
     cy.on('cxttapstart', 'node', function(event) {
       var ele = event.target, mouse = event.originalEvent;
-      if (!['region', 'tree-region', 'skeleton_call'].includes(ele.data('type')) && !ele.hasClass('layout-phantom') && mouse) showNodeGuideMenu(mouse, ele.data());
+      if (['region', 'tree-region', 'skeleton_call'].includes(ele.data('type')) || ele.hasClass('layout-phantom') || !mouse) return;
+      if (ele.data('type') === 'note') {
+        if (self.notes) showContextMenu(mouse.clientX, mouse.clientY, [{ label: 'Delete Note', onClick: function() { self.notes.remove(ele.data('note_id')); } }]);
+      } else if (self.notes) {
+        showContextMenu(mouse.clientX, mouse.clientY, noteItems(ele).concat(nodeGuideItems(ele.data())));
+      } else showNodeGuideMenu(mouse, ele.data());
     });
     cy.on('cxttapstart', function(event) { hideTooltip(); if (event.target === cy) hideContextMenu(); });
 

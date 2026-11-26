@@ -23,6 +23,7 @@
 //   src.clearBadges();
 //   src.placeBadges(badgeNodes);
 
+import { showPin, pointAtCode } from './source_pins.js';
 import { parseColor, mix, selectionBackground, cssColor } from './source_highlight.js';
 import { smoothScrollTo, cancelScroll, linesInView, flexBasisPx, scrollOffset } from './smooth_scroll.js';
 
@@ -404,7 +405,7 @@ export class SourceCodeView {
       btn.className   = 'cpp-tab' + (isActive ? ' active' : '');
       btn.textContent = filename;
       (function(idx) {
-        btn.onclick = function() { self.switchTab(this, idx); };
+        btn.onclick = function() { showPin(null); self.switchTab(this, idx); };
       })(tabIndex);
       tabBar.appendChild(btn);
 
@@ -436,7 +437,7 @@ export class SourceCodeView {
       traceBtn.className   = 'cpp-tab' + (isTraceActive ? ' active' : '');
       traceBtn.textContent = traceFilename;
       (function(idx) {
-        traceBtn.onclick = function() { self.switchTab(this, idx); };
+        traceBtn.onclick = function() { showPin(null); self.switchTab(this, idx); };
       })(tabIndex);
       tabBar.appendChild(traceBtn);
 
@@ -640,6 +641,7 @@ export class SourceCodeView {
       if (!found.has(n)) found.set(n, el);
     });
     if (!options.scroll || !found.size) return;
+    pointAtCode();
     var first = (options.target != null && found.get(options.target)) || found.get(Math.min.apply(null, Array.from(found.keys())));
     // A line already in view stays put: selecting it again, or a line in sight, does not move the code
     var rect = function(el) { var r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
@@ -675,7 +677,7 @@ export class SourceCodeView {
     if (typeof document === 'undefined') return view;
     var info = document.getElementById('info_window'), column = document.getElementById('right_pane');
     if (!info || !column || !column.contains(pane)) return view;
-    // the info panel of index-beta.html covers the code only fused to the bottom of the column, with the height that it has set
+    // on index-beta.html the info panel covers code only when fused to the column's bottom
     var fused = info.dataset.dock === 'pane';
     if (!fused && !column.contains(info)) return view;
     var height = fused ? parseFloat(info.style.height) || null : flexBasisPx(info.style.flex, parseFloat(getComputedStyle(info).fontSize));
@@ -684,6 +686,7 @@ export class SourceCodeView {
   }
 
   clearHighlight() {
+    pointAtCode(false);
     this._tabPanesEl.querySelectorAll('.hljs-ln-line').forEach(function(el) {
       el.classList.remove('line-selected');
     });
@@ -881,8 +884,7 @@ export class SourceCodeView {
   }
 
   /**
-   * Calls `callback` when the shown pane has its code highlighted, its line numbers in (the plugin builds them a tick after highlighting) and the
-   * theme's stylesheet loaded; after HIGHLIGHT_WAIT_MS at the latest.
+   * Calls `callback` when the shown pane is highlighted, numbered (the plugin does that a tick later) and themed, or after HIGHLIGHT_WAIT_MS.
    */
   whenHighlighted(callback) {
     var self = this, deadline = Date.now() + SourceCodeView.HIGHLIGHT_WAIT_MS;

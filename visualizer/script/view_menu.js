@@ -1,38 +1,30 @@
-// view_menu.js — index-beta.html: a right click on a view opens its entry of the View menu. The submenu of the entry is moved into the popup and back when the
-// popup closes, so its items keep their ids, check marks, locks and actions. An entry without a submenu gets the item that hides the view. Help, the view's
-// section of the user guide, is last.
+// view_menu.js — index-beta.html: a right click on a view opens its View menu entry: the view's items for that place, the entry's submenu (moved
+// into the popup and back, keeping ids, checks, locks and actions) or a Hide item, then the guide section.
 import { State } from './state.js';
 import { menuClose } from './menu.js';
 import { hideContextMenu } from './context_menu.js';
+import { clearPlaces } from './menu_place.js';
 import { hideTooltip } from './tooltip.js';
 import { guidePage, guideShown, openGuide } from './guide_links.js';
 
 const help = anchor => () => guidePage('skevu', anchor);
 
-// the first that holds the pointer counts. `entry`: the ids of the View menu item, one per variant of the page; `help`: the guide's section on the view
+// the first that holds the pointer counts. `entry`: the ids of the View menu item, one per variant of the page; `help`: the guide's section on the view;
+// `items(x, y)`: those for a place, { label, onClick }
 export const VIEWS = [
   { within: '#info_window',                entry: ['menu-check-info-web', 'menu-check-info'], name: 'Info Panel', help: help('sec-info') },
-  { within: '#right_pane',                 entry: ['menu-check-source-title'], name: 'Source Browser', help: help('sec-source') },
   { within: '#legend-box',                 entry: ['menu-check-legend'],       name: 'Legend', help: help('sec-legend-marks') },
   { within: '#playback-box',               entry: ['menu-check-progress'],     name: 'Playback', help: help('sec-playback') },
-  { within: '#treemap-box',                entry: ['menu-check-treemap'],      name: 'Time-Spent Diagram',
+  { within: '#treemap-box, #pin-treemap',  entry: ['menu-check-treemap'],      name: 'Time-Spent Diagram',
     help: () => guidePage('skevu', document.querySelector('#memory-overlay:not([hidden])') ? 'sec-memory-overlay' : 'sec-hierarchy') },
-  { within: '#guide-box',                  entry: ['menu-check-guide'],        name: 'User Guide' },
+  { within: '#guide-box, #pin-guide',      entry: ['menu-check-guide'],        name: 'User Guide' },
+  // after the tabs that are in it
+  { within: '#right_pane',                 entry: ['menu-check-source-title'], name: 'Source Browser', help: help('sec-source') },
   { within: '#gantt-pane, #gantt-resizer', entry: ['menu-check-timeline'],     name: 'Timeline', help: help('sec-timeline') },
   { within: '#visualization',              entry: ['menu-check-graph'],        name: 'Graph', shown: () => State.settings.get('graph-mode') !== 'none',
+    items: (x, y) => State.graphView?.backgroundItems(x, y) ?? [],
     help: () => guidePage('skevu', State.settings.get('graph-mode') === 'circle-packing' ? 'sec-hierarchy' : 'sec-graph') },
 ];
-
-/**
- * Where a submenu goes that would leave the window: `rect` is it as it opens, to the right of the item `parent`. It opens to the left if it does not fit,
- * or its menu opens that way already, and there is room; `up` is how far it moves up.
- */
-export function submenuPlace(rect, parent, leftward, win) {
-  return {
-    left: (leftward || rect.right > win.width) && parent.left >= rect.width + 2,
-    up: Math.max(0, Math.min(rect.bottom - win.height, rect.top)),
-  };
-}
 
 /** Whether the point is in one of the rectangles. */
 export const inRects = (x, y, rects) => Array.from(rects).some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
@@ -44,17 +36,15 @@ function onSelection(x, y) {
   return false;
 }
 
-function placeSubmenus(list) {
-  const menus = Array.from(list.querySelectorAll('.submenu > .dropdown'));
-  const win = { width: window.innerWidth, height: window.innerHeight };
-  menus.forEach(m => { m.style.display = 'block'; });   // measured while open; a menu comes before its submenus
-  for (const menu of menus) {
-    const parent = menu.parentElement.getBoundingClientRect();
-    const place = submenuPlace(menu.getBoundingClientRect(), parent, !!menu.parentElement.closest('.opens-left'), win);
-    menu.classList.toggle('opens-left', place.left);
-    if (place.up) menu.style.marginTop = -place.up + 'px';
-  }
-  menus.forEach(m => { m.style.display = ''; });
+let withSubmenu = null;
+
+/**
+ * Shows `items` [{ label, onClick }] at (x, y), with the menu bar's `submenu` below, lent until the menu closes. False on pages without these menus.
+ */
+export function showMenuWith(x, y, items, submenu) {
+  if (!withSubmenu || !submenu) return false;
+  withSubmenu(x, y, items, submenu);
+  return true;
 }
 
 export function initViewMenu() {
@@ -65,40 +55,64 @@ export function initViewMenu() {
   let restore = null;
   popup.addEventListener('menuclose', () => { if (restore) restore(); restore = null; });
 
-  function open(view, x, y) {
+  const line = () => Object.assign(document.createElement('div'), { className: 'menu-sep' });
+  /** A menu item; `indented`: in a list with check marks. */
+  const action = (label, onClick, indented) => {
+    const item = Object.assign(document.createElement('button'), { className: 'menu-action' });
+    item.innerHTML = indented ? '<span class="menu-icon"></span>' : '';
+    item.append(label);
+    item.addEventListener('click', onClick);
+    return item;
+  };
+  function clear() {
     hideContextMenu();
     menuClose();
     hideTooltip();
-    const entry = view.entry.map(id => document.getElementById(id)).find(Boolean);
-    if (!entry) return;
-    const home = entry.classList.contains('submenu-title') ? entry.parentElement : null;
-    const list = home ? home.querySelector(':scope > .dropdown') : Object.assign(document.createElement('div'), { className: 'dropdown' });
-    const hide = Object.assign(document.createElement('button'), { className: 'menu-action' });
-    hide.innerHTML = home ? '<span class="menu-icon"></span>' : '';
-    hide.append(`${!view.shown || view.shown() ? 'Hide' : 'Show'} ${view.name}`);
-    hide.addEventListener('click', () => entry.click());
-    const line = () => Object.assign(document.createElement('div'), { className: 'menu-sep' });
-    const added = home ? [hide, line()] : [hide];
-    list.prepend(...added);
-    if (view.help && guideShown()) {
-      const item = Object.assign(document.createElement('button'), { className: 'menu-action' });
-      item.innerHTML = home ? '<span class="menu-icon"></span>' : '';
-      item.append('Help');
-      item.addEventListener('click', () => openGuide(view.help()));
-      const last = home ? [line(), item] : [item];
-      list.append(...last);
-      added.push(...last);
-    }
+  }
+  /** Shows `list` at (x, y); `giveBack` undoes what was done to it, when the menu closes. */
+  function show(list, x, y, giveBack) {
     popup.appendChild(list);
     popup.classList.add('open');
     popup.style.left = Math.max(0, Math.min(x, window.innerWidth  - list.offsetWidth  - 2)) + 'px';
     popup.style.top  = Math.max(0, Math.min(y, window.innerHeight - list.offsetHeight - 2)) + 'px';
-    placeSubmenus(list);
-    restore = () => {
+    list.scrollTop = 0;
+    restore = giveBack;
+  }
+
+  withSubmenu = (x, y, items, submenu) => {
+    clear();
+    const home = submenu.parentElement, next = submenu.nextSibling;
+    const list = Object.assign(document.createElement('div'), { className: 'dropdown' });
+    clearPlaces(submenu.querySelector(':scope > .dropdown'));   // from the menu bar
+    list.append(...items.map(i => action(i.label, i.onClick)), line(), submenu);
+    show(list, x, y, () => {
+      clearPlaces(list);
+      home.insertBefore(submenu, next);
+      list.remove();
+    });
+  };
+
+  function open(view, x, y) {
+    clear();
+    const entry = view.entry.map(id => document.getElementById(id)).find(Boolean);
+    if (!entry) return;
+    const home = entry.classList.contains('submenu-title') ? entry.parentElement : null;
+    const list = home ? home.querySelector(':scope > .dropdown') : Object.assign(document.createElement('div'), { className: 'dropdown' });
+    const own = (view.items?.(x, y) ?? []).map(i => action(i.label, i.onClick, home));
+    const hide = action(`${!view.shown || view.shown() ? 'Hide' : 'Show'} ${view.name}`, () => entry.click(), home);
+    const added = [...(own.length ? [...own, line()] : []), hide, ...(home ? [line()] : [])];
+    clearPlaces(list);   // from the menu bar
+    list.prepend(...added);
+    if (view.help && guideShown()) {
+      const last = [...(home ? [line()] : []), action('Help', () => openGuide(view.help()), home)];
+      list.append(...last);
+      added.push(...last);
+    }
+    show(list, x, y, () => {
       added.forEach(el => el.remove());
-      list.querySelectorAll('.submenu > .dropdown').forEach(m => { m.classList.remove('opens-left'); m.style.marginTop = ''; });
+      clearPlaces(list);
       if (home) home.appendChild(list); else list.remove();
-    };
+    });
   }
 
   const isOpen = () => popup.classList.contains('open');

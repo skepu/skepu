@@ -5,8 +5,9 @@ import { setPaneOpen, isPaneOpen, PANE_SLIDE_MS } from '../../script/panes.js';
 
 function pane({ scrollHeight = 120, offsetHeight = 120, offsetWidth = 380, closed = false } = {}) {
     const classes = new Set(closed ? ['pane-closed'] : []);
+    const custom = {};
     return {
-        scrollHeight, offsetHeight, offsetWidth, style: {},
+        scrollHeight, offsetHeight, offsetWidth, custom, style: { setProperty: (name, value) => { custom[name] = value; } },
         classList: {
             add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
             toggle: (c, on) => { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); },
@@ -16,7 +17,7 @@ function pane({ scrollHeight = 120, offsetHeight = 120, offsetWidth = 380, close
 }
 
 // the inline sizes that are set (a property that is set to '' is none)
-const inline = el => Object.fromEntries(Object.entries(el.style).filter(([, v]) => v !== ''));
+const inline = el => Object.fromEntries(Object.entries(el.style).filter(([, v]) => typeof v === 'string' && v !== ''));
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); delete globalThis.matchMedia; });
@@ -61,6 +62,7 @@ describe('a pane that the user opens', () => {
         const el = pane({ closed: true, offsetWidth: 420 });
         setPaneOpen(el, true, 'width', true);
         expect(el.style.maxWidth).toBe('420px');
+        expect(el.custom['--pane-size']).toBe('420px');
         expect(el.classes.has('pane-sliding')).toBe(true);
     });
 });

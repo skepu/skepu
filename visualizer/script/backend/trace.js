@@ -5,22 +5,23 @@
  * Parse the text of a trace file.  A trace is an array of events, or an object
  * { header, data } (the header has metadata such as the hashes of the source files).
  *
- * Returns { header, events }.  The events are shallow copies in file order with an added
+ * Returns { header, events, notes }, `notes` being those that SkeVU has saved in the file.  The events are shallow copies in file order with an added
  * `idx` (their position in the trace), which is the stable identifier of an event: 'e<idx>'.
  * File paths are kept as they are in the file.
  */
 export function parseTrace(text) {
     const raw = JSON.parse(text);
-    let header = null, data;
+    let header = null, notes = [], data;
     if (Array.isArray(raw)) {
         data = raw;
     } else if (raw && Array.isArray(raw.data)) {
         header = raw.header ?? null;
         data   = raw.data;
+        if (Array.isArray(raw.notes)) notes = raw.notes;
     } else {
         throw new Error('Not a SkePU trace: expected an array of events or an object { header, data }');
     }
-    return { header, events: data.map((e, i) => ({ ...e, idx: i })) };
+    return { header, events: data.map((e, i) => ({ ...e, idx: i })), notes };
 }
 
 /**
@@ -131,31 +132,52 @@ function jsonValueEnd(text, pos) {
     return i;
 }
 
+/** The position of the first character of `text` that is not white space, from `pos`. */
+function skipSpace(text, pos = 0) {
+    while (pos < text.length && ' \t\n\r'.includes(text[pos])) pos++;
+    return pos;
+}
+
+/** The members { key, start } of the object that starts at text[at], `start` being where the value is. A value is scanned only to get past it. */
+function* members(text, at) {
+    let pos = at + 1;
+    while (pos < text.length) {
+        while (pos < text.length && ' \t\n\r,'.includes(text[pos])) pos++;
+        if (text[pos] === '}') return;
+        const keyEnd = jsonValueEnd(text, pos);
+        const key = JSON.parse(text.slice(pos, keyEnd));
+        pos = skipSpace(text, keyEnd);
+        if (text[pos] !== ':') throw new SyntaxError('Expected ":" at offset ' + pos);
+        pos = skipSpace(text, pos + 1);
+        yield { key, start: pos };
+        pos = jsonValueEnd(text, pos);
+    }
+}
+
 /**
  * The position of the '[' that starts the events: the start of the text for a trace that is an array, the
  * value of "data" for one that is { header, data } (wherever the key is: the header can have arrays).
  */
 export function eventsArrayStart(text) {
-    let pos = 0;
-    const skip = () => { while (pos < text.length && ' \t\n\r'.includes(text[pos])) pos++; };
-    skip();
+    const pos = skipSpace(text);
     if (text[pos] === '[') return pos;
     if (text[pos] !== '{') throw new Error('Not a SkePU trace: expected an array of events or an object { header, data }');
-    pos++;
-    while (pos < text.length) {
-        while (pos < text.length && ' \t\n\r,'.includes(text[pos])) pos++;
-        if (text[pos] === '}') break;
-        const keyEnd = jsonValueEnd(text, pos);
-        const key = JSON.parse(text.slice(pos, keyEnd));
-        pos = keyEnd;
-        skip();
-        if (text[pos] !== ':') throw new SyntaxError('Expected ":" at offset ' + pos);
-        pos++;
-        skip();
-        if (key === 'data') return pos;
-        pos = jsonValueEnd(text, pos);
-    }
+    for (const { key, start } of members(text, pos))
+        if (key === 'data') return start;
     throw new Error('Not a SkePU trace: the object has no "data" array');
+}
+
+/**
+ * The text of a trace with `notes` as its member "notes" (none: without it); the other values are as they are written. A trace that is an array becomes
+ * an object { data, notes }.
+ */
+export function withNotes(text, notes) {
+    const at = skipSpace(text);
+    const value = start => text.slice(start, jsonValueEnd(text, start));
+    const kept = text[at] === '[' ? [['data', value(at)]]
+        : [...members(text, at)].filter(m => m.key !== 'notes').map(m => [m.key, value(m.start)]);
+    if (notes.length) kept.push(['notes', '[\n' + notes.map(n => JSON.stringify(n)).join(',\n') + '\n]']);
+    return '{' + kept.map(([key, v]) => JSON.stringify(key) + ':' + v).join(',\n') + '}\n';
 }
 
 export function computeTraceLineRanges(jsonText) {

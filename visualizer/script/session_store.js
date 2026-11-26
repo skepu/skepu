@@ -1,6 +1,6 @@
-// session_store.js — the files uploaded in this tab, kept in IndexedDB so that a reload has them again. The key is an id in sessionStorage
-// (a reload and a duplicated tab have it, a new tab does not); entries older than a day are removed when the store is opened. Nothing leaves
-// the browser. Without IndexedDB (private window, blocked storage) nothing is kept and nothing fails.
+// session_store.js — what the browser keeps; nothing leaves it, and without storage nothing is kept or fails. A tab's uploaded files are kept for
+// reloads in IndexedDB under a sessionStorage id (shared by a duplicated tab), and entries older than a day are removed on open. Trace notes
+// stay in localStorage until removed.
 'use strict';
 
 export const DB_NAME = 'skevu-session';
@@ -55,3 +55,45 @@ export function createSessionStore(idb, sid, now = Date.now) {
     forget: () => safe(async () => { await request((await store('readwrite')).delete(sid)); }),
   };
 }
+
+// ── Notes ────────────────────────────────────────────────────────────────────
+
+const NOTES_KEY = 'skevu-notes:';
+
+/**
+ * Changes to the notes of trace files, by file mark (notes.js: traceMark): { uid: note, or null if removed }. Kept in `storage()`, shared by
+ * tabs, and in the page where storage refuses them.
+ */
+export function createNoteStore(storage) {
+  const here = new Map();
+  const unwritten = new Set();   // marks whose changes storage did not take
+  function changes(mark) {
+    if (!unwritten.has(mark)) {
+      try { return { ...JSON.parse(storage().getItem(NOTES_KEY + mark))?.changes }; } catch (e) { /* no storage, or not an entry */ }
+    }
+    return { ...here.get(mark) };
+  }
+  return {
+    /** The changes to a trace, or null. */
+    kept(mark) {
+      const all = changes(mark);
+      return Object.keys(all).length ? all : null;
+    },
+    /** Keeps a change; the removal of a note that the file does not have leaves nothing to keep. */
+    keep({ mark, uid, note, inFile }) {
+      const all = changes(mark);
+      if (note === null && !inFile) delete all[uid]; else all[uid] = note;
+      here.set(mark, all);
+      try {
+        if (Object.keys(all).length) storage().setItem(NOTES_KEY + mark, JSON.stringify({ changes: all }));
+        else storage().removeItem(NOTES_KEY + mark);
+        unwritten.delete(mark);
+      } catch (e) { unwritten.add(mark); }   // no storage, or full
+    },
+    /** Whether storage has all that has been kept. */
+    complete: () => !unwritten.size,
+  };
+}
+
+/** That of this browser. */
+export const noteStore = createNoteStore(() => localStorage);

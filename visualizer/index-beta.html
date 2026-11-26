@@ -6,7 +6,6 @@
     <!-- Apply dark mode before first paint to prevent flash -->
     <script src="./script/early.js"></script>
 
-    <!-- App stylesheet (relative to frontend/) -->
     <link rel="stylesheet" href="./style/main.css"/>
     <link rel="stylesheet" href="./style/timeline.css"/>
     <link rel="stylesheet" href="./style/source.css"/>
@@ -14,16 +13,13 @@
     <link rel="stylesheet" href="./style/beta.css"/>
 
 
-    <!-- Cytoscape -->
     <script src="./static/cytoscape/cytoscape.min.js"></script>
     <script src="./static/dagre/dagre.min.js"></script>
     <script src="./static/cytoscape-dagre/cytoscape-dagre.js"></script>
     <script src="./static/cytoscape.js-elk-2.3.0/dist/elk.bundled.js"></script>
 
-    <!-- D3 (experimental) -->
     <script src="./static/d3/d3.min.js"></script>
 
-    <!-- Highlight.js -->
     <link id="hljs-theme" rel="stylesheet" href="./static/highlight/styles/default.css">
     <script src="./static/highlight/highlight.min.js"></script>
     <!-- Python grammar, for the source of SkePY programs (not part of the core build above;
@@ -52,7 +48,6 @@
          graph fetch. -->
     <script type="module" data-variant="web" src="./script/workers/worker-loader-web.js"></script>
 
-    <!-- Entry-point ES module. -->
     <script type="module" data-variant="web" src="./script/ui.js"></script>
 
     <!-- Binds the controls (data-click) and starts the page. -->
@@ -64,9 +59,7 @@
     <div class="outer_container">
       <div id="left_pane">
         <div id="menu-row">
-            <!-- Right of the bar, under it in the page's order: the render indicator and the alert -->
             <div id="bar-status">
-              <!-- Render indicator -->
               <div id="render-indicator" class="menu">
                 <button class="menu-title"
                         style="display:flex;align-items:center;font-weight:normal;padding-right:0.6em">
@@ -92,7 +85,6 @@
               <img src="./SkeVU logo-white.png" alt="SkePU logo" class="logo logo-small logo-dark">
           </a></div>
 
-          <!-- Trace menu: loading (web) and what the views see of the trace -->
           <div class="menu">
             <button class="menu-title">Trace</button>
             <div class="dropdown">
@@ -123,11 +115,11 @@
               <div class="menu-sep" data-only="web"></div>
               <button class="menu-check" data-ctrl="initialization-events" data-click="menuToggleCheck" title="Backend start-up events (OpenCL, CUDA). Off: dropped from all views"><span class="menu-icon"></span>Include Initialization Events</button>
               <button class="menu-check" data-ctrl="kernel-compiles" data-click="menuToggleCheck" title="Run-time GPU kernel builds. Off: dropped from all views"><span class="menu-icon"></span>Include Kernel Builds</button>
+              <button class="menu-check" data-ctrl="internal-data" data-click="menuToggleCheck" title="Memory and transfers of SkePU's temporaries. Off: dropped from all views"><span class="menu-icon"></span>Include Internal Data and Transfers</button>
 
             </div>
           </div>
 
-          <!-- View menu -->
           <div class="menu">
             <button class="menu-title">View</button>
             <div class="dropdown">
@@ -156,12 +148,13 @@
                   <div class="submenu" data-threads>
                     <div class="submenu-title">Threads<span class="menu-arrow">▸</span></div>
                     <div class="dropdown">
-                      <button data-threads class="menu-radio" data-ctrl="timeline-threads" data-value="by-thread" title="A row for each thread, when it was running (SKEPU_TRACE_THREADS)" data-click="menuSelectRadio"><span class="menu-icon">✓</span>By Thread</button>
-                      <button data-threads class="menu-radio" data-ctrl="timeline-threads" data-value="by-core"   title="A row for each CPU that ran the program; the colour is the thread" data-click="menuSelectRadio"><span class="menu-icon"></span>By Core</button>
+                      <button data-threads class="menu-radio" data-ctrl="timeline-threads" data-value="by-thread" title="Run time per thread (SKEPU_TRACE_THREADS)" data-click="menuSelectRadio"><span class="menu-icon">✓</span>By Thread</button>
+                      <button data-threads class="menu-radio" data-ctrl="timeline-threads" data-value="by-core"   title="Row per CPU, coloured by thread" data-click="menuSelectRadio"><span class="menu-icon"></span>By Core</button>
                       <button data-threads class="menu-radio" data-ctrl="timeline-threads" data-value="off"       data-click="menuSelectRadio"><span class="menu-icon"></span>Off</button>
                     </div>
                   </div>
-                  <button class="menu-check" data-ctrl="timeline-memory" data-click="menuToggleCheck" title="Host memory held by containers"><span class="menu-icon"></span>Memory Pressure</button>
+                  <button class="menu-check" data-ctrl="timeline-memory" data-click="menuToggleCheck" title="Memory held on the host and on each device"><span class="menu-icon"></span>Memory Pressure</button>
+                  <button class="menu-check" data-ctrl="timeline-coherency" title="Validity of container copies, under the Gantt chart" data-click="menuToggleCheck"><span class="menu-icon"></span>Coherency</button>
                 </div>
               </div>
               <div class="submenu" data-only="web">
@@ -171,7 +164,7 @@
                   <div class="menu-sep"></div>
                   <button id="menu-check-code-paths" class="menu-check" data-only="web" data-click="toggleCodePaths menuClose"><span class="menu-icon"></span>Code Paths</button>
                   <button id="menu-check-wrap" class="menu-check" data-only="web" data-click="toggleWrapLines menuClose"><span class="menu-icon"></span>Wrap Lines</button>
-                  <button id="menu-check-definitions" class="menu-check" data-only="web" data-click="toggleDefinitions menuClose" title="Mark where all the skeleton instances and user functions are defined"><span class="menu-icon"></span>Definitions</button>
+                  <button id="menu-check-definitions" class="menu-check" data-only="web" data-click="toggleDefinitions menuClose" title="Mark skeleton instances and user functions"><span class="menu-icon"></span>Definitions</button>
                   <div class="menu-sep"></div>
                   <div class="submenu">
                     <div class="submenu-title">Theme<span class="menu-arrow">▸</span></div>
@@ -180,7 +173,6 @@
                 </div>
               </div>
               <div class="menu-sep"></div>
-              <button id="menu-check-legend"   class="menu-check" data-click="toggleLegend menuClose"><span class="menu-icon"></span>Legend</button>
               <div class="submenu">
                 <div class="submenu-title" id="menu-check-treemap" data-click="toggleTreemap menuClose"><span class="menu-icon"></span>Time-Spent Diagram<span class="menu-arrow">▸</span></div>
                 <div class="dropdown">
@@ -194,23 +186,32 @@
                     </div>
                   </div>
                   <button class="menu-check" data-ctrl="untraced-time" data-click="menuToggleCheck" title="Time that no call accounts for"><span class="menu-icon"></span>Show Untraced Time</button>
+                  <div class="menu-sep"></div>
+                  <button id="menu-check-treemap-tab" class="menu-check" data-click="toggleTreemapTab menuClose"><span class="menu-icon"></span>As Source Browser Tab</button>
                 </div>
               </div>
-              <button id="menu-check-progress" class="menu-check" data-click="toggleProgressBar menuClose" title="Where the selected node, or the simulation, is in the run: a click or a drag on the track plays from there"><span class="menu-icon"></span>Playback</button>
-              <button id="menu-check-info"     class="menu-check" data-only="editor" data-click="toggleInfoPanel menuClose" title="Whether the info panel opens when a node is selected"><span class="menu-icon"></span>Info Panel<span class="menu-key">O</span></button>
-              <button id="menu-check-info-web" class="menu-check" data-only="web" data-click="toggleInfoPanel menuClose" title="Whether the info panel opens when a node is selected"><span class="menu-icon"></span>Info Panel<span class="menu-key">O</span></button>
-              <button id="menu-check-guide" class="menu-check" data-click="toggleGuide menuClose" hidden><span class="menu-icon"></span>User Guide</button>
+              <div class="submenu" id="menu-guide" hidden>
+                <div class="submenu-title" id="menu-check-guide" data-click="toggleGuide menuClose"><span class="menu-icon"></span>User Guide<span class="menu-arrow">▸</span></div>
+                <div class="dropdown">
+                  <button id="menu-check-guide-tab" class="menu-check" data-click="toggleGuideTab menuClose"><span class="menu-icon"></span>As Source Browser Tab</button>
+                </div>
+              </div>
+              <div class="menu-sep"></div>
+              <button id="menu-check-legend"   class="menu-check" data-click="toggleLegend menuClose"><span class="menu-icon"></span>Legend</button>
+              <button id="menu-check-progress" class="menu-check" data-click="toggleProgressBar menuClose" title="Position in the run. Click or drag the track to play"><span class="menu-icon"></span>Playback</button>
+              <button id="menu-check-info"     class="menu-check" data-only="editor" data-click="toggleInfoPanel menuClose" title="Open on node selection"><span class="menu-icon"></span>Info Panel<span class="menu-key">O</span></button>
+              <button id="menu-check-info-web" class="menu-check" data-only="web" data-click="toggleInfoPanel menuClose" title="Open on node selection"><span class="menu-icon"></span>Info Panel<span class="menu-key">O</span></button>
               <div class="menu-sep"></div>
               <button id="menu-check-dark" class="menu-check" data-only="web" data-click="toggleDarkMode menuClose"><span class="menu-icon"></span>Dark mode<span class="menu-key">M</span></button>
-              <button id="menu-check-tooltips" class="menu-check" data-click="toggleTooltips menuClose" title="Descriptions that appear when the pointer rests on an item"><span class="menu-icon"></span>Enable Tooltips</button>
+              <button id="menu-check-tooltips" class="menu-check" data-click="toggleTooltips menuClose"><span class="menu-icon"></span>Enable Tooltips</button>
               <div class="menu-sep"></div>
               <button class="menu-action" data-click="recenterGraph menuClose">Reset View</button>
               <button class="menu-action" data-needs="trace" data-click="renderImage menuClose">Save Graph Image</button>
               <div class="submenu">
                 <div class="submenu-title">Scroll Behaviour<span class="menu-arrow">▸</span></div>
                 <div class="dropdown">
-                  <button id="menu-radio-scroll-pan"  class="menu-radio" data-click="setScrollPan menuClose"  title="The wheel and a two-finger swipe pan the graph; Shift+wheel pans sideways; Ctrl or ⌘+wheel and pinch zoom"><span class="menu-icon"></span>Pan (best for trackpads)</button>
-                  <button id="menu-radio-scroll-zoom" class="menu-radio" data-click="setScrollZoom menuClose" title="The wheel and a two-finger swipe zoom the graph; Shift+wheel pans sideways; pinch zooms"><span class="menu-icon"></span>Zoom (best for mice)</button>
+                  <button id="menu-radio-scroll-pan"  class="menu-radio" data-click="setScrollPan menuClose"  title="Wheel pans; Ctrl/⌘+wheel or pinch zooms; Shift+wheel pans sideways"><span class="menu-icon"></span>Pan (best for trackpads)</button>
+                  <button id="menu-radio-scroll-zoom" class="menu-radio" data-click="setScrollZoom menuClose" title="Wheel or pinch zooms; Shift+wheel pans sideways"><span class="menu-icon"></span>Zoom (best for mice)</button>
                 </div>
               </div>
               <button class="menu-action" data-click="fetchViewDataAndRender menuClose">Apply Settings<span class="menu-key">Space</span></button>
@@ -218,7 +219,6 @@
             </div>
           </div>
 
-          <!-- Nodes menu -->
           <div class="menu">
             <button class="menu-title">Nodes</button>
             <div class="dropdown">
@@ -257,25 +257,27 @@
               <button class="menu-check" data-ctrl="container-deallocations" data-click="menuToggleCheck"><span class="menu-icon"></span>Deallocations<span class="menu-key">D</span></button>
               <button class="menu-check" data-ctrl="container-snapshots"    data-click="menuToggleCheck"><span class="menu-icon"></span>Snapshots<span class="menu-key">K</span></button>
               <button class="menu-check" data-ctrl="container-transfers"    data-click="menuToggleCheck"><span class="menu-icon"></span>Transfers<span class="menu-key">T</span></button>
+              <button class="menu-check" data-ctrl="prng-forwards"          title="Random stream advances before calls" data-click="menuToggleCheck"><span class="menu-icon"></span>PRNG Forwards</button>
+              <button class="menu-check" data-ctrl="synchronizations"       title="Host waits for devices" data-click="menuToggleCheck"><span class="menu-icon"></span>Synchronizations</button>
               <button data-mpi class="menu-check" data-ctrl="communications"         data-click="menuToggleCheck"><span class="menu-icon"></span>Communications</button>
               <button class="menu-check" data-ctrl="element-accesses"       data-click="menuToggleCheck"><span class="menu-icon"></span>Element Accesses</button>
               <div class="menu-sep"></div>
               <div class="submenu">
                 <div class="submenu-title">Aggregate<span class="menu-key">I</span><span class="menu-arrow">▸</span></div>
                 <div class="dropdown">
-                  <button class="menu-radio" data-ctrl="aggregate" data-value="none"          title="Every call and every iteration of a loop is a node of its own" data-click="menuSelectRadio"><span class="menu-icon">✓</span>Off</button>
-                  <button class="menu-radio" data-ctrl="aggregate" data-value="name"          title="Operations of one region with the same name are one, wherever in the source they are called" data-click="menuSelectRadio"><span class="menu-icon"></span>By Name</button>
-                  <button class="menu-radio" data-ctrl="aggregate" data-value="name-location" title="Operations with the same name are one only if they are called from the same line" data-click="menuSelectRadio"><span class="menu-icon"></span>By Name and Location</button>
+                  <button class="menu-radio" data-ctrl="aggregate" data-value="none"          title="A node per call and loop iteration" data-click="menuSelectRadio"><span class="menu-icon">✓</span>Off</button>
+                  <button class="menu-radio" data-ctrl="aggregate" data-value="name"          title="Merge same-named operations within a region" data-click="menuSelectRadio"><span class="menu-icon"></span>By Name</button>
+                  <button class="menu-radio" data-ctrl="aggregate" data-value="name-location" title="Merge same-named operations from the same line" data-click="menuSelectRadio"><span class="menu-icon"></span>By Name and Location</button>
                 </div>
               </div>
               <button class="menu-check" data-ctrl="show_regions"           data-click="menuToggleCheck"><span class="menu-icon"></span>Regions<span class="menu-key">R</span></button>
               <div class="submenu" data-lock="dag-features">
                 <div class="submenu-title" data-ctrl="fusion_analysis" data-click="menuToggleCheck"><span class="menu-icon"></span>Fusion Candidates<span class="menu-arrow">▸</span></div>
                 <div class="dropdown">
-  <button class="menu-check" data-ctrl="fusion_analysis"        title="Mark the chains of calls that could be fused into one" data-click="menuToggleCheck"><span class="menu-icon"></span>Fusion Candidates<span class="menu-key">F</span></button>
+  <button class="menu-check" data-ctrl="fusion_analysis"        title="Mark fusable call chains" data-click="menuToggleCheck"><span class="menu-icon"></span>Fusion Candidates<span class="menu-key">F</span></button>
                   <div class="menu-sep"></div>
-                  <button class="menu-check" data-ctrl="fusion-ignore-regions"   title="Fuse calls across the regions of the program: regions are tracing, which a production run does not have" data-click="menuToggleCheck"><span class="menu-icon"></span>Ignore Regions</button>
-                  <button class="menu-check" data-ctrl="fusion-ignore-snapshots" title="A snapshot of a container does not stop its fusion: snapshots are tracing, which a production run does not have" data-click="menuToggleCheck"><span class="menu-icon"></span>Ignore Snapshots</button>
+                  <button class="menu-check" data-ctrl="fusion-ignore-regions"   title="Fuse across regions, which exist only in tracing" data-click="menuToggleCheck"><span class="menu-icon"></span>Ignore Regions</button>
+                  <button class="menu-check" data-ctrl="fusion-ignore-snapshots" title="Fuse across snapshots, which exist only in tracing" data-click="menuToggleCheck"><span class="menu-icon"></span>Ignore Snapshots</button>
                 </div>
               </div>
               <div class="menu-sep"></div>
@@ -287,15 +289,15 @@
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="duration-per-element"  data-click="menuSelectRadio"><span class="menu-icon"></span>Time/element</button>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="iterations"            data-click="menuSelectRadio"><span class="menu-icon"></span>Iterations</button>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="duration-cv"           data-click="menuSelectRadio"><span class="menu-icon"></span>Duration Variance</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-ipc" title="Instructions per cycle of the host during the call: low means it waited (memory, barriers)" data-click="menuSelectRadio"><span class="menu-icon"></span>IPC (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-cache-mpki" title="MPKI: last-level cache misses per 1000 instructions of the host" data-click="menuSelectRadio"><span class="menu-icon"></span>Cache MPKI (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-branch-mpki" title="MPKI: branch mispredictions per 1000 instructions of the host" data-click="menuSelectRadio"><span class="menu-icon"></span>Branch MPKI (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-p-share" title="Part of the time of the threads on the performance cores of a hybrid CPU (the rest was on efficiency cores)" data-click="menuSelectRadio"><span class="menu-icon"></span>P-Core Share (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-busy" title="CPU time over the time of the call: how many threads were busy (spinning counts as busy)" data-click="menuSelectRadio"><span class="menu-icon"></span>Busy Threads (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-cpu-time" title="CPU time of all threads of the process during the call" data-click="menuSelectRadio"><span class="menu-icon"></span>CPU Time (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-instructions" title="Instructions that the host executed during the call" data-click="menuSelectRadio"><span class="menu-icon"></span>Instructions (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-ipc" title="Host instructions per cycle; low means waiting" data-click="menuSelectRadio"><span class="menu-icon"></span>IPC (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-cache-mpki" title="Last-level cache misses per 1000 host instructions" data-click="menuSelectRadio"><span class="menu-icon"></span>Cache MPKI (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-branch-mpki" title="Branch mispredictions per 1000 host instructions" data-click="menuSelectRadio"><span class="menu-icon"></span>Branch MPKI (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-p-share" title="Share of thread time on performance cores" data-click="menuSelectRadio"><span class="menu-icon"></span>P-Core Share (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-busy" title="CPU time / call time; spinning counts as busy" data-click="menuSelectRadio"><span class="menu-icon"></span>Busy Threads (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-cpu-time" title="CPU time of all threads" data-click="menuSelectRadio"><span class="menu-icon"></span>CPU Time (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-color-call" data-value="ctr-instructions" data-click="menuSelectRadio"><span class="menu-icon"></span>Instructions (Host)</button>
                   <button data-mpi class="menu-radio" data-ctrl="node-color-call" data-value="imbalance"             data-click="menuSelectRadio"><span class="menu-icon"></span>Rank Imbalance (MPI)</button>
-                  <button data-mpi class="menu-radio" data-ctrl="node-color-call" data-value="comm-bytes"            title="Bytes sent plus received by the rank that moves the most, mean over the iterations of a call; only calls of an MPI program have a value" data-click="menuSelectRadio"><span class="menu-icon"></span>Busiest Rank's Bytes (MPI)</button>
+                  <button data-mpi class="menu-radio" data-ctrl="node-color-call" data-value="comm-bytes"            title="Sent and received bytes of the busiest rank, mean per iteration" data-click="menuSelectRadio"><span class="menu-icon"></span>Busiest Rank's Bytes (MPI)</button>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="dag-depth"             data-click="menuSelectRadio"><span class="menu-icon"></span>DAG Depth</button>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="total-order"           data-click="menuSelectRadio"><span class="menu-icon"></span>Program Sequence</button>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="pattern"               data-click="menuSelectRadio"><span class="menu-icon"></span>Pattern</button>
@@ -311,11 +313,11 @@
                   <button class="menu-radio" data-ctrl="node-size-call" data-value="duration-per-element" data-click="menuSelectRadio"><span class="menu-icon"></span>Time/element</button>
                   <button class="menu-radio" data-ctrl="node-size-call" data-value="iterations"          data-click="menuSelectRadio"><span class="menu-icon"></span>Iterations</button>
                   <button class="menu-radio" data-ctrl="node-size-call" data-value="duration-cv"         data-click="menuSelectRadio"><span class="menu-icon"></span>Duration Variance</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-cpu-time" title="CPU time of all threads of the process during the call" data-click="menuSelectRadio"><span class="menu-icon"></span>CPU Time (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-instructions" title="Instructions that the host executed during the call" data-click="menuSelectRadio"><span class="menu-icon"></span>Instructions (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-cycles" title="Cycles that the host spent during the call" data-click="menuSelectRadio"><span class="menu-icon"></span>Cycles (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-cache-misses" title="Last-level cache misses of the host during the call" data-click="menuSelectRadio"><span class="menu-icon"></span>Cache Misses (Host)</button>
-                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-busy" title="CPU time over the time of the call" data-click="menuSelectRadio"><span class="menu-icon"></span>Busy Threads (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-cpu-time" title="CPU time of all threads" data-click="menuSelectRadio"><span class="menu-icon"></span>CPU Time (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-instructions" data-click="menuSelectRadio"><span class="menu-icon"></span>Instructions (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-cycles" data-click="menuSelectRadio"><span class="menu-icon"></span>Cycles (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-cache-misses" title="Last-level cache misses" data-click="menuSelectRadio"><span class="menu-icon"></span>Cache Misses (Host)</button>
+                  <button data-counters class="menu-radio" data-ctrl="node-size-call" data-value="ctr-busy" title="CPU time / call time" data-click="menuSelectRadio"><span class="menu-icon"></span>Busy Threads (Host)</button>
                 </div>
               </div>
               <div class="submenu">
@@ -333,7 +335,6 @@
             </div>
           </div>
 
-          <!-- Edges menu -->
           <div class="menu" data-lock="dag-features">
             <button class="menu-title">Edges</button>
             <div class="dropdown">
@@ -373,12 +374,30 @@
             </div>
           </div>
 
-          <!-- Keyboard shortcuts (script/shortcuts.js) -->
-          <div class="menu menu-help-btn">
-            <button class="menu-title menu-help-title" data-click="showShortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+          <!-- Notes menu: the list is filled when the menu opens (script/note_view.js) -->
+          <div class="menu menu-notes-btn" id="menu-notes">
+            <button class="menu-title menu-notes-title" title="Notes" aria-label="Notes"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.8H3.2a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h7.2a1 1 0 0 0 1-1v-2.1M4.4 1.6v2.4M7.2 1.6v2.4M4.6 7.2h2.8M4.6 9.6h1.4M4.6 12h3.8M13.1 3.4a1.15 1.15 0 0 1 1.65 1.65L9.9 9.9l-2.1.5.5-2.1z"/></svg></button>
+            <div class="dropdown">
+              <button id="menu-note-add"    class="menu-action">Add Note</button>
+              <button id="menu-note-remove" class="menu-action">Delete Note</button>
+              <div class="menu-sep"></div>
+              <button id="menu-note-save-trace"    class="menu-action" disabled>Save Trace with Notes</button>
+              <button id="menu-note-save-markdown" class="menu-action" disabled>Save as Markdown</button>
+              <div class="menu-sep"></div>
+              <div id="menu-note-list"></div>
+            </div>
           </div>
 
-          <!-- Info button -->
+          <!-- Help menu; the guide's item is shown where there is a guide (script/guide_view.js) -->
+          <div class="menu menu-help-btn">
+            <button class="menu-title menu-help-title" title="Help" aria-label="Help">?</button>
+            <div class="dropdown">
+              <button class="menu-action" data-click="menuClose showShortcuts">Keyboard Shortcuts<span class="menu-key">?</span></button>
+              <button class="menu-action" data-click="menuClose startTour">Guided Tour</button>
+              <button id="menu-help-guide" class="menu-action" data-click="menuClose openSkevuGuide" hidden>User Guide</button>
+            </div>
+          </div>
+
           <div class="menu menu-info-btn">
             <button class="menu-title menu-info-title" title="Trace statistics">ⓘ</button>
             <div class="dropdown dropdown-info">
@@ -405,7 +424,6 @@
               <button class="shortcuts-close" data-click="hideShortcuts" aria-label="Close">✕</button>
             </div>
             <div class="shortcuts-body"></div>
-            <div class="shortcuts-foot"><button class="shortcuts-tour" data-click="startTour">Guided Tour</button></div>
           </div>
         </div>
 
@@ -436,19 +454,22 @@
         <span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleSourcePane" title="Hide the source browser" aria-label="Hide the source browser">▸</button></span>
       </div>
 
-      <!-- Source / info pane -->
       <div id="right_pane">
         <div id="cpp_container">
           <!-- Tab bar and tab panes are empty on first load;
                worker-loader.js populates them after each trace load. -->
           <div id="cpp_tab_strip">
+            <div id="cpp_pins" role="tablist">
+              <button id="pin-treemap" class="cpp-pin" data-pin="treemap" role="tab" title="Time-Spent Diagram" aria-label="Time-Spent Diagram" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M8 2.5v11M8 8h6.5M11.2 8v5.5"/></svg></button>
+              <button id="pin-guide" class="cpp-pin" data-pin="guide" role="tab" title="User Guide" aria-label="User Guide" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M8 4.2C6.5 3 4 2.6 1.8 3v9.6c2.2-.4 4.7 0 6.2 1.2 1.5-1.2 4-1.6 6.2-1.2V3c-2.2-.4-4.7 0-6.2 1.2zv9.6"/></svg></button>
+            </div>
             <button id="cpp-tabs-prev" class="cpp-tabs-step" title="Earlier tabs" aria-label="Earlier tabs">‹</button>
             <div id="cpp_tab_bar"></div>
             <button id="cpp-tabs-next" class="cpp-tabs-step" title="Later tabs" aria-label="Later tabs">›</button>
           </div>
           <div id="cpp_tab_panes">
             <div class="cpp-tab-pane active">
-              <pre style="color:#888;padding:1em">Load a trace file or select an example from the Trace menu to get started.</pre>
+              <pre style="color:#888;padding:1em">Load a trace or an example from the Trace menu.</pre>
             </div>
           </div>
         </div>
@@ -457,7 +478,7 @@
       <!-- While the source browser is closed: the tab on the right edge that shows it -->
       <div id="source-reopen"><span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleSourcePane" title="Show the source browser" aria-label="Show the source browser">◂</button></span></div>
 
-      <!-- Treemap: the calls by region, sized by time, floating like the legend (script/treemap_float.js). The memory at a time, picked in the memory plot, covers its body -->
+      <!-- Floating Treemap (script/treemap_float.js); the memory diagram covers its body -->
       <div id="treemap-box">
         <div id="treemap-head"><h3 id="treemap-heading"><span class="when-time">Time-Spent Diagram</span><span class="when-memory">Memory-Usage Diagram</span></h3><button id="treemap-close" title="Close" aria-label="Close">✕</button></div>
         <div id="treemap-body">
@@ -467,14 +488,21 @@
         <span id="treemap-resize" class="edge-line" title="Drag to resize"></span>
       </div>
 
-      <!-- The user guide in a frame, floating like the diagram (script/guide_view.js) -->
+      <!-- Floating user guide (script/guide_view.js) -->
       <div id="guide-box">
         <div id="guide-head"><h3 id="guide-heading">User Guide</h3><button id="guide-invert" class="guide-button" title="Invert the colors" aria-label="Invert the colors" aria-pressed="false">◐</button><button id="guide-smaller" class="guide-button" title="Smaller text" aria-label="Smaller text">A−</button><button id="guide-larger" class="guide-button" title="Larger text" aria-label="Larger text">A+</button><a id="guide-full" target="_blank" rel="noopener" title="Open the full guide in a new tab" aria-label="Open the full guide in a new tab" hidden>↗</a><button id="guide-close" title="Close" aria-label="Close">✕</button></div>
         <div id="guide-body"><iframe id="guide-frame" title="SkePU User Guide"></iframe></div>
         <span id="guide-resize" class="edge-line" title="Drag to resize"></span>
       </div>
 
-      <!-- Playback: the position in the run, floating like the legend (script/playback_float.js). The events are evenly spaced on it, not by time -->
+      <!-- Note editor (script/note_view.js) -->
+      <div id="note-box" hidden>
+        <div id="note-head"><h3 id="note-heading">Note</h3><button id="note-delete" title="Delete the note" aria-label="Delete the note"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6 4V2h4v2M4 4l.7 10h6.6L12 4M6.6 6.5v5M9.4 6.5v5"/></svg></button><button id="note-close" title="Close" aria-label="Close">✕</button></div>
+        <textarea id="note-text" aria-label="Note text"></textarea>
+        <div id="note-tints" role="group" aria-label="Color tag"></div>
+      </div>
+
+      <!-- Playback (script/playback_float.js). Events are evenly spaced on it, not by time -->
       <div id="playback-box">
         <div id="playback-row">
           <span id="playback-grip" title="Drag to move"></span>
@@ -497,17 +525,18 @@
         </div>
       </div>
 
-      <!-- Info panel: floating, like the legend -->
       <div id="info_window">
-        <div id="info-resizer"></div>
-        <div id="info-head"><h3 id="info-heading"></h3><button id="info-close" title="Turn off the Info Panel (O)" aria-label="Turn off the Info Panel">✕</button></div>
-        <div id="info-content">
-          <div id="info"></div>
-          <div id="heatmap-container"></div>
-          <div id="scalar-plot-container"></div>
-          <div id="plot"></div>
+        <div id="info-card">
+          <div id="info-resizer"></div>
+          <div id="info-head"><h3 id="info-heading"></h3><button id="info-close" title="Turn off the Info Panel (O)" aria-label="Turn off the Info Panel">✕</button></div>
+          <div id="info-content">
+            <div id="info"></div>
+            <div id="heatmap-container"></div>
+            <div id="scalar-plot-container"></div>
+            <div id="plot"></div>
+          </div>
+          <span id="info-resize" class="edge-line" title="Drag to resize"></span>
         </div>
-        <span id="info-resize" class="edge-line" title="Drag to resize"></span>
       </div>
 
       <button id="corner-toggle" hidden aria-label="Which view reaches the corner">

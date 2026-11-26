@@ -102,20 +102,21 @@ export const ZOOM_NODE_DIVISOR = 2.3;      // a node gets 1/this of the view as 
  */
 export function roomAround(cy) {
   // the view is what the floating views leave free (beta page), not the whole element: with the whole, the room could be more than the view has
-  var free = freeRect(cy.container && cy.container());
+  var free = freeFor(cy);
   return (free ? Math.min(free.x2 - free.x1, free.y2 - free.y1) : Math.min(cy.width(), cy.height())) / ZOOM_NODE_DIVISOR;
 }
 
 /**
  /**
   * Pans and zooms smoothly so that `eles` fill the view with `padding`. A new request replaces one under way and continues from the current view
-  * (Cytoscape would queue it, stacking requests when stepping through a large graph).
+  * (Cytoscape would queue it, stacking requests when stepping through a large graph). `done` is called at the end of it.
   */
-export function animateFit(cy, eles, padding) {
+export function animateFit(cy, eles, padding, done) {
   cy.stop(true);
-  var target = fitInto(cy, eles, padding, freeRect(cy.container && cy.container()));
-  if (target) cy.animate({ zoom: target.zoom, pan: target.pan }, { duration: ANIM_ZOOM_MS });
-  else cy.animate({ fit: { eles: eles, padding: padding } }, { duration: ANIM_ZOOM_MS });
+  var target = fitInto(cy, eles, padding, freeFor(cy));
+  var timing = { duration: ANIM_ZOOM_MS, complete: done };
+  if (target) cy.animate({ zoom: target.zoom, pan: target.pan }, timing);
+  else cy.animate({ fit: { eles: eles, padding: padding } }, timing);
 }
 
 /** The floating views of index-beta.html that lie over the graph; the graph is fitted to what they leave free. */
@@ -123,11 +124,11 @@ export const FLOATING_IDS = ['menubar', 'right_pane', 'gantt-pane', 'legend'];
 const FLOAT_GAP_PX = 10;
 
 /**
- * The part of the graph element that no floating view covers, in element pixels ({ x1, y1, x2, y2 }); null where the views do not float over the
- * graph (the other pages). The menu bar takes the top, the source browser the right side, the timeline the bottom, and the legend, the info panel and the playback
- * control what they take when they are docked, in a corner or on an edge (unless `withLegend` is false: the part that they dock in).
+ * The part of the graph element that no floating view covers, in element px ({ x1, y1, x2, y2 }); null where the views do not float over the
+ * graph. The source browser takes the right side, the timeline the bottom; the menu bar, legend and other docked views what free_cut.js gives
+ * them (not the legend if `withLegend` is false: the area it docks in). `shape()`: the { w, h } of what is to be shown.
  */
-export function freeRect(el, withLegend) {
+export function freeRect(el, withLegend, shape) {
   if (!el || typeof document === 'undefined' || document.documentElement.dataset.profile !== 'beta') return null;
   var box = el.getBoundingClientRect();
   var rect = { x1: 0, y1: 0, x2: box.width, y2: box.height };
@@ -136,18 +137,29 @@ export function freeRect(el, withLegend) {
     var b = e && e.getBoundingClientRect();
     return b && b.width > 0 && b.height > 0 ? b : null;
   }
-  var menu = bounds('menubar'), right = bounds('right_pane'), gantt = bounds('gantt-pane'), legend = bounds('legend'), docked = !document.getElementById('legend-box')?.classList.contains('floating');
-  if (menu) rect.y1 = Math.max(rect.y1, menu.bottom - box.top + FLOAT_GAP_PX);
+  var menu = bounds('menubar'), right = bounds('right_pane'), gantt = bounds('gantt-pane'), legend = bounds('legend');
   if (right) rect.x2 = Math.min(rect.x2, right.left - box.left - FLOAT_GAP_PX);
   if (gantt) rect.y2 = Math.min(rect.y2, gantt.top - box.top - FLOAT_GAP_PX);
-  if (legend && docked && withLegend !== false) rect.y2 = Math.min(rect.y2, legend.top - box.top - FLOAT_GAP_PX);
-  // the legend and the info panel docked in a corner or on an edge; one that floats freely may cover the graph
-  if (withLegend !== false)
+  function cut(view, dock) {
+    rect = cutFree(rect, { x1: view.left - box.left, y1: view.top - box.top, x2: view.right - box.left, y2: view.bottom - box.top }, dock, FLOAT_GAP_PX, shape?.());
+  }
+  if (withLegend !== false) {
+    // the legend in its own place takes what a view docked at the bottom left does
+    if (legend && !document.getElementById('legend-box')?.classList.contains('floating')) cut(legend, 'corner:bl');
+    // the legend and the other views docked in a corner or on an edge; one that floats freely may cover the graph
     for (var id of ['legend-box', 'info_window', 'playback-box', 'treemap-box', 'guide-box']) {
       var view = bounds(id), dock = view && document.getElementById(id).dataset.dock;
-      if (dock) rect = cutFree(rect, { x1: view.left - box.left, y1: view.top - box.top, x2: view.right - box.left, y2: view.bottom - box.top }, dock, FLOAT_GAP_PX);
+      if (dock) cut(view, dock);
     }
+    // the menu bar takes what a view docked at the top left does; last, as the views beside it may have taken the top already
+    if (menu) cut(menu, 'corner:tl');
+  }
   return rect.x2 - rect.x1 > 50 && rect.y2 - rect.y1 > 50 ? rect : null;
+}
+
+/** The free area, by the whole graph's shape also for a part of it, so that fits and visibility tests agree. */
+export function freeFor(cy, el) {
+  return freeRect(el || cy.container && cy.container(), true, function() { return cy.elements().boundingBox(); });
 }
 
 /** Zoom and pan that fit `eles` into `rect` with `padding` around them as Cytoscape's fit would; undefined without a rect or elements. */
@@ -187,14 +199,14 @@ export function isClearlyInView(box, view) {
 
 /**
  * Shows a highlight from another view with animateFit, unless it is clearly in view already (the view stays still rather than move for what the eye
- * already has). Returns whether the view moved.
+ * already has). Returns whether the view moves; `done` is called when it is in view.
  */
-export function animateFitUnlessInView(cy, eles, padding) {
+export function animateFitUnlessInView(cy, eles, padding, done) {
   var b = eles.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
-  var free = freeRect(cy.container && cy.container());
+  var free = freeFor(cy);
   var view = free ? { x: free.x1, y: free.y1, width: free.x2 - free.x1, height: free.y2 - free.y1 } : { width: cy.width(), height: cy.height() };
-  if (isClearlyInView(b, view)) return false;
-  animateFit(cy, eles, padding);
+  if (isClearlyInView(b, view)) { if (done) done(); return false; }
+  animateFit(cy, eles, padding, done);
   return true;
 }
 
@@ -255,7 +267,7 @@ export class FitKeeper {
     if (!this._cy) return;
     this._moving = true;
     try {
-      var target = fitInto(this._cy, undefined, this._padding, freeRect(this._el));
+      var target = fitInto(this._cy, undefined, this._padding, freeFor(this._cy, this._el));
       if (target) this._cy.viewport({ zoom: target.zoom, pan: target.pan });
       else this._cy.fit(undefined, this._padding);
     } finally { this._moving = false; }

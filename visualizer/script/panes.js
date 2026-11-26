@@ -49,6 +49,7 @@ export function setPaneOpen(el, open, axis, animate) {
   if (open) {
     el.classList.remove('pane-closed');                // measure the size it slides to
     var natural = a.natural(el);
+    el.style.setProperty('--pane-size', natural + 'px');   // for styles that hold the content at it
     el.style[a.max] = '0px';
     a.collapse.forEach(function(p) { el.style[p] = '0px'; });
     void el.offsetWidth;                               // force a reflow so the transition starts from size 0
@@ -57,6 +58,7 @@ export function setPaneOpen(el, open, axis, animate) {
     el._paneTimer = setTimeout(function() { endSlide(el, a); }, PANE_SLIDE_MS + 60);
   } else {
     el._paneClosing = true;
+    el.style.setProperty('--pane-size', a.current(el) + 'px');
     el.style[a.max] = a.current(el) + 'px';            // pin the current size: the transition runs from it to 0
     void el.offsetWidth;
     el.style[a.max] = '0px';

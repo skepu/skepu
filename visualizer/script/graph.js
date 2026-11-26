@@ -9,8 +9,11 @@
 
 'use strict';
 
+import { showMenuWith } from './view_menu.js';
+import { showPin, callUp } from './source_pins.js';
+import { timelineRoom, followTimelineRoom } from './timeline_room.js';
 import { State, BADGE_PLACEMENT_DELAY_MS, ANIM_SCROLL_MS } from './state.js';
-import { fetchGraph, fetchGetData }                       from './transport.js';
+import { fetchGraph, fetchGetData, fetchNote }        from './transport.js';
 import { TraceDataProvider }                            from './TraceDataProvider.js';
 import { GraphView }                                  from './GraphView.js';
 import { TreemapView }                                from './TreemapView.js';
@@ -25,6 +28,7 @@ import { TimelineView }                                 from './TimelineView.js'
 import { SimulationEngine }                             from './simulation.js';
 import { ReplayFx }                                     from './replay_fx.js';
 import { showDarkMode } from './appearance.js';
+import { initNotes } from './note_view.js';
 
 // ── Menubar render indicator ──────────────────────────────────────────────────
 // Touches only #render-indicator in the menu bar.  GraphView manages its own
@@ -159,9 +163,15 @@ State.graphView = _view;
 var _treemapView = new TreemapView(document.getElementById('hier'), { provider: _provider });
 State.treemapView = _treemapView;
 _view.hierarchyView = _treemapView;
+_treemapView.notePick = function(id, rect) { State.notes?.pick(id, rect, 'treemap'); };
+_treemapView.noteItems = function(nodeId, point) { return State.notes?.items(nodeId, point, 'treemap') ?? []; };
 // The Treemap of the beta page floats over the graph, whatever the graph mode is (treemap_float.js)
 var _floatTreemap = document.getElementById('treemap-hier') ? new FloatingTreemap(document.getElementById('treemap-hier'), { provider: _provider }) : null;
 State.floatTreemap = _floatTreemap;
+// a right click on a node of the diagram: its items, and how the diagram is grouped
+if (_floatTreemap) _floatTreemap.viewMenu = function(x, y, items) {
+  return showMenuWith(x, y, items, document.querySelector('[data-ctrl="diagram-group-by"]')?.closest('.submenu'));
+};
 // Without a graph the timeline sits in the left pane, below the legend, so that the source pane keeps the full height; otherwise it spans the window
 function _placeTimeline(inLeftPane) {
   if (document.documentElement.dataset.profile === 'beta') return;   // always in the left column
@@ -211,6 +221,26 @@ _treemapView.legend = _legendView;   // hovering a leaf marks its entry
 if (_floatTreemap) _floatTreemap.legend = _legendView;
 window.renderLegend = function() { _legendView.render(State.settings.get('dark-mode')); };
 
+// ── Notes (the beta page) ───────────────────────────────────────────────
+
+if (document.documentElement.dataset.profile === 'beta') {
+  _view.notes = State.notes = initNotes({
+    view:     _view,
+    call:     fetchNote,
+    onChange: function() { _legendView.render(State.settings.get('dark-mode')); },
+    notes:    function() { return _provider.notes; },
+    onAdd:    function(note) { _provider.noteAdded(note); },
+    onEdit:   function(id, changes) { _infoView.noteChanged(id, changes); _provider.noteChanged(id, changes); },
+    // what a click on the note in the graph does: its node is selected in the views, the note in the graph
+    onPick:   function(note, source, iterIdx) {
+      _provider._emit('clear', { background: false });
+      if (note.anchor_id) _provider._emit('select', { nodeId: note.anchor_id, source: source, iterIdx: iterIdx });
+      _view.highlightNote(note.id);
+    },
+    onError:  function(err) { if (typeof showAlert === 'function') showAlert('Note failed: ' + (err && err.message ? err.message : err)); },
+  });
+}
+
 // ── SourceCodeView singleton ──────────────────────────────────────────────────
 
 var _sourceView = new SourceCodeView({
@@ -237,6 +267,7 @@ _sourceView.attachProvider(_provider);
 // index.html menu buttons call setHljsTheme / _applyHljsTheme as window globals;
 // worker-loader.js button onclicks call switchTab.
 export function switchTab(btn, idx) {
+  showPin(null);
   _sourceView.switchTab(btn, idx);
 }
 
@@ -267,7 +298,12 @@ var _infoView = new InfoView({
   },
 
   onShowSource: function(place) {
+    showPin(null);
     if (State.sourceView) State.sourceView.highlightSourceLine(place.line, place.file, undefined, place.end_line);
+  },
+
+  noteEntry: function(note) {
+    return State.notes ? State.notes.entry(note) : null;
   },
 
   onDefinitions: function(definitions, call) {
@@ -313,6 +349,7 @@ var _timelineView = new TimelineView(
     zoomEl:          document.getElementById('gantt-zoom'),
     resizerEl:       document.getElementById('gantt-resizer'),
     initialHeight:   State.settings.get('gantt-height'),
+    room:            timelineRoom,
     countEl:         document.getElementById('gantt-count'),
     initialScale:    State.settings.get('gantt-scale'),
     initialOpen:     State.settings.get('gantt-open'),
@@ -323,7 +360,10 @@ var _timelineView = new TimelineView(
       var floating = !!document.getElementById('treemap-box');   // its window has the overlay on the beta page
       if (!floating && State.settings.get('graph-mode') === 'none') return;   // no graph area for the overlay
       if (time !== null && floating && !State.settings.get('treemap-open')) { State.settings.set('treemap-open', true); if (typeof saveSettings === 'function') saveSettings(); }
+      if (time !== null) callUp('treemap');
       if (time === null) _memoryOverlay.close(); else _memoryOverlay.show(time, start); },
+    onNoteClick:     function(id, rect, iterIdx) { State.notes?.pick(id, rect, 'gantt', iterIdx); },
+    noteItems:       function(nodeId, point, iterIdx) { return State.notes?.items(nodeId, point, 'gantt', iterIdx) ?? []; },
     onSimBarClick:   function(nodeId, iterIdx) {
       return !!(_simEngine && _simEngine.ganttClick(nodeId, iterIdx));
     },
@@ -333,6 +373,7 @@ var _timelineView = new TimelineView(
 );
 
 State.timelineView = _timelineView;
+followTimelineRoom(function() { _timelineView.setPaneHeight(_timelineView.chosenHeight); });
 
 // Attach to the provider so the chart renders as soon as data arrives
 // (before Cytoscape layout — the Gantt has no Cytoscape dependency).
@@ -354,7 +395,7 @@ _provider.on('select', function(ev) {
   // It is distinct from iterIdx (0-based iteration) and is only present in
   // events emitted by simulation.js. (An iteration number is not a trace index.)
   var infoIdx = ev.traceIdx;
-  if (State.infoView) State.infoView.open(ev.nodeId, ev.source, infoIdx, ev.reveal);
+  if (State.infoView) State.infoView.open(ev.nodeId, ev.source, infoIdx, ev.reveal, ev.iterIdx);
 });
 
 // Provider 'clear' — emitted by GraphView on background click.  Each view
@@ -393,7 +434,7 @@ State.settings.onChange(function(keys) {
     _sourceView.refreshSelectionColors();   // the accent changed
     if (_timelineView._paneOpen) _timelineView.reRenderPreservingScroll();
   }
-  if (keys.includes('timeline-threads') && _timelineView._paneOpen) _timelineView.reRenderPreservingScroll();
+  if ((keys.includes('timeline-threads') || keys.includes('timeline-coherency')) && _timelineView._paneOpen) _timelineView.reRenderPreservingScroll();
   if (keys.includes('treemap-open') && !get('treemap-open')) _memoryOverlay.close();   // closing the window ends the memory view in it: it opens as the trace treemap
   if (keys.includes('gantt-open') && !get('gantt-open') || keys.includes('timeline-memory') && !get('timeline-memory')) _memoryOverlay.close();   // it belongs to the memory plot
   if (keys.includes('timeline-gantt') || keys.includes('timeline-memory')) {

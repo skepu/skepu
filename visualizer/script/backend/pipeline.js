@@ -12,8 +12,8 @@ import { preprocessFilePaths } from './trace.js';
 /**
  * The settings of a graph from the options of the views (the names are those of the query
  * string of the original Flask server):
- *   mode, container_allocations, container_deallocations, container_snapshots, container_transfers, kernel_compiles, show_scalars,
- *   anti_deps, data_as_edges, show_regions
+ *   mode, container_allocations, container_deallocations, container_snapshots, container_transfers, kernel_compiles, internal_data, prng_forwards, synchronizations, transfer_copy_times,
+ *   show_scalars, anti_deps, data_as_edges, show_regions
  */
 export function graphSettings({
     mode                    = 'dependence-dag',
@@ -22,6 +22,10 @@ export function graphSettings({
     container_snapshots     = false,
     container_transfers     = false,
     kernel_compiles         = false,
+    internal_data           = false,
+    prng_forwards           = false,
+    synchronizations        = false,
+    transfer_copy_times     = false,
     show_communications     = true,
     show_scalars            = false,
     anti_deps               = false,
@@ -36,6 +40,10 @@ export function graphSettings({
     settings.snapshots     = container_snapshots;
     settings.transfers     = container_transfers;
     settings.compiles      = kernel_compiles;
+    settings.internalData  = internal_data;
+    settings.forwards      = prng_forwards;
+    settings.syncs         = synchronizations;
+    settings.copyTimes     = transfer_copy_times;
     settings.communications = show_communications;
     settings.updates       = !data_as_edges;        // data_as_edges=true → updates=false (edges only)
     settings.scalars       = show_scalars;
@@ -120,6 +128,7 @@ export function applyFusion(graph, events, { ignoreRegions = false, ignoreSnapsh
  *   aggregate_by       what makes two nodes the same operation: 'name' (region, type and label) or
  *                      'name-location' (and the file and line)
  *   show_virtual_alias draw the edges between the members of a virtual data set
+ *   notes              the user's comments (notes.js), added to the analysed graph
  * Returns { graph, fusionHints }.
  */
 export function buildDisplayGraph(events, options = {}) {
@@ -161,6 +170,7 @@ export function buildDisplayGraph(events, options = {}) {
     if (graph.settings.mode === 'program-tree') graph.buildProgramTree();
 
     graph.createVirtualAliasEdges(show_virtual_alias);
+    options.notes?.apply(graph);
 
     return { graph, fusionHints };
 }

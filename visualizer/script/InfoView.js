@@ -56,6 +56,8 @@ const NODE_HEADINGS = {
   'deallocation'    : 'Container Deallocation',
   'transfer'        : 'Data Transfer',
   'compile'         : 'Kernel Build (OpenCL)',
+  'forward'         : 'Random Stream Forwarding',
+  'sync'            : 'Synchronization',
   'communication'   : 'Communication (MPI)',
   'container_update': 'Container Write',
   'region'          : 'Instrumented Region',
@@ -72,6 +74,8 @@ const HIDDEN_KEYS = new Set([
   'scalar_values',
   'definitions',
   'counters_data', 'counters_runs', 'counters_source',
+  'notes',
+  'memory_states',
 ]);
 
 // ── Definitions ───────────────────────────────────────────────────────────────
@@ -111,6 +115,25 @@ export function definitionRows(definitions, canShow) {
     row(fns.length > 1 ? 'User function ' + (i + 1) : 'User function', f.kind === 'lambda' ? 'lambda' : (f.name || 'function'), f);
   });
   return rows.join('');
+}
+
+/**
+ * The copies of a data node's container per memory. `states`: [[memory, text]] or null per iteration; `iteration` selects one, else all are
+ * combined, marking memories that differ.
+ */
+export function memoryRows(states, iteration) {
+  if (!states) return '';
+  var one = states.length === 1 ? 0 : iteration;
+  var shown = one != null && one >= 0 ? states[one] : states.filter(Boolean)[0];
+  if (!shown) return '';
+  var rows = shown.map(function(row, i) {
+    var differs = !(one >= 0) && states.some(function(s) { return s && s[i][1] !== row[1]; });
+    return [row[0], differs ? 'differs between iterations' : row[1]];
+  });
+  var when = states.length === 1 ? 'after this event' : one >= 0 ? 'after iteration ' + (one + 1) : 'after each of ' + states.length + ' iterations';
+  return [['Memory', when]].concat(rows).map(function(row) {
+    return '<div class="info-row"><span class="info-key">' + _escapeHtml(row[0]) + '</span><span class="info-value">' + _escapeHtml(row[1]) + '</span></div>';
+  }).join('');
 }
 
 /**
@@ -163,6 +186,7 @@ export class InfoView {
    * @param {Function}        [options.onShowSource]      ({ file, line, end_line }) → void; a link to a definition
    * @param {Function}        [options.canShowSource]     file → boolean; whether the source file of a definition is open
    * @param {Function}        [options.onDefinitions]     (definitions | null, { file, line } of the call) → void; the definitions of the selected call (shading in the source)
+   * @param {Function}        [options.noteEntry]         { id, text, tint } → element | null; the entry of a note of the node
    */
   constructor(options) {
     options = options || {};
@@ -179,6 +203,8 @@ export class InfoView {
     this._onShowSource      = options.onShowSource      || null;
     this._canShowSource     = options.canShowSource     || null;
     this._onDefinitions     = options.onDefinitions     || null;
+    this._noteEntry         = options.noteEntry         || null;
+    this._notes             = [];   // of the node that is shown
     this._revealIndex       = {};   // node id -> the user function that the last 'function' reveal showed
   }
 
@@ -192,19 +218,43 @@ export class InfoView {
    * @param {number}  [traceIdx] Per-iteration trace_index override (simulation mode).
    * @param {string}  [reveal]   'instance' | 'function': also show that definition of the call in the source (the
    *                             shortcuts of the graph: shift-click, alt-click); 'function' goes on to the next user function each time.
+   * @param {number}  [iteration] The iteration of a merged node that is selected, from 0.
    */
-  open(nodeId, source, traceIdx, reveal) {
+  open(nodeId, source, traceIdx, reveal, iteration) {
     var self = this;
     this._provider.fetchNodeData(nodeId)
-      .then(function(data) { self._render(data, nodeId, source, traceIdx, reveal); })
+      .then(function(data) { self._render(data, nodeId, source, traceIdx, reveal, iteration); })
       .catch(function(err) {
         console.error('[InfoView] fetch error:', err);
         if (self._onError) self._onError(err);
       });
   }
 
+  /** A note was changed (`changes`: { text } or { tint }) or removed (null). */
+  noteChanged(id, changes) {
+    var at = this._notes.findIndex(function(n) { return n.id === id; });
+    if (at < 0) return;
+    if (changes) Object.assign(this._notes[at], changes); else this._notes.splice(at, 1);
+    this._renderNotes(document.getElementById('info'));
+  }
+
+  /** The row of the node's notes, at the top of the table, where the panel shows it without scrolling. */
+  _renderNotes(bodyEl) {
+    if (!bodyEl) return;
+    var old = bodyEl.querySelector('.info-notes');
+    if (old) old.remove();
+    var entries = this._noteEntry ? this._notes.map(this._noteEntry).filter(Boolean) : [];
+    if (!entries.length) return;
+    var row = Object.assign(document.createElement('div'), { className: 'info-row info-notes' });
+    var value = Object.assign(document.createElement('span'), { className: 'info-value' });
+    value.append.apply(value, entries);
+    row.append(Object.assign(document.createElement('span'), { className: 'info-key', textContent: 'Notes' }), value);
+    bodyEl.prepend(row);
+  }
+
   /** Clear the info pane — called on background click / deselection. */
   close() {
+    this._notes = [];
     if (this._onDefinitions) this._onDefinitions(null);
     var headingEl = document.getElementById('info-heading');
     var bodyEl    = document.getElementById('info');
@@ -220,7 +270,7 @@ export class InfoView {
 
   // ── Internal render ──────────────────────────────────────────────────────────
 
-  _render(data, nodeId, source, traceIdx, reveal) {
+  _render(data, nodeId, source, traceIdx, reveal, iteration) {
     // ── Heading ───────────────────────────────────────────────────────────────
     var headingEl = document.getElementById('info-heading');
     if (headingEl) headingEl.textContent = NODE_HEADINGS[data.type] || data.type || '';
@@ -234,14 +284,17 @@ export class InfoView {
         if (HIDDEN_KEYS.has(key) || /internal/.test(key)) continue;
         var value = data[key];
         if (key === 'file')     value = String(value).split('\\').pop().split('/').pop();
-        if (key === 'Duration') value = formatDuration(parseInt(value)) || value;
+        if (key === 'Duration' || key === 'Copy time' || key === 'Host call') value = formatDuration(parseInt(value)) || value;
         if (key === 'File' && this._onShowSource) value = fileLink(value, data.Line, this._canShowSource);
         html += '<div class="info-row"><span class="info-key">' + key +
                 '</span><span class="info-value">' + value + '</span></div>';
       }
+      html += memoryRows(data.memory_states, iteration);
       html += counterRows(data.counters_data, data.counters_runs, data.counters_source);
       html += definitionRows(data.definitions, this._onShowSource ? this._canShowSource : function() { return false; });
       bodyEl.innerHTML = html;
+      this._notes = data.notes || [];
+      this._renderNotes(bodyEl);
       var onShowSource = this._onShowSource;
       bodyEl.onclick = function(ev) {
         var link = ev.target.closest && ev.target.closest('a.info-link');

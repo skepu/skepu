@@ -1,6 +1,5 @@
-// playback_float.js — the playback control of index-beta.html (play and pause, and the position in the run; simulation.js) floats like the legend: it is dragged by
-// the grip on its left or a press anywhere on it but the track and the button, docks in the corners and edges of the free area (legend_place.js), and its width is set
-// by the handle on its right (in a right corner the row is turned round: the handle is at the left). It does not turn. Settings 'playback-float' and 'playback-width'; the setting 'progress-bar' shows it.
+// playback_float.js — playback control of index-beta.html (simulation.js): dragged by its grip or body, docks as the legend (legend_place.js),
+// width set by the handle on the end away from its dock; it does not turn. Settings 'playback-float', 'playback-width'; 'progress-bar' shows it.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';
 import { GAP, clampPlace, decideDock, decideSide, dockKey, dockSpan, dockPlace, parseDockSetting, formatDockSetting } from './legend_place.js';
@@ -152,7 +151,7 @@ export function initPlaybackFloat() {
       if (p.corner) return { corner: p.corner, vertical: false };
       if (!p.side) return p;
       const travel = f.x2 - f.x1 - length;
-      return { side: p.side, at: travel > 0 ? Math.max(0, Math.min(1, (sizing.left - f.x1) / travel)) : 0, vertical: false };
+      return { side: p.side, at: p.at > 0 && travel > 0 ? Math.max(0, Math.min(1, (sizing.left - f.x1) / travel)) : 0, vertical: false };
     };
     const h = box.offsetHeight;
     const width = Math.round(fitDockSize('playback', { w: sizing.width, h }, { w: wantedWidth, h }, to => isDocked(placeAt(to.w)) ? layoutItem(placeAt(to.w), to.w, h) : null).w);

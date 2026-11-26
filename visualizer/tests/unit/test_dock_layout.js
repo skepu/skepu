@@ -20,6 +20,9 @@ describe('where a docked view wants to be', () => {
     expect(preferredRect(view('a', { side: 'right', at: 0.5 }), free)).toEqual({ x: 610, y: 275, w: 200, h: 150 });
     expect(preferredRect(view('a', { side: 'top', at: 1 }), free)).toEqual({ x: 610, y: 50, w: 200, h: 150 });
   });
+  it('is in the free area, however large the view', () => {
+    expect(preferredRect(view('a', { corner: 'br' }, 900, 700), free)).toEqual({ x: 10, y: 50, w: 800, h: 600 });
+  });
   it('is as long as the edge that it is stretched along', () => {
     expect(preferredRect(view('a', { edge: 'bottom' }), free)).toEqual({ x: 10, y: 500, w: 800, h: 150 });
     expect(preferredRect(view('a', { edge: 'left' }), free)).toEqual({ x: 10, y: 50, w: 200, h: 600 });
@@ -104,5 +107,18 @@ describe('docking on a side', () => {
     for (const text of ['side:right:0.400', 'side:top:0.000', 'side:bottom:1.000']) expect(formatDockSetting(parseDockSetting(text))).toBe(text);
     for (const text of ['side:top:0.250', 'side:left:0.500:v']) expect(formatPlace(parsePlace(text))).toBe(text);
     expect(parsePlace('side:right:0.5')).toBeNull();   // the legend does not take the right side
+  });
+});
+
+describe('a stretched view with no room on its edge', () => {
+  const free = { x1: 10, y1: 10, x2: 800, y2: 600 };
+  const bar = { id: 'menubar', fixed: { x: 10, y: 10, w: 430, h: 31 } };
+  const top = { id: 'playback', dock: { edge: 'top' }, w: 790, h: 34, minW: 200, minH: 34, shrink: true };
+  it('lies beside the menu bar while there is room', () => {
+    expect(resolveDocks([bar, top], free, 10).get('playback')).toEqual({ x: 450, y: 10, w: 350, h: 34, overlap: false });
+  });
+  it('goes below it, shortened between what is there', () => {
+    const beside = { id: 'info', dock: { side: 'top', at: 0 }, w: 340, h: 260, minW: 220, minH: 120, shrink: false };
+    expect(resolveDocks([bar, beside, top], free, 10).get('playback')).toEqual({ x: 10, y: 51, w: 430, h: 34, overlap: false });
   });
 });

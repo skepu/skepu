@@ -3,6 +3,7 @@
 // `data-input="a"` (the action receives the value). An action is a function of the page (`window.name`, made by the page's modules for the markup) or
 // one of the few below. `bindActions(root)` binds the elements of root (the document, or markup just made); an element is bound once.
 import { menuClose } from './menu.js';
+import { cycleTab } from './source_pins.js';
 
 /** Actions that are not functions of the page by their name. The element and the event are the arguments. */
 export const ACTIONS = {
@@ -14,13 +15,7 @@ export const ACTIONS = {
   menuToggleCheck: function(el) { window.menuToggleCheck(el); },
   loadFilesFromForm: function() { window.loadFiles(null); },
   loadExample: function(el) { window.loadExample(Number(el.dataset.example), el.dataset.backend); },
-  nextSourceFile: function() {
-    var tabs = Array.from(document.querySelectorAll('.cpp-tab'));
-    if (tabs.length < 2) return;
-    var cur  = tabs.findIndex(function(t) { return t.classList.contains('active'); });
-    var next = (cur + 1) % tabs.length;
-    window.switchTab(tabs[next], next);
-  },
+  nextSourceFile: function() { cycleTab(1, window.switchTab); },
 };
 
 function run(names, el, event, withValue) {

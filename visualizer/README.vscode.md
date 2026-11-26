@@ -43,8 +43,8 @@ repository):
 ## User guide
 
 `SkeVU: Open the User Guide` and `SkeVU: Open the User Guide in a New Window` show the SkePU user guide in an editor panel. The hover of a skeleton
-name in a source file links to the section of that skeleton. The guide is included only if the extension was built with Quarto; the commands report
-its absence otherwise.
+name in a source file links to the section of that skeleton, and the menu of a node in SkeVU to the sections about it. The guide is included only
+if the extension was built with Quarto; the commands report its absence otherwise.
 
 ## Requirements
 

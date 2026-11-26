@@ -3,8 +3,9 @@
 'use strict';
 
 import {
-    ElwiseEdge, ProxyEdge, ScalarEdge, AntiDepEdge, PrngEdge, SetupEdge, VirtualAliasEdge,
+    ElwiseEdge, ProxyEdge, ScalarEdge, AntiDepEdge, PrngEdge, SetupEdge, VirtualAliasEdge, NoteEdge,
 } from './edge.js';
+import { isTemporary } from './memory.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -141,10 +142,7 @@ export class Node {
             trace_index: this.traceIndex,
         };
         if (this.iterationCount > 1) info['Repeat count'] = this.iterationCount;
-        if (this.region) {
-            info['Region']        = this.graph.labelForID(this.region.id);
-            info['Nesting Level'] = this.nestingLevel;
-        }
+        if (this.region) info['Region'] = this.graph.labelForID(this.region.id);
         return info;
     }
 }
@@ -258,7 +256,8 @@ export class ComputationNode extends Node {
         if (jsonData.prng != null) {
             const id = jsonData.prng;
             new PrngEdge(graph, graph.labelForID(id), id, this);
-            graph.writeToID(id, this, this.backend);
+            // with forward nodes, those advance the stream: calls that draw from it do not depend on each other
+            if (!graph._forwardedStreams.has(id)) graph.writeToID(id, this, this.backend);
             const stream = graph._allocationNodes.get(id);
             if (stream) stream.isPrng = true;              // the allocation of a random stream: it is drawn in its own colour
         }
@@ -714,8 +713,8 @@ export class DataNode extends Node {
 export class AllocationNode extends DataNode {
     constructor(graph, jsonData, totalOrder) {
         // setLabelForID must happen even when allocations=false (Python does this).
-        const isInternal = jsonData.label.toLowerCase().includes('internal');
-        if (!isInternal) {
+        const skipped = isTemporary(jsonData.label) && !graph.settings.internalData;
+        if (!skipped) {
             graph.setLabelForID(jsonData.label, jsonData.object_id);
         }
 
@@ -723,7 +722,7 @@ export class AllocationNode extends DataNode {
         // registration if this node should be skipped.
         super(graph, jsonData.label, totalOrder, jsonData.region);
 
-        if (isInternal || !graph.settings.allocations) {
+        if (skipped || !graph.settings.allocations) {
             graph._removeNode(this);
             return;
         }
@@ -778,11 +777,9 @@ export class AllocationNode extends DataNode {
 
 export class DeallocationNode extends DataNode {
     constructor(graph, jsonData, totalOrder) {
-        const isInternal = jsonData.label.toLowerCase().includes('internal');
-
         super(graph, jsonData.label, totalOrder, jsonData.region);
 
-        if (isInternal || !graph.settings.deallocations) {
+        if ((isTemporary(jsonData.label) && !graph.settings.internalData) || !graph.settings.deallocations) {
             graph._removeNode(this);
             return;
         }
@@ -1019,7 +1016,6 @@ export class ScalarNode extends DataNode {
 
 export class TransferNode extends DataNode {
     constructor(graph, jsonData, totalOrder) {
-        const isInternal    = jsonData.label.toLowerCase().includes('internal');
         const direction     = jsonData.direction;
         const objectId      = jsonData.object_id;
         const traceBackend  = jsonData.backend;
@@ -1028,7 +1024,7 @@ export class TransferNode extends DataNode {
 
         super(graph, jsonData.label, totalOrder, jsonData.region);
 
-        if (isInternal) {
+        if (isTemporary(jsonData.label) && !graph.settings.internalData) {
             graph._removeNode(this);
             return;
         }
@@ -1056,6 +1052,17 @@ export class TransferNode extends DataNode {
         this.duration  = this.end - this.start;
         this.durations = [this.duration];          // coalesced iterations append theirs
         this.intervals = [[this.start, this.end]];
+        // when the device copied within the interval of the host, null where the trace does not say; one for each iteration, as intervals
+        this.copies    = [jsonData.copy_start != null ? [jsonData.copy_start, jsonData.copy_end] : null];
+        // with the setting copyTimes, the time of a transfer is that of its copy, where the trace has it, and the host's call is apart
+        this.hostDurations = null;
+        if (graph.settings.copyTimes && this.copies[0]) {
+            this.hostDurations = [this.duration];
+            [this.start, this.end] = this.copies[0];
+            this.duration  = this.end - this.start;
+            this.durations = [this.duration];
+            this.intervals = [[this.start, this.end]];
+        }
         this.timestamp = jsonData.time ?? null;
         this.depth     = graph.depthByLabel(jsonData.label) + 1;
         this.backend   = sourceBackend;
@@ -1095,6 +1102,8 @@ export class TransferNode extends DataNode {
             durations:       this.durations,
             duration_cv:     _durationCV(this.durations),
             intervals:       this.intervals,
+            // apart from the interval only where the interval is the host's call
+            ...(this.copies.some(Boolean) && !this.hostDurations ? { copies: this.copies } : {}),
             direction:       this.direction,
             ...(this.elements != null ? { elements: this.elements } : {}),
             dag_depth:       this.depth,
@@ -1120,6 +1129,7 @@ export class TransferNode extends DataNode {
             ...super.infoData(),
             Direction: this.direction,
             Duration:  this.duration,
+            ...(this.hostDurations ? { 'Host call': this.hostDurations[0] } : this.copies[0] ? { 'Copy time': this.copies[0][1] - this.copies[0][0] } : {}),
             Backend:   this.backend,
         };
     }
@@ -1195,5 +1205,188 @@ export class CompileNode extends DataNode {
         if (this.sourceBytes != null) info['Size (bytes)'] = this.sourceBytes;
         if (this.options) info['Build options'] = this.options;
         return info;
+    }
+}
+
+// ── SyncNode ──────────────────────────────────────────────────────────────────
+
+const SYNC_CAUSES = { result: 'Result of a call', download: 'Download', upload: 'Upload', finish: 'Finish' };
+
+/**
+ * A host wait for a device (synchronization event) for all its work. The awaited data passes through, from its writer to its next use; without
+ * data there are no edges.
+ */
+export class SyncNode extends DataNode {
+    constructor(graph, jsonData, totalOrder) {
+        super(graph, 'sync', totalOrder, jsonData.region);
+
+        if (!graph.settings.syncs || (jsonData.internal && !graph.settings.internalData)) {
+            graph._removeNode(this);
+            return;
+        }
+
+        this.type       = 'sync';
+        this.cause      = jsonData.cause;
+        this.device     = `${jsonData.backend} ${jsonData.device_index}`;
+        this.timestamp  = jsonData.time ?? null;
+        this.timestamps = this.timestamp != null ? [this.timestamp] : [];   // one per iteration when aggregated
+        this.keypathDiscriminator = `${this.cause} ${this.device}`;
+
+        const ids = jsonData.object_ids ?? [];
+        this.containers = ids.map(id => graph.labelForID(id)).filter(Boolean);
+        for (const id of ids) {
+            new ProxyEdge(graph, graph.labelForID(id), id, this);
+            // a result goes to whatever uses it; a copy concerns the host's data
+            graph.writeToID(id, this, this.cause === 'result' ? 'ALL' : 'CPU');
+        }
+    }
+
+    toCytoscape() {
+        return { ...super.toCytoscape(), cause: this.cause, device: this.device, timestamp: this.timestamp };
+    }
+
+    toTimeline() {
+        return {
+            id:            this.id,
+            label:         this.label,
+            type:          this.type,
+            cause:         SYNC_CAUSES[this.cause] ?? this.cause,
+            device:        this.device,
+            timestamp:     this.timestamp,
+            timestamps:    this.timestamps,
+            nesting_level: this.nestingLevel,
+        };
+    }
+
+    toSourceBadge() { return null; }
+
+    infoData() {
+        return { ...super.infoData(), Cause: SYNC_CAUSES[this.cause] ?? this.cause, Device: this.device,
+                 ...(this.containers.length ? { Container: this.containers.join(', ') } : {}) };
+    }
+}
+
+// ── ForwardNode ───────────────────────────────────────────────────────────────
+
+/**
+ * A random stream forwarding before a call (prng_forward event): reads and writes the stream, and the call reads the result.
+ */
+export class ForwardNode extends DataNode {
+    constructor(graph, jsonData, totalOrder) {
+        super(graph, 'forward: ' + jsonData.label, totalOrder, jsonData.region);
+
+        if (!graph.settings.forwards) {
+            graph._removeNode(this);
+            return;
+        }
+
+        this.type          = 'forward';
+        this.instanceId    = jsonData.instance ?? null;
+        this.start         = jsonData.start;
+        this.end           = jsonData.end;
+        this.duration      = this.end - this.start;
+        this.durations     = [this.duration];
+        this.intervals     = [[this.start, this.end]];
+        this.timestamp     = jsonData.time ?? null;
+        this.forwardCounts = [[jsonData.substreams, jsonData.steps]];   // one per iteration when aggregated
+        this.keypathDiscriminator = this.instanceId ?? '';
+
+        const id = jsonData.object_id;
+        new PrngEdge(graph, graph.labelForID(id), id, this);
+        graph.writeToID(id, this, 'ALL');
+        graph._forwardedStreams.add(id);
+        const stream = graph._allocationNodes.get(id);
+        if (stream) stream.isPrng = true;
+    }
+
+    /** [substreams, steps] over all iterations. */
+    _totals() {
+        return this.forwardCounts.reduce(([a, b], [substreams, steps]) => [a + substreams, b + steps], [0, 0]);
+    }
+
+    toCytoscape() {
+        const [substreams, steps] = this._totals();
+        return {
+            ...super.toCytoscape(),
+            substreams,
+            steps,
+            timestamp:   this.timestamp,
+            start:       this.start,
+            end:         this.end,
+            duration:    this.duration,
+            durations:   this.durations,
+            duration_cv: _durationCV(this.durations),
+            intervals:   this.intervals,
+        };
+    }
+
+    toTimeline() {
+        const [substreams, steps] = this.forwardCounts[0];
+        return {
+            id:              this.id,
+            label:           this.label,
+            type:            this.type,
+            start:           this.start,
+            end:             this.end,
+            intervals:       this.intervals,
+            substreams,
+            steps,
+            total_order:     this.totalOrder,
+            nesting_level:   this.nestingLevel,
+            iteration_count: this.iterationCount,
+        };
+    }
+
+    toSourceBadge() {
+        const data = { id: this.id, type: this.type, trace_index: this.traceIndex };
+        if (this.totalOrders.length > 1) {
+            data.total_orders  = this.totalOrders;
+            data.trace_indices = this.traceIndices;
+        }
+        return data;
+    }
+
+    infoData() {
+        const [substreams, steps] = this._totals();
+        return { ...super.infoData(), Substreams: substreams, 'Numbers passed': steps, Duration: this.duration };
+    }
+}
+
+// ── NoteNode ────────────────────────────────────────────────────────────
+
+/** What a note is on, in words. */
+export const anchorLabel = anchor => anchor.root ? 'Program' : String(anchor.label ?? '');
+
+/**
+ * A user's note (notes.js) on node `anchor`, or on the program (`anchor` null if the graph has no program node). A region's note is in the
+ * region, others beside their node. It has an edge from its node, but not from a region that holds it in its box; program tree regions have
+ * none.
+ */
+export class NoteNode extends DataNode {
+    constructor(graph, note, anchor) {
+        super(graph, 'Note', anchor?.totalOrder ?? 0, null);
+        const inside = anchor instanceof RegionNode;
+        this.region?.nestedNodes.pop();   // the constructor put it last in the root region
+        this.region = inside ? anchor : anchor?.region ?? null;
+        this.region?.addNestedNode(this);
+        this.fused        = anchor?.fused ?? null;
+        this.nestingLevel = (anchor?.nestingLevel ?? 0) + (inside ? 1 : 0);
+
+        this.type         = 'note';
+        this.key          = note.id;
+        this.noteId       = note.id;
+        this.of           = anchorLabel(note.anchor);
+        this.anchorId     = note.anchor.root ? null : anchor.id;   // the node that is shown with the note; the program has none to show
+        this.text         = note.text;
+        this.tint         = note.tint;
+        this.depth        = anchor ? anchor.depth + 1 : 0;
+        this.traceIndex   = anchor?.traceIndex ?? 0;
+        this.traceIndices = [this.traceIndex];
+
+        if (anchor && (!inside || graph.settings.mode === 'program-tree')) new NoteEdge(graph, anchor, this);
+    }
+
+    toCytoscape() {
+        return { ...super.toCytoscape(), note_id: this.noteId, anchor_id: this.anchorId, of: this.of, text: this.text, tint: this.tint };
     }
 }

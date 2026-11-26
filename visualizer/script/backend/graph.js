@@ -4,7 +4,7 @@
 
 import {
     Node, ComputationNode, CallNode, ExternalNode, RegionNode, FusedNode,
-    AllocationNode, DeallocationNode, SnapshotNode, UpdateNode, ScalarNode, TransferNode, CommunicationNode, CompileNode,
+    AllocationNode, DeallocationNode, SnapshotNode, UpdateNode, ScalarNode, TransferNode, CommunicationNode, CompileNode, ForwardNode, SyncNode,
 } from './node.js';
 import { ElwiseEdge, ProxyEdge, SetupEdge, VirtualAliasEdge } from './edge.js';
 
@@ -37,7 +37,11 @@ export class GraphSettings {
         this.updates       = true;
         this.transfers     = true;
         this.compiles      = true;   // the builds of OpenCL kernels (kernel_compile events), and their setup edges to the calls
+        this.copyTimes     = false;  // a transfer lasts as long as its copy, not the call of the host
+        this.syncs         = false;  // where the host waited for a device (synchronization events) as nodes
+        this.forwards      = false;  // the forwarding of random streams (prng_forward events) as nodes between a stream and the calls that draw from it
         this.communications = true;   // the collective operations of an MPI program
+        this.internalData  = false;  // nodes for the temporaries of SkePU, as for other containers
         this.antideps      = true;
         this.allocations   = true;
         this.deallocations = true;
@@ -65,6 +69,7 @@ export class DirectedGraph {
         this._edgeIdIndex    = {};
 
         // Keyed by object_id; auto-vivified to makeMemSpaceDict() on first access.
+        this._forwardedStreams   = new Set();     // the ids of the streams that forward nodes write: a call only reads them
         this._allocationNodes    = new Map();     // object id -> the allocation node that is in the graph (a node that a call draws random numbers from is a stream)
         this._latestProducerOfID = {};
         this._latestConsumerOfID = {};
@@ -78,6 +83,8 @@ export class DirectedGraph {
 
         // Decorative edges never affect layout or DAG analysis.
         this._decorative_edges = [];
+
+        this._noteEdges = [];   // they take part in the layout, in every mode
 
         // comesBefore memo: Map<Node, Map<Node, boolean>> using object identity.
         this.comesBeforeCache = new Map();
@@ -148,6 +155,24 @@ export class DirectedGraph {
 
     addDecorativeEdge(edge) {
         this._decorative_edges.push(edge);
+    }
+
+    // ── Notes ───────────────────────────────────────────────────────────
+
+    addNoteEdge(edge)  { this._noteEdges.push(edge); }
+    getNoteNode(id)    { return this._nodes.find(n => n.noteId === id) ?? null; }
+
+    removeNoteNode(node) {
+        this._removeNode(node);
+        this._noteEdges = this._noteEdges.filter(e => e.target !== node);
+    }
+
+    /** The elements of a note that is added to a graph that is already shown, as toCytoscape() gives them. */
+    noteElements(node) {
+        const data = node.toCytoscape();
+        if (this.settings.mode === 'program-tree') data.parent = undefined;
+        const edge = this._noteEdges.find(e => e.target === node);
+        return { node: { data }, edge: edge ? { data: edge.toCytoscape() } : null };
     }
 
     getNodeById(id)          { return this._nodeIdIndex[id]; }
@@ -256,7 +281,7 @@ export class DirectedGraph {
         let node   = e ? e['ANY'] : null;
         // A transfer does not change the data. On a device the snapshot reads the container, so the transfer to the host comes just
         // before it, and is the latest producer: the snapshot is of what the transfer moved, which a node before it made.
-        while (node instanceof TransferNode) node = node._incoming[0]?.source ?? null;
+        while (node instanceof TransferNode || node instanceof SyncNode) node = node._incoming[0]?.source ?? null;
         if (node instanceof UpdateNode) {
             node.hasSnapshot = true;
             node.snapshotDataFiles.push([totalOrder, dataFile]);
@@ -609,7 +634,10 @@ export class DirectedGraph {
                 }
                 if (node.durations) can.durations.push(...node.durations);
                 if (node.counterSets) can.counterSets.push(...node.counterSets);
+                if (node.forwardCounts) can.forwardCounts.push(...node.forwardCounts);
                 if (node.intervals) can.intervals.push(...node.intervals);
+                if (node.copies) can.copies.push(...node.copies);
+                if (node.hostDurations) (can.hostDurations ??= []).push(...node.hostDurations);
                 if (node.timestamps) can.timestamps.push(...node.timestamps);
                 if (node.rankDatas) can.rankDatas.push(...node.rankDatas);
                 if (node.rankSummaries) can.rankSummaries.push(...node.rankSummaries);
@@ -764,6 +792,8 @@ export class DirectedGraph {
             else if (t === 'copy')              new ExternalNode(g, { ...ev, type: 'external', label: `copy of ${g.labelForID(ev.source)}`,
                                                     elwise_inputs: [ev.source], proxy_inputs: [], scalar_inputs: [], outputs: [ev.object_id], file: '', line: 0 }, order);
             else if (t === 'transfer')          new TransferNode(g, ev, order);
+            else if (t === 'prng_forward')      new ForwardNode(g, ev, order);
+            else if (t === 'synchronization')   new SyncNode(g, ev, order);
             else if (t === 'kernel_compile') {
                 const build = new CompileNode(g, ev, order);
                 if (build.type === 'compile' && ev.object_id != null) {
@@ -905,6 +935,9 @@ export class DirectedGraph {
             }
           }
         }
+
+        for (const edge of this._noteEdges)
+            if (visibleIds.has(edge.source.id) && visibleIds.has(edge.target.id)) cyEdges.push({ data: edge.toCytoscape() });
 
         return [cyNodes, cyEdges, allPids, allFusionPids, parents];
     }

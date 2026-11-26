@@ -29,15 +29,7 @@ describe('buildTimeTree', () => {
         const r1 = t.root.children.find(c => c.id === 'r1'), r2 = r1.children.find(c => c.id === 'r2');
         expect(r2.children.find(c => c.kind === 'item').id).toBe('a');
         expect(t.root.children.some(c => c.id === 'b')).toBe(true);
-        expect(sum(t.root)).toBe(100 + 10);
-    });
-
-    it('takes the sum of overlapping children and says so', () => {
-        const t = buildTimeTree([region('r', 0, 10), item('a', 0, 10, 'r'), item('b', 0, 10, 'r')]);
-        const r = t.root.children[0];
-        expect(r.value).toBe(20);
-        expect(r.over).toBe(true);
-        expect(r.children.every(c => c.kind === 'item')).toBe(true);
+        expect(sum(t.root)).toBe(100);
     });
 
     it('leaves out items without duration', () => {
@@ -90,7 +82,7 @@ describe('aggregated nodes', () => {
     // 3 iterations of a loop: the region ran 0-40, 100-140 and 200-240; the call in it 10-20, 110-125, 210-215
     const loop = region('r', 0, 240);
     loop.data.region_intervals = [[0, 40], [100, 140], [200, 240]];
-    const call = item('a', 10, 20, 'r', { durations: [10, 15, 5], iteration_count: 3, elements: [4, 5] });
+    const call = item('a', 10, 20, 'r', { durations: [10, 15, 5], intervals: [[10, 20], [110, 125], [210, 215]], iteration_count: 3, elements: [4, 5] });
 
     it('has the time over its iterations', () => {
         expect(totalTime(call.data)).toBe(30);
@@ -334,3 +326,50 @@ describe('the contents of a collapsed region', () => {
     });
 });
 
+
+describe('a time that counts each instant once', () => {
+    const typed = (type, id, start, end, parent) => ({ data: { id, label: id, type, start, end, duration: end - start, ...(parent ? { parent } : {}) } });
+    const shares = t => Object.fromEntries(leaves(t.root).map(l => [l.id, l.value]));
+
+    it('adds up to the span of the trace', () => {
+        const t = buildTimeTree([item('a', 0, 10), item('b', 5, 15), typed('external', 'x', 2, 30)]);
+        expect([t.root.value, sum(t.root)]).toEqual([30, 30]);
+    });
+
+    it('gives an instant to the most specific item that runs, equal ones in equal parts', () => {
+        // an external access that waits while a build, a call and a copy run
+        const t = buildTimeTree([typed('external', 'x', 0, 100), typed('compile', 'k', 10, 30), item('a', 20, 50), typed('transfer', 'c', 40, 45)]);
+        expect(shares(t)).toEqual({ x: 60, k: 10, a: 25, c: 5 });
+        expect(shares(buildTimeTree([item('a', 0, 10), item('b', 0, 10)]))).toEqual({ a: 5, b: 5 });
+    });
+
+    it('leaves out an item that others cover, and has no untraced time where something runs', () => {
+        const t = buildTimeTree([typed('external', 'x', 2, 8), item('a', 0, 10)]);
+        expect(shares(t)).toEqual({ a: 10 });
+    });
+
+    it('puts the untraced time in the innermost region that runs then', () => {
+        const inner = region('i', 10, 40, 'o');
+        inner.data.region_depth = 1;
+        const t = buildTimeTree([region('o', 0, 60), inner, item('a', 20, 30, 'i'), item('b', 70, 80)]);
+        const o = t.root.children.find(c => c.id === 'o'), i = o.children.find(c => c.id === 'i');
+        expect(i.children.map(c => [c.id, c.value])).toEqual([['a', 10], ['i:other', 20]]);
+        expect([o.value, o.children.find(c => c.kind === 'other').value, t.root.value]).toEqual([60, 30, 80]);
+        expect(sum(t.root)).toBe(80);
+    });
+
+    it('counts a call that runs after its region in the region, once', () => {
+        const t = buildTimeTree([region('r', 0, 10), item('a', 5, 30, 'r'), region('s', 10, 20)]);
+        expect(t.root.value).toBe(30);
+        expect(t.root.children.find(c => c.id === 'r').value).toBe(30);
+        expect(t.root.children.find(c => c.id === 's').value).toBe(0);
+    });
+
+    it('is the same in groups, and without the untraced part', () => {
+        const nodes = [item('a', 0, 10), typed('external', 'x', 5, 20), item('b', 30, 40)];
+        const grouped = buildTimeTree(nodes, { group: d => d.type });
+        expect([grouped.root.value, sum(grouped.root)]).toEqual([40, 40]);
+        const traced = buildTimeTree(nodes, { untraced: false });
+        expect([traced.root.value, sum(traced.root)]).toEqual([30, 30]);
+    });
+});

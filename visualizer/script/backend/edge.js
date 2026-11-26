@@ -147,6 +147,22 @@ export class SetupEdge extends Edge {
     }
 }
 
+// ── Note ────────────────────────────────────────────────────────────────
+
+/** From a node to its note. Kept apart from dependences, so that no analysis sees it. */
+export class NoteEdge {
+    constructor(graph, source, target) {
+        this.id     = crypto.randomUUID();
+        this.source = source;
+        this.target = target;
+        graph.addNoteEdge(this);
+    }
+
+    toCytoscape() {
+        return { id: this.id, source: this.source.id, target: this.target.id, type: 'note-edge', tint: this.target.tint, is_critical_path: false, iteration_count: 1 };
+    }
+}
+
 // ── Decorative (not part of the dependency graph) ─────────────────────────────
 
 /**

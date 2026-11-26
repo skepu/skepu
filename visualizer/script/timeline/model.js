@@ -10,7 +10,7 @@
 'use strict';
 
 import { rankCount, layoutRows, rankSegments, segmentExtent, collectiveParts, commSegments } from './layout.js';
-import { METRICS, CORE_COLORS, MARKERS } from './style.js';
+import { METRICS, CORE_COLORS, COHERENCY_COLORS, MARKERS } from './style.js';
 import { memorySeries, memoryMax, memoryAxis } from './memory.js';
 import { overlapDepth, assignLanes } from './lanes.js';
 import { formatDuration as fmt } from './axis.js';
@@ -26,24 +26,29 @@ const timestampsOf = d => d.timestamps && d.timestamps.length ? d.timestamps : [
 /**
  * The model of the timeline nodes, or null if there is nothing timed to show.
  * options.colorOf(data): the fill of a call, transfer, snapshot or collective (null: its row's colour). options.commExpanded: a row for every rank in the collectives.
+ * The forwardings of random streams, which the host does, are in the CPU row (of rank 0).
  * options.view: 'gantt' (default), 'memory' (the plot of options.memory, backend/memory.js, alone) or 'both' (the chart with the plot in a short row below it).
  * options.threads: { runs: [[thread, start, end, cpu]], info: { threads, cpus, sampling }, mode: 'by-thread' | 'by-core', open }: the runs of the threads
  * (SKEPU_TRACE_THREADS), as thin rows after the events: a row for each thread, or for each CPU.
+ * options.devices: the memory of the devices (backend/memory.js, deviceMemory), a series for each in the plot of the host.
+ * options.coherency: { containers (backend/memory.js, coherency), names: { device key: name }, open (null: open if there are few) }: after the threads,
+ * thin rows for each container, for the host and each device that has had it.
  */
-export function buildTimeline(nodes, { colorOf = () => null, commExpanded = false, threads = null, view = 'gantt', memory = null } = {}) {
+export function buildTimeline(nodes, { colorOf = () => null, commExpanded = false, threads = null, view = 'gantt', memory = null, devices = [], coherency = null } = {}) {
     const calls     = nodes.filter(n => timed(n) && (n.data.type === 'skeleton_call' || n.data.type === 'external'));
     const transfers = nodes.filter(n => n.data.type === 'transfer' && timed(n));
     const snapshots = nodes.filter(n => n.data.type === 'snapshot' && timed(n));   // without start and end it is a marker
     const builds    = nodes.filter(n => n.data.type === 'compile' && timed(n));
+    const forwards  = nodes.filter(n => n.data.type === 'forward' && timed(n));
     const comms     = nodes.filter(n => n.data.type === 'communication' && timed(n));
-    const markers   = nodes.filter(n => n.data.timestamp != null && ['allocation', 'deallocation', 'snapshot'].includes(n.data.type) && !(n.data.type === 'snapshot' && timed(n)));
+    const markers   = nodes.filter(n => n.data.timestamp != null && ['allocation', 'deallocation', 'snapshot', 'sync'].includes(n.data.type) && !(n.data.type === 'snapshot' && timed(n)));
     const regions   = nodes.filter(n => n.data.type === 'region' && n.data.region_start != null && n.data.region_end != null);
     if (!calls.length && !markers.length && !regions.length && !snapshots.length) return null;
 
     // ── the time ──────────────────────────────────────────────────────────────
     let minT = Infinity, maxT = -Infinity;
     const see = (a, b = a) => { minT = Math.min(minT, a); maxT = Math.max(maxT, b); };
-    for (const group of [calls, transfers, snapshots, builds, comms]) for (const n of group) for (const iv of intervalsOf(n.data)) see(iv[0], iv[1]);
+    for (const group of [calls, forwards, transfers, snapshots, builds, comms]) for (const n of group) for (const iv of intervalsOf(n.data)) see(iv[0], iv[1]);
     for (const n of markers) for (const t of timestampsOf(n.data)) see(t);
     for (const n of regions) for (const iv of regionIntervalsOf(n.data)) see(iv[0], iv[1]);
     // what the other ranks did can be outside the interval of rank 0
@@ -56,11 +61,11 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
     const showThreads = !!(threads && threads.runs && threads.runs.length && threads.mode !== 'off');
     if (showThreads) for (const r of threads.runs) see(r[1], r[2]);
     const range = { minT, maxT, span: Math.max(maxT - minT, 1) };
-    if (view === 'memory') return memoryModel(range, memory);
+    if (view === 'memory') return memoryModel(range, memory, devices);
 
     // ── the rows ──────────────────────────────────────────────────────────────
     const ranks = rankCount(calls);   // 0: not an MPI program, the rows are those of one process
-    const backends = [...new Set(calls.map(n => n.data.backend || 'CPU'))].sort();
+    const backends = [...new Set([...calls.map(n => n.data.backend || 'CPU'), ...(forwards.length ? ['CPU'] : [])])].sort();
     const { rowH, headerH, axisH } = METRICS;
     const rankComm = ranks > 0 && comms.length > 0 && commExpanded;
     const L = layoutRows({ ranks, backends, regionH: regions.length ? rowH : 0, rowH, headerH,
@@ -69,19 +74,21 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
 
     const rows = [];
     const addRow = (kind, label, y, h, shade, extra) => rows.push({ kind, label, y, h, shade, ...extra }) - 1;
-    const rowOf = { regions: -1, transfers: -1, snapshots: -1, builds: -1, comm: -1, events: -1, backend: new Map(), rankComm: new Map() };
+    const rowOf = { regions: -1, forwards: -1, transfers: -1, snapshots: -1, builds: -1, comm: -1, events: -1, backend: new Map(), rankComm: new Map() };
     if (regions.length) rowOf.regions = addRow('regions', 'Regions', 0, rowH, 'rowA');
     for (const g of L.groups) {
         if (g.headerH > 0) addRow('rank', 'Rank ' + g.rank, g.headerY, g.headerH, 'rowRank', { rank: g.rank });
         backends.forEach((b, i) => rowOf.backend.set(`${g.rank}/${b}`, addRow('backend', b, g.rowY[b], rowH, i % 2 ? 'rowOdd' : 'rowEven', { rank: g.rank })));
         if (g.commY != null) rowOf.rankComm.set(g.rank, addRow('rank-comm', 'MPI', g.commY, rowH, 'rowComm', { rank: g.rank }));
     }
+    if (forwards.length)  rowOf.forwards  = rowOf.backend.get(`${ranks > 0 ? 0 : null}/CPU`);
     if (transfers.length) rowOf.transfers = addRow('transfers', 'Transfers', L.transferY, rowH, 'rowTransfer');
     if (snapshots.length) rowOf.snapshots = addRow('snapshots', 'Snapshots', L.snapshotY, rowH, 'rowSnapshot');
     if (builds.length)    rowOf.builds    = addRow('builds', 'Builds', L.compileY, rowH, 'rowBuild');
     if (comms.length)     rowOf.comm      = addRow('comm', 'Comm.', L.commY, rowH, 'rowComm', ranks > 0 ? { toggle: rankComm ? 'open' : 'closed' } : {});
     if (markers.length)   rowOf.events    = addRow('events', 'Events', L.eventY, rowH, 'rowEvent');
     const strips = showThreads ? threadStrips(threads, L.axisY, rows) : null;
+    const states = coherency && coherency.containers.length ? coherencyStrips(coherency, strips ? strips.end : L.axisY, rows, range) : null;
 
     // ── the items ─────────────────────────────────────────────────────────────
     const items = [];
@@ -110,11 +117,17 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
         });
     }
 
-    for (const [group, row, style] of [[transfers, rowOf.transfers, 'transfer'], [snapshots, rowOf.snapshots, 'snapshot'], [builds, rowOf.builds, d => d.ok === false ? 'build-failed' : 'build']])
+    for (const [group, row, style] of [[forwards, rowOf.forwards, 'forward'], [transfers, rowOf.transfers, 'transfer'], [snapshots, rowOf.snapshots, 'snapshot'], [builds, rowOf.builds, d => d.ok === false ? 'build-failed' : 'build']])
         for (const n of group) {
             const d = n.data, ivs = intervalsOf(d);
-            ivs.forEach((iv, i) => bar(row, typeof style === 'function' ? style(d) : style, d, i, ivs.length, whole(iv[0], iv[1]),
-                { fill: style === 'transfer' ? colorOf(d) : style === 'snapshot' ? colorOf(d) || MARKERS.snapshot.fill : null, src: { d, iv, total: ivs.length } }));
+            ivs.forEach((iv, i) => {
+                // a transfer that the device timed: the light part is the host's call, the solid part the copy
+                const copy = d.copies?.[i];
+                const spans = copy ? [{ t0: iv[0], t1: iv[1], light: true }, { t0: Math.max(iv[0], copy[0]), t1: Math.min(iv[1], copy[1]), light: false }] : whole(iv[0], iv[1]);
+                bar(row, typeof style === 'function' ? style(d) : style, d, i, ivs.length, spans,
+                    { fill: style === 'transfer' ? colorOf(d) : style === 'snapshot' ? colorOf(d) || MARKERS.snapshot.fill : null, lightText: !!copy,
+                      src: { d, iv, copy, total: ivs.length } });
+            });
         }
 
     for (const n of comms) {
@@ -140,7 +153,7 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
               fill: null, depth: 0, hidden: !!d.hidden, label: d.label, src: { d, t, total: times.length } }));
     }
 
-    if (strips) for (const spec of strips.items) add({ ...spec, idx: undefined });
+    for (const group of [strips, states]) if (group) for (const spec of group.items) add({ ...spec, idx: undefined });
 
     // ── indexes ───────────────────────────────────────────────────────────────
     const byRow = rows.map(() => []);
@@ -160,36 +173,84 @@ export function buildTimeline(nodes, { colorOf = () => null, commExpanded = fals
     rows.forEach((row, r) => { if (LANE_ROWS.has(row.kind)) row.needs = lanesNeeded(row, barsOf(byRow[r])); });
 
     let count = markers.length;
-    for (const group of [calls, transfers, snapshots, builds, comms]) for (const n of group) count += intervalsOf(n.data).length;
+    for (const group of [calls, forwards, transfers, snapshots, builds, comms]) for (const n of group) count += intervalsOf(n.data).length;
     for (const n of regions) count += regionIntervalsOf(n.data).length;
 
-    let rowsHeight = strips ? strips.end : L.axisY;
+    let rowsHeight = states ? states.end : strips ? strips.end : L.axisY;
     const model = { range, ranks, rows, rowsHeight, height: 0, naturalHeight: 0, items, byRow, reach, byNode, count, rankComm };
-    if (view === 'both') {   // the memory plot, short, in a row below the rest; the axis is the one of the chart
-        const row = { kind: 'memory', label: 'Host memory', y: rowsHeight, h: METRICS.memorySquishH, fixedH: METRICS.memorySquishH, shade: 'rowEven' };
-        rows.push(row); byRow.push([]); reach.push([]);
-        Object.assign(model, { view: 'both', memory: memory ?? null, memoryRow: row, series: memorySeries(memory, range) });
-        refreshMemoryAxis(model);
-        rowsHeight += row.h;
+    if (view === 'both') {   // the memory plots, short, in rows below the rest; the axis is the one of the chart
+        model.view = 'both';
+        addPlots(model, memory, devices, rowsHeight, devices.length ? METRICS.memorySharedH : METRICS.memorySquishH, true);
+        byRow.push([]); reach.push([]);
+        rowsHeight += model.memoryRow.h;
     }
     model.rowsHeight = rowsHeight;
     model.height = model.naturalHeight = rowsHeight + axisH;
     return model;
 }
 
-/** The memory view's model: one row that the plot fills; `series` and `axis` are what it draws. */
-function memoryModel(range, memory) {
-    const row = { kind: 'memory', label: 'Host memory', y: 0, h: METRICS.memoryH, shade: 'rowEven' };
-    const height = row.h + METRICS.axisH;
-    const model = { range, ranks: 0, rows: [row], rowsHeight: row.h, height, naturalHeight: height, items: [], byRow: [[]], reach: [[]], byNode: new Map(),
-                    count: memory ? memory.points.length : 0, rankComm: false, view: 'memory', memory: memory ?? null, memoryRow: row, series: memorySeries(memory, range) };
-    refreshMemoryAxis(model);
+/** The memory view's model: the row of the plot, which is what it draws. */
+function memoryModel(range, memory, devices) {
+    const model = { range, ranks: 0, rows: [], items: [], byRow: [], reach: [], byNode: new Map(),
+                    count: [memory, ...devices.map(d => d.memory)].reduce((n, m) => n + (m ? m.points.length : 0), 0), rankComm: false, view: 'memory' };
+    addPlots(model, memory, devices, 0, METRICS.memoryH, false);
+    model.byRow.push([]); model.reach.push([]);
+    model.rowsHeight = METRICS.memoryH;
+    model.height = model.naturalHeight = model.rowsHeight + METRICS.axisH;
     return model;
 }
 
-/** The axis of the memory plot for the row's height: fewer steps in a short row. */
+/**
+ * Adds the memory plot to the model, a row of the height `h` at `y`, with a series for the host and one for each device on one axis. `plots`: [{ key, name,
+ * title, capacity, memory, memoryRow, series, axis }]; `memory`, `memoryRow`, `series` and `axis` of the model are those of the host.
+ */
+function addPlots(model, memory, devices, y, h, fixed) {
+    const list = [{ key: 'host', name: devices.length ? 'Host' : 'Memory', title: 'Host memory', capacity: null, memory: memory ?? null },
+                  ...devices.map(d => ({ key: d.key, name: `${d.backend === 'OpenCL' ? 'CL' : d.backend} ${d.index}`,
+                                         title: `${d.backend} device ${d.index}${d.name ? ': ' + d.name : ''}`, capacity: d.capacity, memory: d.memory }))];
+    const row = { kind: 'memory', label: 'Memory', y, h, shade: 'rowEven', ...(fixed ? { fixedH: h } : {}) };
+    model.rows.push(row);
+    model.plots = list.map(plot => ({ ...plot, memoryRow: row, series: memorySeries(plot.memory, model.range) }));
+    refreshMemoryAxis(model);
+    const [host] = model.plots;
+    Object.assign(model, { memory: host.memory, memoryRow: row, series: host.series });
+}
+
+/** The axis of the memory plot for the height of its row: fewer steps in a short row. */
 function refreshMemoryAxis(model) {
-    model.axis = memoryAxis(memoryMax(model.series), model.memoryRow.h < METRICS.memoryShortH ? 2 : 3);
+    const most = Math.max(0, ...model.plots.map(plot => memoryMax(plot.series)));
+    model.axis = memoryAxis(most, model.plots[0].memoryRow.h < METRICS.memoryShortH ? 2 : 3);
+    for (const plot of model.plots) plot.axis = model.axis;
+}
+
+// ── Coherency ─────────────────────────────────────────────────────────────────
+
+/** The most containers for which the group is open until it is folded. */
+const COHERENCY_OPEN = 8;
+
+/**
+ * Coherency rows, added to `rows` from `y`: a header that folds the group, then per container a thin row for the host and each device that has
+ * had it. Returns { items: [spec without idx], end: y after the rows }.
+ */
+export function coherencyStrips({ containers, names = {}, open = null }, y, rows, range) {
+    const shown = open ?? containers.length <= COHERENCY_OPEN;
+    const addRow = (kind, label, h, shade, extra) => { rows.push({ kind, label, y, h, shade, ...extra }); y += h; return rows.length - 1; };
+    addRow('coherency', 'Coherency', METRICS.headerH, 'rowRank', { toggle: shown ? 'open' : 'closed', toggleKind: 'coherency' });
+    const items = [];
+    if (!shown) return { items, end: y };
+    containers.forEach((c, k) => {
+        const lanes = [{ where: 'host', segments: c.host }, ...c.devices.map(d => ({ where: names[d.key] ?? d.key, segments: d.segments }))];
+        lanes.forEach((lane, i) => {
+            const row = addRow('strip', i === 0 ? c.label : '', METRICS.laneH, k % 2 ? 'rowOdd' : 'rowEven', i === 0 ? { labelSpan: lanes.length, labelMax: true } : {});
+            for (const s of lane.segments) {
+                const t0 = Math.max(s.t0, range.minT), t1 = Math.min(s.t1 ?? range.maxT, range.maxT);
+                if (t1 < t0) continue;
+                items.push({ row, style: 'coherency', shape: 'bar', id: `coherency:${c.id}`, iter: 0, rank: null, spans: [{ t0, t1, light: false }],
+                             fill: COHERENCY_COLORS[s.state], depth: 0, hidden: false, label: '', src: { label: c.label, where: lane.where, state: s.state, t0, t1 } });
+            }
+        });
+    });
+    return { items, end: y };
 }
 
 // ── The threads ───────────────────────────────────────────────────────────────
@@ -274,7 +335,7 @@ export function threadStrips(threads, y, rows) {
     return { items, end: y };
 }
 
-const isHeader = row => row.kind === 'rank' || row.kind === 'threads';
+const isHeader = row => row.kind === 'rank' || row.kind === 'threads' || row.kind === 'coherency';
 
 /**
  * How a row grows with the pane: for the unit `u` it is weight * u high, but between min and max. Null: its height is fixed. The weight of a
@@ -309,7 +370,7 @@ export function stackRows(model, u) {
     }
     model.rowsHeight = y;
     model.height = y + METRICS.axisH;   // naturalHeight is that of the normal row height
-    if (model.memoryRow) refreshMemoryAxis(model);
+    if (model.plots) refreshMemoryAxis(model);
     layLanes(model);
 }
 
@@ -384,6 +445,10 @@ export function itemOfNode(model, id, iter = 0) {
 }
 
 export function tooltip(item, model) {
+    if (item.style === 'coherency') {
+        const { label, where, state, t0, t1 } = item.src;
+        return `${label}\n${where}: ${state}\n+${fmt(t0 - model.range.minT)} to +${fmt(t1 - model.range.minT)}`;
+    }
     if (item.style === 'thread-run') {
         const { run, name, cpu, kind } = item.src;
         const which = cpu && cpu.nth ? ` ${cpu.nth} of ${cpu.of}${cpu.threads > 1 ? `, thread ${cpu.thread} of ${cpu.threads}` : ''}` : '';      // the place among the cores of its kind, not the id that the system gives the core
@@ -395,7 +460,10 @@ export function tooltip(item, model) {
     }
     const { d, iv, seg, summary, rankComm, total } = item.src;
     const iterLabel = total > 1 ? ` [${item.iter + 1}/${total}]` : '';
-    if (item.shape === 'marker') return `${d.label}${iterLabel}\n${d.type}\n@+${fmt(item.t0 - model.range.minT)}`;
+    if (item.shape === 'marker') {
+        const what = d.type === 'sync' ? `Synchronization${iterLabel}\n${d.device}: ${d.cause}` : `${d.label}${iterLabel}\n${d.type}`;
+        return `${what}\n@+${fmt(item.t0 - model.range.minT)}`;
+    }
     switch (item.style) {
         case 'region': return `${d.label}\nRegion [depth ${d.nesting_level || 0}]\n${fmt(iv[1] - iv[0])}`;
         case 'call': {
@@ -410,7 +478,8 @@ export function tooltip(item, model) {
             } else tip += '\n' + fmt(iv[1] - iv[0]);
             return tip;
         }
-        case 'transfer': return `${d.label}${iterLabel}\n${d.direction || 'transfer'}\n${fmt(iv[1] - iv[0])}`;
+        case 'forward': return `${d.label}${iterLabel}\n${d.substreams} substream${d.substreams === 1 ? '' : 's'}, ${d.steps} numbers\n${fmt(iv[1] - iv[0])}`;
+        case 'transfer': return `${d.label}${iterLabel}\n${d.direction || 'transfer'}\n${fmt(iv[1] - iv[0])}${item.src.copy ? `, copy ${fmt(item.src.copy[1] - item.src.copy[0])}` : ''}`;
         case 'snapshot': return `${d.label}${iterLabel}\nsnapshot\n${fmt(iv[1] - iv[0])}`;
         case 'build': case 'build-failed':
             return `${d.label}${iterLabel}\n${d.device || 'OpenCL'}${d.ok === false ? '\nthe build failed' : ''}\n${fmt(iv[1] - iv[0])}`;

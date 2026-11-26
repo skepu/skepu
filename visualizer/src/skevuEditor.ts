@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { basename } from 'node:path';
 import { getHtmlForWebview, hashContent, hashFile } from './util.js';
+import { GuidePanel } from './guide.js';
 import { callsOfInstance, CallData } from './traceFacts.js';
 import { linesOfNode, nodesWithBadges, pathEndsWith, traceSuffix, lensesOfBadges, mergeLenses, mergedTitle, mergedTooltip, nextNodeIndex, NodeData, LineLens, executionsAt, ordinalOf, matchingExecution, placeKey } from './nodeLines.js';
 
@@ -231,6 +232,10 @@ class SkevuSession {
 						this.selectedPlace = `${placeKey(e.source_file, e.source_file_line_index)}#${ordinal}`;
 						this.link.selected(this, e.source_file, e.source_file_line_index, ordinal);
 					}
+					return;
+
+				case 'open_guide':
+					await GuidePanel.showSection(this.context, e.page);
 					return;
 
 				case 'reveal_source':

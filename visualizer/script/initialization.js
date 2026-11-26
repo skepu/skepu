@@ -1,5 +1,8 @@
-// initialization.js — the backend start-up events ("OpenCL initialization"), which Trace > Include Initialization Events can leave out. No DOM.
+// initialization.js — the events that the Trace menu can leave out: the backend start-up events ("OpenCL initialization"), the kernel builds and, on
+// index-beta.html, the temporaries of SkePU. No DOM.
 'use strict';
+
+import { isTemporary } from './backend/memory.js';
 
 /** An event of the start of a backend. */
 export const isInitialization = d => d.type === 'external' && /initiali[sz]ation$/i.test(d.label ?? '');
@@ -14,3 +17,8 @@ export function evictEvents(events, drop) {
 
 export const evictInitialization = events => evictEvents(events, isInitialization);
 export const isKernelCompile = d => d.type === 'kernel_compile';
+
+const DATA_EVENTS = new Set(['allocation', 'deallocation', 'transfer', 'copy', 'device_allocation', 'device_deallocation', 'device_state']);
+
+/** An event of a temporary of SkePU (its memory, its transfers and their states), or a wait of the host within a skeleton. */
+export const isInternalData = d => (DATA_EVENTS.has(d.type) && isTemporary(d.label)) || (d.type === 'synchronization' && d.internal === true);

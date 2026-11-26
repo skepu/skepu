@@ -1,17 +1,19 @@
-// float_window.js — a window of index-beta.html that floats over the graph (the Time-Spent Diagram, the user guide): it is dragged by its heading, docks in the
-// corners and edges of the free area like the legend and the info panel (legend_place.js), and is sized by the grip at the corner away from the one it is
-// docked to. It does not turn.
+// float_window.js — floating window of index-beta.html (Time-Spent Diagram, user guide): dragged by its heading, docks as the legend does
+// (legend_place.js), resized by the grip opposite its dock; it does not turn. Dropped on the source tab strip it becomes a tab ('tab';
+// source_pins.js): it then lies over the code area without moving in the DOM, which would reload a frame.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';
 import { GAP, clampPlace, decideDock, decideSide, dockKey, dockPlace, parseDockSetting, formatDockSetting } from './legend_place.js';
 import { freeArea } from './float_area.js';
 import { registerDock, layoutDocks, dockLast, beginDockSizing, endDockSizing, fitDockSize } from './dock_manager.js';
 import { MIN_W, MIN_H, parseSize, sizeIn, gripCorner } from './info_place.js';
+import { dockPin, showPin, pinnedView, onPinChange, onCall, keepPin } from './source_pins.js';
 
 const DRAG_PX = 5;
 const DOCK_IN = 60, DOCK_OUT = 90;
 const SIDE_IN = 24, SIDE_OUT = 40;   // a side, away from the corners
 const SIDES = ['top', 'bottom', 'left', 'right'];
+const STRIP_REACH = 6;   // above and below the tab strip
 const isDocked = place => !!(place.corner || place.edge || place.side);
 
 /**
@@ -26,17 +28,36 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
   const container = document.querySelector('.outer_container');
   if (!el || !head || !grip || !container) return null;
   const openKey = name + '-open', placeKey = name + '-float', sizeKey = name + '-size';
+  const pin = document.getElementById('pin-' + name), browser = document.getElementById('right_pane'), code = document.getElementById('cpp_tab_panes');
 
   let size = parseSize(State.settings.get(sizeKey)) || defaultSize;
   let current = parseDockSetting(State.settings.get(placeKey)) || { fresh: true, vertical: false };   // fresh: not placed yet
   const free = () => freeArea(container);
+  const page = () => ({ w: container.clientWidth - 2 * GAP, h: container.clientHeight - 2 * GAP });   // for a floating one
+
+  // open, or sliding closed with the view in it
+  const browserShown = () => !!pin && !!browser && !!code && !browser.classList.contains('pane-closed')
+    && (State.settings.get('source-open') || browser.classList.contains('pane-sliding'));
+
+  const away = place => !!place.tab && !browserShown();
+  const wanted = () => !!State.settings.get(openKey) && shows();
 
   function place(raw) {
-    const area = free();
-    const { w, h } = sizeIn(raw, size, area);
+    if (away(raw)) { current = raw; show(); return; }
+    const tab = !!raw.tab, area = free();
+    let { w, h } = sizeIn(raw, size, area, page());
     if (raw.fresh) raw = { vertical: false, ...home(area, w, h) };
-    const pos = isDocked(raw) ? dockPlace(raw, area, w, h) : clampPlace(raw, w, h, container.clientWidth, container.clientHeight);
+    let pos;
+    if (tab) {
+      const c = container.getBoundingClientRect(), r = code.getBoundingClientRect();
+      pos = { x: r.left - c.left, y: r.top - c.top };
+      w = r.width;
+      h = r.height;
+    } else pos = isDocked(raw) ? dockPlace(raw, area, w, h) : clampPlace(raw, w, h, container.clientWidth, container.clientHeight);
     current = { ...raw, x: pos.x, y: pos.y };
+    el.classList.toggle('in-tab', tab);
+    dockPin(name, tab && el.classList.contains('float-open'));
+    syncShown();
     el.style.width = w + 'px';
     el.style.height = h + 'px';
     el.style.left = pos.x + 'px';
@@ -48,6 +69,10 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
     el.classList.toggle('held-high', raw.edge === 'left' || raw.edge === 'right');
     layoutDocks();
   }
+  function syncShown() { el.classList.toggle('pin-hidden', el.classList.contains('in-tab') && pinnedView() !== name); }
+  onPinChange(syncShown);
+  keepPin(State.settings, saveSettings, () => window.openSourcePane(true));
+  onCall(called => { if (called === name) refit(); });   // before what called it goes on
   // in the layout of the docked views while it is open and docked
   registerDock(name, {
     item: area => el.classList.contains('float-open') && isDocked(current) ? { dock: current, ...sizeIn(current, size, area), minW: MIN_W, minH: MIN_H, shrink: true } : null,
@@ -64,24 +89,34 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
   };
 
   function show() {
-    const open = !!State.settings.get(openKey) && shows();
+    const open = wanted() && !away(current);
     el.classList.toggle('float-open', open);
-    if (open) place(current); else layoutDocks();   // sized before its content is drawn
+    if (open) place(current); else { dockPin(name, false); layoutDocks(); }   // sized before its content is drawn
     onShow(open);
     if (typeof window.syncExternalMenuIcons === 'function') window.syncExternalMenuIcons();
   }
 
-  // dragged by the heading; `grab` stays under the pointer
-  let press = null, dragging = false;
-  head.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || (e.target.closest && e.target.closest('button, a'))) return;
+  // dragged by the heading, or by its tab; `grab` stays under the pointer
+  let press = null, dragging = false, moved = false;
+  function start(e, grab) {
     e.preventDefault();
-    const b = el.getBoundingClientRect();
-    press = { x: e.clientX, y: e.clientY, grab: { x: e.clientX - b.left, y: e.clientY - b.top } };
+    press = { x: e.clientX, y: e.clientY, grab };
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', end);
     document.addEventListener('pointercancel', end);
+  }
+  head.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || (e.target.closest && e.target.closest('button, a'))) return;
+    const b = el.getBoundingClientRect();
+    start(e, { x: e.clientX - b.left, y: e.clientY - b.top });
   });
+  pin?.addEventListener('pointerdown', e => { if (e.button === 0) start(e, { x: 40, y: 12 }); });
+  pin?.addEventListener('click', () => { if (!moved) showPin(name); });
+  const overStrip = (x, y) => {
+    if (!browserShown()) return false;
+    const r = document.getElementById('cpp_tab_strip').getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top - STRIP_REACH && y <= r.bottom + STRIP_REACH;
+  };
   function onMove(e) {
     if (!press) return;
     if (!dragging) {
@@ -90,10 +125,13 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
       dockLast(name);
       document.body.style.cursor = 'grabbing';
     }
+    if (overStrip(e.clientX, e.clientY)) { place({ tab: true, vertical: false }); showPin(name); return; }
+    // out of the tab it has its own size again
+    const area = free(), out = current.tab ? sizeIn({}, size, area, page()) : null;
+    const { w, h } = out || { w: el.offsetWidth, h: el.offsetHeight };
+    press.grab.x = Math.min(press.grab.x, w - 30);
     const c = container.getBoundingClientRect();
     const x = e.clientX - c.left - press.grab.x, y = e.clientY - c.top - press.grab.y;
-    const { w, h } = { w: el.offsetWidth, h: el.offsetHeight };
-    const area = free();
     let dock = decideDock(x, y, w, h, area, DOCK_IN, false, true);
     if (!dock && (current.corner || current.edge)) {
       const kept = decideDock(x, y, w, h, area, DOCK_OUT, false, true);
@@ -113,7 +151,10 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
     press = null;
     dragging = false;
     document.body.style.cursor = '';
-    if (was) save();
+    if (!was) return;
+    moved = true;
+    setTimeout(() => { moved = false; }, 0);   // the click that ends a drag is not one on the tab
+    save();
   }
   head.addEventListener('dblclick', e => {
     if (e.target.closest && e.target.closest('button, a')) return;
@@ -147,7 +188,7 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
       if (p.side) {
         const flat = p.side === 'top' || p.side === 'bottom';
         const travel = flat ? a.x2 - a.x1 - to.w : a.y2 - a.y1 - to.h, from = flat ? sizing.left - a.x1 : sizing.top - a.y1;
-        return { side: p.side, at: travel > 0 ? Math.max(0, Math.min(1, from / travel)) : 0, vertical: false };
+        return { side: p.side, at: p.at > 0 && travel > 0 ? Math.max(0, Math.min(1, from / travel)) : 0, vertical: false };
       }
       return p.corner || p.edge ? { corner: p.corner, edge: p.edge, vertical: false } : p;
     };
@@ -165,18 +206,41 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
   document.getElementById(name + '-close')?.addEventListener('click', () => { State.settings.set(openKey, false); saveSettings(); });
 
   // docked, it follows the views that bound the free area; the views at the first load slide in with a translation that the free area is measured with
-  const refit = () => { if (!press && !sizing && el.classList.contains('float-open')) place(current); };
+  function refit() {
+    if (press || sizing) return;
+    const open = wanted() && !away(current);
+    if (open !== el.classList.contains('float-open')) show();
+    else if (open) place(current);
+  }
   if (typeof ResizeObserver !== 'undefined') {
     const observer = new ResizeObserver(refit);
-    [container, ...['menubar', 'right_pane', 'gantt-pane'].map(id => document.getElementById(id))].forEach(node => node && observer.observe(node));
+    [container, code, ...['menubar', 'right_pane', 'gantt-pane'].map(id => document.getElementById(id))].forEach(node => node && observer.observe(node));
+  }
+  // a tab goes with the browser as it slides, which changes no size of what is in it, and as it comes in at the first load
+  let following = false;
+  function follow() {
+    refit();
+    following = !!current.tab && browser.classList.contains('pane-sliding');
+    if (following) requestAnimationFrame(follow);
+  }
+  if (browser) {
+    new MutationObserver(() => { if (!following) follow(); }).observe(browser, { attributes: true, attributeFilter: ['class'] });
+    browser.addEventListener('animationend', refit);
   }
   window.addEventListener('resize', refit);
   new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   State.settings.onChange(keys => {
-    if (keys.includes(openKey)) { if (State.settings.get(openKey)) dockLast(name); show(); }
+    if (keys.includes(openKey)) {
+      const opened = State.settings.get(openKey);
+      if (opened) dockLast(name);
+      show();
+      if (opened) showPin(name);
+    }
+    if (keys.includes(placeKey) && typeof window.syncExternalMenuIcons === 'function') window.syncExternalMenuIcons();
     if (saving || press || sizing || !(keys.includes(placeKey) || keys.includes(sizeKey))) return;
     size = parseSize(State.settings.get(sizeKey)) || defaultSize;
-    place(parseDockSetting(State.settings.get(placeKey)) || { fresh: true, vertical: false });
+    current = parseDockSetting(State.settings.get(placeKey)) || { fresh: true, vertical: false };
+    refit();   // it may be hidden in the new place, or shown again
   });
   show();
   return { refresh: show };

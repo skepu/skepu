@@ -1,16 +1,56 @@
 // treemap_model.js — the region nesting of the timeline items as a tree of times, for the Treemap and Circle Packing views. No DOM, no d3.
 'use strict';
-import { totalTime, regionTime } from './aggregate.js';
 import { callCategory } from './categories.js';
 
+// which of the items that run at the same time has it: the most specific work first, then what it can be a part of
+const rankOf = d => d.type === 'communication' || d.type === 'transfer' ? 0
+    : d.type === 'skeleton_call' ? 1 : d.type === 'compile' ? 2 : d.type === 'external' ? 4 : 3;
+
+const intervalsOf = d => d.type === 'region'
+    ? (d.region_intervals && d.region_intervals.length ? d.region_intervals : [[d.region_start, d.region_end]])
+    : (d.intervals && d.intervals.length ? d.intervals : [[d.start, d.end]]);
+
 /**
- * One node per region and per item with a value. A region has an `other` leaf for the time of its span that no child accounts for; children that overlap (concurrent
- * calls) add up to more than the span: the region takes the sum and has `over` set. With `options.measure` (or `untraced: false`) there is no untraced part, a leaf has the
- * measure's value, a region the sum of its leaves, and a leaf without a positive value is left out.
+ * Shares `start` to `end` among nodes, each instant counted once: to the running items of the first rank, in equal parts, else as untraced time of
+ * the innermost running region (null: the program).
+ * @returns {{ items: Map<object, number>, untraced: Map<string|null, number> }}  by the data of an item, and by the id of a region
+ */
+export function shareTime(nodes, start, end) {
+    const changes = [];
+    for (const d of nodes)
+        for (const [a, b] of intervalsOf(d))
+            if (b > a) changes.push([a, 1, d], [b, -1, d]);
+    changes.sort((x, y) => x[0] - y[0]);
+    const running = [0, 1, 2, 3, 4].map(() => new Map()), regions = new Map();   // data -> how many of its intervals run
+    const items = new Map(), untraced = new Map();
+    const add = (map, key, value) => map.set(key, (map.get(key) ?? 0) + value);
+    const give = length => {
+        const active = running.find(set => set.size);
+        if (active) { for (const d of active.keys()) add(items, d, length / active.size); return; }
+        let inner = null;
+        for (const d of regions.keys())
+            if (!inner || (d.region_depth ?? 0) >= (inner.region_depth ?? 0)) inner = d;
+        add(untraced, inner ? inner.id : null, length);
+    };
+    let at = start;
+    for (const [time, step, d] of changes) {
+        if (time > at) { give(time - at); at = time; }
+        const set = d.type === 'region' ? regions : running[rankOf(d)];
+        const count = (set.get(d) ?? 0) + step;
+        if (count > 0) set.set(d, count); else set.delete(d);
+    }
+    if (end > at) give(end - at);
+    return { items, untraced };
+}
+
+/**
+ * One node per region and per item with a value. A time is a share of the program's (shareTime): the leaves add up to the span of the trace, a region to
+ * what its contents and its untraced time, an `other` leaf, got. With `options.measure` (or `untraced: false`) there is no untraced part; a leaf then has
+ * the measure's value, a region the sum of its leaves, and a leaf without a positive value is left out.
  * @param {Array<{data: object}>} timelineNodes  from the backend; `parent` is the id of the enclosing region
  * @param {{ measure?: (data: object) => number, untraced?: boolean, group?: (data: object) => string }} [options]  `group`: a 'group' node for each name, by size, instead of the regions
  * @returns {{ root: object, start: number, end: number } | null}  null without timed nodes. A node is
- *   { kind: 'root'|'region'|'group'|'item'|'other', id, label, value, over?, data?, children? }
+ *   { kind: 'root'|'region'|'group'|'item'|'other', id, label, value, data?, children? }
  */
 export function buildTimeTree(timelineNodes, options = {}) {
     const measure = options.measure, exact = !measure && options.untraced !== false;
@@ -27,11 +67,15 @@ export function buildTimeTree(timelineNodes, options = {}) {
 
     const start = Math.min(...timed.map(d => extent(d)[0])), end = Math.max(...timed.map(d => extent(d)[1]));
 
+    const shares = measure ? null : shareTime(timed, start, end);
+    const valueOf = d => measure ? measure(d) : shares.items.get(d) ?? 0;
+    const program = value => ({ kind: 'root', id: 'root', label: 'program', value, ...(shares ? { exclusive: true } : {}) });
+
     if (options.group) {
         const groups = new Map();
         for (const d of timed) {
             if (isRegion(d)) continue;
-            const value = measure ? measure(d) : totalTime(d);
+            const value = valueOf(d);
             if (!(value > 0)) continue;
             const name = options.group(d);
             if (!groups.has(name)) groups.set(name, []);
@@ -39,9 +83,10 @@ export function buildTimeTree(timelineNodes, options = {}) {
         }
         const kids = [...groups].map(([name, items]) => ({ kind: 'group', id: 'group:' + name, label: name, value: items.reduce((t, i) => t + i.value, 0), children: items }))
             .sort((a, b) => b.value - a.value);
-        const sum = kids.reduce((t, k) => t + k.value, 0), rest = exact ? end - start - sum : 0;
+        const sum = kids.reduce((t, k) => t + k.value, 0);
+        const rest = exact ? [...shares.untraced.values()].reduce((t, v) => t + v, 0) : 0;
         if (rest > 0) kids.push({ kind: 'other', id: 'root:other', label: 'untraced', value: rest });
-        return { root: { kind: 'root', id: 'root', label: 'program', value: exact ? Math.max(end - start, sum) : sum, children: kids }, start, end };
+        return { root: { ...program(sum + rest), children: kids }, start, end };
     }
 
     const ids = new Set(nodes.filter(isRegion).map(d => d.id));
@@ -52,24 +97,26 @@ export function buildTimeTree(timelineNodes, options = {}) {
         children.get(key).push(d);
     }
 
-    const build = (kind, d, span) => {
+    const build = (kind, d) => {
         const kids = [];
         for (const c of children.get(d ? d.id : null) ?? []) {
             if (isRegion(c)) {
-                kids.push(build('region', c, regionTime(c)));
+                kids.push(build('region', c));
             } else {
-                const value = measure ? measure(c) : totalTime(c);
+                const value = valueOf(c);
                 if (value > 0) kids.push({ kind: 'item', id: c.id, label: c.label, value, data: c });
             }
         }
-        const sum = kids.reduce((s, k) => s + k.value, 0), rest = exact ? span - sum : 0;
+        const sum = kids.reduce((s, k) => s + k.value, 0);
+        const rest = exact ? shares.untraced.get(d ? d.id : null) ?? 0 : 0;
         // a region that is collapsed in the graph has its contents marked hidden (backend/graph.js): its untraced time is of them
         const folded = kids.some(k => k.data?.hidden);
         if (rest > 0) kids.push({ kind: 'other', id: (d ? d.id : 'root') + ':other', label: 'untraced', value: rest, ...(folded ? { hidden: true } : {}) });
-        return { kind, id: d ? d.id : 'root', label: d ? d.label : 'program', value: exact ? Math.max(span, sum) : sum, ...(rest < 0 ? { over: true } : {}), ...(d ? { data: d } : {}), children: kids };
+        if (!d) return { ...program(sum + rest), children: kids };
+        return { kind, id: d.id, label: d.label, value: sum + rest, data: d, children: kids };
     };
 
-    return { root: build('root', null, end - start), start, end };
+    return { root: build('root', null), start, end };
 }
 
 /** The values of the `graph-mode` setting that draw the time tree instead of the graph. */
@@ -100,8 +147,8 @@ export function diveTarget(root, focus, selected) {
 }
 
 /**
- * The region that a highlight of the nodes `ids` re-roots the Treemap to, or null: for one node that is a region, that region; for several (an aggregated region has the
- * nodes of its iterations), the deepest region that holds them all (or the program, as the root); null if none of them is a region of the tree.
+ * The region that highlighting `ids` re-roots the Treemap to, or null: for one region node, that region; for several (the iterations of an
+ * aggregated region), the deepest region that holds them all, or the program. Null if none is a region of the tree.
  */
 export function regionTarget(root, ids) {
     const paths = ids.map(id => pathTo(root, id)).filter(Boolean);

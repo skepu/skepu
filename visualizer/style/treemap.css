@@ -18,7 +18,6 @@ body.hierarchy-mode #cy { display: none; }
 @media (prefers-reduced-motion: reduce) { .hv-item { transition: none; } }
 .hv-other { fill: rgba(128, 128, 128, 0.18); }
 .hv-region { fill: none; stroke: rgba(128, 128, 128, 0.35); cursor: pointer; }   /* the fill is set by depth, as in the graph (regionColor) */
-.hv-over { stroke: #d9534f; stroke-dasharray: 4 3; }
 /* label colour is set by the view from the fill under it */
 .hv-label { pointer-events: none; transition: opacity 0.18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .hv-label { transition: none; } }
@@ -57,6 +56,13 @@ html.dark-mode #memory-overlay { background: rgb(26, 24, 31); }
 .mo-close { flex: 0 0 auto; background: none; border: none; color: inherit; font: 16px/1 monospace; cursor: pointer; padding: 0 4px; opacity: 0.7; }
 .mo-close:hover { opacity: 1; }
 .mo-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.mo-space { fill: currentColor; font-size: 11px; font-weight: 600; opacity: 0.75; }
+.mo-key { display: flex; justify-content: flex-end; gap: 0.9em; padding: 2px 6px; font-size: 11px; opacity: 0.8; }
+.mo-key[hidden] { display: none; }
+.mo-key > span::before { content: ''; display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.3em; border-radius: 2px; background: var(--state); }
+/* the colours are states there: the frame of the other copies of a container is none of them */
+#memory-overlay .hv-frame-match { stroke: #1d1d2a; }
+html.dark-mode #memory-overlay .hv-frame-match { stroke: #fff; }
 
 
 /* The graph turned off: it is not drawn. The splash, if any, stays. */

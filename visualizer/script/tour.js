@@ -72,17 +72,17 @@ function ensurePlayback() { if (!State.settings.get('progress-bar')) setProgress
 
 export const STEPS = [
   { id: 'graph', target: '#cy', title: 'Execution graph',
-    text: 'A directed graph of the traced run. Nodes are skeleton calls and data events (container updates, allocations, transfers); edges are the data dependences between them. Regions of the program group related nodes.',
-    task: { text: 'Try: pan with scroll or a swipe; zoom with Ctrl or ⌘ + scroll, or a pinch', listen: onWheel('#cy') } },
+    text: 'Nodes are skeleton calls and data events, edges are data dependences. Program regions group nodes.',
+    task: { text: 'Try: scroll to pan, Ctrl or ⌘ + scroll to zoom', listen: onWheel('#cy') } },
   { id: 'legend', target: '#legend', title: 'Legend', side: 'top',
-    text: 'Lists the colours, node shapes and edge styles used in the current graph, and follows the settings that are applied.',
+    text: 'Colors, node shapes and edge styles of the current graph.',
     prepare: async function() { closeMenus(); ensureLegend(); await wait(300); } },
   { id: 'select', region: contentArea, cardAt: '#cy', title: 'Node selection',
-    text: 'A selected node is shown in all views at once: the info pane lists its measurements, the timeline marks its interval, and the source view highlights the lines that produced it. Right-click opens further actions.',
+    text: 'A selected node shows in all views: measurements, timeline interval and source lines. Right-click for actions.',
     task: { text: 'Try: click a node', listen: onSelect('graph') },
     prepare: async function() { ensureSource(); clearSelection(); await wait(250); } },
   { id: 'source', target: '#right_pane', title: 'Source correspondence', side: 'left', when: ctx => !ctx.vscode,
-    text: 'The lines that produced the selected node are highlighted, and a gutter badge marks each line with trace events. Selecting a badge selects the corresponding node in the other views.',
+    text: 'The selected node’s lines are highlighted. Gutter badges mark traced lines and select their nodes.',
     task: { text: 'Try: click a badge in the gutter', listen: onSelect('code-listing') },
     prepare: async function() {
       ensureSource(); await wait(250);
@@ -90,29 +90,32 @@ export const STEPS = [
       if (!hasSelection() && id && State.graphView) State.graphView.selectNode(id, { zoom: false });
     } },
   { id: 'timeline', target: '#gantt-pane', title: 'Timeline', side: 'top',
-    text: 'Execution time runs from left to right, with one row per backend; each bar is the interval of a skeleton call. Z zooms to the measured interval, and G shows or hides the pane.',
+    text: 'A row per backend, a bar per call. Z zooms to the measured interval, G shows or hides the pane.',
     task: { text: 'Try: click a bar', listen: onSelect('gantt') },
     prepare: async function() { ensureTimeline(); await wait(350); } },
   { id: 'view', target: () => dropdownOf('View'), title: 'View options', side: 'right',
-    text: 'Settings for the presentation: the graph mode (dependence DAG or program tree), which panes and overlays are shown, the color theme and spectrum, and whether the wheel pans or zooms. Apply Settings redraws the graph.',
+    text: 'Graph mode, panes, theme and scroll behaviour. Apply Settings redraws the graph.',
     prepare: async function() { openMenu('View'); await wait(120); } },
   { id: 'nodes', target: () => dropdownOf('Nodes'), title: 'Node types', side: 'right',
-    text: 'Selects which kinds of nodes are drawn: container updates, allocations, transfers, kernel builds and communication. For small traces the graph is redrawn immediately; otherwise, apply the settings with Space.',
+    text: 'Node kinds to draw. Large traces redraw on Space.',
     prepare: async function() { openMenu('Nodes'); await wait(120); } },
   { id: 'edges', target: () => dropdownOf('Edges'), title: 'Edge options', side: 'right',
-    text: 'Selects anti-dependences, virtual datasets and edge labels, the direction of the layout, and the width and opacity of edges by a measure such as element count or critical path.',
+    text: 'Edge kinds, labels, layout direction, and width and opacity by a measure.',
     prepare: async function() { openMenu('Edges'); await wait(120); } },
   { id: 'simulate', target: () => dropdownOf('Actions'), title: 'Actions', side: 'right', when: ctx => !ctx.beta,
-    text: 'Simulate replays the run node by node (P starts and pauses it; the arrow keys step through it). The remaining groups collapse or expand the selected node, all regions, or fusion nodes.',
+    text: 'Simulate replays the run: P plays and pauses, arrow keys step. Also collapse and expand.',
     prepare: async function() { openMenu('Actions'); await wait(120); } },
   { id: 'playback', target: () => document.getElementById('playback-box'), title: 'Playback', side: 'bottom', when: ctx => ctx.beta,
-    text: 'Replays the run event by event: P plays and pauses, the arrow keys step, and the speed is chosen at the right. View › Playback shows or hides it.',
+    text: 'Replays the run: P plays and pauses, arrow keys step. View › Playback shows or hides it.',
     prepare: async function() { closeMenus(); ensurePlayback(); await wait(300); } },
   { id: 'files', target: () => dropdownOf('Trace'), title: 'Loading traces', side: 'right', when: ctx => !ctx.vscode,
-    text: 'A trace is loaded here together with the source files that it refers to; the other example traces can be opened from the same menu. The start of a backend can be left out of the trace here.',
+    text: 'Load a trace with its source files, or open an example.',
     prepare: async function() { openMenu('Trace'); await wait(120); } },
-  { id: 'help', target: '.menu-help-title', title: 'Keyboard shortcuts', side: 'bottom',
-    text: 'The key ? opens the list of keyboard shortcuts, from which this tour can be started again.',
+  { id: 'help', target: '.menu-help-title', title: 'Keyboard shortcuts', side: 'bottom', when: ctx => !ctx.beta,
+    text: '? lists the keyboard shortcuts and restarts this tour.',
+    prepare: async function() { closeMenus(); await wait(60); } },
+  { id: 'help-menu', target: '.menu-help-title', title: 'Help', side: 'bottom', when: ctx => ctx.beta,
+    text: 'Keyboard shortcuts (?), this tour and the user guide.',
     prepare: async function() { closeMenus(); await wait(60); } },
 ];
 
@@ -333,7 +336,7 @@ function offer() {
   writeStorage('offered');
   const box = el('div', 'tour-offer');
   box.id = 'tour-offer';
-  box.appendChild(el('span', 'tour-offer-text', 'A one-minute guided tour of the main parts of SkeVU is available.'));
+  box.appendChild(el('span', 'tour-offer-text', 'One-minute tour of SkeVU'));
   const yes = el('button', 'tour-offer-yes', 'Start tour');
   const no = el('button', 'tour-offer-no', 'Dismiss');
   yes.addEventListener('click', function() { startTour(); });

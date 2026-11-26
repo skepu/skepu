@@ -24,6 +24,9 @@ export function preferredRect(item, free) {
   let { w, h } = item;
   if (dock.edge === 'top' || dock.edge === 'bottom') w = W;
   if (dock.edge === 'left' || dock.edge === 'right') h = H;
+  // one that cannot be made smaller starts in the area all the same
+  w = Math.min(w, W);
+  h = Math.min(h, H);
   const along = dock.side ? dock.at : 0;
   let x = free.x1 + along * Math.max(0, W - w), y = free.y1 + along * Math.max(0, H - h);
   for (const side of sidesOf(dock)) {
@@ -77,6 +80,19 @@ function shorten(rect, axis, others, free, gap, min) {
   return best;
 }
 
+/** The stretched rectangle further in from its edge, past one of the others, and shortened there; the nearest such place, or null. */
+function shortenInward(rect, axis, others, free, gap, min) {
+  const a = AXES[axis], c = AXES[a.cross];
+  const places = others.flatMap(o => [o[c.pos] - gap - rect[c.len], o[c.pos] + o[c.len] + gap])
+    .filter(p => p >= free[c.lo] - EPS && p <= free[c.hi] - rect[c.len] + EPS)
+    .sort((p, q) => Math.abs(p - rect[c.pos]) - Math.abs(q - rect[c.pos]));
+  for (const p of places) {
+    const short = shorten({ ...rect, [c.pos]: p }, axis, others, free, gap, min);
+    if (short) return short;
+  }
+  return null;
+}
+
 /** One item clear of the rectangles `others`: along its sides, else shortened there, else further in from them; null if there is no room anywhere. */
 function fit(item, rect, others, free, gap) {
   if (clear(rect, others, gap)) return rect;
@@ -91,6 +107,7 @@ function fit(item, rect, others, free, gap) {
       if (short) return short;
     }
   }
+  if (a) return shortenInward(rect, axes[0], others, free, gap, item[AXES[axes[0]].min]);
   for (const axis of axes) {
     const inward = slide(rect, AXES[axis].cross, others, free, gap);
     if (inward) return inward;

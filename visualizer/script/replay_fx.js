@@ -1,12 +1,10 @@
 // replay_fx.js — draws the node of a simulation step into the graph: its incoming edges grow from their sources to a meeting point, then the node appears.
 //
-// The graph is not changed and no layout runs. The real node and its real edges are hidden with style overrides and then shown again; the growing
-// arrows are mock elements (unparented, no events) that are removed when the animation ends, so that the elements are the same before and after.
-// The camera goes to the node and its sources, not to the node alone.
-// Node sizes are not animated: that would resize a region that contains the node.
+// The graph is not changed and no layout runs: real nodes and edges are hidden by style overrides, and the growing arrows are temporary mock
+// elements. The camera shows the node with its sources. Node sizes are not animated, as that would resize containing regions.
 //
-// While the engine builds the views, the nodes that are not reached (build_state.js), and the edges that end at them, are hidden the same way ('simframe' says where it is).
-// The state at a step depends only on the step, so stepping back and scrubbing hide again what is ahead. 'simend' shows everything.
+// While the engine builds the views, unreached nodes (build_state.js) and their edges are hidden likewise ('simframe'). The state depends only on
+// the step, so stepping back hides again. 'simend' shows everything.
 
 import { animateFitUnlessInView, roomAround } from './panzoom.js';
 import { reachedAt } from './build_state.js';
@@ -60,8 +58,7 @@ export class ReplayFx {
     this._hidden = null;
   }
 
-  // Hides the nodes that the step `index` has not reached, and the edges that end at them. A node that the step draws is hidden too: play shows it,
-  // and the regions that it opens.
+  // Hides unreached nodes and their edges, including the node that step `index` draws and the regions it opens: play shows them.
   _frame(entries, index, step) {
     var cy = this._view.cy;
     if (!cy || cy.destroyed()) return;
@@ -72,11 +69,14 @@ export class ReplayFx {
     var reached = reachedAt(entries, index);
     var drawn = this._animate ? entries[index].id : null;
     var shown = function(n) {
+      var of = n.data('type') === 'note' ? n.incomers('node') : null;
+      if (of && of.length) return there(of[0]);   // a note with an edge is there with its node
       if (n.id() === drawn && reached.firstStep(drawn) === index) return false;
       return reached.node(n.id(), n.data('total_order'));
     };
     // A region or fusion node is there with the first node inside it, at any depth.
-    var nodes = cy.nodes().filter(function(n) { return n.isParent() ? !n.descendants().some(function(d) { return !d.isParent() && shown(d); }) : !shown(n); });
+    var there = function(n) { return n.isParent() ? n.descendants().some(function(d) { return !d.isParent() && shown(d); }) : shown(n); };
+    var nodes = cy.nodes().filter(function(n) { return !there(n); });
     var hidden = nodes.union(nodes.connectedEdges());
     hidden.style({ opacity: 0, events: 'no' });   // no tooltips or clicks on what is not there yet
     this._hidden = hidden;
@@ -92,8 +92,9 @@ export class ReplayFx {
     var shown = function(e) { return e.style('display') !== 'none' && e.style('visibility') === 'visible'; };
     var edges = node.incomers('edge').filter(function(e) { return shown(e) && shown(e.source()); });
 
-    // the regions around the node that it is the first of: they fade in with the arrows
-    var regions = this._hidden ? node.ancestors().intersection(this._hidden) : cy.collection();
+    // the regions around the node that it is the first of, and its notes: they fade in with the arrows
+    var notes = node.outgoers('edge[type="note-edge"]');
+    var regions = this._hidden ? node.ancestors().union(notes).union(notes.targets()).intersection(this._hidden) : cy.collection();
     var a = this._active = { node: node, edges: edges, regions: regions, mocks: cy.collection(), timers: [] };
     node.removeStyle('events');
     edges.removeStyle('events');
@@ -102,8 +103,7 @@ export class ReplayFx {
     edges.style('opacity', 0);
     regions.animate({ style: { opacity: 1 } }, { duration: (edges.length ? FX_EDGE_MS : FX_POP_MS) / this._speed, easing: 'ease-out' });
 
-    // The camera shows the node with all that it is drawn from. The view's own move to the node (GraphView, 'select') has been started already: it
-    // is replaced, or stopped if this group is in view.
+    // Replaces the view's own move to the node (GraphView, 'select'), or stops it if the group is already in view.
     var group = node.union(edges.sources());
     cy.stop(true);
     animateFitUnlessInView(cy, group, roomAround(cy));

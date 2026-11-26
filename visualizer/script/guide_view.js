@@ -1,10 +1,12 @@
-// guide_view.js — View › User Guide of index-beta.html: the simple edition of the user guide (`make guide`, in guide/) in a floating window. Without it
-// there is no menu item and no link to it.
+// guide_view.js — View › User Guide of index-beta.html: the simple guide edition (`make guide`, in guide/) in a floating window. Without it
+// there is no menu item or link.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';
 import { initFloatingWindow } from './float_window.js';
+import { callUp } from './source_pins.js';
 import { menuClose } from './menu.js';
 import { guidePage, setGuideOpener } from './guide_links.js';
+import { guideStyle } from './guide_style.js';
 
 const GUIDE = 'guide/';
 const FULL = '../user-guide/';   // the full edition, beside the viewer where it is deployed
@@ -12,9 +14,8 @@ const HOME = guidePage('skevu', 'sec-skevu');
 
 const exists = url => fetch(url, { method: 'HEAD' }).then(r => r.ok, () => false);
 
-/** The sizes of the guide's text in px that the buttons of the window step through. */
+/** The text sizes (px) of the A− and A+ buttons. */
 export const TEXT_SIZES = [11, 12, 13, 14, 15, 16, 18, 20];
-const BODY_REM = 0.9375;   // the guide's text, of its root size
 
 /** The size one step from `size` toward `by` (-1 or 1), within the sizes. */
 export function nextTextSize(size, by) {
@@ -22,23 +23,8 @@ export function nextTextSize(size, by) {
   return larger.length ? larger[by > 0 ? 0 : larger.length - 1] : size;
 }
 
-// The guide has a light theme only: for a dark one the frame is inverted (beta.css), and the pictures back again, on a ground of their own
-const PICTURES_BACK = `
-img { filter: invert(1) hue-rotate(180deg); background-color: #fff; }`;
-
-/**
- * The style that the window gives the guide's pages: text of `size` px, tight lines and, where the page is narrow, narrow margins; `inverted`: the
- * pictures as they are in the inverted frame.
- */
-export const guideStyle = (size, inverted = false) => `
-html { font-size: ${+(size / BODY_REM).toFixed(2)}px !important; }
-body, p, li { line-height: 1.45 !important; }
-@media (max-width: 991px) {
-  main { grid-column: 1 / -1 !important; padding-left: 16px !important; padding-right: 16px !important; }
-}${inverted ? PICTURES_BACK : ''}`;
-
 export function initGuideView() {
-  const frame = document.getElementById('guide-frame'), full = document.getElementById('guide-full'), item = document.getElementById('menu-check-guide');
+  const frame = document.getElementById('guide-frame'), full = document.getElementById('guide-full'), item = document.getElementById('menu-guide');
   if (document.documentElement.dataset.profile !== 'beta' || !frame || !item) return;
   const urlOf = page => new URL(GUIDE + page, document.baseURI).href;
   let available = false;
@@ -55,16 +41,20 @@ export function initGuideView() {
     if (!loaded) frame.src = url;
     State.settings.set('guide-open', true);
     saveSettings();
+    callUp('guide');
     if (!loaded) return;
     const inside = frame.contentWindow;
     if (inside.location.href === url) inside.document.getElementById(url.split('#')[1])?.scrollIntoView();
     else inside.location.href = url;
   }
 
+  window.openSkevuGuide = () => show(HOME);
+
   exists(GUIDE + HOME.split('#')[0]).then(found => {
     if (!found) return;
     available = true;
     item.hidden = false;
+    document.getElementById('menu-help-guide')?.removeAttribute('hidden');
     setGuideOpener(show);
     view?.refresh();
     exists(FULL + HOME.split('#')[0]).then(there => { if (full) full.hidden = !there; });

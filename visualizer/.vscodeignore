@@ -20,8 +20,9 @@
 !index.html
 !style/*.css
 !script/early.js
-# the sections of the guide that the extension links to (src/guideLinks.ts imports it)
+# the sections of the guide that the extension links to, and the style of its pages (src/guideLinks.ts imports them)
 !script/guide_sections.js
+!script/guide_style.js
 !SkeVU logo*.png
 !static/cytoscape/**
 !static/cytoscape-dagre/**

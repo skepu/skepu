@@ -37,7 +37,7 @@ export const SIM_WRAP = false;
 
 // Node types to skip — synthetic container nodes with no direct trace-event
 // counterpart.  Skeleton calls, transfers, etc. are all included.
-export const SIM_SKIP_TYPES = new Set(['region', 'fusion']);
+export const SIM_SKIP_TYPES = new Set(['region', 'fusion', 'note']);
 
 export class SimulationEngine {
   // provider   — TraceDataProvider instance; 'select' events are emitted through it.

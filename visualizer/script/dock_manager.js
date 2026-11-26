@@ -1,8 +1,8 @@
-// dock_manager.js — one layout for the docked views of index-beta.html (dock_layout.js), so that none covers another. A view places itself where its dock has
-// it, then asks for the layout, which moves the docked views that are in each other's way. A floating view takes no part and may cover anything.
+// dock_manager.js — keeps the docked views of index-beta.html off each other and the menu bar (dock_layout.js). A view places itself at its
+// dock, then requests the layout. Floating views take no part.
 //
-// The setting 'dock-order' has the views by priority: the first keeps its place. A view that is dragged or has just been shown goes last. One that is sized where
-// its dock has it goes first, so that the others give way along their edges; its size stops where they have no room left.
+// Setting 'dock-order': views by priority, the first keeps its place. A dragged or newly shown view goes last. A view being resized goes first,
+// and stops where the others have no room left.
 import { State } from './state.js';
 import { GAP } from './legend_place.js';
 import { freeArea } from './float_area.js';
@@ -42,10 +42,12 @@ export function beginDockSizing(id) {
 export function endDockSizing() { sizing = null; layoutDocks(); }
 
 function items(free, replaced) {
-  return order().map(id => {
+  const docked = order().map(id => {
     const item = replaced && replaced.id === id ? replaced : views.get(id).item(free);
     return item && { ...item, id, shrink: item.shrink && (!sizing || sizing === id) };
   }).filter(Boolean);
+  const bar = free.bar;
+  return bar ? [{ id: 'menubar', fixed: { x: bar.x1, y: bar.y1, w: bar.x2 - bar.x1, h: bar.y2 - bar.y1 } }, ...docked] : docked;
 }
 
 export function layoutDocks() {
@@ -54,7 +56,7 @@ export function layoutDocks() {
   running = true;
   try {
     const free = freeArea(container);
-    for (const [id, rect] of resolveDocks(items(free), free, GAP)) views.get(id).apply?.(rect);
+    for (const [id, rect] of resolveDocks(items(free), free, GAP)) views.get(id)?.apply?.(rect);
   } finally { running = false; }
 }
 

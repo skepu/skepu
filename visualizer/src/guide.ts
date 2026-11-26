@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { buildGuideHtml, GUIDE_ANCHORS, guideAnchor, guideTarget, resolveGuideLink, splitTarget } from './guideLinks.js';
+import { buildGuideHtml, GUIDE_ANCHORS, guideAnchor, guideTarget, resolveGuideLink, sectionTarget, splitTarget } from './guideLinks.js';
 
 /** The user guide in a panel of the editor: the book that is in the extension (guide/, the simple edition of user-guide/). One panel is used again for every link. */
 export class GuidePanel {
@@ -11,8 +11,17 @@ export class GuidePanel {
 
 	/** Shows the guide at the anchor (the first page if none): in a panel beside the editor, or moved to a window of its own. */
 	static async show(context: vscode.ExtensionContext, anchor?: string, ownWindow = false) {
+		await GuidePanel.open(context, splitTarget(guideTarget(guideAnchor(anchor))), ownWindow);
+	}
+
+	/** Shows a section as the viewer names it (src/architecture.html#sec-external); nothing for what is no page of the book. */
+	static async showSection(context: vscode.ExtensionContext, section: unknown) {
+		const target = sectionTarget(section);
+		if (target) await GuidePanel.open(context, target, false);
+	}
+
+	private static async open(context: vscode.ExtensionContext, { page, fragment }: { page: string; fragment: string }, ownWindow: boolean) {
 		const guideDir = vscode.Uri.joinPath(context.extensionUri, 'guide');
-		const { page, fragment } = splitTarget(guideTarget(guideAnchor(anchor)));
 		const created = !GuidePanel.panel;
 		if (!GuidePanel.panel) {
 			try {

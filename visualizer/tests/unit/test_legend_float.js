@@ -103,3 +103,29 @@ describe('the places of a view that is never turned (the info panel)', () => {
         expect(parseDockSetting('')).toBeNull();
     });
 });
+
+describe('docking by the menu bar', () => {
+    const free = { x1: 10, y1: 10, x2: 800, y2: 600, bar: { x1: 10, y1: 10, x2: 410, y2: 41 } };
+    const dock = (x, y, vertical = false, sides) => decideDock(x, y, 200, 40, free, 60, vertical, sides);
+    it('is in the top left corner below the bar, or on it', () => {
+        expect(dock(12, 55)).toEqual({ corner: 'tl', vertical: false });
+        expect(dock(12, 12)).toEqual({ corner: 'tl', vertical: false });
+        expect(dock(12, 90)).toEqual({ corner: 'tl', vertical: false });
+        expect(dock(12, 130)).toBeNull();
+    });
+    it('is on the top, beside the bar, against its right end', () => {
+        expect(dock(425, 12)).toEqual({ side: 'top', at: 0, vertical: false });
+        expect(dock(390, 30)).toEqual({ side: 'top', at: 0, vertical: false });
+        expect(dock(425, 130)).toBeNull();
+    });
+    it('is the whole top when the box reaches the right corner too', () => {
+        expect(decideDock(425, 12, 370, 31, free, 60, false)).toEqual({ edge: 'top', vertical: false });
+    });
+    it('is in the top right corner at the top of the window', () => expect(dock(595, 12)).toEqual({ corner: 'tr', vertical: false }));
+    it('tells the corner from the end of a folded bar by which is nearer', () => {
+        const folded = { ...free, bar: { x1: 10, y1: 10, x2: 41, y2: 41 } };
+        expect(decideDock(14, 12, 200, 40, folded, 60, false)).toEqual({ corner: 'tl', vertical: false });
+        expect(decideDock(55, 12, 200, 40, folded, 60, false)).toEqual({ side: 'top', at: 0, vertical: false });
+    });
+    it('does not put a vertical legend beside the bar', () => expect(dock(425, 12, true)).toBeNull());
+});

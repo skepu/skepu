@@ -9,10 +9,14 @@ import { bindActions } from './script/actions.js';
 import { loadFiles } from './script/workers/worker-loader.js';
 import { State } from './script/state.js';
 import { followEditorTheme } from './script/theme_vscode.js';
+import { setGuideOpener } from './script/guide_links.js';
 
 // @ts-ignore
 const vscode = acquireVsCodeApi();
 window.skevu = Object.assign(window.skevu || {}, { vscode });
+
+// the guide links of the node menus open the extension's panel, in a build that has the guide
+if (window.skevu.guide) setGuideOpener(page => vscode.postMessage({ type: 'open_guide', page }));
 
 bindActions();
 load();

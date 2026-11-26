@@ -16,7 +16,7 @@ import { State } from '../state.js';
 import { bindActions } from '../actions.js';
 import { holdForReveal } from '../reveal.js';
 import { headerSourceFiles } from '../backend/trace.js';
-import { createSessionStore, sessionId } from '../session_store.js';
+import { createSessionStore, sessionId, noteStore } from '../session_store.js';
 import { exampleSlug, findExample, encodePermalink, decodePermalink } from '../permalink.js';
 import { LANGUAGE_LABELS, exampleLanguages, examplesOfLanguage, initialLanguage, hasSnapshots } from '../examples_list.js';
 
@@ -290,6 +290,7 @@ window.loadExample = async function loadExample(index, backend) {
     _setLoadingState(true);
     try {
         var result = await workerCall('loadExample', { index: index, backend: backend });
+        await _restoreNotes(result);
         _applyLoadResult(result);
         _forgetUploads();
         if (_examples && _examples[index]) _setLink(exampleSlug(_examples[index].title), backend);
@@ -398,6 +399,7 @@ export async function loadFiles(data, saved) {
             });
         }
 
+        await _restoreNotes(result);
         _applyLoadResult(result);
         _setLink(null);
         if (!data && !saved) _keepUploads(picked);
@@ -416,6 +418,12 @@ window.loadFiles = loadFiles;
 function _setLoadingState(active) {
     var btn = document.getElementById('load-trace-btn');
     if (btn) btn.disabled = active;
+}
+
+/** The changes that have been kept for the notes of the loaded trace are made to them. */
+async function _restoreNotes(result) {
+    var changes = noteStore.kept(result.traceMark);
+    if (changes) await workerCall('note', { action: 'restore', changes: changes });
 }
 
 /**
@@ -454,6 +462,7 @@ function _applyLoadResult(result) {
         (window.skevu ??= {}).traceLineRanges = result.traceDisplayRanges ?? result.traceLineRanges ?? [];
 
     _setLoadingState(false);
+    State.notes?.close();   // those of the previous trace are gone
 
     // Reset the first-load flag so the new trace gets the same auto-expand
     // treatment as the very first render (small traces open fully expanded).

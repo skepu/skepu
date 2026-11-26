@@ -16,6 +16,7 @@
 //   'loadSnapshots' POST /upload_snapshots — merge additional snapshot files
 //   'graph'         GET  /graph      — build graph and return Cytoscape data
 //   'getData'       GET  /get_data   — return node info + snapshot content
+//   'note'          add, change, remove, list and export the notes
 //
 // All parameter names in 'graph' match the Flask query-string keys exactly so
 // the existing frontend fetchGraphDataAndRender() can be adapted with minimal
@@ -25,10 +26,12 @@
 
 import { UpdateNode } from './node.js';
 import { buildDisplayGraph } from './pipeline.js';
-import { computeTraceLineRanges as _computeTraceLineRanges, formatTraceForDisplay as _formatTraceForDisplay, preprocessFilePaths as _preprocessFilePaths, parseTrace as _parseTrace, headerInstances, threadRunsOf } from './trace.js';
-import { evictEvents, isInitialization, isKernelCompile } from '../initialization.js';
+import { Notes, traceMark } from './notes.js';
+import { notesMarkdown } from './notes_markdown.js';
+import { computeTraceLineRanges as _computeTraceLineRanges, formatTraceForDisplay as _formatTraceForDisplay, preprocessFilePaths as _preprocessFilePaths, parseTrace as _parseTrace, headerInstances, threadRunsOf, withNotes } from './trace.js';
+import { evictEvents, isInitialization, isKernelCompile, isInternalData } from '../initialization.js';
 import { presentCategories } from '../categories.js';
-import { memoryProfile, mockAllocationSizes } from './memory.js';
+import { memoryProfile, mockAllocationSizes, deviceMemory, coherency, copyStates, hostStates } from './memory.js';
 import { isMpiHeader as _isMpiHeader, mergeMpiTraces as _mergeMpiTraces } from './mpi.js';
 
 // ── Module-level state (mirrors Flask globals) ────────────────────────────────
@@ -46,6 +49,10 @@ let _traceDisplayText = null;   // the code view's text of the trace (formatted 
 let _traceDisplayRanges = [];
 let _snapshotFiles   = {};     // { basename: text } — extracted by main thread
 let _graph           = null;   // DirectedGraph from the most recent 'graph' call
+const _notes         = new Notes();   // of the loaded trace
+let _fileNotes       = new Set();   // the uids of the notes of the trace file
+let _traceMark       = null;
+let _fusionOptions   = {};     // those of the last 'graph' request: what a note on a fusion node was made with
 
 // Base URL for fetching examples and library files — one level above this
 // script, i.e. the visualizer root.
@@ -177,6 +184,9 @@ function _installTraces(files) {
     _traceDisplayRanges = display.ranges;
     _traceLineRanges    = display.text === primary.text ? display.ranges : _computeTraceLineRanges(primary.text);
     _graph           = null;
+    _notes.clear();
+    _notes.load(primary.notes);
+    _fileNotes       = new Set(_notes.saved().map(note => note.uid));
     _preprocessFilePaths(_eventData);
 }
 
@@ -218,6 +228,7 @@ function _mpiReply() {
 
 async function _handleLoad({ traceJson, traceFilename = 'trace.json', traceFiles = null, cppFiles = {}, snapshotFiles = {} }) {
     _installTraces(traceFiles ?? [{ name: traceFilename, text: traceJson }]);
+    _traceMark       = await traceMark(_traceJsonRaw);
     _cppFiles        = { ...cppFiles };
     _snapshotFiles   = { ...snapshotFiles };
     await _fetchLibraryFiles();
@@ -230,6 +241,7 @@ async function _handleLoad({ traceJson, traceFilename = 'trace.json', traceFiles
         cppFiles:        _cppFiles,
         eventCount:      _eventData.length,
         header:          _traceHeader,
+        traceMark:       _traceMark,
         ..._mpiReply(),
     };
 }
@@ -262,6 +274,7 @@ async function _handleLoadExample({ index, backend }) {
         return { name: rel.split('/').pop(), text };
     }));
     _installTraces(traceFiles);
+    _traceMark       = await traceMark(_traceJsonRaw);
     _cppFiles        = {};
     _snapshotFiles   = {};
 
@@ -295,6 +308,7 @@ async function _handleLoadExample({ index, backend }) {
         cppFiles:         _cppFiles,
         eventCount:       _eventData.length,
         header:           _traceHeader,
+        traceMark:        _traceMark,
         ..._mpiReply(),
         // Tell the main thread which archive to extract + send back, if any.
         snapshotArchiveUrl: archiveRel
@@ -319,7 +333,7 @@ function _handleLoadSnapshots({ snapshotFiles = {} }) {
 // requires only a minimal shim (postMessage instead of fetch).
 //
 // Payload: {
-//   container_allocations, container_deallocations, container_snapshots, container_transfers, kernel_compiles,
+//   container_allocations, container_deallocations, container_snapshots, container_transfers, kernel_compiles, prng_forwards, synchronizations,
 //   show_scalars, anti_deps, data_as_edges,
 //   show_regions, expand_all_regions, first_load,
 //   collapse_iteration, fusion_analysis, fusion_ignore_regions, fusion_ignore_snapshots, show_virtual_alias,
@@ -341,6 +355,12 @@ function _threadReply() {
     return { thread_runs: runs, thread_info: { threads: _traceHeader?.threads ?? [], cpus: _traceHeader?.cpus ?? [], sampling: _traceHeader?.thread_sampling ?? null } };
 }
 
+// The memory of the devices and the coherency of the containers on them, for a trace with device buffers; the states of the host's copies, where known.
+function _deviceReply(events) {
+    const devices = deviceMemory(events, _traceHeader), host = hostStates(events);
+    return { ...(devices.length ? { device_memory: devices, coherency: coherency(events) } : {}), ...(host ? { host_states: host } : {}) };
+}
+
 function _handleGraph({
     mode                    = 'dependence-dag',
     container_allocations   = false,
@@ -348,6 +368,10 @@ function _handleGraph({
     container_snapshots     = false,
     container_transfers     = false,
     kernel_compiles         = false,
+    internal_data,                     // temporaries of SkePU. true: nodes as other data; false: dropped; not given: kept, without nodes
+    prng_forwards           = false,
+    synchronizations        = false,
+    transfer_copy_times     = false,
     show_communications     = true,
     show_scalars            = false,
     anti_deps               = false,
@@ -381,16 +405,19 @@ function _handleGraph({
         };
     }
 
+    _fusionOptions = { fusion_ignore_regions, fusion_ignore_snapshots };
     const t0 = Date.now() / 1000;   // seconds since epoch — matches Flask's time.time()
     let fusionHints;
 
     // Re-preprocess paths on every build (idempotent after first call, matches Flask).
-    // dropped events never reach a view: the initialization events and the kernel builds, if left out
-    const events = evictEvents(_eventData, e => (ignore_initialization && isInitialization(e)) || (!kernel_compiles && isKernelCompile(e)));
+    // dropped events never reach a view: the initialization events, the kernel builds and the temporaries, if left out
+    const events = evictEvents(_eventData, e => (ignore_initialization && isInitialization(e)) || (!kernel_compiles && isKernelCompile(e))
+        || (internal_data === false && isInternalData(e)));
     ({ graph: _graph, fusionHints } = buildDisplayGraph(events, {
-        mode, container_allocations, container_deallocations, container_snapshots, container_transfers, kernel_compiles, show_communications,
-        show_scalars, anti_deps, data_as_edges, show_regions,
+        mode, container_allocations, container_deallocations, container_snapshots, container_transfers, kernel_compiles, prng_forwards, synchronizations, transfer_copy_times, show_communications,
+        internal_data: internal_data === true, show_scalars, anti_deps, data_as_edges, show_regions,
         collapse_iteration, fusion_analysis, fusion_ignore_regions, fusion_ignore_snapshots, show_virtual_alias, aggregate_by, instances: _instances, counter_sources: _counterSources,
+        notes: _notes,
     }));
 
     const snapshotEvents = events.filter(e => e.type === 'snapshot');
@@ -423,13 +450,30 @@ function _handleGraph({
         region_parents:      nesting,
         auto_expand_regions: autoExpandRegions,
         timeline_nodes:      timelineNodes,
+        // all of them, also those that the graph hides: the timeline and Circle Packing mark their nodes
+        notes:               _graph.getAllNodes().filter(n => n.type === 'note').map(n => ({ id: n.noteId, anchor_id: n.anchorId, of: n.of, text: n.text, tint: n.tint })),
         categories:          presentCategories(events),
         memory:              memoryProfile(events),
+        ...(_deviceReply(events)),
         ...(_threadReply()),
         badge_nodes:         badgeNodes,
         request_time:        t0,
         response_time:       t1,
     };
+}
+
+const _DATA_NODES = new Set(['allocation', 'deallocation', 'transfer', 'container_update']);
+
+// The copies of the container of a data node after each of its iterations (memory.js: copyStates). A merged node can have a container for each.
+function _memoryStates(node) {
+    if (!_DATA_NODES.has(node.type)) return null;
+    const containerAt = event => {
+        if (node.type !== 'container_update') return event?.object_id;
+        const outputs = event?.outputs ?? [];
+        return outputs.includes(node.objectId) ? node.objectId : outputs.find(id => _graph.labelForID(id) === node.label) ?? node.objectId;
+    };
+    const states = copyStates(_eventData, node.traceIndices.map(i => [i, containerAt(_eventData[i])]));
+    return states?.some(Boolean) ? states : null;
 }
 
 // ── Handler: getData ──────────────────────────────────────────────────────────
@@ -439,6 +483,8 @@ function _handleGraph({
 //   content_snapshots              — array of snapshot file texts
 //   content_snapshot_labels        — parallel array of display labels
 //   content_snapshot_virtual_label — virtual-container group label (if applicable)
+//   notes                          — [{ id, text, tint }], the notes of the node
+//   memory_states                  — of a data node, for each iteration: [[memory, text]] or null
 
 function _handleGetData({ id, nodeId }) {
     // Accept both 'nodeId' (worker-mode RPC, avoids collision with seq id) and
@@ -449,6 +495,10 @@ function _handleGetData({ id, nodeId }) {
     if (!node)  throw new Error('Node not found: ' + resolvedId);
 
     const infoData = node.infoData();
+    const notes = _graph.getAllNodes().filter(n => n.anchorId === node.id).map(n => ({ id: n.noteId, text: n.text, tint: n.tint }));
+    if (notes.length) infoData.notes = notes;
+    const states = _memoryStates(node);
+    if (states) infoData.memory_states = states;
     const hasSnapshots = Object.keys(_snapshotFiles).length > 0;
 
     // ── Virtual-container path ────────────────────────────────────────────────
@@ -534,6 +584,44 @@ function _handleGetData({ id, nodeId }) {
     return infoData;
 }
 
+// ── Handler: note ─────────────────────────────────────────────────────────────
+// Payload: { action: 'add', nodeId (null: a note of the program) } | { action: 'set', noteId, text?, tint? } | { action: 'remove', noteId } | { action: 'list' }
+//          | { action: 'saveTrace' } | { action: 'saveMarkdown' } | { action: 'restore', changes }
+// Result:  add: { node, edge | null } to add to the shown graph; set, remove: { found }; list: { notes, fileDiffers }, the latter if saving the
+//          file is of use; saveTrace, saveMarkdown: { fileName, content }. add, and set or remove of an existing note, also give
+//          { kept: { mark, uid, note, inFile } }: the page keeps it (session_store.js) and sends it with 'restore' when the trace is reloaded.
+
+// every node that a note can be on, one for each iteration
+const _EVERY_NODE = {
+    mode: 'dependence-dag', show_regions: true, collapse_iteration: false, fusion_analysis: true, container_allocations: true,
+    container_deallocations: true, container_snapshots: true, container_transfers: true, kernel_compiles: true, internal_data: true, prng_forwards: true, synchronizations: true,
+    show_scalars: true,
+};
+
+function _handleNote({ action, nodeId, noteId, text, tint, changes }) {
+    if (action === 'list') return { notes: _notes.list(), fileDiffers: _fileNotes.size > 0 || _notes.list().length > 0 };
+    if (action === 'saveTrace' || action === 'saveMarkdown') {
+        const base = _traceFilename.replace(/(\.notes)?\.[^.]*$/, '') + '.notes';
+        if (action === 'saveTrace') return { fileName: base + '.json', content: withNotes(_traceJsonRaw, _notes.saved()) };
+        const { graph } = buildDisplayGraph(_eventData, { ..._fusionOptions, ..._EVERY_NODE, instances: _instances });
+        return { fileName: base + '.md', content: notesMarkdown(graph, _notes.list(), _traceFilename) };
+    }
+    if (action === 'restore') {   // before the first graph of the trace
+        _notes.merge(changes);
+        return {};
+    }
+    if (!_graph) throw new Error('No graph built yet — send a "graph" message first');
+    const change = (uid, note) => ({ mark: _traceMark, uid, note, inFile: _fileNotes.has(uid) });
+    if (action === 'add') {
+        const node = _notes.add(_graph, nodeId), note = _notes.entry(node.noteId);
+        return { ..._graph.noteElements(node), kept: change(note.uid, note) };
+    }
+    if (action !== 'set' && action !== 'remove') throw new Error('Unknown note action: ' + JSON.stringify(action));
+    const uid = _notes.entry(noteId)?.uid;
+    const found = action === 'set' ? _notes.set(_graph, noteId, { text, tint }) : _notes.remove(_graph, noteId);
+    return found ? { found, kept: change(uid, _notes.entry(noteId)) } : { found };
+}
+
 // ── Message dispatch ──────────────────────────────────────────────────────────
 
 self.onmessage = async function onMessage(evt) {
@@ -558,6 +646,7 @@ self.onmessage = async function onMessage(evt) {
             case 'loadSnapshots': result = _handleLoadSnapshots(payload);     break;
             case 'graph':         result = _handleGraph(payload);             break;
             case 'getData':       result = _handleGetData(payload);           break;
+            case 'note':      result = _handleNote(payload);          break;
             default: throw new Error('Unknown message type: ' + JSON.stringify(type));
         }
         self.postMessage({ id, type: 'result', ...result });

@@ -4,8 +4,10 @@
 // fires 'menuopen' when it opens, so that items can be set, and 'menuclose' when it closes.
 //
 // When the titles do not fit the bar, the ones at the right collapse into a "…" menu, each as a submenu with the same items (the items are moved, not copied, so
-// that they keep their state and their handlers). The logo, the ? and the ⓘ stay (the classes menu-anfang, menu-help-btn and menu-info-btn, and the render
-// indicator), as does any menu that is not a title with a dropdown.
+// that they keep their state and their handlers). The logo, the ?, the ⓘ and the notes stay (the classes menu-anfang, menu-help-btn, menu-info-btn and
+// menu-notes-btn, and the render indicator), as does any menu that is not a title with a dropdown.
+
+import { installMenuPlacement, placeSubmenusAt, clearPlaces, scrolls } from './menu_place.js';
 
 /** Close all the menus. */
 export function menuClose() {
@@ -32,6 +34,7 @@ function highlightAt(x, y) {
   item.classList.add('menu-hot');
   // the item's menus are open: hovering a submenu title opens it
   for (var sub = item.closest('.submenu'); sub; sub = sub.parentElement && sub.parentElement.closest('.submenu')) sub.classList.add('menu-hot');
+  placeSubmenusAt(item);
 }
 
 /** Open a menu: the event 'menuopen' (on the menu, bubbling) says so, so that a page can set which of its items would do something now. */
@@ -66,9 +69,9 @@ export function collapseCount(widths, fixed, more, available) {
   return widths.length;
 }
 
-var FIXED_MENUS = '.menu-help-btn, .menu-info-btn, .menu-fold-btn, #render-indicator';
+var FIXED_MENUS = '.menu-help-btn, .menu-info-btn, .menu-notes-btn, .menu-fold-btn, #render-indicator';
 
-/** The menus of the bar that can collapse: a title with a dropdown, not the logo, the ?, the ⓘ and the render indicator. */
+/** The menus of the bar that can collapse: a title with a dropdown, not the logo, a title that is a sign, or the render indicator. */
 function collapsibleMenus(nav) {
   return Array.prototype.filter.call(nav.children, function(m) {
     return m.classList.contains('menu') && !m.matches(FIXED_MENUS) && !m.classList.contains('menu-overflow')
@@ -90,7 +93,7 @@ export function installMenuOverflow(nav) {
   var moved = [];   // { menu, dropdown, submenu } of the collapsed titles, in the bar's order
 
   function restore() {
-    moved.forEach(function(r) { r.menu.appendChild(r.dropdown); r.submenu.remove(); r.menu.hidden = false; });
+    moved.forEach(function(r) { clearPlaces(r.dropdown); r.menu.appendChild(r.dropdown); r.submenu.remove(); r.menu.hidden = false; });
     moved = [];
     more.hidden = true;
   }
@@ -158,11 +161,10 @@ export function installMenuOverflow(nav) {
 export const SUBMENU_GRACE_MS = 400;
 
 /**
- * A submenu opened by the pointer stays open for SUBMENU_GRACE_MS after the pointer has left it, so that the pointer can go diagonally across the
- * menu's edge to the submenu; on another item of its menu it closes at once. It is class `menu-lazy`, which main.css/beta.css show as open; the submenu of the item that the pointer is on opens then. Only on the beta page.
+ * A pointer-opened submenu stays open (class `menu-lazy`) SUBMENU_GRACE_MS after the pointer leaves, for a diagonal path to it;
+ * another item of its menu closes it at once.
  */
 function installLazySubmenus() {
-  if (document.documentElement.dataset.profile !== 'beta') return;
   var timers = new Map();   // held submenu -> its closing timer
   var over = null;          // the element under the pointer
   function release(sub) {
@@ -177,11 +179,15 @@ function installLazySubmenus() {
       timers.delete(s);
     }
   }
+  // the held submenus of a menu that scrolls have left their titles
+  document.addEventListener('scroll', function(event) {
+    if (event.target.matches?.('.dropdown')) event.target.querySelectorAll('.submenu.menu-lazy').forEach(release);
+  }, { capture: true, passive: true });
   document.addEventListener('mousemove', function(event) {
     over = event.target;
     if (!over.closest || !over.closest('.menu.open')) return startLeaving();
     var title = over.closest('.submenu-title');
-    // the pointer on another item of the held one's menu: it closes at once, the delay is for the way to the held one
+    // another item of the held one's menu closes it at once
     var item = over.closest('.dropdown > button, .dropdown > .submenu > .submenu-title');
     var row = item && (item.classList.contains('submenu-title') ? item.parentElement : item);
     if (row) document.querySelectorAll('.submenu.menu-lazy').forEach(function(held) { if (held !== row && held.parentElement === row.parentElement) release(held); });
@@ -204,6 +210,7 @@ function installLazySubmenus() {
 export function installMenus() {
   installMenuOverflow(document.getElementById('menubar'));
   installLazySubmenus();
+  installMenuPlacement();
   var pressed = false;   // the button was pressed on a title: its release may activate an item
   // a title that has an action of its own, such as the ? of the shortcuts, opens no menu
   document.querySelectorAll('.menu-title:not([data-click])').forEach(function(btn) {
@@ -239,6 +246,7 @@ export function installMenus() {
   });
   document.addEventListener('click', function(event) {
     if (event.target.closest && event.target.closest('.menu-field')) return;
+    if (event.target.matches?.('.dropdown') && scrolls(event.target)) return;   // its scrollbar
     menuClose();
   });
   window.menuToggle = menuToggle;

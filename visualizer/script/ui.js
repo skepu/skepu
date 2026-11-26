@@ -1,5 +1,6 @@
 // ui.js — Source pane, alerts, setting-changed debounce, legend, and page init.
 // Entry-point module: imports from all other modules and wires up window exports.
+import { cycleTab, isAway, callUp } from './source_pins.js';
 import { descendantsOf, drawnCollapsed } from './nesting.js';
 import { State, SETTING_CHANGED_DEBOUNCE_MS,
          INFO_PANE_MIN_H, AUTO_RENDER_THRESHOLD,
@@ -97,14 +98,32 @@ function floatTreemapShown() {
 
 /** The user guide of the beta page (guide_view.js). */
 export function toggleGuide() {
-  State.settings.set('guide-open', !State.settings.get('guide-open'));
-  saveSettings();
+  toggleWindow('guide');
 }
 
 /** The floating Treemap of the beta page: shown and hiding with the menu item. */
 export function toggleTreemap() {
-  State.settings.set('treemap-open', !State.settings.get('treemap-open'));
+  toggleWindow('treemap');
+}
+
+export function toggleTreemapTab() { toggleTab('treemap'); }
+export function toggleGuideTab() { toggleTab('guide'); }
+
+/** Docks a window as a tab of the source browser, opening both, or lets it float at its default place. */
+function toggleTab(name) {
+  const dock = State.settings.get(name + '-float') !== 'tab';
+  State.settings.set(name + '-float', dock ? 'tab' : '');
+  if (dock) State.settings.set(name + '-open', true);
   saveSettings();
+  if (dock) callUp(name);
+}
+
+/** Shows or closes a floating window; one that is away with the source browser is called up. */
+function toggleWindow(name) {
+  const key = name + '-open', away = isAway(name);
+  State.settings.set(key, away || !State.settings.get(key));
+  saveSettings();
+  if (away) callUp(name);
 }
 
 export function recenterGraph() {
@@ -127,8 +146,8 @@ export function fetchViewDataAndRender() {
 }
 
 /**
- * The beta page draws the graph under a curtain and holds the other views off-screen at the first load (the classes of early.js); each slides in when its
- * own load is done. `name`: 'curtain' drops the curtain and brings the legend in, 'timeline' and 'source' the views of those names.
+ * First load of the beta page: the graph is under a curtain and the other views off-screen (early.js), each released when loaded. `name`:
+ * 'curtain' (with the legend), 'timeline' or 'source'.
  */
 function releaseView(name) {
   var html = document.documentElement, held = name === 'curtain' ? 'curtain-held' : 'hold-' + name;
@@ -225,7 +244,7 @@ export function settingChanged() {
       clearAlert();
       fetchViewDataAndRender();
     } else {
-      showAlert('⚠ Live re-render is disabled for large graphs. Use View › Apply settings to update.');
+      showAlert('⚠ Large graph: update with View › Apply Settings.');
     }
   }, SETTING_CHANGED_DEBOUNCE_MS);
 }
@@ -506,16 +525,8 @@ export function load()
     else if (event.key === "o") { toggleInfoPanel(); }
     else if (event.key === "p") { if (State.simEngine) State.simEngine.toggle(); }
     else if (event.key === "Tab") {
-      // Tab / Shift+Tab — cycle forward / backward through source-code tabs.
-      var tabs = Array.from(document.querySelectorAll('.cpp-tab'));
-      if (tabs.length > 1 && !inEditor()) {
-        event.preventDefault();
-        var cur  = tabs.findIndex(function(t) { return t.classList.contains('active'); });
-        var next = event.shiftKey
-          ? (cur - 1 + tabs.length) % tabs.length   // backward
-          : (cur + 1) % tabs.length;                // forward
-        switchTab(tabs[next], next);
-      }
+      // Tab / Shift+Tab: forward / backward through the tabs of the source browser
+      if (!inEditor() && cycleTab(event.shiftKey ? -1 : 1, switchTab)) event.preventDefault();
     }
     else if (event.key === "ArrowLeft") {
       if (State.simEngine && State.simEngine.isActive) { State.simEngine.step(-1); event.preventDefault(); }
@@ -548,7 +559,7 @@ function _collapsibleId(d) {
 // With View > Regions off every region is drawn expanded, whatever is set here: say so, instead of doing nothing.
 function _regionsAreShown() {
   if (State.settings.get('show_regions')) return true;
-  showAlert('Regions are not shown: turn on View > Regions (R) and apply the settings first.');
+  showAlert('Regions are off: enable Nodes › Regions (R) and apply.');
   return false;
 }
 
@@ -593,7 +604,7 @@ function _expandAllRegionsOnce() {
 function _setAllFusions(collapsed) {
   var pids = State._allFusionPids || [];
   if (!pids.length) {
-    showAlert('There are no fusion nodes: turn on Nodes > Fusion Candidates and apply the settings.');
+    showAlert('No fusion nodes: enable Nodes › Fusion Candidates and apply.');
     return;
   }
   pids.forEach(function(pid) { State._collapsedNodes[pid] = collapsed; });
@@ -610,11 +621,11 @@ var ACTION_NEEDS = {
   tabs:      { has: function() { return document.querySelectorAll('.cpp-tab').length > 1; },
                why: 'There is only one source tab' },
   selection: { has: function() { return State.graphView && State.graphView.selectedNodes().some(function(d) { return _collapsibleId(d) && (d.type !== 'region' || State.settings.get('show_regions')); }); },
-               why: 'Select a region or a fusion node (regions need Nodes › Regions)' },
+               why: 'Select a region or fusion node' },
   regions:   { has: function() { return State.settings.get('show_regions') && (State._allRegionPids || []).length > 0; },
-               why: 'There are no regions to show: turn on Nodes › Regions and apply the settings' },
+               why: 'No regions: enable Nodes › Regions and apply' },
   fusions:   { has: function() { return (State._allFusionPids || []).length > 0; },
-               why: 'There are no fusion nodes: turn on Nodes › Fusion Candidates and apply the settings' },
+               why: 'No fusion nodes: enable Nodes › Fusion Candidates and apply' },
 };
 
 function updateNeededItems() {
@@ -644,8 +655,9 @@ export function syncExternalMenuIcons() {
     if (b) b.querySelector('.menu-icon').textContent = on ? '✓' : '';
   }
   mark('menu-check-legend',      State.settings.get('legend-open'));
-  mark('menu-check-treemap',     State.settings.get('treemap-open'));
-  mark('menu-check-guide',       State.settings.get('guide-open'));
+  mark('menu-check-treemap',     State.settings.get('treemap-open') && !isAway('treemap'));
+  mark('menu-check-guide',       State.settings.get('guide-open') && !isAway('guide'));
+  for (const name of ['treemap', 'guide']) mark(`menu-check-${name}-tab`, State.settings.get(name + '-float') === 'tab');
   mark('menu-check-source',      State.settings.get('source-open'));
   mark('menu-check-source-title', State.settings.get('source-open'));
   mark('menu-check-info',        State.settings.get('info-enabled'));
@@ -702,6 +714,8 @@ window.applyMenubar                = applyMenubar;
 window.toggleProgressBar           = toggleProgressBar;
 window.toggleTreemap               = toggleTreemap;
 window.toggleGuide                 = toggleGuide;
+window.toggleTreemapTab            = toggleTreemapTab;
+window.toggleGuideTab              = toggleGuideTab;
 window.setScrollPan                = setScrollPan;
 window.setScrollZoom               = setScrollZoom;
 window.setProgressBar              = setProgressBar;

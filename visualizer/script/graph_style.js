@@ -15,6 +15,7 @@ export const COLORS = {
   data:         { fill: 'lightgray', stroke: '#979797' },       // a data update, a scalar
   allocation:   { fill: 'white',     stroke: '#333' },
   deallocation: { fill: 'black',     stroke: '#ddd' },
+  sync:         { fill: '#8c8c94',   stroke: '#55555c' },       // where the host waited for a device: a gray star
   snapshot:     { fill: '#ffd43b',   stroke: '#a67c00' },     // a snapshot of a container: a yellow star (a camera flash)
   compile:      { fill: '#f0b44c',   stroke: '#a86b00' },       // the build of an OpenCL kernel (an amber cut rectangle), and the setup edge from it to the first call
   communication:{ fill: '#17a2b8',   stroke: '#0e6676' },       // a collective operation of an MPI program (a teal hexagon)
@@ -35,6 +36,47 @@ export function regionColor(depth, dark) {
 /** Legend hover orange for the entry and its graph elements (light, dark); matches main.css. */
 export const LEGEND_MATCH = ['#ff9a2e', '#ff8c1a'];
 
+/** The tints that the user can give a note (a note with a cut corner), [light, dark]; they mean nothing to SkeVU. The first is the default. */
+export const NOTE_TINTS = {
+  neutral: { fill: ['#f1f3f5', '#343a40'], stroke: ['#868e96', '#adb5bd'] },
+  red:     { fill: ['#ffe3e3', '#5c2326'], stroke: ['#e03131', '#ff8787'] },
+  orange:  { fill: ['#ffe8cc', '#5c3a14'], stroke: ['#e8590c', '#ffa94d'] },
+  yellow:  { fill: ['#fff3bf', '#544708'], stroke: ['#e0a800', '#ffd43b'] },
+  green:   { fill: ['#d3f9d8', '#1f4a2a'], stroke: ['#2b8a3e', '#69db7c'] },
+  blue:    { fill: ['#d0ebff', '#143c5c'], stroke: ['#1971c2', '#74c0fc'] },
+  purple:  { fill: ['#e5dbff', '#362a5c'], stroke: ['#6741d9', '#b197fc'] },
+};
+
+/** The icon of a note in the timeline and Circle Packing, px: the shape of its node. */
+export const NOTE_ICON = { w: 9, h: 8, points: '0,0 6,0 9,3 9,8 0,8' };
+
+/** The colors of a tint in a theme: { fill, stroke }. */
+export function noteColors(tint, dark) {
+  var t = NOTE_TINTS[tint] || NOTE_TINTS.neutral;
+  return { fill: t.fill[dark ? 1 : 0], stroke: t.stroke[dark ? 1 : 0] };
+}
+
+/** Node id -> the notes on it, of [{ anchor_id, ... }]; those of the program have the key null. */
+export function notesByNode(notes) {
+  var map = new Map();
+  (notes || []).forEach(function(n) { if (!map.has(n.anchor_id)) map.set(n.anchor_id, []); map.get(n.anchor_id).push(n); });
+  return map;
+}
+
+const NOTE_PREVIEW = 18;   // characters of a note that its node shows
+
+/** What stands for the text of a note: its first line that is not empty. */
+export const noteFirstLine = text => (text || '').trim().split('\n')[0].trim();
+
+/** The text on the node of a note: the start of its first line. */
+export function notePreview(text) {
+  var line = noteFirstLine(text).replace(/\s+/g, ' ');
+  if (!line) return 'Note';
+  if (line.length > NOTE_PREVIEW) line = line.slice(0, NOTE_PREVIEW - 1).trimEnd() + '…';
+  // a word wider than the node is cut: Cytoscape wraps at spaces, and its 'anywhere' wrapping drops them
+  return line.replace(/\S{9}(?=\S{2})/g, '$& ');
+}
+
 export const NODE_SIZE_SCALE = 100;
 export const NODE_SIZE_MIN   = 15;
 
@@ -50,6 +92,7 @@ export function buildGraphStyle(self, minmax) {
   function sc(t)      { return self._spectrumColor(t); }
   function scd(t)     { return self._spectrumColorDark(t); }
   function norm(k, e) { return self._normProp(k, e, minmax); }
+  function tint(ele, part) { return (NOTE_TINTS[ele.data('tint')] || NOTE_TINTS.neutral)[part][dark() ? 1 : 0]; }
   // Color by pattern: the category colour of a non-call node; null in the other modes
   function kind(ele, border) {
     return self.settings.get('node-color-call') === 'pattern' ? self._provider.patternColor(callCategory(ele.data()), border) : null;
@@ -66,7 +109,7 @@ export function buildGraphStyle(self, minmax) {
         'min-zoomed-font-size': '0.4em',
         'opacity': function(ele) {
           if (self._opaqueNodes.length === 0) return 1;
-          return self._opaqueNodes.includes(ele.data('id')) ? 1 : 0.2;
+          return self._opaqueNodes.includes(ele.data('type') === 'note' ? ele.data('anchor_id') : ele.data('id')) ? 1 : 0.2;   // a note is as its node is
         },
       }
     },
@@ -100,6 +143,17 @@ export function buildGraphStyle(self, minmax) {
         'border-width':     1,
         'background-color': COLORS.deallocation.fill,
         'border-color':     COLORS.deallocation.stroke,
+      }
+    },
+    {
+      selector: 'node[type="sync"]',
+      style: {
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
+        'text-valign':      'center',
+        'shape':            'star',
+        'border-width':     1,
+        'background-color': COLORS.sync.fill,
+        'border-color':     COLORS.sync.stroke,
       }
     },
     {
@@ -146,6 +200,32 @@ export function buildGraphStyle(self, minmax) {
         'background-color': COLORS.compile.fill,
         'border-width':     3,
         'border-color':     function(ele) { return ele.data('ok') === false ? 'red' : COLORS.compile.stroke; },
+      }
+    },
+    {
+      selector: 'node[type="forward"]',
+      style: {
+        'content':          function(ele) { return node_labels ? counted(ele, ele.data('label')) : ''; },
+        'text-valign':      'center',
+        'shape':            'rhomboid',
+        'background-color': function() { return COLORS.prng.fill[dark() ? 1 : 0]; },
+        'border-width':     3,
+        'border-color':     function() { return COLORS.prng.stroke[dark() ? 1 : 0]; },
+      }
+    },
+    {
+      selector: 'node[type="note"]',
+      style: {
+        'content':            function(ele) { return node_labels ? notePreview(ele.data('text')) : ''; },
+        'text-valign':        'center',
+        'text-wrap':          'wrap',
+        'text-max-width':     56,
+        'shape':              'polygon',
+        'shape-polygon-points': '-1 -1  0.7 -1  1 -0.4  1 1  -1 1',
+        'width':              62, 'height': 32,
+        'background-color':   function(ele) { return tint(ele, 'fill'); },
+        'border-width':       2,
+        'border-color':       function(ele) { return tint(ele, 'stroke'); },
       }
     },
     {
@@ -418,6 +498,19 @@ export function buildGraphStyle(self, minmax) {
       }
     },
     {
+      selector: 'edge[type="note-edge"]',
+      style: {
+        'line-color':         function(ele) { return tint(ele, 'stroke'); },
+        'source-arrow-color': function(ele) { return tint(ele, 'stroke'); },
+        'source-arrow-shape': 'circle',   // at the node that has the note
+        'target-arrow-shape': 'none',
+        'line-style':         'dashed',
+        'line-dash-pattern':  [2, 4],
+        'width':              1.5,
+        'opacity':            1,
+      }
+    },
+    {
       selector: ':selected, :active',
       style: { 'overlay-opacity': 0 }
     },
@@ -443,6 +536,10 @@ export function buildGraphStyle(self, minmax) {
     {
       selector: 'edge.edge-highlighted[type="anti-dep"]',
       style: { 'line-color': 'red', 'target-arrow-color': 'red', 'width': 3 }
+    },
+    {
+      selector: 'edge.edge-highlighted[type="note-edge"]',
+      style: { 'source-arrow-color': function() { return hcol(); } }
     },
     {
       selector: 'node.cy-hovered',

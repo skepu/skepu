@@ -4,11 +4,13 @@ export const GAP = 10;   // from the edges of the container
 
 export const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
+/** The top of what is below the menu bar `free.bar` ({ x1, y1, x2, y2 }) in the free area; its top without a bar. */
+export const belowBar = free => free.bar ? free.bar.y2 + GAP : free.y1;
+
 /**
- * The setting text of a place to a place. "x,y,v": free, at x, y (v 1: vertical). "corner:tl" (tl, tr, br): docked in a corner of the free area;
- * "corner:tl:v" (tl, bl): vertical, in a left corner. "edge:top" (top, bottom): docked in both corners of an edge, as wide as the free area;
- * "edge:left": vertical, as long as it is high. "side:top:0.40" (top, bottom), "side:left:0.40:v": on a side, that far along it. Null for the legend's own
- * place (bottom left) or a malformed value.
+ * Parses a place setting. "x,y,v": free (v 1: vertical). "corner:tl" (tl, tr, br), "corner:tl:v" (tl, bl): in a corner of the free area.
+ * "edge:top" (top, bottom), "edge:left": along an edge, vertical on the left. "side:top:0.40" (top, bottom), "side:left:0.40:v": that far
+ * along a side. Null: the legend's own place (bottom left) or a malformed value.
  */
 export function parsePlace(text) {
   let m = /^corner:(tl|tr|br)$/.exec(text || '');
@@ -49,28 +51,32 @@ export function clampPlace(place, w, h, cw, ch) {
 }
 
 /**
- * Where a box lying at (`x`, `y`) with the size `w` x `h` on the page is docked, or null. A corner of the box within `reach` of the same corner of the free
- * area `free` ({ x1, y1, x2, y2 }) docks it there (the nearest if several); both corners of an edge dock it to the edge. A box that reaches past
- * the area is at that side, as the area limits it when it is docked. `tl` is below the menu bar; the
- * area ends where the source browser and the timeline begin. A vertical box is docked only at the left corners, and as it lies on the page: its
- * corners are not the ones that it has turned from.
+ * The dock of a box at (`x`, `y`) of size `w` x `h`, or null. A box corner within `reach` of the same corner of `free` ({ x1, y1, x2, y2 })
+ * docks there (nearest wins); both corners of an edge dock to the edge. A box reaching past the area is at that side. `tl` is below the menu
+ * bar; the area ends at the source browser and timeline. A vertical box docks only at the left corners, by its corners as it lies.
+ *
+ * With `free.bar`, a box on or below it counts as that near the top left corner as from the left; one at the bar's right end docks at the start
+ * of the top side, which the layout keeps beside the bar (dock_manager.js).
  */
 export function decideDock(x, y, w, h, free, reach, vertical, sides) {
   const distance = {};
   for (const corner of vertical ? ['tl', 'bl'] : CORNERS)
     distance[corner] = Math.hypot(
       corner[1] === 'l' ? Math.max(0, x - free.x1) : Math.max(0, free.x2 - (x + w)),
-      corner[0] === 't' ? Math.max(0, y - free.y1) : Math.max(0, free.y2 - (y + h)));
+      corner[0] === 't' ? Math.max(0, y - (corner === 'tl' ? belowBar(free) : free.y1)) : Math.max(0, free.y2 - (y + h)));
+  const end = free.bar && !vertical ? Math.hypot(x - free.bar.x2 - GAP, Math.max(0, y - free.y1)) : Infinity;
+  const beside = end <= reach && end < distance.tl;
+  if (beside) distance.tl = end;
   const near = corner => distance[corner] !== undefined && distance[corner] <= reach;
-  // the edges that two near corners hold the box to: a box that can be turned has the top and bottom (the left one when it is vertical), one that
-  // cannot (`sides`) the left and right too
+  // edges for two near corners: top and bottom (left if vertical) for a turnable box, also left and right otherwise (`sides`)
   const pairs = vertical ? [['left', 'tl', 'bl']] : [['top', 'tl', 'tr'], ['bottom', 'bl', 'br'], ...(sides ? [['left', 'tl', 'bl'], ['right', 'tr', 'br']] : [])];
   let held = null, heldDistance = Infinity;
   for (const [edge, a, b] of pairs)
-    if (near(a) && near(b) && distance[a] + distance[b] < heldDistance) { held = edge; heldDistance = distance[a] + distance[b]; }
+    if (!(beside && edge === 'left') && near(a) && near(b) && distance[a] + distance[b] < heldDistance) { held = edge; heldDistance = distance[a] + distance[b]; }
   if (held) return { edge: held, vertical: !!vertical };
   let best = null;
   for (const corner of Object.keys(distance)) if (near(corner) && (!best || distance[corner] < distance[best])) best = corner;
+  if (best === 'tl' && beside) return { side: 'top', at: 0, vertical: false };
   return best && { corner: best, vertical: !!vertical };
 }
 
@@ -112,11 +118,12 @@ export function dockPosition(corner, free, w, h) {
 }
 
 /**
- * The setting text of a view that is docked or free but never turned (the info panel): all four corners, edges and sides ("side:right:0.40"), no "v"; "pane":
- * fused to the bottom of the source browser. Null for malformed text.
+ * Parses the place of a view that never turns (info panel): all corners, edges and sides, no "v"; "pane": fused to the bottom of the source
+ * browser; "tab": a tab of it. Null if malformed.
  */
 export function parseDockSetting(text) {
   if (text === 'pane') return { pane: true, vertical: false };
+  if (text === 'tab') return { tab: true, vertical: false };
   let m = /^corner:(tl|tr|bl|br)$/.exec(text || '');
   if (m) return { corner: m[1], vertical: false };
   m = /^edge:(top|bottom|left|right)$/.exec(text || '');
@@ -128,6 +135,7 @@ export function parseDockSetting(text) {
 }
 
 export function formatDockSetting(place) {
+  if (place.tab) return 'tab';
   if (place.pane) return 'pane';
   if (place.side) return `side:${place.side}:${place.at.toFixed(3)}`;
   if (place.edge) return `edge:${place.edge}`;

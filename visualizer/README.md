@@ -176,8 +176,8 @@ messages to and from the extension). The library headers (`static/skepu-lib`) ar
 `make vsix` also builds the user guide, in its simple edition (`../user-guide`, `make simple`: no panels or WebAssembly), and puts it into the package. It
 needs Quarto: without it, or if the build fails, there is a warning and the extension is built without the guide (the extension says so when it is asked
 for the guide). `GUIDE=0` leaves it out on purpose, and `QUARTO=/path/to/quarto` names Quarto. Nothing that the guide is built in is left behind;
-`make guide` builds it into `guide/` for trying the extension from here. The hover of a skeleton, a `vscode://skepu.skepu-visualizer/guide?anchor=map` link and
-the commands *SkeVU: Open the User Guide* open it in a panel; the anchors and the sections that they are in are in `src/guideLinks.ts`.
+`make guide` builds it into `guide/` for trying the extension from here. The hover of a skeleton, the menu of a node in SkeVU, a
+`vscode://skepu.skepu-visualizer/guide?anchor=map` link and the commands *SkeVU: Open the User Guide* open it in a panel; the anchors and the sections that they are in are in `src/guideLinks.ts`.
 
 ## Tests
 

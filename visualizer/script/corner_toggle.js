@@ -1,5 +1,5 @@
-// corner_toggle.js — index-beta.html: the source browser and the timeline meet at the bottom right. The button at the middle of the line where they touch
-// says which of them reaches the corner of the window; a click gives it to the other. Setting 'corner': source | timeline.
+// corner_toggle.js — index-beta.html: a button where the source browser and the timeline meet picks which reaches the bottom right corner.
+// Setting 'corner': source | timeline.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';
 

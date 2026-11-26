@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 
 globalThis.window = globalThis;
-const { TEXT_SIZES, nextTextSize, guideStyle } = await import('../../script/guide_view.js');
+const { TEXT_SIZES, nextTextSize } = await import('../../script/guide_view.js');
+const { guideStyle, editorGuideStyle, DEFAULT_TEXT_SIZE } = await import('../../script/guide_style.js');
 
 describe('the text size of the guide', () => {
   it('steps through the sizes and stops at the ends', () => {
@@ -16,9 +17,20 @@ describe('the text size of the guide', () => {
     expect(guideStyle(14)).not.toContain('invert(');
     expect(guideStyle(14, true)).toContain('img { filter: invert(1)');
   });
+  it('justifies the paragraphs and wraps the code', () => {
+    const style = guideStyle(14);
+    expect(style).toContain('p { text-align: justify;');
+    expect(style).toContain('white-space: pre-wrap !important;');
+  });
   it('sets the root size that gives the text that size, and the margins of a narrow page only', () => {
     const style = guideStyle(15);
     expect(style).toContain('html { font-size: 16px !important; }');
-    expect(style.indexOf('padding-left')).toBeGreaterThan(style.indexOf('@media (max-width'));
+    expect(style.indexOf('padding-left: 16px')).toBeGreaterThan(style.indexOf('@media (max-width'));
+  });
+  it('inverts the page of the editor\'s panel in a dark theme only, with the pictures turned back', () => {
+    const style = editorGuideStyle();
+    expect(style).toContain(guideStyle(DEFAULT_TEXT_SIZE));
+    for (const line of style.split('\n').filter(l => l.includes('filter:'))) expect(line).toMatch(/^html:has\(body:is\(\.vscode-dark, /);
+    expect(style.match(/filter:/g)).toHaveLength(2);
   });
 });

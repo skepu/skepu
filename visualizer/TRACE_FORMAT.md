@@ -5,8 +5,13 @@ events, in the order in which they were recorded (a trace is written when the pr
 `tests/codegen/tracing_skeletons.cpp` checks the parts of it that are described here, on every backend.
 
 A trace is a JSON array of events, or an object `{ data, header }` whose `data` is that array (the key can be anywhere in the
-object). The header has what is known about the run as a whole, in sections: `files` (the hash of each source file, below), `instances`
-(below), `mpi` and `clock` (below). SkeVU reads both forms; a trace that is an array has no header.
+object). The header has what is known about the run as a whole, in sections: `files` (the hash of each source file, below), `instances`,
+`devices`, `mpi` and `clock` (below). SkeVU reads both forms; a trace that is an array has no header.
+
+The object may have `notes`, the user's comments, which SkeVU writes with Notes > Save Trace with Notes and reads back; the tracer does not write it. It is an
+array of `{ uid, anchor, text, tint }`. `uid`, a string, names the note and may be left out. `anchor` names the node of the graph that the note is on: `{ type, label, traceIndex }`, the type and label of the node and
+the index in `data` of its event; `{ root: true }`, the program; `{ fusion }`, the id of a fusion group. `tint` is a colour tag: `neutral`, `red`, `orange`,
+`yellow`, `green`, `blue` or `purple`. Of an MPI program the notes are those of the full trace.
 
 The tracer writes the object with `data` first, one event per line, and the header last (`{"data":[\n<event>,\n...\n],"header":{...}}`).
 The file is complete after every flush, and a flush adds to it: events older than the newest 1024 are not rewritten. The tracer flushes by
@@ -43,7 +48,7 @@ subtracts them at the deallocation. Traces from before these fields get made-up 
 
 The `allocation` of a container that the program declares as a variable (a statement in a block of the program's file) has `file` and `line`,
 the place of the declaration (skepu-tool adds them with the name); the others have the `line` of the SkePU header and no `file`.
-The temporaries of SkePU are labelled `Internal (...)`: `[Internal PRNG]`, `Internal (reduce-temp)`,
+The temporaries of SkePU are labelled `Internal (...)`: `[Internal PRNG]` (the substreams that a device is given; an OpenCL Map has none, as its work items compute theirs), `Internal (reduce-temp)`,
 `Internal (overlap-wrap)`, `Internal (transpose)`. Scalars (the result of a Reduce) have an id and no allocation.
 
 A container whose life starts when it gets memory in an assignment (an empty one, or one that was moved from), or that wraps
@@ -53,9 +58,9 @@ memory it was given (`Vector(ptr, size)`), is allocated there; one that wraps me
 assignment of a Vector, Matrix or Tensor (the elements are copied). It reads the source
 (which is brought to the host first: a `transfer` inside the interval) and writes the destination. It has no `file` and `line`: the
 constructor and the assignment operator have no place for them. A *move* has no event: the id goes with the data, so the call that
-reads the moved container reads the id of the container that was moved from. A fill
-(`matrix = value`) and the assignment of an initializer list are `external` events (label `fill`, `assign`) that write the container; as operators
-they cannot take the place of their call, so their events have none. (`Vector::randomize`, `Matrix::randomize` and `randomizeReal` are removed: the random fills
+reads the moved container reads the id of the container that was moved from. The assignment
+of an initializer list is an `external` event (label `assign`) that writes the container; as an operator
+it cannot take the place of its call, so the event has none. (`Vector::randomize`, `Matrix::randomize` and `randomizeReal` are removed: the random fills
 of `skepu::randomize` are skeleton calls inside regions of their own.)
 
 Not traced: element access through `operator()` and `operator[]`, which is only coherent inside `skepu::external` (traced there) or with
@@ -78,10 +83,24 @@ Not traced: element access through `operator()` and `operator[]`, which is only 
 | `parameters` | what is not the default (below) |
 | `counters` | only if the program was run with `SKEPU_TRACE_COUNTERS=1`, and for calls on a host backend (CPU, OpenMP, Hybrid): what the host did during the call (below) |
 
-A call on OpenCL is waited for, so its interval is its own. It includes the transfers it makes (a `transfer` between `start`
-and `end` belongs to the call; one before `start` was made by something else, such as a host access), and the host
-synchronisation before it does not. A call on the Hybrid backend has the share of the work that the device did (`elements`
-is smaller than the call), and no event for the CPU share.
+The `start` and `end` of an OpenCL call are those of its kernels on the devices, from the first start to the last end, from their profiling; the host
+does not wait for the call. Its transfers are `transfer` events of their own, timed on the host: they come before the `skeleton_call` in the trace and are
+mostly outside its interval. A program that an earlier `skepu-tool` precompiled has the times of the host at the launch. The forwarding of a random
+stream is before the call (`prng_forward`). A call on the Hybrid backend has the share of the work that the device did (`elements` is smaller than the
+call), and no event for the CPU share.
+
+### Random streams
+
+`prng_forward` (`object_id` of the stream, `label`, `instance`, `substreams`, `steps`, `start`, `end`): what a skeleton whose user function
+draws numbers does to its stream before the call starts. It splits what the call draws into substreams (one for a CPU call, one for each
+thread or work item otherwise) and moves the stream past their numbers. `instance` is the `object_id` of the skeleton. `steps` is how many numbers the stream
+moved, including those of elements that the call does not compute (the mirror mode of a MapOverlap); `substreams` counts those that draw.
+
+A call has one event, also on several devices, before the `skeleton_call` that has the stream in `prng`. The events of a stream are in
+order: each forwarding depends on the one before it, and a call on its forwarding. A MapOverlap in mirror mode that computes no element
+has the event and no call. A Hybrid call has one for the share of the CPU and one for that of the device. On CUDA the events are inside
+the interval of the call, one for each device and stream that it uses. Numbers that the host draws (`prng.get()`) and MPI programs have
+no event.
 
 ### Definitions of the instances
 
@@ -155,8 +174,11 @@ On macOS a thread of the tracer polls `task_threads` and `thread_info` every per
 
 ## Transfers and host access
 
-`transfer` (`object_id`, `label`, `elements`, `direction`: `host-to-device` or `device-to-host`, `backend`, `start`, `end`): the elements that were
-copied (a part of a container if a part was needed). `line` is the line in the SkePU header, not in the program.
+`transfer` (`object_id`, `label`, `elements`, `direction`: `host-to-device`, `device-to-host` or `device-to-device` (CUDA), `backend`,
+`buffer` and `device_index` of the buffer that is written or read, `start`, `end`): the elements that were
+copied (a part of a container if a part was needed). `line` is the line in the SkePU header, not in the program. `start` and `end` are those of the
+host's call. An OpenCL transfer also has `copy_start` and `copy_end`, when the device copied, from the profiling of the command: the rest of the call
+waits, for earlier work of the device or for the call to return.
 
 `element_access` (`object_id` of the value, `source` the container, `index`, `label`, `file`, `line`): `Vector::elem`.
 
@@ -169,6 +191,46 @@ operator (`sum / n`, a comparison, an operation of two scalars) has the ids of i
 that the info pane plots by iteration (one value for each result of a call that has several). In an MPI program the first process records it.
 `external` (`label`, `file`, `line`, `start`, `end`, `outputs`, and the containers it reads as `proxy_inputs`): `skepu::external`, the output of a
 scalar, and the operations above that write a container. `snapshot` (`data_file`), `region` (`region_depth`) and `virtual_container` (`object_ids`) are as the macros of the same name.
+
+## Device memory and coherency
+
+`device_allocation` and `device_deallocation` (`buffer`, `object_id`, `label`, `backend`: `OpenCL` or `CUDA`, `device_index`, `offset`,
+`elements`, `element_size`, `element_type`, `time`): a buffer of device memory. It holds the part of the container `object_id` that starts
+at its element `offset`, or is a temporary of a skeleton (no `object_id`). `buffer` numbers the buffers of the run, from 1. The memory
+that a device holds at a time is that of the buffers allocated and not yet released. CUDA frees the memory of buffers when a device runs
+out; such a buffer can be allocated again with its number.
+
+`device_state` (`buffer`, `object_id`, `label`, `backend`, `device_index`, `state`, `time`): a change of the coherency state of a buffer.
+
+| state | the buffer |
+|---|---|
+| `invalid` | does not hold the data. Every buffer starts so (there is no event); a CUDA buffer returns to it when the host or another buffer is written |
+| `valid` | holds the current data of its part: after a transfer to or from it |
+| `modified` | was written by a kernel since: it is newer than the host |
+
+The host copy of a part of a container is out of date while a buffer that covers it is `modified`. OpenCL releases the buffers of a
+container that the host or a host backend writes, instead of marking them `invalid`. A buffer that is released while `modified` had data
+that nothing reads: it is overwritten, or the container is gone. The changes that a call makes are before its `skeleton_call`, which is
+recorded when it ends.
+
+The header section `devices` has the devices that have buffers: `[{backend, index, name, memory}]`, with `memory` in bytes.
+
+An MPI program has none of these events. `tests/codegen/tracing_skeletons.cpp` checks them.
+
+## Synchronizations
+
+`synchronization` (`backend`, `device_index`, `cause`, `time`, and `object_ids`, `label`, `internal` where they apply): the host resumed at `time`
+after it waited for a device, which had then done all the work that it had been given. There is an event only if the device had kernels since the
+last one. OpenCL only; the queues are in order, so every blocking copy waits.
+
+| `cause` | the wait | `object_ids` | recorded |
+|---|---|---|---|
+| `result` | for the result of a call, in host memory | the outputs of the call | after the `skeleton_call` |
+| `download` | a copy to the host | the container | after the `transfer` |
+| `upload` | a copy to a device | the container | before the `transfer` |
+| `finish` | `clFinish`: `skepu::synchronize()`, or within a skeleton | none | |
+
+`internal` (true) marks a wait within a skeleton, or for a temporary of SkePU.
 
 ## Kernel builds (OpenCL)
 

@@ -8,6 +8,7 @@
 // Kinds: 'check' and 'select' are in the menu; 'layout' is other remembered state (panes, sizes, appearance). `editorDefault`: default in an editor.
 // `restore: false` survives restoring the defaults.
 // `floating`: a page whose views float over the graph; one without them shows the timeline in the place of a graph that is off.
+import { DEFAULT_TEXT_SIZE } from './guide_style.js';
 
 const inHierarchy = s => ['treemap', 'circle-packing'].includes(s.get('graph-mode'));
 // Graph-only (node types the Treemap and Circle Packing do not draw, edges, fusion): off in them whatever the preference, locked with this reason
@@ -22,6 +23,9 @@ export const SETTING_DEFS = {
   'container-snapshots':     { kind: 'check', default: false },
   'container-transfers':     { kind: 'check', default: false },
   'kernel-compiles':         { kind: 'check', default: false },   // off: kernel_compile events are dropped from the trace for all views
+  'internal-data':           { kind: 'check', default: false },   // off: the events of SkePU's temporaries are dropped for all views
+  'prng-forwards':           { kind: 'check', default: false },
+  'synchronizations':        { kind: 'check', default: true },
   'communications':          { kind: 'check', default: true },
   'element-accesses':        { kind: 'check', default: false, override: graphOnly },
   'anti-deps':               { kind: 'check', default: false, override: graphOnly },
@@ -54,6 +58,7 @@ export const SETTING_DEFS = {
   'timeline-gantt':  { kind: 'check', default: true,
     override: s => standsIn(s) && !s.raw('timeline-memory') ? { value: true, reason: 'The only view' } : null },
   'timeline-memory': { kind: 'check', default: false },
+  'timeline-coherency': { kind: 'check', default: true },   // the rows of the containers on the devices, for a trace that has them
   'timeline-threads': { kind: 'select', default: 'by-thread' },   // by-thread | by-core | off: the rows of the threads under the timeline, for a trace that has them
   'direction':       { kind: 'select', default: 'vertical' },
   'edge-width':      { kind: 'select', default: 'fixed' },
@@ -75,9 +80,10 @@ export const SETTING_DEFS = {
   'treemap-float':    { kind: 'layout', default: '' },   // where it floats: "corner:br", "edge:top", "x,y"; empty: the bottom left of the free area
   'treemap-size':     { kind: 'layout', default: '' },   // "w,h" in px; empty: the default
   'guide-open':       { kind: 'layout', default: false },   // the user guide's window is shown (guide_view.js)
+  'source-pin':       { kind: 'layout', default: '' },      // the view whose tab the source browser shows (source_pins.js); empty: the code
   'guide-float':      { kind: 'layout', default: '' },   // where it floats, as the diagram's; empty: the top right corner
   'guide-size':       { kind: 'layout', default: '' },   // "w,h" in px; empty: the default
-  'guide-text':       { kind: 'layout', default: 14 },   // px of the text in the guide's window
+  'guide-text':       { kind: 'layout', default: DEFAULT_TEXT_SIZE },   // px of the text in the guide's window
   'guide-invert':     { kind: 'layout', default: null },   // its colours inverted; null: in the dark mode
   'playback-float':   { kind: 'layout', default: '' },   // where the playback control floats (playback_float.js): "corner:br", "edge:top", "x,y"; empty: the top edge
   'playback-width':   { kind: 'layout', default: 0 },   // px of the playback control that its width handle set; 0: the default

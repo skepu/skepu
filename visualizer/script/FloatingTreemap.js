@@ -1,5 +1,5 @@
-// FloatingTreemap.js — the Treemap of index-beta.html as a view of its own, floating over the graph (treemap_float.js). It is the graph area's TreemapView
-// with the mode fixed to the treemap, whatever the graph mode is, sized by time, and drawn only while it is open.
+// FloatingTreemap.js — the floating Treemap of index-beta.html (treemap_float.js): a TreemapView fixed to the treemap mode and sized by time,
+// drawn only while open.
 'use strict';
 import { TreemapView } from './TreemapView.js';
 
@@ -12,13 +12,13 @@ export class FloatingTreemap extends TreemapView {
   get mode() { return 'treemap'; }
   get active() { return this._open; }
 
-  /** Areas are the time spent, whatever Nodes > Size sets for the graph. */
+  /** Independent of Nodes > Size. */
   _measure() { return undefined; }
 
-  /** Its own grouping: Circle Packing has another. */
+  /** Grouped apart from Circle Packing. */
   _groupSetting() { return 'diagram-group-by'; }
 
-  /** Opening draws it with the data of the last fetch. */
+  /** Draws the data of the last fetch. */
   setOpen(on) {
     this._open = !!on;
     if (!this._open) return;

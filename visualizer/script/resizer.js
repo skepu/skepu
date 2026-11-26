@@ -13,15 +13,14 @@
  * @param {number}  [options.step=30] the size that an arrow key changes it by
  * @param {function} [options.onStart]  a drag begins
  * @param {function} [options.onEnd]    a drag ends, or a key moved the bar
- * @param {function} [options.onHide]   (sizeBefore) the pointer is dragged to the edge of the window (HIDE_EDGE_PX), in the direction that makes the pane
- *                                      smaller: the pane is to close, from the size it has now; `sizeBefore` is what it had when the drag began
+ * @param {function} [options.onHide]   (sizeBefore) the pane was dragged to the window edge (HIDE_EDGE_PX) while shrinking: close it;
+ *                                      `sizeBefore`: its size when the drag began
  */
 /** How near the edge of the window a drag must be to mean closing the pane. */
 export const HIDE_EDGE_PX = 12;
 
 /**
- * Whether the pointer at `pos` (clientX or clientY) in a window `length` px long is at the edge that the drag moves the pane's size to 0 towards: the far one
- * if the pane gets larger towards the near one (`direction` -1), the near one otherwise.
+ * Whether `pos` (clientX or clientY) in a window `length` px long is at the edge that shrinks the pane: the far one for `direction` -1.
  */
 export function atHideEdge(pos, length, direction) {
   return direction < 0 ? pos >= length - HIDE_EDGE_PX : pos <= HIDE_EDGE_PX;

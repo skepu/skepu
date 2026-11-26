@@ -2,6 +2,7 @@
 // it can be tested (tests/unit/test_guide.js).
 
 import { SKELETONS, guidePage, skeletonReference } from '../script/guide_sections.js';
+import { editorGuideStyle } from '../script/guide_style.js';
 
 /** The skeletons that the guide has a section for (a link from the hover of a skeleton names one of them). */
 export const SKELETON_ANCHORS = SKELETONS.map(name => name.toLowerCase());
@@ -105,6 +106,12 @@ export function resolveGuideLink(page: string, href: string): GuideLink {
 	return { kind: 'page', page: target, fragment: url.hash.replace(/^#/, '') };
 }
 
+/** The page and the fragment of a section that the viewer asks for in a message; null if it is no page of the book. */
+export function sectionTarget(section: unknown): { page: string; fragment: string } | null {
+	const link = typeof section === 'string' ? resolveGuideLink('index.html', section) : null;
+	return link?.kind === 'page' ? { page: link.page, fragment: link.fragment } : null;
+}
+
 /** The page and the fragment of a target of GUIDE_SECTIONS ("src/lsp.html#sec-lsp"). */
 export function splitTarget(target: string): { page: string; fragment: string } {
 	const [page, fragment = ''] = target.split('#');
@@ -124,7 +131,7 @@ export interface GuidePage {
 }
 
 /**
- * A page of the book as the webview shows it: the page itself, with a policy, a base for its files, and a script that takes over the links (a link in a webview
+ * A page of the book as the webview shows it: the page itself, with a policy, a base for its files, SkeVU's style after the book's, and a script that takes over the links (a link in a webview
  * does not go to another page: the extension is asked to, see resolveGuideLink) and goes to the section. The book is trusted content of the extension and has
  * scripts of its own (Quarto's, and MathJax from the web), so its inline scripts run; a policy with a nonce could not allow them.
  */
@@ -186,5 +193,6 @@ export function buildGuideHtml(pageHtml: string, page: GuidePage): string {
 </script>`;
 	// the polyfill is for old browsers, and a script of the web that is not deferred holds the page up until it is there
 	const html = pageHtml.replace(/<script\b[^>]*\bsrc="https:\/\/cdnjs\.cloudflare\.com\/polyfill[^>]*><\/script>\s*/gi, '');
-	return html.replace(/<head>/i, `<head>\n${head}`).replace(/<\/body>/i, `${script}\n</body>`);
+	return html.replace(/<head>/i, `<head>\n${head}`).replace(/<\/head>/i, `<style id="skevu-style">${editorGuideStyle()}\n</style>\n</head>`)
+		.replace(/<\/body>/i, `${script}\n</body>`);
 }

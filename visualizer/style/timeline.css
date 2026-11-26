@@ -13,7 +13,9 @@
 .tl-ranging, .tl-ranging * { cursor: col-resize !important; }
 .tl-range { position: absolute; top: 0; display: none; z-index: 2; pointer-events: none; box-sizing: border-box;
   background: rgba(74, 144, 217, 0.18); border: 1px solid var(--highlight, #4a90d9); border-width: 0 1px; }
-.tl-labels { position: sticky; left: 0; z-index: 3; }
+.tl-labels { position: sticky; left: 0; z-index: 3; overflow: visible; }   /* the key of the memory plot lies over the plot */
+.tl-key { cursor: default; }
+.tl-plot [data-series].tl-series-focus { stroke-width: 3; }
 .tl-rows { position: sticky; left: 0; pointer-events: none; }
 .tl-rows > div { position: absolute; left: 0; width: 100%; }
 .tl-sticky { position: sticky; left: 0; z-index: 2; overflow: hidden; pointer-events: none; }

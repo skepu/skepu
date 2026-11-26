@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GUIDE_ANCHORS, GUIDE_SECTIONS, SKELETON_ANCHORS, guideAnchor, guideTarget, splitTarget, resolveGuideLink, classifyLink, parseGuideUri, buildGuideHtml, skeletonAnchor, skeletonOfDetail, afterSkepuNamespace, guideHoverMarkdown } from '../../src/guideLinks.ts';
+import { GUIDE_ANCHORS, GUIDE_SECTIONS, SKELETON_ANCHORS, guideAnchor, guideTarget, splitTarget, resolveGuideLink, classifyLink, parseGuideUri, buildGuideHtml, skeletonAnchor, skeletonOfDetail, afterSkepuNamespace, guideHoverMarkdown, sectionTarget } from '../../src/guideLinks.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GUIDE_SOURCES = join(ROOT, '..', 'user-guide');
@@ -53,6 +53,12 @@ describe('a page of the book in a webview', () => {
     it('goes to the section at load, and when the extension asks for another in the same page', () => {
         expect(page).toContain('scrollTo("sec-lsp")');
         expect(page).toContain("event.data.type === 'scroll'");
+    });
+
+    it('has the style of SkeVU after the styles of the book', () => {
+        const built = buildGuideHtml('<html><head><link rel="stylesheet" href="book.css"></head><body></body></html>', { cspSource: 'c', baseUri: 'b', rootUri: 'r', page: 'p', fragment: '' });
+        expect(built.indexOf('id="skevu-style"')).toBeGreaterThan(built.indexOf('book.css'));
+        expect(built.indexOf('id="skevu-style"')).toBeLessThan(built.indexOf('</head>'));
     });
 
     it('does not wait for the web: no polyfill script, no fonts of Google, only MathJax may be fetched', () => {
@@ -162,7 +168,7 @@ describe('the sections of the guide', () => {
     it('are in modules that the package has, if the extension takes them from the viewer', () => {
         const source = readFileSync(join(ROOT, 'src/guideLinks.ts'), 'utf8');
         const shared = [...source.matchAll(/from '\.\.\/(script\/[\w.]+)'/g)].map(m => m[1]);
-        expect(shared).toEqual(['script/guide_sections.js']);
+        expect(shared).toEqual(['script/guide_sections.js', 'script/guide_style.js']);
         for (const file of shared) expect(readFileSync(join(ROOT, '.vscodeignore'), 'utf8')).toContain('\n!' + file + '\n');
     });
 
@@ -202,5 +208,15 @@ describe('the hover of a skeleton', () => {
         const md = guideHoverMarkdown('mapreduce', 'MapReduce');
         expect(md).toContain('[SkePU guide: MapReduce](command:skevu.openGuide?%5B%22mapreduce%22%5D)');
         expect(md).toContain('command:skevu.openGuideInWindow?%5B%22mapreduce%22%5D');
+    });
+});
+
+describe('a section that the viewer asks for', () => {
+    it('is a page of the book and a section in it', () => {
+        expect(sectionTarget('src/architecture.html#sec-external')).toEqual({ page: 'src/architecture.html', fragment: 'sec-external' });
+    });
+    it('is nothing for what is no page of the book', () => {
+        for (const bad of [undefined, 7, '', '#sec-external', 'https://quarto.org/x.html', 'command:skevu.openGuide', '//evil.test/x.html', 'search.json'])
+            expect(sectionTarget(bad), String(bad)).toBeNull();
     });
 });

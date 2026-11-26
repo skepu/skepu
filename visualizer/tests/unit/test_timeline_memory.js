@@ -1,6 +1,6 @@
 // test_timeline_memory.js — the memory plot of the timeline: the readings, the axis, the series over the time of the trace, and the model of the view.
 import { describe, it, expect } from 'vitest';
-import { formatBytes, memoryAt, memorySeries, memoryMax, memoryAxis, liveAt, memoryReading, snapshotTree } from '../../script/timeline/memory.js';
+import { formatBytes, memoryAt, memorySeries, memoryMax, memoryAxis, liveAt, memoryReading, spacesTree } from '../../script/timeline/memory.js';
 import { buildTimeline, stackRows, fitRowHeight } from '../../script/timeline/model.js';
 import { drawPlot, drawLabels, makeView } from '../../script/timeline/draw.js';
 import { palette } from '../../script/timeline/style.js';
@@ -162,33 +162,28 @@ describe('the containers at a picked time, as the tree of a treemap', () => {
         ],
     };
 
-    it('has a group for each region of the allocation and a leaf for each live container, by size', () => {
-        const tree = snapshotTree(profile, 25, 10);
-        expect(tree.root).toMatchObject({ kind: 'root', label: 'Memory', value: 700 });
-        expect(tree.root.children.map(g => [g.kind, g.label, g.value])).toEqual([['group', 'train', 600], ['group', '(no region)', 100]]);
-        expect(tree.root.children[0].children.map(i => [i.id, i.label, i.value])).toEqual([['container:1', 'a', 400], ['container:2', 'b', 200]]);
-        expect(tree.root.children[0].children[0].data).toMatchObject({ type: 'container', elementType: 'float', t0: 10, t1: 30, at: 25, start: 10 });
+    const tree = time => spacesTree([{ key: 'host', name: 'Host', memory: profile }], time, 10);
+
+    it('has a group for each memory and a leaf for each live container', () => {
+        expect(tree(25).root).toMatchObject({ kind: 'root', label: 'Memory', value: 700 });
+        expect(tree(25).root.children.map(g => [g.kind, g.label, g.value])).toEqual([['group', 'Host', 700]]);
+        const [first] = tree(25).root.children[0].children;
+        expect([first.id, first.label, first.value]).toEqual(['host:1', 'a', 400]);
+        expect(first.data).toMatchObject({ type: 'container', elementType: 'float', t0: 10, t1: 30, at: 25, start: 10 });
     });
 
     it('leaves out what is freed, what is not allocated yet, and what has no size', () => {
-        const ids = time => snapshotTree(profile, time, 10).root.children.flatMap(g => g.children.map(i => i.data.id)).sort();
+        const ids = time => tree(time).root.children[0].children.map(i => i.data.id);
         expect(ids(35)).toEqual([2]);
         expect(ids(15)).toEqual([1]);
-        expect(snapshotTree(profile, 5, 0)).toBeNull();
-        expect(snapshotTree(null, 5, 0)).toBeNull();
-    });
-
-    it('has the age of a container as a share of the time since the start, 0 for one just allocated', () => {
-        const items = snapshotTree(profile, 30, 10).root.children.flatMap(g => g.children);
-        expect(items.find(i => i.data.id === 2).data.age).toBeCloseTo(0.5, 6);      // allocated at 20: 10 of 20
-        expect(snapshotTree(profile, 10, 10).root.children[0].children[0].data.age).toBe(0);
+        expect(tree(5)).toBeNull();
+        expect(spacesTree([{ key: 'host', name: 'Host', memory: null }], 25, 10)).toBeNull();
     });
 
     it('is a tree that the treemap can dive into, with the groups and the leaves as ids', () => {
         const ids = [];
         const walk = n => { ids.push(n.id); (n.children || []).forEach(walk); };
-        walk(snapshotTree(profile, 25, 10).root);
+        walk(tree(25).root);
         expect(new Set(ids).size).toBe(ids.length);
     });
 });
-

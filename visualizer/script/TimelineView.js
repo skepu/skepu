@@ -23,12 +23,13 @@ import { reachedAt, timelineShown } from './build_state.js';
 import { showNodeGuideMenu } from './guide_links.js';
 import { buildTimeline, itemOfNode, stackRows, fitRowHeight, forEachItemIn, tooltip as itemTooltip } from './timeline/model.js';
 import { showTooltip, hideTooltip, positionTooltip, moveTooltip } from './tooltip.js';
-import { memoryReading } from './timeline/memory.js';
-import { makeView, drawLabels, drawPlot, drawAxis, tickStepPx, scaleToFit, labelColor, barBox } from './timeline/draw.js';
+import { memoryAt, memoryReading, memoryReadings } from './timeline/memory.js';
+import { makeView, memoryY, drawLabels, drawPlot, drawAxis, tickStepPx, scaleToFit, labelColor, barBox } from './timeline/draw.js';
 import { METRICS as M, palette } from './timeline/style.js';
 import { formatDuration } from './timeline/axis.js';
 import { Cursors } from './timeline/cursors.js';
 import { ZoomBar, MIN_SCALE, MAX_SCALE } from './timeline/zoombar.js';
+import { notesByNode } from './graph_style.js';
 import { releaseVelocity, decayVelocity, isMoving } from './timeline/fling.js';
 
 /** Viewports drawn beyond the visible one, at each side. */
@@ -66,6 +67,7 @@ export class TimelineView {
    * @param {Element}  [options.zoomEl]    Where the zoom strip goes.
    * @param {Element}  [options.resizerEl] The bar above the pane; it is hidden while the pane has no height.
    * @param {number}   [options.initialHeight=0] The height that the user chose, px; 0: the pane fits the trace.
+   * @param {Function} [options.room]     () → the most that the page has room for, px.
    * @param {Element}  [options.countEl]   Gets the number of bars.
    * @param {number}   [options.initialScale=1]
    * @param {boolean}  [options.initialOpen=true]
@@ -73,6 +75,8 @@ export class TimelineView {
    * @param {Function} [options.onSettingsChange] After a change that is saved with the settings.
    * @param {Function} [options.onScaleChange]    (scale) after the user zooms.
    * @param {Function} [options.onSimBarClick]    (nodeId, iterIdx) → true if the click is taken.
+   * @param {Function} [options.onNoteClick]      (noteId, rect of its icon, iterIdx of the bar)
+   * @param {Function} [options.noteItems]        (nodeId, point of the click, iterIdx) → the items of a bar's menu for notes, { label, onClick }
    * @param {Function} [options.getSimDragging]   () → true while a simulation is dragged: the scroll is not animated.
    * @param {number}   [options.animScrollMs=400] Zero: no animation.
    */
@@ -84,11 +88,14 @@ export class TimelineView {
     this._countEl = options.countEl || null;
     this._resizerEl = options.resizerEl || null;
     this._chosenHeight = options.initialHeight > 0 ? options.initialHeight : 0;
+    this._room = options.room || (() => Infinity);
     this._onPaneToggle = options.onPaneToggle || null;
     this._onSettingsChange = options.onSettingsChange || null;
     this._onScaleChange = options.onScaleChange || null;
     this._onMemoryPick = options.onMemoryPick || null;   // (time, start): a time of the memory plot is picked; null: the pick is removed
     this._onSimBarClick = options.onSimBarClick || null;
+    this._onNoteClick = options.onNoteClick || null;
+    this._noteItems = options.noteItems || null;
     this._getSimDragging = options.getSimDragging || (() => false);
     this._animScrollMs = options.animScrollMs != null ? options.animScrollMs : 400;
 
@@ -102,6 +109,9 @@ export class TimelineView {
     this._threadsOpen = true;     // the group of the threads is open (its header folds it)
     this._mark = null;            // the container the memory plot marks (markContainer)
     this._memory = null;          // the memory profile (backend/memory.js)
+    this._devices = [];           // that of each device
+    this._coherency = [];         // the states of the containers on the devices
+    this._coherencyOpen = null;   // the group of the coherency rows: null until its header is clicked
     this._threadData = null;      // { runs, info } of the trace, if it has the runs of the threads (SKEPU_TRACE_THREADS)
     this._lastTimelineNodes = [];
 
@@ -119,6 +129,7 @@ export class TimelineView {
     this._stickyLabels = new Map();  // item index → { svg, div }: bars that start before the plot, labelled in the sticky layer
     this._labelEls = null;       // item index → label svg of the window; built on first use
     this._pinned = null;       // an item that a wheel or touch gesture started on; see _pin
+    this._outdated = null;     // such an item that a redraw has replaced
     this._pinTimer = null;
 
     this._provider = null;
@@ -133,10 +144,11 @@ export class TimelineView {
     containerEl.addEventListener('click', ev => this._onClick(ev));
     containerEl.addEventListener('contextmenu', ev => {
       const bar = ev.target.closest && ev.target.closest('[data-i]');
-      if (bar && this._model) showNodeGuideMenu(ev, this._model.items[+bar.dataset.i]?.src?.d);
+      const item = bar && this._model?.items[+bar.dataset.i], d = item?.src?.d;
+      if (d) showNodeGuideMenu(ev, d, this._noteItems?.(d.id, { x: ev.clientX, y: ev.clientY }, item.iter) ?? []);
     });
     containerEl.addEventListener('mousemove', ev => this._onMouseMove(ev));
-    containerEl.addEventListener('mouseleave', () => { this._hideHover(); this._followThread(null, true); this._tip(null); this._readingSince = null; hideTooltip(); });
+    containerEl.addEventListener('mouseleave', () => { this._hideHover(); this._followThread(null, true); this._tip(null); this._focusSeries(null); this._readingSince = null; hideTooltip(); });
     containerEl.addEventListener('mousedown', ev => this._onMouseDown(ev));
     containerEl.addEventListener('pointerdown', ev => this._onPointerDown(ev));
     containerEl.addEventListener('pointermove', ev => this._onPointerMove(ev));
@@ -165,6 +177,8 @@ export class TimelineView {
     this._boundOnData = rawData => {
       this._lastTimelineNodes = rawData.timeline_nodes || [];
       this._memory = rawData.memory || null;
+      this._devices = rawData.device_memory || [];
+      this._coherency = rawData.coherency || [];
       this._threadData = rawData.thread_runs && rawData.thread_runs.length ? { runs: rawData.thread_runs, info: rawData.thread_info || {} } : null;
       if (this._paneOpen && this._lastTimelineNodes.length) this._render();
     };
@@ -175,6 +189,7 @@ export class TimelineView {
       else this.highlight(targetId, true);
     };
     this._boundOnClear = () => this.clearSelection();
+    this._boundOnNotes = () => { if (this._paneOpen && this._model && this._body) this._drawWindow(); };
 
     // the playback builds the chart: only what it has reached is drawn (build_state.js)
     this._boundOnFrame = ev => this._build(reachedAt(ev.entries, ev.index));
@@ -185,6 +200,7 @@ export class TimelineView {
     provider.on('data', this._boundOnData);
     provider.on('select', this._boundOnSelect);
     provider.on('clear', this._boundOnClear);
+    provider.on('notes', this._boundOnNotes);
     return this;
   }
 
@@ -195,6 +211,7 @@ export class TimelineView {
     this._provider.off('data', this._boundOnData);
     this._provider.off('select', this._boundOnSelect);
     this._provider.off('clear', this._boundOnClear);
+    this._provider.off('notes', this._boundOnNotes);
     this._boundOnData = this._boundOnSelect = this._boundOnClear = this._boundOnFrame = this._boundOnSimEnd = null;
     this._provider = null;
     return this;
@@ -230,7 +247,7 @@ export class TimelineView {
   collapse() { this._applyPaneHeight(0); }
 
   get minPaneHeight() { return MIN_PANE_H; }
-  get maxPaneHeight() { return Math.round(window.innerHeight * MAX_PANE_WINDOW); }
+  get maxPaneHeight() { return Math.max(MIN_PANE_H, Math.min(Math.round(window.innerHeight * MAX_PANE_WINDOW), this._room())); }
   get chosenHeight() { return this._chosenHeight; }
 
   /** px chosen by the user; 0: fit the trace. */
@@ -242,12 +259,12 @@ export class TimelineView {
   _paneHeightFor(model) {
     if (this._chosenHeight > 0) return clamp(this._chosenHeight, MIN_PANE_H, this.maxPaneHeight);
     // a timeline of many ranks is taller than this and scrolls
-    return clamp(model.naturalHeight, MIN_PANE_H, Math.max(MAX_PANE_FLOOR, Math.round(window.innerHeight * MAX_PANE_FRACTION)));
+    return Math.min(clamp(model.naturalHeight, MIN_PANE_H, Math.max(MAX_PANE_FLOOR, Math.round(window.innerHeight * MAX_PANE_FRACTION))), this.maxPaneHeight);
   }
 
   _applyPaneHeight(px) {
     if (this._paneEl) this._paneEl.style.setProperty('--gantt-height', px + 'px');
-    // for the floating layout (index-beta.html), where other views are sized by the timeline's: the height, and with the gap above it
+    // the floating views of index-beta.html are sized by the height, and the height with the gap above
     if (this._paneEl && typeof document !== 'undefined') {
       document.documentElement.style.setProperty('--gantt-height', px + 'px');
       document.documentElement.style.setProperty('--gantt-stack', px > 0 ? (px + 10) + 'px' : '0px');
@@ -427,7 +444,10 @@ export class TimelineView {
     const provider = this._provider;
     const nodes = timelineNodesToShow(this._lastTimelineNodes, !!provider && provider.settings.get('show_regions'));
     const mode = provider ? provider.settings.get('timeline-threads') : 'off';
-    this._model = buildTimeline(nodes, { colorOf: d => this._colorOf(d), commExpanded: this._commExpanded, view: this._viewKind(), memory: this._memory,
+    const devices = this._devices;
+    const coherency = this._coherency.length && provider && provider.settings.get('timeline-coherency')
+      ? { containers: this._coherency, open: this._coherencyOpen, names: Object.fromEntries(devices.map(d => [d.key, `${d.backend} ${d.index}`])) } : null;
+    this._model = buildTimeline(nodes, { colorOf: d => this._colorOf(d), commExpanded: this._commExpanded, view: this._viewKind(), memory: this._memory, devices, coherency,
       threads: this._threadData && mode !== 'off' ? { ...this._threadData, mode, open: this._threadsOpen } : null });
     if (!this._model) {
       container.textContent = '';
@@ -496,8 +516,7 @@ export class TimelineView {
   }
 
   /**
-   * Records the interval of the trace that the plot shows, in a pane of the width that it was laid out for. A view that has not moved keeps its record: the
-   * interval is not read back from a scroll position that is rounded to pixels.
+   * Records the shown trace interval for the laid-out width. An unmoved view keeps it: reading it back from a pixel-rounded scroll would drift.
    */
   _noteShown() {
     const c = this._containerEl, width = c.clientWidth, view = this._view;
@@ -507,7 +526,7 @@ export class TimelineView {
     this._visible = { t: c.scrollLeft / view.pxPerUs, dt: (width - M.labelW) / view.pxPerUs, left: c.scrollLeft, perUs: view.pxPerUs, width };
   }
 
-  /** The pane has another width. Zoomed in, the plot keeps showing the same interval of the trace, at another zoom; at 1 and below the zoom stays. */
+  /** On a width change, zoomed in (above 1), the same interval stays shown at a new zoom. */
   _resized() {
     const kept = this._visible;
     if (!kept || this._scale <= 1) { this._layout(this._centerAnchor()); return; }
@@ -605,7 +624,8 @@ export class TimelineView {
     this._tickBackground(this._plot, this._pal.grid, win, null);
     this._tickBackground(this._axisSvg, this._pal.tickMark, win, M.tickLen);
     this._shown = this._reached && model.items.length ? timelineShown(model.items, this._reached) : null;
-    this._replaceItems(drawPlot(model, view, win, this._pal, this._selectedNodeId, this._mark, this._shown));
+    const byNode = notesByNode(this._provider?.notes);
+    this._replaceItems(drawPlot(model, view, win, this._pal, this._selectedNodeId, this._mark, this._shown, byNode.size ? { byNode, dark: isDark() } : null));
     this._applyMark();
     this._labelEls = null;
     this._sticky.replaceChildren();
@@ -618,18 +638,20 @@ export class TimelineView {
 
   /**
    * A wheel or touch gesture is delivered to the element it started on, and to nothing if that element is removed: a zoom that starts on a bar
-   * would stop at the first redraw. The element stays, hidden, until PIN_MS after the last event.
+   * would stop at the first redraw. A redraw keeps that element, hidden, until PIN_MS after the last event of the gesture.
    */
   _pin(el) {
     if (el && el.parentNode === this._plotItems) this._pinned = el;
     if (!this._pinned) return;
     clearTimeout(this._pinTimer);
-    this._pinTimer = setTimeout(() => { this._pinned?.remove(); this._pinned = null; }, PIN_MS);
+    // only an element that has been replaced goes: without a redraw it is still the one that shows its item
+    this._pinTimer = setTimeout(() => { this._outdated?.remove(); this._outdated = this._pinned = null; }, PIN_MS);
   }
 
   _replaceItems(markup) {
     const g = this._plotItems, keep = this._pinned && this._pinned.parentNode === g ? this._pinned : null;
     for (let c = g.firstChild; c;) { const next = c.nextSibling; if (c !== keep) g.removeChild(c); c = next; }
+    this._outdated = keep;
     if (keep) {
       keep.removeAttribute('data-i');
       keep.setAttribute('visibility', 'hidden');
@@ -647,6 +669,13 @@ export class TimelineView {
     if (!model || !view || !win || !this._plot) return;
     const edge = c.scrollLeft + M.labelW;
     const t = view.minT + view.timeAt(edge);
+    // the note icons of a bar that starts before the edge stay at it, as far as the bar goes
+    for (const g of this._plot.querySelectorAll('[data-ni]')) {
+      const it = model.items[+g.dataset.ni], x1 = view.x(it.t0);
+      const room = view.x(it.t1) - win.x0 - Number(g.dataset.end);
+      const shift = Math.max(0, Math.min(edge - x1, room));
+      if (shift) g.setAttribute('transform', `translate(${shift},0)`); else g.removeAttribute('transform');
+    }
     // the last drawn (innermost region) of each lane of a row: the labels under it would overlap
     const crossing = new Map();
     model.rows.forEach((row, r) => {
@@ -755,12 +784,20 @@ export class TimelineView {
     return gantt && memory ? 'both' : memory ? 'memory' : 'gantt';
   }
 
-  /** Whether the pointer of the event is in the row of the memory plot. */
-  _inMemoryRow(ev) {
-    const row = this._model && this._model.memoryRow;
-    if (!row) return false;
+  /** The series of the memory plot that is nearest to the pointer of the event, if that is in its row; else null. */
+  _plotAt(ev) {
+    const model = this._model, row = model?.memoryRow;
+    if (!row) return null;
     const y = ev.clientY - this._plot.getBoundingClientRect().top;
-    return y >= row.y && y < row.y + row.h;
+    if (y < row.y || y >= row.y + row.h) return null;
+    const t = model.range.minT + this._view.timeAt(this._containerEl.scrollLeft + this._xOf(ev));
+    const away = plot => Math.abs(y - memoryY(plot, memoryAt(plot.memory, t)));
+    return model.plots.filter(plot => plot.memory).reduce((best, plot) => best && away(best) <= away(plot) ? best : plot, null);
+  }
+
+  /** Makes the line of the series `key` of the memory plot stand out; null: none. */
+  _focusSeries(key) {
+    for (const el of this._plotItems?.querySelectorAll('[data-series]') ?? []) el.classList.toggle('tl-series-focus', el.dataset.series === key);
   }
 
   _reading(ev) {
@@ -777,12 +814,15 @@ export class TimelineView {
 
   _readingText(ev) {
     const model = this._model;
-    if (!model || !model.memoryRow || !model.memory || !ev.target.closest || !this._inMemoryRow(ev)) return null;
+    const key = ev.target.closest?.('[data-series-pick]');
+    const plot = model && ev.target.closest && !key && this._inPlot(this._xOf(ev)) ? this._plotAt(ev) : null;
+    this._focusSeries(key ? key.dataset.seriesPick : plot?.key ?? null);
+    if (!plot) return null;
     if (ev.target.closest('[data-tip]')) return null;   // an allocation or deallocation mark has its own tooltip
     const vx = this._xOf(ev), inRow = ev.target.closest('.tl-plot') || ev.target.closest('.tl-body');
     if (!inRow || !this._inPlot(vx) || ev.target.closest('.tl-axis')) return null;
     const t = model.range.minT + this._view.timeAt(this._containerEl.scrollLeft + vx);
-    return memoryReading(model.memory, t, model.range.minT, formatDuration);
+    return model.plots.length > 1 ? memoryReadings(model.plots, plot.key, t, model.range.minT, formatDuration) : memoryReading(plot.memory, t, model.range.minT, formatDuration);
   }
 
   _onMouseMove(ev) {
@@ -831,7 +871,7 @@ export class TimelineView {
     if (ev.button !== 0 || ev.pointerType === 'touch' || !this._model) return;   // a touch screen scrolls by itself
     const c = this._containerEl, r = c.getBoundingClientRect();
     if (ev.clientX - r.left >= c.clientWidth || ev.clientY - r.top >= c.clientHeight) return;   // a scrollbar
-    if (ev.target.closest && ev.target.closest('[data-comm-toggle], [data-threads-toggle]')) return;
+    if (ev.target.closest && ev.target.closest('[data-comm-toggle], [data-threads-toggle], [data-coherency-toggle], [data-series-pick]')) return;
     document.addEventListener('selectstart', this._noSelect);
     this._drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, left: c.scrollLeft, top: c.scrollTop, range: ev.shiftKey, active: false, a: 0, b: 0 };
   }
@@ -930,10 +970,22 @@ export class TimelineView {
       this._render(this._centerAnchor());
       return;
     }
+    if (ev.target.closest('[data-coherency-toggle]')) {
+      this._coherencyOpen = !this._model.rows.some(row => row.toggleKind === 'coherency' && row.toggle === 'open');
+      this._render(this._centerAnchor());
+      return;
+    }
+    if (ev.target.closest('[data-series-pick]')) return;   // the key of the memory plot
+    const noteEl = ev.target.closest('[data-note]');
+    if (noteEl) {
+      const bar = this._model.items[+noteEl.parentNode.dataset.ni];
+      this._onNoteClick?.(noteEl.dataset.note, noteEl.getBoundingClientRect(), bar.iter);
+      return;
+    }
     const barEl = ev.target.closest('[data-i]');
     if (barEl) {
       const item = this._model.items[+barEl.dataset.i];
-      if (item.style === 'thread-run' || item.style === 'migration') return;     // a thread is not a node of the graph
+      if (item.style === 'thread-run' || item.style === 'migration' || item.style === 'coherency') return;     // not a node of the graph
       if (typeof this._onSimBarClick === 'function' && this._onSimBarClick(item.id, item.iter)) return;
       if (this._provider) this._provider._emit('select', { nodeId: item.id, source: 'gantt', iterIdx: item.iter, rank: item.rank });
       return;
@@ -950,7 +1002,7 @@ export class TimelineView {
     } else {
       this._lockedTime = this._model.range.minT + this._view.timeAt(x);
       if (this._provider) this._provider._emit('clear', { background: true });
-      if (memory && this._inMemoryRow(ev)) this._onMemoryPick(this._lockedTime, this._model.range.minT);
+      if (memory && this._plotAt(ev)) this._onMemoryPick(this._lockedTime, this._model.range.minT);
     }
     this._placeLock();
   }
@@ -975,7 +1027,7 @@ export class TimelineView {
 
   /** Marks a container in the memory plot (`{ t0, t1, bytes }`: its bytes over its life); null: none. */
   markContainer(container) {
-    this._mark = container ? { t0: container.t0, t1: container.t1, bytes: container.bytes } : null;
+    this._mark = container ? { t0: container.t0, t1: container.t1, bytes: container.bytes, space: container.space ?? 'host' } : null;
     if (this._model && this._model.memoryRow && this._view) this._drawWindow();
   }
 

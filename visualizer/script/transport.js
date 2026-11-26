@@ -93,6 +93,15 @@ export function fetchGetData(nodeId) {
 }
 
 /**
+ * Add, change, remove, list or export the notes.
+ * @param {object} payload  see _handleNote (backend/visualizer.js)
+ * @returns {Promise<object>}
+ */
+export function fetchNote(payload) {
+    return _call('note', payload);
+}
+
+/**
  * Send an arbitrary message to the worker and await the response.
  * @param {string} type     Message type ('load', 'loadExample', 'loadSnapshots', …).
  * @param {object} [payload]

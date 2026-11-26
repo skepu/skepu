@@ -24,7 +24,8 @@
 //   extraNodes  [{ key, label, icon(dark) -> svg markup, present() -> bool }]: kinds of nodes that only the page has
 //   typeKeys    { node type: key }: the entry of such a kind of node, for highlightFor
 
-import { COLORS, regionColor } from './graph_style.js';
+import { wrapLegend, observeLegend } from './legend_wrap.js';
+import { COLORS, NOTE_TINTS, regionColor } from './graph_style.js';
 import { isHierarchyMode, isDagless } from './treemap_model.js';
 import { BACKEND_ORDER, CATEGORY_ORDER, basePattern, callCategory } from './TraceDataProvider.js';
 
@@ -51,13 +52,16 @@ const NODE_KEYS = {
   'scalar':           'scalar-node',
   'transfer':         'transfer',
   'compile':          'compile',
+  'forward':          'forward',
   'communication':    'communication',
   'container_update': 'container_update',
   'allocation':       'allocation',
   'deallocation':     'deallocation',
+  'sync':             'synchronization',
   'snapshot':         'snapshot',
   'region':           'region',
   'fusion':           'fusion',
+  'note':       'note',
 };
 
 export class LegendView {
@@ -68,6 +72,7 @@ export class LegendView {
     this._gv        = graphView;
     this._options   = options || {};
     this.settings   = {};   // set by graph.js to the shared settings reference
+    if (legendEl) observeLegend(legendEl);
     if (legendEl && this._options.onColorByClick) {
       var colorPage = this;
       legendEl.addEventListener('contextmenu', function(event) {
@@ -193,7 +198,7 @@ export class LegendView {
       if (matches) matches.addClass('legend-match');
     });
     var entry = key && this._legendEl.querySelector('[data-legend-key="' + key + '"]');
-    if (entry) entry.title = matches.length + ' in the graph. Click to ' + (key === this._lockedKey ? 'let go of the mark.' : 'keep the mark.');
+    if (entry) entry.title = matches.length + ' in the graph. Click: ' + (key === this._lockedKey ? 'unmark.' : 'keep marked.');
   }
 
   /** Called when the graph is rebuilt. */
@@ -270,6 +275,9 @@ export class LegendView {
     if (inGraph('node[type="compile"]'))
       nodeEntries.push([nodeIcon('<polygon points="5,2 15,2 19,6 19,14 15,18 5,18 1,14 1,6" fill="' + COLORS.compile.fill + '" stroke="' + COLORS.compile.stroke + '" stroke-width="1.5"/>'),
        'Kernel Build', 'compile']);
+    if (inGraph('node[type="forward"]'))
+      nodeEntries.push([nodeIcon('<polygon points="5,4 19,4 15,16 1,16" fill="' + COLORS.prng.fill[dark ? 1 : 0] + '" stroke="' + COLORS.prng.stroke[dark ? 1 : 0] + '" stroke-width="1.5"/>'),
+       'PRNG Forward', 'forward']);
     if (inGraph('node[type="communication"]'))
       nodeEntries.push([nodeIcon('<polygon points="5,2 15,2 19,10 15,18 5,18 1,10" fill="' + (byPattern ? provider.patternColor('Communication') : midClr) + '" stroke="' + (byPattern ? provider.patternColor('Communication', true) : midDark) + '" stroke-width="1.5"/>'),
        'Communication', 'communication']);
@@ -282,6 +290,9 @@ export class LegendView {
     if (inGraph('node[type="deallocation"]'))
       nodeEntries.push([nodeIcon('<polygon points="' + STAR + '" fill="' + dealFill + '" stroke="' + dealStr + '" stroke-width="1"/>'),
        'Deallocation', 'deallocation']);
+    if (inGraph('node[type="sync"]'))
+      nodeEntries.push([nodeIcon('<polygon points="' + STAR + '" fill="' + COLORS.sync.fill + '" stroke="' + COLORS.sync.stroke + '" stroke-width="1"/>'),
+       'Synchronization', 'synchronization']);
     if (inGraph('node[type="snapshot"]'))
       nodeEntries.push([nodeIcon('<polygon points="' + STAR + '" fill="' + (byPattern ? provider.patternColor('Snapshot') : midClr) + '" stroke="' + (byPattern ? provider.patternColor('Snapshot', true) : midDark) + '" stroke-width="1"/>'),
        'Snapshot', 'snapshot']);
@@ -292,6 +303,9 @@ export class LegendView {
       nodeEntries.push([nodeIcon('<rect x="1" y="3" width="18" height="14" rx="2" fill="' + fusionF + '" stroke="' + fusionS + '" stroke-width="1.5"/>'),
        'Fusion Suggestion', 'fusion']);
 
+    if (inGraph('node[type="note"]'))
+      nodeEntries.push([nodeIcon('<polygon points="2,4 15,4 19,8 19,16 2,16" fill="' + NOTE_TINTS.neutral.fill[dark ? 1 : 0] + '" stroke="' + NOTE_TINTS.neutral.stroke[dark ? 1 : 0] + '" stroke-width="1.5"/>'),
+       'Note', 'note']);
     if (inGraph('node[type="allocation"][?is_prng]'))
       nodeEntries.push([nodeIcon('<polygon points="5,3 15,3 19,10 15,17 5,17 1,10" fill="' + COLORS.prng.fill[dark ? 1 : 0] + '" stroke="' + COLORS.prng.stroke[dark ? 1 : 0] + '" stroke-width="1.5"/>'),
        'Random stream', 'prng-node']);
@@ -364,7 +378,7 @@ export class LegendView {
     this._classColors = classColors && classColors.length ? classColors : null;
     var ends = function(word) { return classBased ? '' : '<span class="legend-spec-end" style="color:' + textClr + '">' + word + '</span>'; };
     var colourSection = classBased && !this._classColors ? '' :
-      '<div class="legend-section legend-spectrum-section' + (this._options.onSpectrumClick ? ' legend-clickable" title="Click: another color spectrum.' + (this._options.onColorByClick ? ' Right click: color by something else.' : '') : '') + '">' +
+      '<div class="legend-section legend-spectrum-section' + (this._options.onSpectrumClick ? ' legend-clickable" title="Click: next spectrum.' + (this._options.onColorByClick ? ' Right-click: color by.' : '') : '') + '">' +
       '<div class="legend-section-title">Color by ' + (COLOR_BY_LABELS[mode] || 'measure') + '</div>' +
       '<div class="legend-spectrum-row">' + ends('min') + '<span id="color-bar"></span>' + ends('max') + '</div></div>' + swatches;
 
@@ -376,6 +390,7 @@ export class LegendView {
 
     // Populate the freshly-inserted #color-bar gradient.
     this._updateColorBar();
+    wrapLegend(this._legendEl);
 
     // A lock survives if the graph still has its entry
     if (this._lockedKey && !this._legendEl.querySelector('[data-legend-key="' + this._lockedKey + '"]')) this._lockedKey = null;
@@ -389,15 +404,14 @@ export class LegendView {
   }
 
   /**
-   * What an entry marks among the data of the Treemap's leaves: those coloured by a swatch, or those of a node entry's type. Null (nothing is faded) for an
-   * entry of what the Treemap does not draw: a dependence, a region.
+   * The predicate on Treemap leaf data for an entry: a swatch's color or a node type. Null for entries of what the Treemap does not draw.
    */
   _dataPredicate(key) {
     var self = this;
     if (!key) return null;
     if (key.indexOf('swatch:') === 0) return function(d) { return self.swatchKeyOf(d) === key; };
     var types = Object.assign({}, NODE_KEYS, this._options.typeKeys);
-    var drawn = key === 'prng-node' || Object.keys(types).some(function(type) { return type !== 'region' && types[type] === key; });
+    var drawn = key === 'prng-node' || Object.keys(types).some(function(type) { return type !== 'region' && type !== 'note' && types[type] === key; });
     return drawn ? function(d) { return self.nodeKeyOf(d) === key; } : null;
   }
 
@@ -409,6 +423,7 @@ export class LegendView {
     if (d.type === 'virtual-alias') return 'virtual-alias';
     if (d.type === 'prng-dep')      return 'prng-dep';
     if (d.type === 'setup-dep')     return 'setup-dep';
+    if (d.type === 'note-edge') return 'note';
     if (d.access_mode === 'elwise') return 'elwise';
     if (d.access_mode === 'scalar') return 'scalar';
     if (d.type === 'forward-dep')   return 'proxy';

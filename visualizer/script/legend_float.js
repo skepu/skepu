@@ -1,11 +1,12 @@
-// legend_float.js — the legend of index-beta.html is dragged anywhere on it out of its place at the bottom left and stays where it is dropped. Near the
-// left edge of the window the whole legend turns to stand vertically along it. The place is the setting 'legend-float': "x,y,v" (px in the container,
-// v 1: vertical), a corner, an edge or a side of the free area (legend_place.js), empty: its own place. Docked, it keeps clear of the other views (dock_manager.js).
+// legend_float.js — the legend of index-beta.html can be dragged and stays where dropped; near the left window edge it turns vertical. Setting
+// 'legend-float': "x,y,v" (container px, v 1: vertical) or a docked place (legend_place.js); empty: its own place, bottom left. Docked, it
+// keeps clear of the other views (dock_manager.js).
 import { State } from './state.js';
 import { saveSettings } from './settings.js';
-import { GAP, parsePlace, formatPlace, clampPlace, decideDock, decideSide, dockKey, dockSpan, dockPlace } from './legend_place.js';
+import { GAP, parsePlace, formatPlace, clampPlace, decideDock, decideSide, dockKey, dockSpan, dockPlace, belowBar } from './legend_place.js';
 import { registerDock, layoutDocks, dockLast, beginDockSizing, endDockSizing, fitDockSize } from './dock_manager.js';
 import { freeArea as freeAreaOf } from './float_area.js';
+import { wrapLegend } from './legend_wrap.js';
 
 const SNAP_IN = 48;      // the pointer this near the left edge: vertical
 const SNAP_OUT = 96;     // and horizontal again beyond this
@@ -31,8 +32,7 @@ export function initLegendFloat() {
 
   const freeArea = () => freeAreaOf(container);
 
-  // the end of the legend that the width line is at: the right one, or (the line on the left, which a vertical legend has at the bottom) where the legend
-  // is held at the other end
+  // the end with the width line: the right one, or the other where the legend is held at that one
   const flipped = place => !!place && !!place.corner && (place.vertical ? place.corner === 'tl' : place.corner[1] === 'r');
 
   function widthStyle() {
@@ -48,8 +48,9 @@ export function initLegendFloat() {
     box.classList.toggle('spanned', !!place && !!place.edge);
     box.dataset.dock = place && place.corner ? 'corner:' + place.corner : place && place.edge ? 'edge:' + place.edge : place && place.side ? 'side:' + place.side : '';   // panzoom.js: the graph keeps clear of a docked one
     if (!(place && place.edge)) widthStyle();
-    if (!place) { for (const p of ['left', 'top', 'maxWidth', 'transform']) box.style[p] = ''; return; }
+    if (!place) { for (const p of ['left', 'top', 'maxWidth', 'transform']) box.style[p] = ''; wrapLegend(legend); return; }
     if (!isDocked(place)) box.style.maxWidth = customWidth() ? '' : (place.vertical ? container.clientHeight - 2 * GAP : container.clientWidth * 0.6) + 'px';
+    wrapLegend(legend);
     box.style.left = place.x + 'px';
     box.style.top = place.y + 'px';
     box.style.transform = place.vertical ? `translateY(${box.offsetWidth}px) rotate(-90deg)` : '';
@@ -63,8 +64,9 @@ export function initLegendFloat() {
       box.classList.add('floating');
       box.style.transform = '';
       if (span) box.style.width = span + 'px'; else widthStyle();
-      const room = raw.vertical ? free.y2 - free.y1 : free.x2 - free.x1;
+      const room = raw.vertical ? free.y2 - belowBar(free) : free.x2 - free.x1;   // a vertical one is at the left, under the menu bar
       box.style.maxWidth = span || customWidth() ? '' : room + 'px';
+      wrapLegend(legend);
       const pos = dockPlace(raw, free, box.offsetWidth, box.offsetHeight);
       apply({ ...pos, vertical: !!raw.vertical, corner: raw.corner, edge: raw.edge, side: raw.side, at: raw.at });
     } else {
@@ -74,8 +76,7 @@ export function initLegendFloat() {
     layoutDocks();
   }
 
-  // The legend in the layout of the docked views: in its own place at the bottom left it does not move; docked it gives way but keeps its size, except
-  // along an edge that it is stretched on
+  // In the docked layout: fixed in its own place; docked it moves but keeps its size, unless stretched along an edge
   function layoutItem() {
     if (!box.offsetWidth) return null;   // closed
     if (!current) {
@@ -88,7 +89,7 @@ export function initLegendFloat() {
   }
   function layoutApply(rect) {
     if (!isDocked(current)) return;
-    if (current.edge) box.style.width = Math.round(current.vertical ? rect.h : rect.w) + 'px';
+    if (current.edge) { box.style.width = Math.round(current.vertical ? rect.h : rect.w) + 'px'; wrapLegend(legend); }
     box.style.left = rect.x + 'px';
     box.style.top = rect.y + 'px';
     box.style.transform = current.vertical ? `translateY(${box.offsetWidth}px) rotate(-90deg)` : '';
@@ -102,7 +103,7 @@ export function initLegendFloat() {
   function dockHome() { apply(null); layoutDocks(); }
   function restore() { const p = parsePlace(State.settings.get('legend-float')); if (p) place(p); else dockHome(); }
 
-  // The legend is moved by a drag anywhere on it. `grab` is where it was taken, in the legend's own (unturned) coordinates, and stays under the pointer.
+  // dragged from anywhere on it; `grab` (unturned legend coordinates) stays under the pointer
   let press = null, start = false, moved = false;
   const grabPoint = e => {
     const b = box.getBoundingClientRect(), dx = e.clientX - b.left, dy = e.clientY - b.top;
@@ -168,7 +169,7 @@ export function initLegendFloat() {
     dockHome(); State.settings.set('legend-float', ''); saveSettings();
   });
 
-  // The width line is on the right edge of the legend, which a vertical legend has at the top: dragging up widens it and the bottom edge stays
+  // the width line is on the right edge, on a vertical legend the top: dragging up widens
   let sizing = null;
   widthLine.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
@@ -184,7 +185,7 @@ export function initLegendFloat() {
     if (!sizing) return;
     const p = sizing.place, vertical = p && p.vertical;
     const room = !p ? box.parentElement.clientWidth
-        : p.corner || p.side ? (vertical ? sizing.free.y2 - sizing.free.y1 : sizing.free.x2 - sizing.free.x1)
+        : p.corner || p.side ? (vertical ? sizing.free.y2 - belowBar(sizing.free) : sizing.free.x2 - sizing.free.x1)
         : vertical ? sizing.width + p.y - GAP
         : container.clientWidth - p.x - GAP;
     const toward = vertical ? sizing.y - e.clientY : e.clientX - sizing.x;   // away from the line's own end, which the legend is held at
@@ -196,7 +197,7 @@ export function initLegendFloat() {
       if (p.side) {
         const f = sizing.free, travel = (vertical ? f.y2 - f.y1 : f.x2 - f.x1) - length;
         const from = vertical ? sizing.end - length - f.y1 : sizing.start - f.x1;
-        return { side: p.side, vertical: !!vertical, at: travel > 0 ? Math.max(0, Math.min(1, from / travel)) : 0 };
+        return { side: p.side, vertical: !!vertical, at: (p.at > 0 || vertical) && travel > 0 ? Math.max(0, Math.min(1, from / travel)) : 0 };
       }
       return vertical ? { ...p, y: p.y - (length - sizing.width) } : p;
     };
@@ -210,6 +211,7 @@ export function initLegendFloat() {
     }
     box.style.maxWidth = '';
     box.style.width = width + 'px';
+    wrapLegend(legend);
     State.settings.set('legend-width', width);
     if (p) place(placeAt(width));
   });

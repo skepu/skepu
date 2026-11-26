@@ -8,12 +8,19 @@ export function parseSize(text) {
   return m ? { w: +m[1], h: +m[2] } : null;
 }
 
-/** The size of the panel in a place: an edge holds one dimension to the free area. */
-export function sizeIn(place, size, free) {
+/**
+ * The panel's size in a place: an edge fixes one dimension to the free area. Docked it fits that area; floating it fits `page` ({ w, h }), if
+ * given, so that heading and grip stay in the window.
+ */
+export function sizeIn(place, size, free, page) {
   const w = place.edge === 'top' || place.edge === 'bottom' ? free.x2 - free.x1 : size.w;
   const h = place.edge === 'left' || place.edge === 'right' ? free.y2 - free.y1 : size.h;
-  return { w: Math.max(MIN_W, w), h: Math.max(MIN_H, h) };
+  const room = place.corner || place.edge || place.side ? { w: free.x2 - free.x1, h: free.y2 - free.y1 } : page;
+  return { w: Math.min(Math.max(MIN_W, w), room?.w ?? Infinity), h: Math.min(Math.max(MIN_H, h), room?.h ?? Infinity) };
 }
+
+/** Whether the panel's content lies at the bottom of its box, where it is lower than that. */
+export const lowAnchored = place => !!(place.pane || place.corner?.startsWith('b') || place.edge === 'bottom' || place.side === 'bottom');
 
 /** The corner of the panel that the size grip is at, away from where the panel is held: 'tl', 'tr', 'bl' or 'br'. */
 export function gripCorner(place) {
@@ -27,7 +34,7 @@ export function gripCorner(place) {
 /** The panel stays in the source browser's lower part (zone) and nearer than REACH_PX to it (hold) once it is there; `box` is { left, right, top, bottom }. */
 export const PANE_ZONE = 0.66, PANE_HOLD = 0.5, PANE_REACH_PX = 24;
 
-/** Whether the pointer at x, y means the panel fused to the bottom of the source browser `box`: in its lower third; once there, until it leaves its upper half or its edges. */
+/** Whether the pointer fuses the panel to the bottom of the source browser `box`: in its lower third, then until above its middle or outside. */
 export function paneDrag(x, y, box, held) {
   if (!box) return false;
   const height = box.bottom - box.top;

@@ -85,6 +85,7 @@ export function attachTooltip(el, content) {
 
 /** The text for a node: label, time (the total of aggregated iterations), size, backend, pattern, source place. */
 export function nodeTooltipText(d) {
+  if (d.type === 'note') return d.text || d.label;
   var lines = [];
   var runs = d.iteration_count > 1 ? d.iteration_count : 0;
   if (d.label) lines.push(d.label + (runs ? ' \xd7' + runs : ''));
@@ -106,6 +107,7 @@ export function edgeTooltipText(d) {
                 : d.type === 'prng-dep'      ? 'PRNG dep: '      + (d.prng_label   || '')
                 : d.type === 'setup-dep'     ? 'Setup: the kernel is built before the first call'
                 : d.type === 'tree-edge'     ? 'Trace total order'   // program tree mode: depth-first order is trace order
+                : d.type === 'note-edge' ? 'Note'
                 : d.type || 'Edge';
   var lines = [typeLabel];
   if (d.label)       lines.push(d.label);

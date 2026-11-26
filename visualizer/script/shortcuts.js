@@ -1,4 +1,4 @@
-// shortcuts.js — the keyboard shortcuts of the viewer in a dialog (the (?) in the menu bar, or the key ?). The list is made from the menus, where an
+// shortcuts.js — the keyboard shortcuts of the viewer in a dialog (from the ? of the menu bar, or the key ?). The list is made from the menus, where an
 // item has its key (`.menu-key`): the dialog cannot be out of date with them; what the menus do not say (keys without an item, the mouse) is below.
 'use strict';
 
@@ -53,7 +53,7 @@ export function collectShortcuts(root, editor) {
     const button = key.closest('button');
     const menu = key.closest('.menu');
     const title = menu && menu.querySelector(':scope > .menu-title');
-    if (!button || !title) return;
+    if (!button || !title || key.closest('.menu-help-btn')) return;   // the dialog's own key is among the general ones
     const only = button.closest('[data-only]');
     if (only && only.dataset.only !== variant) return;
     items.push({ group: text(title), keys: key.textContent.trim(), label: text(button) });

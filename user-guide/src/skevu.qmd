@@ -67,6 +67,10 @@ to a `trace/` directory):
 Container allocation and deallocation events carry the number of elements, the size of an element in bytes and the name of the element type. SkeVU derives the
 [memory plot](#sec-memory) from them; traces written before these fields existed get estimated sizes (see [Memory Pressure](#sec-memory)).
 
+A skeleton whose user function draws random numbers advances its stream before the call, which the trace records with the number of
+substreams ([PRNG Forwards](#sec-nodes-menu)). On the OpenCL and CUDA backends the trace also has the memory of each device: every buffer,
+with its size and its coherency state.
+
 Traces carry the file name and line of each call. For the source browser, load the source files
 of the program together with the trace.
 
@@ -124,7 +128,10 @@ The button where the two meet chooses which of them reaches the bottom right cor
 | **Time-Spent Diagram**, **User Guide** | Drag the heading. | The grip at a corner. |
 | **Info panel** | Drag it. Dropped on the lower part of the source browser, it becomes the bottom of the browser, with a height set by its top edge. | The grip at a corner. |
 
+The Time-Spent Diagram and the User Guide also become tabs of the source browser when dropped on its tab strip, and float again when the tab is dragged out. A selection in another view keeps such a tab shown and marks the file tab with the line; a file tab or a source link shows the code. They are hidden while the browser is closed and come back with it; asking for one, in the **View** menu, by a help link or by a pick in the memory plot, opens the browser.
+
 A view dropped near a corner or an edge of the free space docks there and follows it. Docked views do not cover each other, and the graph is fitted into the space they leave.
+The space beside the menu bar counts as free: a view dropped against the bar's right end stays beside it, also when the bar is folded. The top left corner is below the bar.
 A double-click on a view (on its heading, if it has one) returns it to its default place.
 
 The VS Code extension has a layout of fixed panes instead, and its menus differ: **View** has a **Treemap** graph mode, **None** and a **Progress Bar**, and there is an **Actions** menu.
@@ -148,6 +155,8 @@ events, and directed edges represent data dependencies between them.
 | **Transfer** | A device↔host data transfer. | ![](../figures/skevu/transfer_to_gpu.png){#transfer-to-gpu fig-alt="Image of a transfer to gpu." width=48%} ![](../figures/skevu/transfer_to_cpu.png){#transfer-to-cpu fig-alt="Image of a transfer to cpu." width=48%} |
 | **Snapshot** | A snapshot of the data in a container at a point in time. | ![](../figures/skevu/snapshot_node.png){#snapshot-node fig-alt="Image of a snapshot node." width=50%} |
 | **Kernel Build** | Run-time GPU kernel builds. | ![](../figures/skevu/kernel_build.png){#kernel-build fig-alt="Kernel Build." width=50%} |
+| **PRNG Forward** | The advance of a random stream before a call that draws from it. A violet rhomboid. | |
+| **Synchronization** | The host waited for a device, which had then done all its work. A gray star between the data that the wait was for and what uses it: the result of a call, a download or an upload. A wait without data (`skepu::synchronize()`) has no edges. OpenCL only. | |
 | **MPI Communication** | MPI calls for communication. | ![](../figures/skevu/mpi_communication_node.png){#mpi-communication-node fig-alt="MPI communication node." width=50%} |
 | **Scalar** | A scalar value, e.g. produced by `Reduce`. | ![](../figures/skevu/scalar_node.png){#scalar-node fig-alt="Image of a scalar node." width=50%} |
 | **Region** | An instrumented code region (e.g. a loop body or function). Acts as a compound container for the nodes inside it; can be collapsed and expanded (see [Regions](#sec-regions)). | ![](../figures/skevu/skevu_region.png){#skevu-region fig-alt="SkeVU Region." width=100%} |
@@ -253,9 +262,13 @@ Two views lay out the calls by area:
 Both show the same items as the timeline's call rows: skeleton calls, external accesses, transfers, snapshots and communications,
 nested by the instrumented regions that contain them.
 
-**Area.** In the diagram an item's area is its time. The area of the whole diagram is the time from the start to the end of the trace, and the part of each region that no
-call accounts for is an *untraced* block, shown if **View › Time-Spent Diagram › Show Untraced Time** is on. Concurrent calls can add up to more than the span of their region.
-In Circle Packing, **Nodes › Size** sets the area: **Total Time**, **Fixed** (every item the same) or another measure, in which items without a positive value are not shown.
+**Area.** In the diagram an item's area is its time, and every instant of the trace is counted once: the areas add up to the time from the start to the end of the
+trace. Where items run at the same time, the instant goes to the first of these that runs: transfers and communications, skeleton calls, kernel builds, other
+items, external accesses. Equal ones share it. An item that runs with others can so have less area than its time, or none; its tooltip gives both. Time that no
+item has is an *untraced* block of its region, shown if **View › Time-Spent Diagram › Show Untraced Time** is on. The area of a region is that of its contents,
+which can differ from the time that the region itself ran: a call on a device can run after its region has ended.
+In Circle Packing, **Nodes › Size** sets the area: **Total Time**, counted as in the diagram, **Fixed** (every item the same) or another measure, in which items
+without a positive value are not shown.
 
 With aggregation on (**Nodes › Aggregate**), an aggregated item stands for all its iterations: its time is the *sum* over the iterations, and the other measures follow
 the same rule as in the graph. Iteration counts are shown as `×N`.
@@ -271,7 +284,7 @@ Each view has its own setting.
 | Select from another view | A region becomes the root of the diagram; another item pulses. | The view pans and zooms to an item that is outside it or too small to read, keeping its surroundings in view; an item already in view pulses in place. |
 
 **Header.** A path above the view shows the region or group that is the root of the current view, with the path from the program to it. Each name on the path is a link back to that level.
-In the diagram, the right end shows the span that the root covers, as a sum of times, and hovering an item shows, after the path, the names between the root and the item in a lighter shade; clicking one of them sets it as the root. Selecting an item keeps that continuation.
+In the diagram, the right end shows the time that the root's area stands for (its tooltip where that time lies in the trace), and hovering an item shows, after the path, the names between the root and the item in a lighter shade; clicking one of them sets it as the root. Selecting an item keeps that continuation.
 
 **Interaction.**
 
@@ -322,25 +335,27 @@ Items marked *web* are present only in the web version, items marked *extension*
 | **Examples**, **Load Trace** | *Web.* See [Loading a Trace](#sec-loading). |
 | **Include Initialization Events** | Whether the backend start-up events (`OpenCL initialization`, `CUDA initialization`) are in the trace. Off: all views drop them. |
 | **Include Kernel Builds** | Whether the run-time GPU kernel builds are in the trace. Off (the default): all views drop them. |
+| **Include Internal Data and Transfers** | Whether the temporaries of SkePU are in the trace: their memory, their transfers (*Internal (overlap-wrap)*, *Internal (reduce-temp)*) and states. Off (the default): all views drop them. On, they have nodes and bars as other data, with **Nodes ›** deciding which kinds. |
 
 Events that are left out are removed before any view reads the trace, so they take no part in the layout, the colour scales, the badges or the event count.
 The trace starts at its first event that is kept.
 
 ### View {#sec-view-menu}
 
-Items with a **›** have a submenu, which stays open for a moment after the pointer leaves it. The titles of **Graph**, **Timeline**, **Source Browser** and **Time-Spent Diagram** are also toggles: a click on the title switches the view on or off, and hovering opens the submenu. The same holds
+Items with a **›** have a submenu, which stays open for a moment after the pointer leaves it. The titles of **Graph**, **Timeline**, **Source Browser**, **Time-Spent Diagram** and **User Guide** are also toggles: a click on the title switches the view on or off, and hovering opens the submenu. The same holds
 for **Fusion Candidates** in the Nodes menu.
+**Time-Spent Diagram** and **User Guide** are a group of their own: windows that float or are [tabs of the source browser](#sec-layout).
 
 | Item | Description |
 |---|---|
 | **Graph ›** | What the graph shows: the **Dependence DAG**, the **Program Tree** or **Circle Packing** (experimental, see [Time-Spent Diagram and Circle Packing](#sec-hierarchy)). A click on the title turns the graph off, and on again with the mode it had, which stays checked meanwhile. **Group By ›** nests Circle Packing by region, pattern, backend or source file. |
-| **Timeline ›** | A click on the title shows or hides the timeline pane, as `G` does. **Gantt Chart** and **Memory Pressure** are its parts (see [The Timeline](#sec-timeline)): turning both off closes the pane, and a pane opened with both off shows the Gantt chart. **Threads ›** sets the thread rows of the Gantt chart: **By Thread**, **By Core** or **Off** (traces with thread runs). |
+| **Timeline ›** | A click on the title shows or hides the timeline pane, as `G` does. **Gantt Chart** and **Memory Pressure** are its parts (see [The Timeline](#sec-timeline)): turning both off closes the pane, and a pane opened with both off shows the Gantt chart. **Coherency** adds the [coherency rows](#sec-coherency-rows) (traces with device memory). **Threads ›** sets the thread rows of the Gantt chart: **By Thread**, **By Core** or **Off** (traces with thread runs). |
 | **Source Browser ›** | *Web.* A click on the title toggles the source browser. **Source Panel** (`S`): show or hide the panel. **Code Paths** (off by default): arrows for the execution order in the source view. **Wrap Lines**: wrap long lines instead of scrolling. **Definitions**: mark where skeleton instances and user functions are defined. **Theme ›**: syntax-highlighting theme. |
+| **Time-Spent Diagram ›** | A click on the title opens or closes a window with the calls as a [treemap](#sec-hierarchy), sized by time. A click in the [memory plot](#sec-memory) shows the containers live at that time in the same window. **Group By ›** nests the diagram by region, pattern, backend or source file, independently of the graph. **Show Untraced Time** shows the time that no call accounts for; it is greyed while the window is closed. **As Source Browser Tab** docks the window as a tab, and back, as dragging it does. |
+| **User Guide ›** | A click on the title shows or hides a window with this guide (see [Help](#sec-guide-view)). **As Source Browser Tab**, as above. |
 | **Legend** | Show or hide the colour legend, which floats over the graph. |
-| **Time-Spent Diagram ›** | A click on the title opens or closes a floating window with the calls as a [treemap](#sec-hierarchy), sized by time. A click in the [memory plot](#sec-memory) shows the containers live at that time in the same window. **Group By ›** nests the diagram by region, pattern, backend or source file, independently of the graph. **Show Untraced Time** shows the time that no call accounts for; it is greyed while the window is closed. |
 | **Playback** | Show or hide a floating control with play/pause and the position of the selected node, or of the [simulation](#sec-simulation), in the run. A click or a drag on its track plays from there. Starting a simulation shows it. |
 | **Info Panel** (`O`) | Whether the info panel opens when a node is selected. The panel's **✕** turns this off. |
-| **User Guide** | Show or hide a floating window with this guide (see [Help](#sec-guide-view)). |
 | **Dark mode** (`M`) | Toggle between light and dark appearance (web). |
 | **Enable Tooltips** | Whether the tooltips of the graph, Time-Spent Diagram, Circle Packing, timeline and memory plot are shown (on by default). Off hides them. |
 | **Reset View** | Re-run the layout and fit the graph into the space that the docked views leave free; settings are unchanged. In Circle Packing, return to the whole view. |
@@ -350,13 +365,14 @@ for **Fusion Candidates** in the Nodes menu.
 | **Restore Defaults** | Reset all settings to their defaults and re-render. |
 
 **Right click.** A right click on a view opens its entry of this menu, with **Hide** and the view's name first, and **Help** last. The legend, the playback control and the info panel have only those two items.
-Nodes, and the legend's colour scale, have menus of their own. Selected text, links and text fields keep the browser's menu.
+Nodes, and the legend's colour scale, have menus of their own. That of a node in the Time-Spent Diagram has its **Group By ›** below the node's items. Selected text, links and text fields keep the browser's menu.
 
 #### Help {#sec-guide-view}
 
 **View › User Guide** shows this guide in a window of SkeVU, in an edition without interactive panels. In its heading, **◐** inverts the colors, which is on in dark mode, **A−** and **A+** set the size of the text, and **↗** opens the full guide in a new tab.
 **Help** in the menu of a view opens the section about that view. The menu of a node, in the graph, Circle Packing, the Time-Spent Diagram or the Gantt chart, links to what the node is:
 for a skeleton call, **Guide** with the skeleton and **API** with the reference of its form.
+In the VS Code extension the same links open the guide in a panel of the editor.
 
 ### Nodes {#sec-nodes-menu}
 
@@ -389,6 +405,8 @@ Merges the iterations of a loop into one node that shows accumulated timing stat
 | **Deallocations** | `D` | Container deallocation events. |
 | **Snapshots** | `K` | Container snapshots. |
 | **Transfers** | `T` | Device↔host data transfers. |
+| **PRNG Forwards** | — | The advance of a random stream before each call that draws from it. The calls then depend on each other through the forwarding only. |
+| **Synchronizations** | — | Where the host waited for a device. On by default. Waits within a skeleton also need **Trace › Include Internal Data and Transfers**. |
 | **Communications** | — | MPI calls (e.g. bcast, gather). Present for MPI traces. |
 | **Element Accesses** | — | Scalar element-access nodes. |
 | **Regions** | `R` | Instrumented regions as compound nodes (see [Regions](#sec-regions)). |
@@ -404,7 +422,7 @@ In Circle Packing, and with the graph off, Updates, Allocations, Deallocations a
 
 The metric mapped to the colour of skeleton-call and external-access nodes. Transfers, snapshots and communications are coloured by the same measure in the graph and the timeline.
 
-**Color** and **Size** also offer experimental measures from performance counters, marked *(Host)*, if counters are enabled and supported in the traced program and its execution environment.
+**Color** and **Size** also offer experimental measures from performance counters, marked *(Host)*, if the program ran with `SKEPU_TRACE_COUNTERS=1` and its system supports the counters.
 
 | Mode | Description |
 |---|---|
@@ -479,9 +497,9 @@ The colour scale for nodes and Gantt bars (see [Color](#sec-nodes-color)).
 | **Critical Path** | Edges on the critical path are thick or opaque, the others thin or faded. |
 | **Cross-Backend** | Edges that cross a backend boundary (e.g. CPU → OpenCL) are thick or opaque, the others thin or faded. |
 
-### ? Help button
+### ? Help menu
 
-Shows the keyboard shortcuts, from which the **Guided Tour** can be started.
+**Keyboard Shortcuts** (`?`) lists the keys, **Guided Tour** shows the parts of SkeVU one at a time, and **User Guide** opens [this guide](#sec-guide-view) at this chapter, where SkeVU has it.
 
 ![](../figures/skevu/info_screen.png){#info-screen style="border: 2px solid black;" fig-alt="Info screen." width=50%}
 
@@ -562,12 +580,13 @@ rendered from all trace nodes regardless of collapse state in the graph; nodes i
 | Row | Content |
 |---|---|
 | **Regions** *(top row)* | One bar per instrumented region per iteration. Coloured by nesting depth. |
-| **CPU / OpenMP / CUDA / …** | One row per backend. Each row contains bars for skeleton calls and external accesses executed on that backend. |
-| **Transfers** | Bars for device↔host data transfers. |
+| **CPU / OpenMP / CUDA / …** | One row per backend. Each row contains bars for skeleton calls and external accesses executed on that backend. The CPU row also has violet bars for the forwarding of random streams, if **Nodes › PRNG Forwards** is on. |
+| **Transfers** | Bars for device↔host data transfers, over the time in which the device copied. Without it in the trace (CUDA, and buffers that are filled when they are made), a bar is the host's call. The time of a transfer is that of its bar in every view; the info panel also gives the **Host call**, which includes the waiting. |
 | **Snapshots** | One bar per container snapshot, from the start to the end of the snapshot. Each snapshot has its own bar, also when the graph aggregates. |
-| **Events** | Star markers for allocation (white star) and deallocation (black star) events. |
-| **Threads** | The runs of the threads or cores of the host, if the trace has them (**View › Timeline › Threads**). |
-| **Memory** | The memory pressure plot, if it is on (see below). |
+| **Events** | Star markers for allocation (white star), deallocation (black star) and synchronization (gray star) events. |
+| **Threads** | The runs of the threads or cores of the host (**View › Timeline › Threads**), if the program ran with `SKEPU_TRACE_THREADS=<sampling period in µs>`. |
+| **Coherency** | The copies of each container on the host and the devices ([below](#sec-coherency-rows)). |
+| **Memory** | The memory pressure plots, if they are on (see below). |
 
 ### Interacting with the timeline
 
@@ -589,6 +608,12 @@ scale, and a double-click on it resets to 1×. A zoomed timeline keeps its inter
 **Colour legend.** In **Color › Pattern** and **Backend**, hovering an entry of the legend fades the bars of the other categories in the Gantt chart; clicking the entry keeps the mark until a click on the background.
 Regions and thread runs are not faded.
 
+### Coherency {#sec-coherency-rows}
+
+For each container that has had a buffer on a device, a thin row shows the host copy, and one below it each device, in the colours of the
+[states](#sec-states): green valid, orange modified, grey invalid. Hover a row for the
+memory, the state and its interval. A click on the **Coherency** header folds the group; it starts folded with more than eight containers.
+
 ### Memory Pressure {#sec-memory}
 
 The plot shows the host memory held by SkePU containers over time. It is computed from the allocation and deallocation events of the trace: each event changes the level by the container's size, which is its number
@@ -598,16 +623,34 @@ has gridlines at round values.
 Allocation (white) and deallocation (black) events are marked on the plot as triangles. Hovering a mark shows the time, the event (allocated or freed), the container and its size. Hovering elsewhere in the plot shows the time and the level; the readings appear after the
 pointer rests and then follow it.
 
+In a trace with device memory the plot has a line for each device (*CL 0*, *CUDA 0*) beside that of the *Host*, on one axis, each in a colour of its own in place of the red. A device's level counts
+the buffers allocated on it. A line with the same levels as one before it is dashed. The reading gives the level of each memory, and for the one whose line is nearest to the pointer also the containers that hold it, the share of a device's memory and the state of each copy.
+Hovering a name at the upper left of the plot makes its line stand out.
+
 Traces made before the tracer recorded sizes have no sizes of their own. SkeVU estimates them (4 bytes per element, with the element count taken from the transfers, copies and calls that name the container), and the
 plot is labelled *est.* (*\** in a short row), and its readings say *estimated*. Traces made with the current tracer have exact sizes.
 
 #### The Memory-Usage Diagram {#sec-memory-overlay}
 
-**Click** in the plot to pick a time. A marker line shows the time, and the window of the [Time-Spent Diagram](#sec-hierarchy), opened if it is closed, shows a treemap of the containers that are live at that time.
-Block area is the container's size in bytes, and blocks are
-nested by the region in which the container was allocated. The header shows the time, and on the right the total held, with the share of the block under the pointer, as in *10.4 MiB (50 %) of 20.8 MiB*.
+**Click** in the plot to pick a time. A marker line shows the time, and the window of the [Time-Spent Diagram](#sec-hierarchy), opened if it is closed, shows a treemap of the memories at that time: the *Host* and each device side by side, or above each other in a tall window.
 
-- Hovering a block marks the lifetime of its container in the plot, with its size over time.
+A block is an allocation, its area the size in bytes: a container on the host, a buffer on a device. A buffer that holds a part of a container names the elements.
+The containers are in the same order in every memory and at every time, that of their allocation; the temporaries of SkePU, if [included](#sec-trace-menu), are last.
+The header shows the time, the colours of the states, and on the right the bytes held; with a block under the pointer, its share of its memory, as in *10.4 MiB (50 %) of 20.8 MiB*.
+
+##### Coherency states {#sec-states}
+
+| Colour | State | The copy |
+|---|---|---|
+| green | **valid** | holds the current data. |
+| orange | **modified** | was written, and no other memory has the data yet. |
+| grey | **invalid** | holds no current data. |
+
+SkePU records the state of each device buffer. A host copy is invalid while a buffer of the container is modified, and SkeVU shows it as modified from a write by the host until a device gets the data:
+a write in `skepu::external`, by a call on a host backend, or by a copy or fill. A direct element access outside `skepu::external` is not traced, nor is what a call writes through a random access argument.
+A trace without device buffers has the host valid; one with transfers but no buffers, from an older tracer, has no states, and its blocks are grey-blue.
+
+- Hovering a block marks the other copies of its container, and its lifetime in the plot, with its size over time.
 - **Escape** or the **×** in the header returns to the Time-Spent Diagram, as does a click on the plot's marker line. The window's **✕** closes the window.
 - A block selects no node of the graph: containers are not nodes.
 
@@ -623,7 +666,7 @@ and the trace JSON, each in its own tab. Source code is syntax-highlighted.
 - One tab per loaded source file (`.cpp` / `.hpp`).
 - A final tab showing the raw SkePU trace JSON (`.json` / `.skevu`).
 
-Tabs that do not fit are reached with the **‹** and **›** buttons. Switch tabs with the tab buttons, or with the `Tab` / `Shift+Tab` keyboard
+Tabs that do not fit are reached with the **‹** and **›** buttons. Docked [views](#sec-layout) are tabs too, before the files, and part of the same round. Switch tabs with the tab buttons, or with the `Tab` / `Shift+Tab` keyboard
 shortcuts.
 
 Lines are not wrapped by default and the panel scrolls sideways. **View › Source Browser › Wrap Lines** wraps long lines
@@ -670,6 +713,7 @@ In the VS Code extension each open trace is an editor of its own, and the source
 The info panel opens when a node is selected, if **View › Info Panel** is on. It shows metadata computed by the trace worker for that node.
 It floats at the bottom right of the graph until [moved](#sec-layout).
 `x`, `Escape` or a click on the graph's background closes it; its **✕** turns **Info Panel** off.
+The panel is as high as its content, up to the height that you give it.
 
 ### Node information
 
@@ -684,12 +728,19 @@ Displayed fields depend on node type and may include:
 | **Elements** | Data dimensions processed. |
 | **File / Line** | Source location. |
 | **Repeat count** | Number of iterations (when aggregation is on). |
-| **Region / Nesting Level** | Enclosing region and its depth (for nested nodes). |
+| **Region** | Enclosing region. |
 | **Version** | Write version for container-update nodes. |
 | **Direction** | Transfer direction (device-to-host / host-to-device). |
 | **Instance** | The location of the skeleton instance construction. |
 | **User function** | The location of the user funtion(s) used in the skeleton. |
 | **Fusion pattern** | The skeleton pattern of the sink stage in a fusion group (Map, Reduce, MapReduce, or MapOverlap). Shown on Fusion nodes when **Fusion Candidates** is enabled. |
+
+### Memory {#sec-info-memory}
+
+An allocation, a deallocation, a transfer and a container write also show the copy of the container in each memory after the event: on the *Host* and on every device that has buffers in the trace.
+
+A copy is **not allocated**, or **allocated** and in a [coherency state](#sec-states). A device copy that is a part of the container, or in a state in part, names the elements, as in *allocated, valid, elements 0–49 of 100*. The rows are those of the iteration that is selected, in the timeline or by the playback;
+for a merged node as a whole, a memory that differs between the iterations says so. A trace with transfers but no device buffers, from an older tracer, has no rows.
 
 ### Duration plot
 

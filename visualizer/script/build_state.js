@@ -49,8 +49,8 @@ export function reachedAt(entries, index) {
 }
 
 /**
- * The `idx` of the items of a timeline model (timeline/model.js) that are shown. A region is there with the first item inside it. A run of a thread is no
- * event of the trace: it is there once it has started before the end of an event that is shown.
+ * The `idx` of the items of a timeline model (timeline/model.js) that are shown. A region is there with the first item inside it. A run of a thread and a
+ * coherency state are no events of the graph: they are there once they have started before the end of an event that is shown.
  */
 export function timelineShown(items, reached) {
   const shown = new Set(), starts = [];
@@ -58,7 +58,7 @@ export function timelineShown(items, reached) {
   const regions = [], runs = [];
   for (const it of items) {
     if (it.style === 'region') regions.push(it);
-    else if (it.thread != null) runs.push(it);
+    else if (it.thread != null || it.style === 'coherency') runs.push(it);
     else if (reached.iteration(it.id, it.iter, orderOf(it.src.d, it.iter))) {
       shown.add(it.idx);
       starts.push(it.t0);
