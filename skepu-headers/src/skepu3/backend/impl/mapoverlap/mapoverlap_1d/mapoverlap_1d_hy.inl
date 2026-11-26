@@ -58,6 +58,15 @@ namespace skepu
 			
 			SKEPU_OMP_ALLOW_NESTED();
 			
+			// TODO: Make PRNG deterministic for Hybrid backend
+			// before the parallel region: the device part draws from the same stream
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
+			auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
+			size_t threads = std::min<size_t>(size - 2*overlap, numCPUThreads);
+			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(size - 2*overlap, threads);
+			auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
+			forwarding.finish();
+			
 #pragma omp parallel num_threads(2)
 			{
 				if(omp_get_thread_num() == 0) {
@@ -70,11 +79,6 @@ namespace skepu
 				}
 				else {
 					// CPU threads
-					// TODO: Make PRNG deterministic for Hybrid backend
-					auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
-					size_t threads = std::min<size_t>(size - 2*overlap, numCPUThreads);
-					auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(size - 2*overlap, threads);
-					auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
 					
 #pragma omp parallel for num_threads(numCPUThreads)
 					for (size_t i = 0; i < overlap; ++i)
@@ -183,6 +187,15 @@ namespace skepu
 			
 			SKEPU_OMP_ALLOW_NESTED();
 			
+			// TODO: Make PRNG deterministic for Hybrid backend
+			// before the parallel region: the device part draws from the same stream
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
+			auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
+			size_t threads = std::min<size_t>(rowWidth - 2*overlap, numCPUThreads);
+			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(rowWidth - 2*overlap, threads);
+			auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
+			forwarding.finish();
+			
 			// Let GPU take the _first_ gpuRows of the matrix, and the CPU the _last_ cpuRows.
 #pragma omp parallel num_threads(2)
 			{
@@ -196,11 +209,6 @@ namespace skepu
 				}
 				else {
 					// CPU Part
-					// TODO: Make PRNG deterministic for Hybrid backend
-					auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
-					size_t threads = std::min<size_t>(rowWidth - 2*overlap, numCPUThreads);
-					auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(rowWidth - 2*overlap, threads);
-					auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(overlap);
 					
 					for (size_t row = gpuRows; row < arg.total_rows(); ++row)
 					{

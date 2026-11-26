@@ -5,6 +5,8 @@ namespace skepu
 {
 	namespace backend
 	{
+		struct NoForwarding { void finish() {} };
+
 		// Shared by SeqSkeletonBase and SkeletonBase: where the instance is defined (for the traces) and its random stream
 		class SkeletonCommon
 		{
@@ -39,23 +41,70 @@ namespace skepu
 				return this->m_prng ? *this->m_prng : getGlobalPRNG();
 			}
 
-			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
-			Random<randomCount> prepareRandom(size_t size)
+			// The functions below do nothing for a skeleton whose user functions draw no numbers.
+
+			// One trace event for the substreams made until finish() of the returned object
+			template<size_t randomCount>
+			auto forwardRandom()
 			{
-				return this->prng().template asRandom<randomCount>(size);
+				if constexpr (randomCount == SKEPU_NO_RANDOM)
+					return NoForwarding{};
+				else
+					return PRNG::Forwarding{this->prng(), this->traceInstance()};
 			}
 
-			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
-			skepu::Vector<Random<randomCount>> prepareRandom(size_t size, size_t copies, size_t atomic_size = 1)
+			// One substream for `size` elements
+			template<size_t randomCount>
+			auto prepareRandom([[maybe_unused]] size_t size)
 			{
-				return this->prng().template asRandom<randomCount>(size, copies, atomic_size);
+				if constexpr (randomCount == SKEPU_NO_RANDOM)
+					return PRNG::Placeholder{};
+				else
+				{
+					[[maybe_unused]] auto forwarding = this->forwardRandom<randomCount>();
+					return this->prng().template asRandom<randomCount>(size);
+				}
 			}
 
-			template<size_t randomCount, SKEPU_REQUIRES(randomCount == SKEPU_NO_RANDOM)>
-			PRNG::Placeholder prepareRandom([[maybe_unused]] size_t size = 0, [[maybe_unused]] size_t copies = 0, [[maybe_unused]] size_t atomic_size = 0)
+			// Substreams of the threads of a host backend
+			template<size_t randomCount>
+			auto prepareRandom([[maybe_unused]] size_t size, [[maybe_unused]] size_t copies, [[maybe_unused]] size_t atomic_size = 1)
 			{
-				return {};
+				if constexpr (randomCount == SKEPU_NO_RANDOM)
+					return PRNG::Placeholder{};
+				else
+				{
+					[[maybe_unused]] auto forwarding = this->forwardRandom<randomCount>();
+					return this->prng().template asRandom<randomCount>(size, copies, atomic_size);
+				}
 			}
+
+#ifdef SKEPU_CUDA
+			template<size_t randomCount>
+			auto prepareRandom_CU([[maybe_unused]] size_t size, [[maybe_unused]] size_t copies, [[maybe_unused]] size_t atomic_size = 1)
+			{
+				if constexpr (randomCount == SKEPU_NO_RANDOM)
+					return PRNG::Placeholder{};
+				else
+				{
+					[[maybe_unused]] auto forwarding = this->forwardRandom<randomCount>();
+					return this->prng().template asRandom_CU<randomCount>(size, copies, atomic_size);
+				}
+			}
+#endif
+
+			// skips the numbers of `size` elements that are not computed
+			template<size_t randomCount>
+			void skipRandom([[maybe_unused]] size_t size)
+			{
+				if constexpr (randomCount != SKEPU_NO_RANDOM)
+				{
+					[[maybe_unused]] auto forwarding = this->forwardRandom<randomCount>();
+					this->prng().template skip<randomCount>(size);
+				}
+			}
+
+			virtual tracing::TraceID traceInstance() const { return UniqueIdentifier::null(); }
 
 #ifdef SKEPU_TRACING
 			std::string m_file_name;

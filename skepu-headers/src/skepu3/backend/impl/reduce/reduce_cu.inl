@@ -40,7 +40,7 @@ namespace skepu
 			
 			// Manually allocate output memory in this case,
 			T *deviceMemPointer;
-			allocateCudaMemory<T>(&deviceMemPointer, rows*numBlocks);
+			allocateCudaMemory<T>(&deviceMemPointer, rows*numBlocks, "Internal (reduce-temp)");
 			
 			T *d_input = in_mem_p->getDeviceDataPointer();
 			T *d_output = deviceMemPointer;
@@ -103,7 +103,7 @@ namespace skepu
 				size_t outSize = numRows * numBlocks;
 				
 				// Manually allocate output memory in this case
-				allocateCudaMemory<T>(&deviceMemPointers[i], outSize);
+				allocateCudaMemory<T>(&deviceMemPointers[i], outSize, "Internal (reduce-temp)");
 			}
 			
 			T *d_input = NULL, *d_output = NULL;
@@ -381,7 +381,7 @@ namespace skepu
 			
 			// Manually allocate output memory in this case, if only 1 block allocate for two
 			T *deviceMemPointer;
-			allocateCudaMemory<T>(&deviceMemPointer, rows * ((numBlocks > 1) ? numBlocks : 2));
+			allocateCudaMemory<T>(&deviceMemPointer, rows * ((numBlocks > 1) ? numBlocks : 2), "Internal (reduce-temp)");
 			
 			T *d_input = in_mem_p->getDeviceDataPointer();
 			T *d_output = deviceMemPointer;
@@ -494,7 +494,7 @@ namespace skepu
 				size_t outSize = (i != 0) ? numRows * numBlocks : std::max(numRows * numBlocks, 2 * rows);
 				
 				// Manually allocate output memory in this case
-				allocateCudaMemory<T>(&deviceMemPointers[i], outSize);
+				allocateCudaMemory<T>(&deviceMemPointers[i], outSize, "Internal (reduce-temp)");
 			}
 			
 			std::vector<T, malloc_allocator<T> > tempResult(rows);

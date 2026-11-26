@@ -200,8 +200,8 @@ namespace skepu
 				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));
 				out.invalidateDeviceData();
 
-				SKEPU_TRACE_START_EVENT(trace_handle);
 				auto random = this->template prepareRandom<MapFunc::randomCount>(rows);
+				SKEPU_TRACE_START_EVENT(trace_handle);
 				auto elwise = std::make_tuple(get<EI>(std::forward<CallArgs>(args)...).begin()...);
 				const SparseIndex *offsets = pattern->row_offsets().data(), *columns = pattern->col_indices().data();
 				R *result = out.getAddress();

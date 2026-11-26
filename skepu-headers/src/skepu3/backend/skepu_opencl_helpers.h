@@ -381,19 +381,38 @@ namespace skepu
 					
 					cl_int err = clEnqueueReadBuffer(device->getQueue(), devPtr, CL_TRUE, offset, numElements*sizeof(T), hostPtr, 0, NULL, NULL);
 					SKEPU_CL_CHECK_ERROR(err, "Error copying data from OpenCL device");
+					SKEPU_TRACE_SYNC_CL(device, Temporary, UniqueIdentifier::null(), std::string())
 				}
 			}
 			
 			
+			// traced if labeled and the buffer is from allocateDeviceMemory
 			template <typename T>
-			inline void copyHostToDevice(T *hostPtr, cl_mem devPtr, size_t numElements, Device_CL* device, size_t offset)
+			inline void copyHostToDevice(T *hostPtr, cl_mem devPtr, size_t numElements, Device_CL* device, size_t offset, [[maybe_unused]] const char *label = nullptr)
 			{
 				if (hostPtr != NULL && devPtr != NULL)
 				{
 					SKEPU_DEBUG_TEXT_LEVEL2("** HOST_TO_DEVICE OpenCL: " << numElements)
 					
+#ifdef SKEPU_TRACING
+					tracing::DeviceBuffer *traced = label ? tracing::rawDeviceBuffers().find(devPtr) : nullptr;
+					if (traced)
+					{
+						SKEPU_TRACE_COPY_BEGIN_CL(device)
+						SKEPU_TRACE_START_EVENT(trace_handle);
+						cl_event copied = nullptr;
+						cl_int err = clEnqueueWriteBuffer(device->getQueue(), devPtr, CL_TRUE, offset, numElements * sizeof(T), hostPtr, 0, NULL, SKEPU_TRACE_COPY_EVENT_CL(copied));
+						SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device");
+						SKEPU_TRACE_COPY_END_CL(trace_handle, device, copied)
+						SKEPU_TRACE_SYNC_CL(device, Upload, UniqueIdentifier::null(), std::string(label))
+						SKEPU_TRACE_TRANSFER(trace_handle, UniqueIdentifier::generate(), label, __LINE__, numElements, "host-to-device", "OpenCL", traced);
+						traced->becomes(tracing::BufferState::Valid, label);
+						return;
+					}
+#endif
 					cl_int err = clEnqueueWriteBuffer(device->getQueue(), devPtr, CL_TRUE, offset, numElements * sizeof(T), hostPtr, 0, NULL, NULL);
 					SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device");
+					SKEPU_TRACE_SYNC_CL(device, Upload, UniqueIdentifier::null(), std::string())
 				}
 			}
 			
@@ -409,13 +428,18 @@ namespace skepu
 			
 			
 			template <typename T>
-			inline cl_mem allocateDeviceMemory(size_t size, Device_CL* device)
+			inline cl_mem allocateDeviceMemory(size_t size, Device_CL* device, [[maybe_unused]] char const *label)
 			{
 				SKEPU_DEBUG_TEXT_LEVEL2("** ALLOC OpenCL: " << size)
 				
 				cl_int err;
 				cl_mem devicePointer = clCreateBuffer(device->getContext(), CL_MEM_READ_WRITE, size * sizeof(T), NULL, &err);
 				SKEPU_CL_CHECK_ERROR(err, "Error allocating memory on OpenCL device");
+#ifdef SKEPU_TRACING
+				tracing::DeviceBuffer buffer;
+				traceDeviceBuffer(buffer, device, {}, size, sizeof(T), tracing::type_name<T>(), label);
+				tracing::rawDeviceBuffers().add(devicePointer, buffer, label);
+#endif
 				return devicePointer;
 			}
 			
@@ -429,6 +453,9 @@ namespace skepu
 				{
 					cl_int err = clReleaseMemObject(d_pointer);
 					SKEPU_CL_CHECK_ERROR(err, "Error releasing memory on device");
+#ifdef SKEPU_TRACING
+					tracing::rawDeviceBuffers().release(d_pointer);
+#endif
 				}
 			}
 			

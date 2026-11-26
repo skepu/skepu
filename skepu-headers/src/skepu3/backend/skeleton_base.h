@@ -197,31 +197,70 @@ namespace skepu
 
 
 #ifdef SKEPU_TRACING
-			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
+			template<size_t randomCount>
 			UniqueIdentifier::ID randomID()
 			{
-				return this->prng().getObjectID();
+				if constexpr (randomCount == SKEPU_NO_RANDOM)
+					return UniqueIdentifier::null();
+				else
+					return this->prng().getObjectID();
 			}
 
-			template<size_t randomCount, SKEPU_REQUIRES(randomCount == SKEPU_NO_RANDOM)>
-			UniqueIdentifier::ID randomID()
-			{
-				return UniqueIdentifier::null();
-			}
+			tracing::TraceID traceInstance() const override { return this->m_object_id; }
 #endif
 
 #ifdef SKEPU_OPENCL
 
-			template<size_t randomCount, SKEPU_REQUIRES(randomCount != SKEPU_NO_RANDOM)>
-			skepu::Vector<RandomForCL> prepareRandom_CL(size_t size, size_t copies, size_t atomic_size = 1)
+			template<size_t randomCount>
+			auto prepareRandom_CL([[maybe_unused]] size_t size, [[maybe_unused]] size_t copies, [[maybe_unused]] size_t atomic_size = 1)
 			{
-				return this->prng().template asRandom_CL<randomCount>(size, copies, atomic_size);
+				if constexpr (randomCount == SKEPU_NO_RANDOM)
+					return PRNG::Placeholder{};
+				else
+				{
+					[[maybe_unused]] auto forwarding = this->template forwardRandom<randomCount>();
+					return this->prng().template asRandom_CL<randomCount>(size, copies, atomic_size);
+				}
 			}
 
-			template<size_t randomCount, SKEPU_REQUIRES(randomCount == SKEPU_NO_RANDOM)>
-			PRNG::Placeholder prepareRandom_CL(size_t size = 0, size_t copies = 0, size_t atomic_size = 0)
+			// For a kernel whose work items compute their substreams
+			template<size_t randomCount>
+			auto prepareSplit_CL([[maybe_unused]] size_t size, [[maybe_unused]] size_t copies)
 			{
-				return {};
+				if constexpr (randomCount == SKEPU_NO_RANDOM)
+					return PRNG::Placeholder{};
+				else
+				{
+					[[maybe_unused]] auto forwarding = this->template forwardRandom<randomCount>();
+					return this->prng().template asSplit_CL<randomCount>(size, copies);
+				}
+			}
+
+			// Runs prepare on plan(i) = {elements, substreams} of each device before the call starts, as one forwarding
+			template<size_t randomCount, typename Plan, typename Prepare>
+			auto prepareDevices_CL(size_t devices, Plan plan, Prepare prepare)
+			{
+				[[maybe_unused]] auto forwarding = this->template forwardRandom<randomCount>();
+				std::vector<decltype(prepare(0, 0))> random;
+				random.reserve(devices);
+				for (size_t i = 0; i < devices; ++i)
+				{
+					const std::pair<size_t, size_t> device = plan(i);
+					random.push_back(prepare(device.first, device.second));
+				}
+				return random;
+			}
+
+			template<size_t randomCount, typename Plan>
+			auto prepareDeviceRandom_CL(size_t devices, Plan plan)
+			{
+				return this->template prepareDevices_CL<randomCount>(devices, plan, [this](size_t size, size_t copies) { return this->template prepareRandom_CL<randomCount>(size, copies); });
+			}
+
+			template<size_t randomCount, typename Plan>
+			auto prepareDeviceSplit_CL(size_t devices, Plan plan)
+			{
+				return this->template prepareDevices_CL<randomCount>(devices, plan, [this](size_t size, size_t copies) { return this->template prepareSplit_CL<randomCount>(size, copies); });
 			}
 
 #endif

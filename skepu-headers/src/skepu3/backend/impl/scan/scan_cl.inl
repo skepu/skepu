@@ -58,7 +58,7 @@ namespace skepu
 			{
 				numBlocks = numEl / numThreads + (numEl % numThreads == 0 ? 0:1);
 				if (numBlocks >= 1)
-					blockSums.push_back(new DeviceMemPointer_CL<T>(NULL, numBlocks, device));
+					blockSums.push_back(new DeviceMemPointer_CL<T>(NULL, numBlocks, device, "Internal (scan-temp)"));
 				numEl = numBlocks;
 			}
 			while (numEl > 1);
@@ -137,9 +137,8 @@ namespace skepu
 				inMemP[i] = arg.getParent().updateDevice_CL(arg.getAddress() + i * numElemPerSlice, numElements, device, true);
 				
 				T ret;
-				DeviceMemPointer_CL<T> retMemP(&ret, 1, device);
+				DeviceMemPointer_CL<T> retMemP(&ret, 1, device, "Internal (scan-temp)");
 #ifdef SKEPU_TRACING
-				retMemP.m_label = "Internal (scan-temp)";
 				retMemP.m_container_id = UniqueIdentifier::generate();
 #endif
 				this->scanLargeVectorRecursively_CL(&retMemP, i, inMemP[i], outMemP[i], blockSums[i], numElements, mode, initial);

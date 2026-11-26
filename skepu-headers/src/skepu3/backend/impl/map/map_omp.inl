@@ -23,9 +23,9 @@ namespace skepu
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
 
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			size_t threads = std::min<size_t>(size, omp_get_max_threads());
 			auto random = this->template prepareRandom<MapFunc::randomCount>(size, threads);
+			SKEPU_TRACE_START_EVENT(trace_handle);
 
 #pragma omp parallel for schedule(runtime)
 			for (size_t i = 0; i < size; ++i)

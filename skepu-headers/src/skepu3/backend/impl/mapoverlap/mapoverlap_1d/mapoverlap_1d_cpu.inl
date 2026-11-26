@@ -21,15 +21,17 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			const int overlap = this->m_overlap[0];
 			const size_t size = arg.size();
 			
 			// one number for each element of the output: with the edge mode None it is 2 * overlap smaller than the input
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge == Edge::None ? size - 2 * overlap : size);
 			if (this->m_mirror_mode) // mirror mode: the elements near the edges are not computed: their numbers are skipped
-				this->template prepareRandom<MapOverlapFunc::randomCount>(2 * overlap);
+				this->template skipRandom<MapOverlapFunc::randomCount>(2 * overlap);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			if (this->m_edge != Edge::None)
 			{
@@ -128,7 +130,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			const int overlap = this->m_overlap[0];
 			const size_t size = arg.size();
@@ -144,9 +145,12 @@ namespace skepu
 			// one number for each element of the output; in mirror mode the elements near the edges are not computed and their numbers are skipped
 			const size_t out_total = get<0>(std::forward<CallArgs>(args)...).total_rows() * get<0>(std::forward<CallArgs>(args)...).total_cols();
 			const size_t computed = this->m_mirror_mode ? (get<0>(std::forward<CallArgs>(args)...).total_rows() - 2 * overlap) * get<0>(std::forward<CallArgs>(args)...).total_cols() : out_total;
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(computed);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(out_total - computed);
+				this->template skipRandom<MapOverlapFunc::randomCount>(out_total - computed);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			for (size_t col = 0; col < arg.total_cols(); ++col)
 			{
@@ -254,7 +258,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			const int overlap = this->m_overlap[0];
 			size_t size = arg.size();
@@ -271,9 +274,12 @@ namespace skepu
 			// the elements near the edges are not computed and their numbers are skipped)
 			size_t final_size = get<0>(std::forward<CallArgs>(args)...).total_rows() * get<0>(std::forward<CallArgs>(args)...).total_cols();
 			const size_t computed = this->m_mirror_mode ? get<0>(std::forward<CallArgs>(args)...).total_rows() * (get<0>(std::forward<CallArgs>(args)...).total_cols() - 2 * overlap) : final_size;
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(computed);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(final_size - computed);
+				this->template skipRandom<MapOverlapFunc::randomCount>(final_size - computed);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			for (size_t row = 0; row < arg.total_rows(); ++row)
 			{

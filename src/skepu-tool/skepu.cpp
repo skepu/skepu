@@ -165,51 +165,54 @@ clang::Rewriter GlobalRewriter;
 size_t GlobalSkeletonIndex = 0;
 
 
-namespace library_markers
+std::vector<LibraryRegion> LibraryRegions;
+
+// The precompiled program keeps its includes and skips the bodies of the library headers. Each transformed library is inserted in the main file
+// before the include that brought it in.
+static void injectLibraries()
 {
-	bool foundBlas = false;
-	clang::SourceLocation blasBegin, blasEnd;
-
-	bool foundRandomize = false;
-	clang::SourceLocation randomizeBegin, randomizeEnd;
-
-	bool foundML = false;
-	clang::SourceLocation mlBegin, mlEnd;
-	clang::SourceLocation sequentialModelBegin, sequentialModelEnd;
-	clang::SourceLocation dnnSupportBegin, dnnSupportEnd;
-	clang::SourceLocation activationBegin, activationEnd;
-	clang::SourceLocation layerBegin, layerEnd;
-	clang::SourceLocation denseBegin, denseEnd;
-	clang::SourceLocation dropoutBegin, dropoutEnd;
-	clang::SourceLocation flattenBegin, flattenEnd;
-	clang::SourceLocation conv1dBegin, conv1dEnd;
-	clang::SourceLocation conv2dBegin, conv2dEnd;
-	clang::SourceLocation pool2dBegin, pool2dEnd;
-}
-
-// Injects the transformed text of a library file (from its start/end markers) into the main file, at the include
-void libraryFileHandlerHelper(bool found, clang::SourceLocation start, clang::SourceLocation end, clang::SourceLocation injectionLoc, std::string name)
-{
-	if (!found) return;
-
 	clang::SourceManager &SM = GlobalRewriter.getSourceMgr();
-	std::string transformedCode = GlobalRewriter.getRewrittenText(clang::SourceRange(start, end));
 
-	clang::FileID file = SM.getFileID(injectionLoc);
-	clang::SourceLocation includeLoc = SM.getIncludeLoc(file);
-	unsigned includeLine = SM.getSpellingLineNumber(includeLoc);
-	includeLoc = SM.translateLineCol(SM.getMainFileID(), includeLine, 0);
+	// preprocessor order: a library follows those that it includes before its start
+	std::stable_sort(LibraryRegions.begin(), LibraryRegions.end(), [&](LibraryRegion const &a, LibraryRegion const &b)
+	{
+		return SM.isBeforeInTranslationUnit(a.begin, b.begin);
+	});
 
-	std::string insertion;
-	insertion += "\n/* BEGIN " + name + ".HPP INJECTION */\n";
-	if (!DoNotGenLineDirectives)
-		insertion += lineDirectiveForSourceLoc(start) + "\n//";
-	insertion += transformedCode;
-	insertion += ";\n/* END " + name + ".HPP INJECTION*/\n";
-	if (!DoNotGenLineDirectives)
-		insertion += lineDirectiveForSourceLoc(includeLoc) + "\n";
+	for (LibraryRegion const &region : LibraryRegions)
+	{
+		if (region.end.isInvalid())
+			SkePUAbort("The library marker startOf" + region.name + " has no endOf" + region.name);
 
-	GlobalRewriter.InsertText(includeLoc, insertion);
+		const clang::FileID library = SM.getFileID(region.begin);
+		clang::SourceLocation include = SM.getIncludeLoc(library);
+		while (include.isValid() && SM.getFileID(include) != SM.getMainFileID())
+			include = SM.getIncludeLoc(SM.getFileID(include));
+		// no include in the main file: the library is from -include
+		const unsigned line = include.isValid() ? SM.getSpellingLineNumber(include) : 1;
+		clang::SourceLocation target = SM.translateLineCol(SM.getMainFileID(), line, 1);
+
+		std::string insertion = "\n/* BEGIN LIBRARY INJECTION: " + llvm::sys::path::filename(SM.getBufferName(region.begin)).str() + " */\n";
+
+		// the library's includes before its start, which the program may not have yet
+		llvm::SmallVector<llvm::StringRef, 128> lines;
+		SM.getBufferData(library).take_front(SM.getFileOffset(region.begin)).split(lines, '\n');
+		for (llvm::StringRef text : lines)
+			if (text.trim().starts_with("#include <"))
+				insertion += text.trim().str() + "\n";
+
+		// the text starts at the name of the start marker, and "//" comments out the rest of its declaration
+		clang::SourceLocation begin = region.begin;
+		if (!DoNotGenLineDirectives)
+			insertion += lineDirectiveForSourceLoc(begin) + "\n";
+		insertion += "//" + GlobalRewriter.getRewrittenText(clang::SourceRange(region.begin, region.end));
+		insertion += ";\n/* END LIBRARY INJECTION */\n";
+		if (!DoNotGenLineDirectives)
+			insertion += lineDirectiveForSourceLoc(target) + "\n";
+
+		GlobalRewriter.InsertText(target, insertion);
+	}
+	LibraryRegions.clear();
 }
 
 llvm::raw_ostream& SkePULog()
@@ -320,22 +323,7 @@ public:
 			if (!NoTraceRegions && !getCompilerInstance().getPreprocessor().isMacroDefined("SKEPU_NO_TRACE_REGIONS"))
 				PlantAutoRegions();
 
-			namespace lm = library_markers;
-			libraryFileHandlerHelper(lm::foundBlas, lm::blasBegin, lm::blasEnd, lm::blasBegin, "BLAS");
-			libraryFileHandlerHelper(lm::foundRandomize, lm::randomizeBegin, lm::randomizeEnd, lm::randomizeBegin, "RANDOMIZE");
-
-			libraryFileHandlerHelper(lm::foundML, lm::mlBegin,              lm::mlEnd,              lm::mlBegin, "ML");
-			libraryFileHandlerHelper(lm::foundML, lm::dnnSupportBegin,      lm::dnnSupportEnd,      lm::mlBegin, "DNN_SUPPORT");
-			libraryFileHandlerHelper(lm::foundML, lm::layerBegin,           lm::layerEnd,           lm::mlBegin, "LAYER");
-			libraryFileHandlerHelper(lm::foundML, lm::activationBegin,      lm::activationEnd,      lm::mlBegin, "ACTIVATION");
-			libraryFileHandlerHelper(lm::foundML, lm::denseBegin,           lm::denseEnd,           lm::mlBegin, "DENSE");
-			libraryFileHandlerHelper(lm::foundML, lm::dropoutBegin,         lm::dropoutEnd,         lm::mlBegin, "DROPOUT");
-			libraryFileHandlerHelper(lm::foundML, lm::flattenBegin,         lm::flattenEnd,         lm::mlBegin, "FLATTEN");
-			libraryFileHandlerHelper(lm::foundML, lm::conv2dBegin,          lm::conv2dEnd,          lm::mlBegin, "CONV2D");
-			libraryFileHandlerHelper(lm::foundML, lm::pool2dBegin,          lm::pool2dEnd,          lm::mlBegin, "POOL2D");
-			// after CONV2D and POOL2D: Conv1D/MaxPooling1D derive from them
-			libraryFileHandlerHelper(lm::foundML, lm::conv1dBegin,          lm::conv1dEnd,          lm::mlBegin, "CONV1D");
-			libraryFileHandlerHelper(lm::foundML, lm::sequentialModelBegin, lm::sequentialModelEnd, lm::mlBegin, "SEQUENTIAL_MODEL");
+			injectLibraries();
 
 			if (Verbose) SkePULog() << "** EndSourceFileAction for: " << inputFileName << "\n";
 

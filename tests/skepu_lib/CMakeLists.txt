@@ -22,6 +22,13 @@ skepu_add_test(random DOUBLES)
 
 
 # ------------------------------------------------
+#   The fills of skepu-lib/fill.hpp
+# ------------------------------------------------
+
+skepu_add_test(fill ALSO opencl_multi)
+
+
+# ------------------------------------------------
 #   The removed member functions of the containers that fill them with random numbers: a call must not compile, and the error says what to use
 # ------------------------------------------------
 

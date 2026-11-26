@@ -24,12 +24,12 @@ namespace skepu
 			SKEPU_EXPAND(get<VEI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity])));
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			size_t threads = std::min<size_t>(Vsize, omp_get_max_threads());
 			auto random = (this->m_mode == ReduceMode::RowWise)
 				? this->template prepareRandom<MapPairsFunc::randomCount>(Vsize * Hsize, threads, Hsize)
 				: this->template prepareRandom<MapPairsFunc::randomCount>(Hsize * Vsize, threads, Vsize);
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			if (this->m_mode == ReduceMode::RowWise)
 #pragma omp parallel for schedule(runtime)

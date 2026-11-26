@@ -23,7 +23,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 			
@@ -43,8 +42,8 @@ namespace skepu
                     offset.col = (arg.size_j() - out_size_j) / 2;
                 }
             }
-			
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j);
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			// mirror mode: only the interior of the output is computed, see the OpenMP version
 			const size_t out_i = (this->m_mirror_mode) ? this->m_overlap[0] : 0;

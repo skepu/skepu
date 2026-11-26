@@ -275,7 +275,7 @@ namespace skepu
 
 				if (this->mirrorHasNoInterior(get<0>(std::forward<CallArgs>(args)...).size())) // mirror mode with nothing to compute: only the random numbers are used
 				{
-					this->template prepareRandom<MapOverlapFunc::randomCount>(get<0>(std::forward<CallArgs>(args)...).size());
+					this->template skipRandom<MapOverlapFunc::randomCount>(get<0>(std::forward<CallArgs>(args)...).size());
 					return get<0>(std::forward<CallArgs>(args)...);
 				}
 
@@ -396,7 +396,7 @@ namespace skepu
 
 				if (this->mirrorHasNoInterior(this->m_overlapPolicy == Overlap::ColWise ? firstOutputRows : firstOutputCols)) // mirror mode with nothing to compute: only the random numbers are used
 				{
-					this->template prepareRandom<MapOverlapFunc::randomCount>(firstOutput.size());
+					this->template skipRandom<MapOverlapFunc::randomCount>(firstOutput.size());
 					return get<0>(std::forward<CallArgs>(args)...);
 				}
 

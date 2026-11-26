@@ -28,18 +28,19 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			const int overlap = this->m_overlap[0];
 			const size_t size = arg.size();
 			const size_t stride = 1;
-			
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
 			auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
 			size_t threads = std::min<size_t>(size - 2*overlap, omp_get_max_threads());
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(size - 2*overlap, threads);
 			auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
 			if (this->m_mirror_mode) // mirror mode: the elements near the edges are not computed: their numbers are skipped
-				this->template prepareRandom<MapOverlapFunc::randomCount>(2 * overlap);
+				this->template skipRandom<MapOverlapFunc::randomCount>(2 * overlap);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			if (this->m_edge != Edge::None)
 			{
@@ -148,7 +149,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			int overlap = this->m_overlap[0];
 			size_t size = arg.size();
@@ -161,12 +161,30 @@ namespace skepu
 			const T *inputBegin = arg.getAddress();
 			const T *inputEnd = inputBegin + size;
 			
+			// all rows' substreams, in row order, before the call starts
+			auto make_random = [&]
+			{
+				auto pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				const size_t threads = std::min<size_t>(rowWidth - 2*overlap, omp_get_max_threads());
+				auto interior = this->template prepareRandom<MapOverlapFunc::randomCount>(rowWidth - 2*overlap, threads);
+				auto post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				return std::make_tuple(std::move(pre), std::move(interior), std::move(post));
+			};
+			std::vector<decltype(make_random())> randoms;
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
+			randoms.reserve(colWidth);
+			for (size_t row = 0; row < colWidth; ++row)
+				randoms.push_back(make_random());
+			if (this->m_mirror_mode) // mirror mode: skips the numbers of the edge elements
+				this->template skipRandom<MapOverlapFunc::randomCount>(colWidth * 2 * overlap);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
+
 			for (size_t row = 0; row < colWidth; ++row)
 			{
-				auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
-				size_t threads = std::min<size_t>(rowWidth - 2*overlap, omp_get_max_threads());
-				auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(rowWidth - 2*overlap, threads);
-				auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				auto &random_pre = std::get<0>(randoms[row]);
+				auto &random = std::get<1>(randoms[row]);
+				auto &random_post = std::get<2>(randoms[row]);
 				
 				inputEnd = inputBegin + rowWidth;
 				
@@ -247,8 +265,6 @@ namespace skepu
 				
 				inputBegin += rowWidth;
 			}
-			if (this->m_mirror_mode) // mirror mode: the elements near the edges are not computed: their numbers are skipped
-				this->template prepareRandom<MapOverlapFunc::randomCount>(colWidth * 2 * overlap);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap RowWise", this, {colWidth, rowWidth},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 				{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
@@ -277,7 +293,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			int overlap = this->m_overlap[0];
 			size_t size = arg.size();
@@ -290,12 +305,30 @@ namespace skepu
 			const T *inputBegin = arg.getAddress();
 			const T *inputEnd = inputBegin + size;
 
+			// all columns' substreams, in column order, before the call starts
+			auto make_random = [&]
+			{
+				auto pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				const size_t threads = std::min<size_t>(colWidth - 2*overlap, omp_get_max_threads());
+				auto interior = this->template prepareRandom<MapOverlapFunc::randomCount>(colWidth - 2*overlap, threads);
+				auto post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				return std::make_tuple(std::move(pre), std::move(interior), std::move(post));
+			};
+			std::vector<decltype(make_random())> randoms;
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
+			randoms.reserve(arg.total_cols());
+			for (size_t col = 0; col < arg.total_cols(); ++col)
+				randoms.push_back(make_random());
+			if (this->m_mirror_mode) // mirror mode: skips the numbers of the edge elements
+				this->template skipRandom<MapOverlapFunc::randomCount>(arg.total_cols() * 2 * overlap);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
+
 			for (size_t col = 0; col < arg.total_cols(); ++col)
 			{
-				auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
-				size_t threads = std::min<size_t>(colWidth - 2*overlap, omp_get_max_threads());
-				auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(colWidth - 2*overlap, threads);
-				auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				auto &random_pre = std::get<0>(randoms[col]);
+				auto &random = std::get<1>(randoms[col]);
+				auto &random_post = std::get<2>(randoms[col]);
 				
 				inputEnd = inputBegin + (rowWidth * (colWidth-1));
 				
@@ -379,8 +412,6 @@ namespace skepu
 				
 				inputBegin += 1;
 			}
-			if (this->m_mirror_mode) // mirror mode: the elements near the edges are not computed: their numbers are skipped
-				this->template prepareRandom<MapOverlapFunc::randomCount>(arg.total_cols() * 2 * overlap);
 			SKEPU_TRACE_CALL(trace_handle, "MapOverlap ColWise", this, {colWidth, rowWidth},
 				{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 				{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},

@@ -475,6 +475,7 @@ template <typename T>
 					if (i >= realDevices)
 						clRetainContext(context); // each device releases it
 					m_devices_CL.push_back(new Device_CL(deviceList[i % realDevices], temptype, context));
+					m_devices_CL.back()->m_index = static_cast<int>(m_devices_CL.size()) - 1;
 					
 #if SKEPU_DEBUG > 0
 					Device_CL* d = m_devices_CL.back();
@@ -509,6 +510,7 @@ template <typename T>
 			for (std::vector<Device_CL*>::iterator it = m_devices_CL.begin(); it != m_devices_CL.end(); ++it)
 			{
 				clFinish((*it)->getQueue());
+				SKEPU_TRACE_SYNC_CL(*it, Finish, UniqueIdentifier::null(), std::string())
 			}
 		}
 #endif // SKEPU_OPENCL

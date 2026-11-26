@@ -369,35 +369,14 @@ bool SkePUASTVisitor::VisitVarDecl(clang::VarDecl *d)
 		std::string typeName = d->getType().getAsString();
 		if (typeName.find("skepu::PrecompilerMarker") != std::string::npos)
 		{
-			std::string varName = d->getNameAsString();
-			// Library files (blas.hpp, the DNN library) are transformed with the program that includes them,
-			// and their transformed text is injected at the include (see libraryFileHandlerHelper).
-			struct Marker { const char *begin, *end; clang::SourceLocation *beginLoc, *endLoc; bool *found; };
-			static const Marker markers[] = {
-				{"startOfBlasHPP",                 "endOfBlasHPP",                 &library_markers::blasBegin,            &library_markers::blasEnd,            &library_markers::foundBlas},
-				{"startOfRandomizeHPP",            "endOfRandomizeHPP",            &library_markers::randomizeBegin,       &library_markers::randomizeEnd,       &library_markers::foundRandomize},
-				{"startOf_ML_HPP",                 "endOf_ML_HPP",                 &library_markers::mlBegin,              &library_markers::mlEnd,              &library_markers::foundML},
-				{"startOf_SequentialModel_HPP",    "endOf_SequentialModel_HPP",    &library_markers::sequentialModelBegin, &library_markers::sequentialModelEnd, nullptr},
-				{"startOf_DNN_Support_HPP",        "endOf_DNN_Support_HPP",        &library_markers::dnnSupportBegin,      &library_markers::dnnSupportEnd,      nullptr},
-				{"startOf_Activation_HPP",         "endOf_Activation_HPP",         &library_markers::activationBegin,      &library_markers::activationEnd,      nullptr},
-				{"startOf_Layer_HPP",              "endOf_Layer_HPP",              &library_markers::layerBegin,           &library_markers::layerEnd,           nullptr},
-				{"startOf_Dense_HPP",              "endOf_Dense_HPP",              &library_markers::denseBegin,           &library_markers::denseEnd,           nullptr},
-				{"startOf_Dropout_HPP",            "endOf_Dropout_HPP",            &library_markers::dropoutBegin,         &library_markers::dropoutEnd,         nullptr},
-				{"startOf_Flatten_HPP",            "endOf_Flatten_HPP",            &library_markers::flattenBegin,         &library_markers::flattenEnd,         nullptr},
-				{"startOf_Conv1D_HPP",             "endOf_Conv1D_HPP",             &library_markers::conv1dBegin,          &library_markers::conv1dEnd,          nullptr},
-				{"startOf_Conv2D_HPP",             "endOf_Conv2D_HPP",             &library_markers::conv2dBegin,          &library_markers::conv2dEnd,          nullptr},
-				{"startOf_Pool2D_HPP",             "endOf_Pool2D_HPP",             &library_markers::pool2dBegin,          &library_markers::pool2dEnd,          nullptr},
-			};
-			for (const Marker &m : markers)
-			{
-				if (varName == m.begin)
-				{
-					*m.beginLoc = d->getSourceRange().getEnd();
-					if (m.found) *m.found = true;
-				}
-				else if (varName == m.end)
-					*m.endLoc = d->getSourceRange().getEnd();
-			}
+			// Library headers with skeletons (blas.hpp, the DNN library) are transformed with the program that includes them (see injectLibraries)
+			const std::string varName = d->getNameAsString();
+			if (llvm::StringRef(varName).starts_with("startOf"))
+				LibraryRegions.push_back({varName.substr(7), d->getSourceRange().getEnd(), {}});
+			else if (llvm::StringRef(varName).starts_with("endOf"))
+				for (LibraryRegion &region : LibraryRegions)
+					if (region.name == varName.substr(5))
+						region.end = d->getSourceRange().getEnd();
 		}
 	#endif
 

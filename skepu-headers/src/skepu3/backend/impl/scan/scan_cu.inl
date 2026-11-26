@@ -30,7 +30,7 @@ namespace skepu
 			const int isInclusive = (mode == ScanMode::Inclusive || level > 0) ? 1 : 0;
 			T ret = 0;
 			
-			DeviceMemPointer_CU<T> ret_mem_p(&ret, 1, Environment<int>::getInstance()->m_devices_CU.at(deviceID));
+			DeviceMemPointer_CU<T> ret_mem_p(&ret, 1, Environment<int>::getInstance()->m_devices_CU.at(deviceID), "Internal (scan-temp)");
 			
 #ifdef USE_PINNED_MEMORY
 			this->m_cuda_scan_kernel<<< numBlocks, numThreads, sharedMemSize, this->m_environment->m_devices_CU.at(deviceID)->m_streams[0] >>>
@@ -76,7 +76,7 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Scan: level = " << level << ", size = " << size << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
 			
 			// Return value used for multi-GPU
-			DeviceMemPointer_CU<T> ret_mem_p(&ret, 1, m_environment->m_devices_CU.at(deviceID));
+			DeviceMemPointer_CU<T> ret_mem_p(&ret, 1, m_environment->m_devices_CU.at(deviceID), "Internal (scan-temp)");
 			
 			this->m_cuda_scan_kernel<<< numBlocks, numThreads, sharedMemSize >>>
 				(input->getDeviceDataPointer(), output->getDeviceDataPointer(), blockSums[level]->getDeviceDataPointer(), numThreads, size);
@@ -106,7 +106,7 @@ namespace skepu
 				numBlocks = numEl / numThreads + (numEl % numThreads == 0 ? 0:1);
 				if (numBlocks >= 1)
 				{
-					blockSums.push_back(new DeviceMemPointer_CU<T>(NULL, numBlocks, device));
+					blockSums.push_back(new DeviceMemPointer_CU<T>(NULL, numBlocks, device, "Internal (scan-temp)"));
 				}
 				numEl = numBlocks;
 			}

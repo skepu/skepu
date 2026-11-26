@@ -27,6 +27,8 @@ __kernel void {{KERNEL_NAME}}_Vector({{KERNEL_PARAMS}}
 	size_t skepu_i = get_group_id(0) * get_local_size(0) + get_local_id(0);
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
+	// cyclic element k: from the wrap buffer (the last skepu_overlap elements, then the first), else from the input
+#define SKEPU_WRAPPED(k) (skepu_wrap ? skepu_wrap[k] : {{INPUT_PARAM_NAME}}[(k) < skepu_overlap ? skepu_n - skepu_overlap + (k) : (k) - skepu_overlap])
 
 	if (skepu_poly == SKEPU_EDGE_NONE)
 	{
@@ -52,15 +54,15 @@ __kernel void {{KERNEL_NAME}}_Vector({{KERNEL_PARAMS}}
 		if (skepu_i < skepu_n)
 			sdata[skepu_overlap + skepu_tid] = {{INPUT_PARAM_NAME}}[skepu_i];
 		else if (skepu_i - skepu_n < skepu_overlap)
-			sdata[skepu_overlap + skepu_tid] = skepu_wrap[skepu_overlap + skepu_i - skepu_n];
+			sdata[skepu_overlap + skepu_tid] = SKEPU_WRAPPED(skepu_overlap + skepu_i - skepu_n);
 		else
 			sdata[skepu_overlap + skepu_tid] = skepu_pad;
 
 		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (get_group_id(0) == 0) ? skepu_wrap[skepu_tid] : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
+			sdata[skepu_tid] = (get_group_id(0) == 0) ? SKEPU_WRAPPED(skepu_tid) : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
 
 		if (skepu_tid >= get_local_size(0) - skepu_overlap)
-			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != get_num_groups(0) - 1 && skepu_i + skepu_overlap < skepu_n) ? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : skepu_wrap[skepu_overlap + skepu_i + skepu_overlap - skepu_n];
+			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != get_num_groups(0) - 1 && skepu_i + skepu_overlap < skepu_n) ? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : SKEPU_WRAPPED(skepu_overlap + skepu_i + skepu_overlap - skepu_n);
 	}
 	else if (skepu_poly == SKEPU_EDGE_DUPLICATE || skepu_poly == SKEPU_EDGE_MIRROR)
 	{
@@ -71,6 +73,8 @@ __kernel void {{KERNEL_NAME}}_Vector({{KERNEL_PARAMS}}
 		if (skepu_tid >= get_local_size(0) - skepu_overlap)
 			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != get_num_groups(0) - 1 && skepu_i + skepu_overlap < skepu_n) ? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : {{INPUT_PARAM_NAME}}[skepu_n - 1];
 	}
+
+#undef SKEPU_WRAPPED
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 
@@ -118,6 +122,7 @@ __kernel void {{KERNEL_NAME}}_MatRowWise({{KERNEL_PARAMS}}
 	size_t out_rowWidth = skepu_poly == SKEPU_EDGE_NONE ? rowWidth - skepu_overlap * 2 : rowWidth;
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
+#define SKEPU_WRAPPED(k) (skepu_wrap ? skepu_wrap[(k) + wrapIndex] : {{INPUT_PARAM_NAME}}[skepu_tmp2 * rowWidth + ((k) < skepu_overlap ? rowWidth - skepu_overlap + (k) : (k) - skepu_overlap)])
 
 	if (skepu_poly == SKEPU_EDGE_NONE)
 	{
@@ -144,16 +149,16 @@ __kernel void {{KERNEL_NAME}}_MatRowWise({{KERNEL_PARAMS}}
 		if (skepu_i < skepu_n)
 			sdata[skepu_overlap + skepu_tid] = {{INPUT_PARAM_NAME}}[skepu_i];
 		else if (skepu_i-skepu_n < skepu_overlap)
-			sdata[skepu_overlap + skepu_tid] = skepu_wrap[(skepu_overlap + (skepu_i - skepu_n)) + wrapIndex];
+			sdata[skepu_overlap + skepu_tid] = SKEPU_WRAPPED(skepu_overlap + (skepu_i - skepu_n));
 		else
 			sdata[skepu_overlap + skepu_tid] = skepu_pad;
 
 		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? skepu_wrap[skepu_tid + wrapIndex] : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
+			sdata[skepu_tid] = (skepu_tmp == 0) ? SKEPU_WRAPPED(skepu_tid) : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
 
 		if (skepu_tid >= (get_local_size(0)-skepu_overlap))
 			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0) - 1) && skepu_i+skepu_overlap < skepu_n && skepu_tmp != (blocksPerRow - 1))
-				? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : skepu_wrap[skepu_overlap + wrapIndex + (skepu_tid + skepu_overlap - get_local_size(0))];
+				? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : SKEPU_WRAPPED(skepu_overlap + (skepu_tid + skepu_overlap - get_local_size(0)));
 	}
 	else if (skepu_poly == SKEPU_EDGE_DUPLICATE || skepu_poly == SKEPU_EDGE_MIRROR)
 	{
@@ -165,6 +170,8 @@ __kernel void {{KERNEL_NAME}}_MatRowWise({{KERNEL_PARAMS}}
 			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0) - 1) && (skepu_i + skepu_overlap < skepu_n) && (skepu_tmp != (blocksPerRow - 1)))
 				? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : {{INPUT_PARAM_NAME}}[(skepu_tmp2 + 1)*rowWidth - 1];
 	}
+
+#undef SKEPU_WRAPPED
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 	// The column of the input row of this thread (a row can be in several blocks), and of the output row (with the edge
@@ -221,6 +228,7 @@ __kernel void {{KERNEL_NAME}}_MatColWise({{KERNEL_PARAMS}}
 	size_t arrInd = (skepu_tid + skepu_tmp * get_local_size(0)) * rowWidth + skepu_tmp2;
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
+#define SKEPU_WRAPPED(k) (skepu_wrap ? skepu_wrap[(k) + wrapIndex] : {{INPUT_PARAM_NAME}}[((k) < skepu_overlap ? colWidth - skepu_overlap + (k) : (k) - skepu_overlap) * rowWidth + skepu_tmp2])
 
 	if (skepu_poly == SKEPU_EDGE_NONE)
 	{
@@ -248,16 +256,16 @@ __kernel void {{KERNEL_NAME}}_MatColWise({{KERNEL_PARAMS}}
 		if (skepu_i < skepu_n)
 			sdata[skepu_overlap + skepu_tid] = {{INPUT_PARAM_NAME}}[arrInd];
 		else if (skepu_i-skepu_n < skepu_overlap)
-			sdata[skepu_overlap+skepu_tid] = skepu_wrap[(skepu_overlap+(skepu_i-skepu_n))+ wrapIndex];
+			sdata[skepu_overlap+skepu_tid] = SKEPU_WRAPPED(skepu_overlap + (skepu_i - skepu_n));
 		else
 			sdata[skepu_overlap+skepu_tid] = skepu_pad;
 
 		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? skepu_wrap[skepu_tid + wrapIndex] : {{INPUT_PARAM_NAME}}[(arrInd - (skepu_overlap * rowWidth))];
+			sdata[skepu_tid] = (skepu_tmp == 0) ? SKEPU_WRAPPED(skepu_tid) : {{INPUT_PARAM_NAME}}[(arrInd - (skepu_overlap * rowWidth))];
 
 		if (skepu_tid >= (get_local_size(0)-skepu_overlap))
 			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0) - 1) && (arrInd+(skepu_overlap * rowWidth)) < skepu_n && (skepu_tmp != (blocksPerCol - 1)))
-				? {{INPUT_PARAM_NAME}}[(arrInd + (skepu_overlap * rowWidth))] : skepu_wrap[skepu_overlap + wrapIndex + (skepu_tid + skepu_overlap - get_local_size(0))];
+				? {{INPUT_PARAM_NAME}}[(arrInd + (skepu_overlap * rowWidth))] : SKEPU_WRAPPED(skepu_overlap + (skepu_tid + skepu_overlap - get_local_size(0)));
 	}
 	else if (skepu_poly == SKEPU_EDGE_DUPLICATE || skepu_poly == SKEPU_EDGE_MIRROR)
 	{
@@ -269,6 +277,8 @@ __kernel void {{KERNEL_NAME}}_MatColWise({{KERNEL_PARAMS}}
 			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0)-1) && (arrInd + (skepu_overlap * rowWidth)) < skepu_n && (skepu_tmp != (blocksPerCol - 1)))
 				? {{INPUT_PARAM_NAME}}[(arrInd + (skepu_overlap * rowWidth))] : {{INPUT_PARAM_NAME}}[skepu_tmp2 + (colWidth - 1) * rowWidth];
 	}
+
+#undef SKEPU_WRAPPED
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 	// The row of the input column of this thread (a column can be in several blocks); with the edge mode None the output column
@@ -513,9 +523,9 @@ public:
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_VECTOR);
 		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
-			skepu_wrap->getDeviceDataPointer(), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, skepu_index_origin, skepu_parity);
+			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, skepu_index_origin, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 9, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D vector kernel");
 	}
 
@@ -531,9 +541,9 @@ public:
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_MATRIX_ROW);
 		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
-			skepu_wrap->getDeviceDataPointer(), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, blocksPerRow, rowWidth, skepu_parity);
+			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, blocksPerRow, rowWidth, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 10, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix row-wise kernel");
 	}
@@ -551,9 +561,9 @@ public:
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_MATRIX_COL);
 		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
-			skepu_wrap->getDeviceDataPointer(), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, blocksPerCol, rowWidth, colWidth, skepu_index_origin, skepu_parity);
+			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, blocksPerCol, rowWidth, colWidth, skepu_index_origin, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 12, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix col-wise kernel");
 	}
@@ -571,9 +581,9 @@ public:
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_MATRIX_COL_MULTI);
 		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
-			skepu_wrap->getDeviceDataPointer(), skepu_n, skepu_overlap, in_offset, out_numelements, skepu_poly, deviceType, skepu_pad, blocksPerCol, rowWidth, colWidth, skepu_index_origin, skepu_parity);
+			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, in_offset, out_numelements, skepu_poly, deviceType, skepu_pad, blocksPerCol, rowWidth, colWidth, skepu_index_origin, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 13, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 1D matrix col-wise multi kernel");
 	}
@@ -831,7 +841,7 @@ public:
 			skepu_is_pool, skepu_edge, skepu_pad, skepu_index_origin, skepu_parity,
 			skepu_row0, skepu_total_out_rows);
 		clSetKernelArg(kernels(deviceID), {{KERNEL_ARG_COUNT}} + 17, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
 			kernels(deviceID), 2, NULL, globalSize, localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 2D kernel");
 	}
@@ -1150,7 +1160,7 @@ public:
 			skepu_row0, skepu_total_out_i
 		);
 		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 22, skepu_sharedMemSize, NULL);
-		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
 			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 3D kernel");
 	}
@@ -1517,7 +1527,7 @@ public:
 			skepu_row0, skepu_total_out_i
 		);
 		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 29, skepu_sharedMemSize, NULL);
-		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
 			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, event);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 4D kernel");
 	}

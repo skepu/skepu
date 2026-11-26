@@ -189,14 +189,17 @@ namespace skepu
 		Vector(const Vector& vec);
 		Vector(Vector&& vec);
 		Vector(std::initializer_list<T> l);
-		explicit Vector(size_type num, const T& val = T());
-		explicit Vector(size_type num, std::string label, const T& val = T());
+		explicit Vector(size_type num);   // value-initialized elements
+		explicit Vector(size_type num, std::string label);
+		// Legacy: fills on the host, sequentially. Use skepu::fill::value.
+		explicit Vector(size_type num, const T& val);
+		explicit Vector(size_type num, std::string label, const T& val);
 		Vector(T * const ptr, size_type size, bool deallocEnabled = true);
 
 		~Vector();
 
 		void init(size_type size);
-		void init(size_type size, const T& val);
+		void init(size_type size, const T& val);   // legacy
 
 	public: //-- Member classes --//
 
@@ -347,6 +350,7 @@ namespace skepu
 
 	protected: //-- Data --//
 		T *m_data = nullptr;
+		bool m_allocated = false;   // m_data is from allocateHostMemory
 		mutable bool m_valid; /*! to keep track of whether the main copy is valid or not */
 		size_type m_size = 0;
 		size_t m_index_origin = 0;

@@ -233,7 +233,7 @@ namespace skepu
 		clSetKernelArg(kernel, 4, sharedMemSize, NULL);
 		
 		// Launches the kernel (asynchronous)
-		cl_int err = clEnqueueNDRangeKernel(device->getQueue(), kernel, 2, NULL, globalWorkSize, localWorkSize, 0, NULL, NULL);
+		cl_int err = skepu::backend::enqueueNDRangeKernel(device->getQueue(), kernel, 2, NULL, globalWorkSize, localWorkSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching matrix transpose OpenCL kernel");
 		
 		// Make sure the data is marked as changed by the device

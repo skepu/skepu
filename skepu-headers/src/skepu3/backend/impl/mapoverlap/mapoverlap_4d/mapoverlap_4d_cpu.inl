@@ -30,7 +30,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 			
@@ -40,8 +39,8 @@ namespace skepu
 				(out_size_i - arg.size_i()) / 2 * this->m_overlap[0], (out_size_j - arg.size_j()) / 2 * this->m_overlap[1],
 				(out_size_k - arg.size_k()) / 2 * this->m_overlap[2], (out_size_l - arg.size_l()) / 2 * this->m_overlap[3]
 			};
-            
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j * out_size_k * out_size_l);
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			long offset[4] = {0, 0, 0, 0};
 			if (!this->isPool && !this->m_mirror_mode)

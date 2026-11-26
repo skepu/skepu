@@ -27,7 +27,7 @@ namespace skepu
 
 		if (result == m_deviceMemPointers_CL.end()) //insert new, alloc mem and copy
 		{
-			auto temp = new backend::DeviceMemPointer_CL<T>{start, numElements, device, this->getLabel()};
+			auto temp = new backend::DeviceMemPointer_CL<T>{start, numElements, device, this->getLabel(), SKEPU_BUFFER_OWNER(start - root)};
 #ifdef SKEPU_TRACING
 			temp->m_container_id = this->getObjectID();
 #endif
@@ -47,7 +47,7 @@ namespace skepu
 			updateHost_CL();
 			m_deviceMemPointers_CL.erase(result->first);
 			delete result->second;
-			auto temp = new backend::DeviceMemPointer_CL<T>{start, numElements, device, this->getLabel()};
+			auto temp = new backend::DeviceMemPointer_CL<T>{start, numElements, device, this->getLabel(), SKEPU_BUFFER_OWNER(start - root)};
 #ifdef SKEPU_TRACING
 			temp->m_container_id = this->getObjectID();
 #endif

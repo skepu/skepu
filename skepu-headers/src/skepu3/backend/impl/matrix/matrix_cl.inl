@@ -34,7 +34,7 @@ namespace skepu
 		
 		if (result == m_deviceMemPointers_CL.end()) //insert new, alloc mem and copy
 		{
-			auto temp = new backend::DeviceMemPointer_CL<T>(start, rows * cols, device);
+			auto temp = new backend::DeviceMemPointer_CL<T>(start, rows * cols, device, this->getLabel(), SKEPU_BUFFER_OWNER(start - this->m_data));
 #ifdef SKEPU_TRACING
 			temp->m_label = this->getLabel();
 			temp->m_container_id = this->getObjectID();

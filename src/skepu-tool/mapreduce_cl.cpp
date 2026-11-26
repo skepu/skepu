@@ -209,7 +209,7 @@ static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &
 		+ each([&](size_t k) { return id("skepu_partials_", k) + "->getDeviceDataPointer()"; }, ", ")
 		+ R"~~~(, {{KERNEL_ARGS_PARTIAL}} {{SIZE_ARGS}} skepu_total, skepu_extent, skepu_chunks, skepu_base);
 		size_t skepu_global[2] = {skepu_globalO, skepu_globalC};
-		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 2, NULL, skepu_global, NULL, 0, NULL, NULL);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 2, NULL, skepu_global, NULL, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching the MapReduce kernel over slices");
 	}
 
@@ -229,7 +229,7 @@ static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &
 		+ each([&](size_t k) { return ", " + id("skepu_start_", k); })
 		+ R"~~~();
 		size_t skepu_global = skepu_total;
-		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_global, NULL, 0, NULL, NULL);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_global, NULL, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching the MapReduce combine kernel");
 	}
 )~~~";
@@ -310,7 +310,7 @@ public:
 		cl_kernel skepu_kernel = kernels(skepu_deviceID, KERNEL_MAPREDUCE);
 		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, {{KERNEL_ARGS}} {{SIZE_ARGS}} {{STRIDE_ARGS}} skepu_n, skepu_base);
 		{{LOCAL_ARGS}}
-		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapReduce kernel");
 	}
 
@@ -327,7 +327,7 @@ public:
 		//	skepu_input->getDeviceDataPointer(), skepu_output->getDeviceDataPointer(),
 			{{KERNEL_ARGS_REDUCE_ONLY}} skepu_n);
 		{{LOCAL_ARGS_REDUCE_ONLY}}
-		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapReduce reduce-only kernel");
 	}
 

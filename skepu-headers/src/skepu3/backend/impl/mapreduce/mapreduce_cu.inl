@@ -41,7 +41,7 @@ namespace skepu
 			
 			// PRNG support
 			size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
-			auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+			auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 			
 			// First map and reduce all elements blockwise so that each block produces one element. After this the mapping is complete
@@ -153,7 +153,7 @@ namespace skepu
 				
 				// PRNG support
 				size_t prng_threads = std::min<size_t>(size, numBlocks[i] * numThreads[i]);
-				auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+				auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 
 #ifdef USE_PINNED_MEMORY
@@ -290,7 +290,7 @@ namespace skepu
 					
 					// PRNG support
 					size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
-					auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+					auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 					auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, i, AccessMode::ReadWrite);
 					
 					this->m_cuda_kernel<<<numBlocks[i][j], numThreads[i][j], sharedMemSize, this->m_environment->m_devices_CU[i]->m_streams[j]>>>
@@ -388,7 +388,7 @@ namespace skepu
 				
 				// PRNG support
 				size_t prng_threads = std::min<size_t>(size, numBlocks[i] * numThreads[i]);
-				auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+				auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, i, AccessMode::ReadWrite);
 				
 				// Copies the elements to the device
@@ -501,7 +501,7 @@ namespace skepu
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 				
 				size_t prng_threads = std::min<size_t>(size, numBlocks[i] * numThreads[i]);
-				auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+				auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, device, AccessMode::ReadWrite);
 				
 				elwiseMemP[i] = std::make_tuple(std::get<EI>(eArgs).getParent().updateDevice_CU(std::get<EI>(eArgs).getAddress() + baseIndex, numElem * abs(this->m_strides[EI]), device, AccessMode::Read)...);

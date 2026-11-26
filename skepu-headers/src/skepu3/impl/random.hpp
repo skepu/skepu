@@ -67,6 +67,13 @@ namespace skepu
 		uint64_t m_state;
 	};
 
+	// For substreams computed in the kernel: item i starts i * per + min(i, rest) * extra numbers after `state`. `counting`: SKEPU_DEBUG_PRNG,
+	// where the state counts the numbers. Same layout as skepu_random_split in the kernels.
+	struct RandomSplitCL
+	{
+		uint64_t state, per, rest, extra, counting;
+	};
+
 	struct RandomImpl
 	{
 		using State = uint64_t;
@@ -174,6 +181,19 @@ namespace skepu
 		return element;
 	}
 
+	// The substreams of the threads of a host backend
+	template<size_t GetCount>
+	class Substreams
+	{
+	public:
+		explicit Substreams(size_t count) { this->m_streams.reserve(count); }
+		void add(uint64_t state, int uses) { this->m_streams.emplace_back(state, uses); }
+		Random<GetCount> &operator()(size_t i) { return this->m_streams[i]; }
+
+	private:
+		std::vector<Random<GetCount>> m_streams;
+	};
+
 	class PRNG
 	{
 	public:
@@ -193,7 +213,66 @@ namespace skepu
 		State m_state;
 		size_t m_next_iterations = 0;
 		void *m_target_instance = nullptr;
-	
+#ifdef SKEPU_TRACING
+		// of the trace event of the forwarding in progress
+		size_t m_substreams = 0, m_steps = 0;
+		int m_forwarding = 0;
+#endif // SKEPU_TRACING
+
+		// A number of steps of the stream as one affine map of the state
+		struct Jump
+		{
+			uint64_t a, c;
+
+			State operator()(State state) const
+			{
+#ifdef SKEPU_DEBUG_PRNG
+				return state + c;
+#else
+				return prng_detail::advance(state, {a, c});
+#endif
+			}
+		};
+
+		static constexpr Jump jump(size_t steps)
+		{
+#ifdef SKEPU_DEBUG_PRNG
+			return {1, steps};
+#else
+			const prng_detail::AffineMap map = prng_detail::draws_map(steps);
+			return {map.a, map.c};
+#endif
+		}
+
+		// Hands out `copies` substreams that together have `size` elements, in chunks of whole `atomic_size` (which divides size):
+		// make(state, elements) for each. An element draws `draws` numbers
+		template<typename Make>
+		void split(size_t size, size_t copies, size_t atomic_size, size_t draws, Make make)
+		{
+			if (copies == 0)
+				return;
+			const size_t chunks = size / atomic_size, rest = chunks % copies;
+			const size_t shorter = chunks / copies * atomic_size, longer = shorter + atomic_size;
+			// only two lengths: each substream is one multiplication
+			const Jump past_shorter = jump(shorter * draws), past_longer = jump(longer * draws);
+			for (size_t i = 0; i < copies; ++i)
+			{
+				const size_t elements = i < rest ? longer : shorter;
+				make(this->m_state, elements);
+				this->m_state = (i < rest ? past_longer : past_shorter)(this->m_state);
+			}
+			this->count(size * draws, shorter > 0 ? copies : rest);
+		}
+
+		void count([[maybe_unused]] size_t steps, [[maybe_unused]] size_t substreams)
+		{
+#ifdef SKEPU_TRACING
+			this->m_steps += steps;
+			if (steps > 0)
+				this->m_substreams += substreams;
+#endif
+		}
+
 #ifdef SKEPU_TRACING
 	public:
 		std::string m_label;
@@ -225,6 +304,42 @@ namespace skepu
 		State state() const { return this->m_state; }
 		void setState(State state) { this->m_state = state; }
 
+		// While one exists, the numbers handed out form one "prng_forward" event, recorded by the outermost
+		class Forwarding
+		{
+		public:
+#ifdef SKEPU_TRACING
+			Forwarding(PRNG &prng, UniqueIdentifier::ID instance): m_prng{&prng}, m_instance{instance}
+			{
+				if (prng.m_forwarding++ == 0)
+				{
+					prng.m_steps = prng.m_substreams = 0;
+					this->m_start = tracing::timestamp_now();
+				}
+			}
+
+			void finish()
+			{
+				if (this->m_prng && --this->m_prng->m_forwarding == 0 && this->m_prng->m_steps > 0)
+					SKEPU_TRACE_PRNG_FORWARD(this->m_start, this->m_prng->getObjectID(), this->m_prng->getLabel(), this->m_instance, this->m_prng->m_substreams, this->m_prng->m_steps);
+				this->m_prng = nullptr;
+			}
+
+			~Forwarding() { this->finish(); }
+
+		private:
+			PRNG *m_prng;
+			UniqueIdentifier::ID m_instance;
+			unsigned long m_start = 0;
+#else
+			Forwarding(PRNG &, UniqueIdentifier::ID) {}
+			void finish() {}
+#endif
+		public:
+			Forwarding(Forwarding const &) = delete;
+			Forwarding &operator=(Forwarding const &) = delete;
+		};
+
 		void registerInstance(void *obj, size_t iterations)
 		{
 			this->m_target_instance = obj;
@@ -244,85 +359,78 @@ namespace skepu
 
 		void forward(size_t steps)
 		{
-		//	SKEPU_DEBUG_TEXT_LEVEL2("Forwarding PRNG stream: " << steps << " steps" << " from state " << this->m_state);
-#ifdef SKEPU_DEBUG_PRNG
-			this->m_state += steps;
-#else
-			this->m_state = prng_detail::advance(this->m_state, prng_detail::draws_map(steps));
-#endif
+			this->m_state = jump(steps)(this->m_state);
+		}
+
+		// Advances the stream past numbers that no substream draws
+		template<size_t GetCount>
+		void skip(size_t size)
+		{
+			this->forward(size * GetCount);
+			this->count(size * GetCount, 0);
 		}
 
 		template<size_t GetCount>
 		Random<GetCount> asRandom(size_t size)
 		{
-			size_t uses = size * GetCount;
-			Random<GetCount> retval(this->m_state, uses);
+			const size_t uses = size * GetCount;
+			Random<GetCount> substream(this->m_state, uses);
 			this->forward(uses);
-			return retval;
+			this->count(uses, 1);
+			return substream;
 		}
 
 		template<size_t GetCount>
-		skepu::Vector<Random<GetCount>> asRandom(size_t size, size_t copies, size_t atomic_size = 1)
+		Substreams<GetCount> asRandom(size_t size, size_t copies, size_t atomic_size = 1)
 		{
-			// precondition: size | atomic_size
-			size_t atomic_chunk_count = size / atomic_size;
-			size_t sub_chunk = atomic_chunk_count / copies;
-			size_t sub_rest = atomic_chunk_count % copies;
-			size_t chunk = sub_chunk * atomic_size;
-
-			/*
-			std::cout << "size: " << size << "\n";
-			std::cout << "copies: " << copies << "\n";
-			std::cout << "atomic_size: " << atomic_size << "\n";
-			std::cout << "atomic_chunk_count: " << atomic_chunk_count << "\n";
-			std::cout << "sub_chunk: " << sub_chunk << "\n";
-			std::cout << "sub_rest: " << sub_rest << "\n";
-			std::cout << "chunk: " << chunk << "\n";
-			std::cout << "rest: " << rest << "\n";*/
-
-			skepu::Vector<Random<GetCount>> retval_vec(copies, "[Internal PRNG]");
-			for (size_t i = 0; i < copies; ++i)
-			{
-				size_t uses = (chunk + (i < sub_rest ? atomic_size : 0)) * GetCount;
-				retval_vec[i] = Random<GetCount>(this->m_state, uses);
-				this->forward(uses);
-			}
-
-			return retval_vec;
+			Substreams<GetCount> substreams(copies);
+			this->split(size, copies, atomic_size, GetCount, [&](State state, size_t elements) { substreams.add(state, elements * GetCount); });
+			return substreams;
 		}
 
+#ifdef SKEPU_CUDA
+
+		// The substreams in a container, to copy to a device
+		template<size_t GetCount>
+		skepu::Vector<Random<GetCount>> asRandom_CU(size_t size, size_t copies, size_t atomic_size = 1)
+		{
+			skepu::Vector<Random<GetCount>> substreams(copies, "[Internal PRNG]");
+			Random<GetCount> *next = substreams.getAddress(); // no device copies yet: written directly
+			this->split(size, copies, atomic_size, GetCount, [&](State state, size_t elements) { *next++ = Random<GetCount>(state, elements * GetCount); });
+			return substreams;
+		}
+
+#endif
+
 #ifdef SKEPU_OPENCL
+
+		// The substreams of asRandom_CL, without making them
+		template<size_t GetCount>
+		RandomSplitCL asSplit_CL(size_t size, size_t copies)
+		{
+#ifdef SKEPU_DEBUG_PRNG
+			const uint64_t counting = 1;
+#else
+			const uint64_t counting = 0;
+#endif
+			RandomSplitCL split{this->m_state, 0, 0, GetCount, counting};
+			if (copies > 0)
+			{
+				split.per = size / copies * GetCount;
+				split.rest = size % copies;
+				this->forward(size * GetCount);
+				this->count(size * GetCount, size < copies ? size : copies);
+			}
+			return split;
+		}
 
 		template<size_t GetCount>
 		skepu::Vector<RandomForCL> asRandom_CL(size_t size, size_t copies, size_t atomic_size = 1)
 		{
-			// precondition: size | atomic_size
-			size_t atomic_chunk_count = size / atomic_size;
-			size_t sub_chunk = atomic_chunk_count / copies;
-			size_t sub_rest = atomic_chunk_count % copies;
-			size_t chunk = sub_chunk * atomic_size;
-			size_t rest = sub_rest * atomic_size;
-
-
-			/*
-
-			std::cout << "size: " << size << "\n";
-			std::cout << "copies: " << copies << "\n";
-			std::cout << "atomic_size: " << atomic_size << "\n";
-			std::cout << "atomic_chunk_count: " << atomic_chunk_count << "\n";
-			std::cout << "sub_chunk: " << sub_chunk << "\n";
-			std::cout << "sub_rest: " << sub_rest << "\n";
-			std::cout << "chunk: " << chunk << "\n";
-			std::cout << "rest: " << rest << "\n";*/
-
-			skepu::Vector<RandomForCL> retval_vec(copies, "[Internal PRNG]");
-			for (size_t i = 0; i < copies; ++i)
-			{
-				size_t uses = (chunk + (i < sub_rest ? atomic_size : 0));
-				retval_vec[i] = RandomForCL{this->m_state};
-				this->forward(uses * GetCount);
-			}
-			return retval_vec;
+			skepu::Vector<RandomForCL> substreams(copies, "[Internal PRNG]");
+			RandomForCL *next = substreams.getAddress(); // no device copies yet: written directly
+			this->split(size, copies, atomic_size, GetCount, [&](State state, size_t) { *next++ = RandomForCL{state}; });
+			return substreams;
 		}
 
 #endif

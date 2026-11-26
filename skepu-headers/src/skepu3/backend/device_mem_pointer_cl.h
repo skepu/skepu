@@ -29,8 +29,8 @@ namespace skepu
 		class DeviceMemPointer_CL
 		{
 		public:
-			DeviceMemPointer_CL(T* root, T* start, size_t numElements, Device_CL* device, std::string const& label = "");
-			DeviceMemPointer_CL(T* start, size_t numElements, Device_CL* device, std::string const& label = "");
+			DeviceMemPointer_CL(T* root, T* start, size_t numElements, Device_CL* device, std::string const& label = "", tracing::BufferOwner owner = {}, bool filled = false);
+			DeviceMemPointer_CL(T* start, size_t numElements, Device_CL* device, std::string const& label = "", tracing::BufferOwner owner = {}, bool filled = false);
 			~DeviceMemPointer_CL();
 
 	/*		operator DeviceMemPointer_CL<const T>()
@@ -84,6 +84,8 @@ namespace skepu
 #ifdef SKEPU_TRACING
 		public:
 			UniqueIdentifier::ID m_container_id;
+		private:
+			mutable tracing::DeviceBuffer m_trace;
 #endif
 		};
 
@@ -96,9 +98,11 @@ namespace skepu
 		 *  \param start Pointer to data in host memory.
 		 *  \param numElements Number of elements to allocate memory for.
 		 *  \param device Pointer to a valid device to allocate the space on.
+		 *  \param filled Initialize from the host data at creation, without waiting for queued work. For small per-call data: on macOS, kernels are
+		 *  slower with a large buffer made this way.
 		 */
 		template <typename T>
-		DeviceMemPointer_CL<T>::DeviceMemPointer_CL(T* root, T* start, size_t numElements, Device_CL* device, std::string const& label)
+		DeviceMemPointer_CL<T>::DeviceMemPointer_CL(T* root, T* start, size_t numElements, Device_CL* device, std::string const& label, [[maybe_unused]] tracing::BufferOwner owner, bool filled)
 		: m_effectiveHostDataPointer(start),
 		  m_hostDataPointer(root),
 			m_numElements(numElements),
@@ -115,7 +119,11 @@ namespace skepu
 			cl_int err;
 			assert(numElements > 0);
 			size_t sizeVec = numElements * sizeof(T);
-			m_deviceDataPointer = clCreateBuffer(m_device->getContext(), CL_MEM_READ_WRITE, sizeVec, NULL, &err);
+#ifdef SKEPU_TRACING
+			const unsigned long created = filled ? tracing::timestamp_now() : 0;
+#endif
+			void *data = filled ? const_cast<void*>(static_cast<const void*>(start)) : NULL;
+			m_deviceDataPointer = clCreateBuffer(m_device->getContext(), CL_MEM_READ_WRITE | (filled ? CL_MEM_COPY_HOST_PTR : 0), sizeVec, data, &err);
 			SKEPU_CL_CHECK_ERROR(err, "Error allocating memory on OpenCL device, size: " << sizeVec);
 
 			if (label == "")
@@ -129,6 +137,24 @@ namespace skepu
 
 			m_label = label;
 			m_effectiveDeviceDataPointer = m_deviceDataPointer;
+#ifdef SKEPU_TRACING
+			m_container_id = owner.container;
+			traceDeviceBuffer(m_trace, device, owner, numElements, sizeof(T), tracing::type_name<T>(), label);
+#endif
+
+			if (filled)
+			{
+				SKEPU_DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << numElements << " elements)");
+				m_initialized = true;
+#ifdef SKEPU_TRACING
+				if (m_container_id == UniqueIdentifier::null())
+					m_container_id = UniqueIdentifier::generate();
+				SKEPU_TRACE_START_EVENT(trace_handle);
+				trace_handle.m_time = created;
+				SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, numElements, "host-to-device", "OpenCL", &m_trace);
+				m_trace.becomes(tracing::BufferState::Valid, m_label);
+#endif
+			}
 
 #ifdef SKEPU_MEASURE_TIME_DISTRIBUTION
 #ifdef SKEPU_MEASURE_ONLY_COPY
@@ -149,8 +175,8 @@ namespace skepu
 		 *  \param device Pointer to a valid device to allocate the space on.
 		 */
 		template <typename T>
-		DeviceMemPointer_CL<T>::DeviceMemPointer_CL(T* start, size_t numElements, Device_CL* device, std::string const& label)
-		: DeviceMemPointer_CL<T>::DeviceMemPointer_CL(start, start, numElements, device, label)
+		DeviceMemPointer_CL<T>::DeviceMemPointer_CL(T* start, size_t numElements, Device_CL* device, std::string const& label, tracing::BufferOwner owner, bool filled)
+		: DeviceMemPointer_CL<T>::DeviceMemPointer_CL(start, start, numElements, device, label, owner, filled)
 		{}
 
 
@@ -160,6 +186,9 @@ namespace skepu
 		{
 			SKEPU_DEBUG_TEXT_LEVEL1("Dealloc OpenCL, label: " << this->m_label << ", ptr: " << m_deviceDataPointer << ", size: " << (this->m_numElements * sizeof(T)) << " B (" << this->m_numElements << " elements)");
 			clReleaseMemObject(m_deviceDataPointer);
+#ifdef SKEPU_TRACING
+			m_trace.released(m_label);
+#endif
 		}
 
 
@@ -196,6 +225,9 @@ namespace skepu
 				copyUpTimer.stop();
 #endif
 				m_deviceDataHasChanged = true;
+#ifdef SKEPU_TRACING
+				m_trace.becomes(tracing::BufferState::Modified, m_label);
+#endif
 			}
 		}
 
@@ -224,6 +256,7 @@ template <typename T>
 			SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
 
 			SKEPU_DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE INTERNAL OpenCL, size " << sizeVec << " B (" << numElements << " elements)");
+			SKEPU_TRACE_SYNC_CL(m_device, Upload, UniqueIdentifier::null(), this->m_label)
 
 #ifdef SKEPU_MEASURE_TIME_DISTRIBUTION
 #ifdef SKEPU_MEASURE_ONLY_COPY
@@ -232,6 +265,9 @@ template <typename T>
 			copyUpTimer.stop();
 #endif
 
+#ifdef SKEPU_TRACING
+		m_trace.becomes(tracing::BufferState::Valid, m_label);
+#endif
 		m_initialized = true;
 		m_syncSerial = writeSerial();
 	//	m_deviceDataHasChanged = false;
@@ -260,17 +296,24 @@ template <typename T>
 #endif
 			copyUpTimer.start();
 #endif
+			SKEPU_TRACE_COPY_BEGIN_CL(m_device)
             SKEPU_TRACE_START_EVENT(trace_handle);
+			[[maybe_unused]] cl_event copied = nullptr;
             
 			if (copyLast)
-				err = clEnqueueWriteBuffer(m_device->getQueue(), m_deviceDataPointer, CL_TRUE, 0, sizeVec, m_hostDataPointer, 0, NULL, NULL);
+				err = clEnqueueWriteBuffer(m_device->getQueue(), m_deviceDataPointer, CL_TRUE, 0, sizeVec, m_hostDataPointer, 0, NULL, SKEPU_TRACE_COPY_EVENT_CL(copied));
 			else
-				err = clEnqueueWriteBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_TRUE, 0, sizeVec, m_effectiveHostDataPointer, 0, NULL, NULL);
+				err = clEnqueueWriteBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_TRUE, 0, sizeVec, m_effectiveHostDataPointer, 0, NULL, SKEPU_TRACE_COPY_EVENT_CL(copied));
 			SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
 
 			SKEPU_DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
 			
-			SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, (sizeVec/sizeof(T)), "host-to-device", "OpenCL");
+			SKEPU_TRACE_COPY_END_CL(trace_handle, m_device, copied)
+			SKEPU_TRACE_SYNC_CL(m_device, Upload, this->m_container_id, this->m_label)
+			SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, (sizeVec/sizeof(T)), "host-to-device", "OpenCL", &m_trace);
+#ifdef SKEPU_TRACING
+			m_trace.becomes(tracing::BufferState::Valid, m_label);
+#endif
 
 #ifdef SKEPU_MEASURE_TIME_DISTRIBUTION
 #ifdef SKEPU_MEASURE_ONLY_COPY
@@ -309,17 +352,24 @@ template <typename T>
 #endif
 				copyDownTimer.start();
 #endif
+				SKEPU_TRACE_COPY_BEGIN_CL(m_device)
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				[[maybe_unused]] cl_event copied = nullptr;
 
 				if(copyLast)
-					err = clEnqueueReadBuffer(m_device->getQueue(), m_deviceDataPointer, CL_TRUE, 0, sizeVec, (void*)m_hostDataPointer, 0, NULL, NULL);
+					err = clEnqueueReadBuffer(m_device->getQueue(), m_deviceDataPointer, CL_TRUE, 0, sizeVec, (void*)m_hostDataPointer, 0, NULL, SKEPU_TRACE_COPY_EVENT_CL(copied));
 				else
-					err = clEnqueueReadBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_TRUE, 0, sizeVec, (void*)m_effectiveHostDataPointer, 0, NULL, NULL);
+					err = clEnqueueReadBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_TRUE, 0, sizeVec, (void*)m_effectiveHostDataPointer, 0, NULL, SKEPU_TRACE_COPY_EVENT_CL(copied));
 				SKEPU_CL_CHECK_ERROR(err, "Error copying data from OpenCL device, size: " << sizeVec);
 
 				SKEPU_DEBUG_TEXT_LEVEL1("DEVICE_TO_HOST OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
 
-				SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, (sizeVec/sizeof(T)), "device-to-host", "OpenCL");
+				SKEPU_TRACE_COPY_END_CL(trace_handle, m_device, copied)
+				SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, (sizeVec/sizeof(T)), "device-to-host", "OpenCL", &m_trace);
+				SKEPU_TRACE_SYNC_CL(m_device, Download, this->m_container_id, this->m_label)
+#ifdef SKEPU_TRACING
+				m_trace.becomes(tracing::BufferState::Valid, m_label);
+#endif
 #ifdef SKEPU_MEASURE_TIME_DISTRIBUTION
 #ifdef SKEPU_MEASURE_ONLY_COPY
 				clFinish(m_device->getQueue());
@@ -348,6 +398,9 @@ template <typename T>
 				m_deviceDataHasChanged = true;
 				m_initialized = true;
 				m_changeSerial = m_syncSerial = ++writeSerial();
+#ifdef SKEPU_TRACING
+				m_trace.becomes(tracing::BufferState::Modified, m_label);
+#endif
 			}
 		}
 

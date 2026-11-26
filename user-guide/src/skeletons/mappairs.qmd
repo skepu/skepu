@@ -27,6 +27,7 @@ Calls the `MapPairs` instance, performing the user function on input `Vector`s, 
 ```{.cpp .run}
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/fill.hpp>
 
 int sum(int v1, int v2, int h)
 {
@@ -37,8 +38,11 @@ int main()
 {
     const int vSize = 3;
     const int hSize = 7;
-    skepu::Vector<int> v1(vSize, 1), v2(vSize, 1), h(hSize, 1);
+    skepu::Vector<int> v1(vSize), v2(vSize), h(hSize);
     skepu::Matrix<int> res(vSize, hSize);
+    skepu::fill::value(v1, 1);
+    skepu::fill::value(v2, 1);
+    skepu::fill::value(h, 1);
 
     auto cartesian = skepu::MapPairs<2, 1>(sum);
 

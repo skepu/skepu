@@ -27,7 +27,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 			
@@ -55,9 +54,12 @@ namespace skepu
 			// the units of the numbers, and the stream is advanced over the elements that are not computed)
 			const size_t rows = out_size_i - 2 * out_i, columns = out_size_j - 2 * out_j;
 			size_t threads = std::min<size_t>(rows, omp_get_max_threads());
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(rows * columns, threads, columns);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j - rows * columns);
+				this->template skipRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j - rows * columns);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 #pragma omp parallel for schedule(runtime) firstprivate(region)
 			for (size_t i = out_i; i < out_size_i - out_i; i++)

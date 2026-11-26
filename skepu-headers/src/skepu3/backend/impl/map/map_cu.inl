@@ -40,7 +40,7 @@ namespace skepu
 		
 			// PRNG support
 			size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
-			auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+			auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 			
 			// Launches the kernel (asynchronous)
@@ -128,7 +128,7 @@ namespace skepu
 			
 				// PRNG support
 				size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
-				auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+				auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 				
 				SKEPU_DEBUG_TEXT_LEVEL1("CUDA Map: Kernel " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
@@ -242,7 +242,7 @@ namespace skepu
 					
 					// PRNG support
 					size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
-					auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+					auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 					auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 					
 					SKEPU_DEBUG_TEXT_LEVEL1("CUDA Map: Device " << i << ", kernel = " << j << "numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
@@ -317,7 +317,7 @@ namespace skepu
 				
 				// PRNG support
 				size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
-				auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+				auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, i, AccessMode::ReadWrite);
 				
 				// Launches the kernel (asynchronous)

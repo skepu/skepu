@@ -59,7 +59,7 @@ namespace skepu
 			typename Matrix<T>::device_pointer_type_cl inMemP = arg.getParent().updateDevice_CL(arg.getAddress(), size, device, true);
 			
 			// Manually allocate output memory in this case, if only 1 block allocate for two
-			cl_mem deviceMemPointer = cl_helpers::allocateDeviceMemory<T>(rows*numBlocks, device);
+			cl_mem deviceMemPointer = cl_helpers::allocateDeviceMemory<T>(rows*numBlocks, device, "Internal (reduce-temp)");
 			cl_mem deviceInPointer = inMemP->getDeviceDataPointer();
 			cl_mem d_input = deviceInPointer;
 			cl_mem d_output = deviceMemPointer;
@@ -82,7 +82,10 @@ namespace skepu
 				ExecuteReduceOnADevice<T>(deviceID, CLKernel::reduce, cols, numThreads, numBlocks, d_input, d_output);
 				
 				// Now get the reduction result back for the given row
-				cl_helpers::copyDeviceToHost<T>(&*(res + r), d_output, 1, device, 0);
+				{
+					SKEPU_TRACE_RESULT_WAIT
+					cl_helpers::copyDeviceToHost<T>(&*(res + r), d_output, 1, device, 0);
+				}
 				
 				if (r > 0)
 				{
@@ -124,7 +127,7 @@ namespace skepu
 				inMemP[i] = arg.getParent().updateDevice_CL((arg.getAddress() + baseIndex), numRows * cols, device, false);
 				
 				// Manually allocate output memory in this case
-				deviceMemPointers[i] = cl_helpers::allocateDeviceMemory<T>(outSize, device);
+				deviceMemPointers[i] = cl_helpers::allocateDeviceMemory<T>(outSize, device, "Internal (reduce-temp)");
 			}
 			
 			SKEPU_TRACE_START_EVENT(trace_handle);
@@ -158,7 +161,10 @@ namespace skepu
 					ExecuteReduceOnADevice<T>(i, CLKernel::reduce, cols, numThreads, numBlocks, d_input, d_output);
 					
 					// Now get the reduction result back for the given row
-					cl_helpers::copyDeviceToHost<T>(&*(res + r + numRowsPerSlice*i), d_output, 1, device, 0);
+					{
+						SKEPU_TRACE_RESULT_WAIT
+						cl_helpers::copyDeviceToHost<T>(&*(res + r + numRowsPerSlice*i), d_output, 1, device, 0);
+					}
 					
 					if (r > 0)
 					{
@@ -225,9 +231,8 @@ namespace skepu
 			// Copy the elements to the device; create the output memory.
 			T partialRes;
 			DeviceMemPointer_CL<T> *inMemP = arg.getParent().updateDevice_CL(arg.getAddress(), size, device, true);
-			DeviceMemPointer_CL<T> outMemP(&partialRes, numBlocks, device);
+			DeviceMemPointer_CL<T> outMemP(&partialRes, numBlocks, device, "Internal (reduce-temp)");
 #ifdef SKEPU_TRACING
-			outMemP.m_label = "Internal (reduce-temp)";
 			outMemP.m_container_id = UniqueIdentifier::generate();
 #endif
 
@@ -238,7 +243,10 @@ namespace skepu
 			
 			// Copy back result
 			outMemP.changeDeviceData();
-			outMemP.copyDeviceToHost(1);
+			{
+				SKEPU_TRACE_RESULT_WAIT
+				outMemP.copyDeviceToHost(1);
+			}
 			
 			res = ReduceFunc::CPU(res, partialRes);
 			auto scalar_res = Scalar<T>(res);
@@ -271,9 +279,8 @@ namespace skepu
 				std::tie(numThreads[i], numBlocks[i]) = getNumBlocksAndThreads(numElem, this->m_selected_spec->GPUBlocks(), this->m_selected_spec->GPUThreads());
 				
 				arg.getParent().updateDevice_CL(arg.getAddress() + i * numElemPerSlice, numElem, device, false);
-				outMemP[i] = new DeviceMemPointer_CL<T>(&result[i], numBlocks[i], device);
+				outMemP[i] = new DeviceMemPointer_CL<T>(&result[i], numBlocks[i], device, "Internal (reduce-temp)");
 #ifdef SKEPU_TRACING
-				outMemP[i]->m_label = "Internal (reduce-temp)";
 				outMemP[i]->m_container_id = UniqueIdentifier::generate();
 #endif
 			}
@@ -300,7 +307,10 @@ namespace skepu
 			// Reduces results from each device on the CPU to yield the total result.
 			for (size_t i = 0; i < numDevices; ++i)
 			{
-				outMemP[i]->copyDeviceToHost(1);
+				{
+					SKEPU_TRACE_RESULT_WAIT
+					outMemP[i]->copyDeviceToHost(1);
+				}
 				res = ReduceFunc::CPU(res, result[i]);
 				delete outMemP[i];
 			}
@@ -371,7 +381,7 @@ namespace skepu
 			std::vector<T> tempResult(rows);
 			
 			// Manually allocate output memory in this case, if only 1 block allocate for two
-			cl_mem deviceMemPointer = cl_helpers::allocateDeviceMemory<T>(rows*((numBlocks>1)?numBlocks:2), device);
+			cl_mem deviceMemPointer = cl_helpers::allocateDeviceMemory<T>(rows*((numBlocks>1)?numBlocks:2), device, "Internal (reduce-temp)");
 			cl_mem deviceInPointer = in_mem_p->getDeviceDataPointer();
 			cl_mem d_input = deviceInPointer;
 			cl_mem d_output = deviceMemPointer;
@@ -404,20 +414,24 @@ namespace skepu
 			if (rows > SKEPU_REDUCE_GPU_THRESHOLD)
 			{
 				clFinish(device->getQueue());
+				SKEPU_TRACE_SYNC_CL(device, Finish, UniqueIdentifier::null(), std::string())
 				
 				cl_buffer_region region = cl_helpers::makeBufferRegion<T>(rows, rows);
 				d_output = clCreateSubBuffer(deviceMemPointer, CL_MEM_READ_WRITE, CL_BUFFER_CREATE_TYPE_REGION, &region, NULL);
 				d_input = deviceMemPointer;
 				
-				cl_helpers::copyHostToDevice<T>(&tempResult[0], d_input, rows, device, 0);
+				cl_helpers::copyHostToDevice<T>(&tempResult[0], d_input, rows, device, 0, "Internal (reduce-temp)");
 				
 				// execute the reduction for the resulting row
 				std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(rows, this->m_selected_spec->GPUBlocks(), this->m_selected_spec->GPUThreads());
 				ExecuteReduceOnADevice<T>(deviceID, CLKernel::reduceColWise, rows, numThreads, numBlocks, d_input, d_output);
 				
-				clFinish(device->getQueue());
-				
-				cl_helpers::copyDeviceToHost<T>(&res, d_output, 1, device, 0);
+				{
+					SKEPU_TRACE_RESULT_WAIT
+					clFinish(device->getQueue());
+					SKEPU_TRACE_SYNC_CL(device, Finish, UniqueIdentifier::null(), std::string())
+					cl_helpers::copyDeviceToHost<T>(&res, d_output, 1, device, 0);
+				}
 				res = ReduceFuncColWise::CPU(colStart, res);
 			}
 			else // do final reduction step on CPU instead
@@ -471,7 +485,7 @@ namespace skepu
 				size_t outSize = (i != 0) ? numRows * numBlocks : std::max(numRows * numBlocks, 2 * rows);
 				
 				// Manually allocate output memory in this case
-				deviceMemPointers[i] = cl_helpers::allocateDeviceMemory<T>(outSize, device);
+				deviceMemPointers[i] = cl_helpers::allocateDeviceMemory<T>(outSize, device, "Internal (reduce-temp)");
 			}
 			
 			std::vector<T> tempResult(rows);
@@ -522,14 +536,18 @@ namespace skepu
 				cl_mem d_output = clCreateSubBuffer(deviceMemPointers[0], CL_MEM_READ_WRITE, CL_BUFFER_CREATE_TYPE_REGION, &region, NULL);
 				cl_mem d_input = deviceMemPointers[0];
 				
-				cl_helpers::copyHostToDevice<T>(&tempResult[0], d_input, rows, device, 0);
+				cl_helpers::copyHostToDevice<T>(&tempResult[0], d_input, rows, device, 0, "Internal (reduce-temp)");
 				
 				// execute the reduction for the resulting row
 				std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(rows, this->m_selected_spec->GPUBlocks(), this->m_selected_spec->GPUThreads());
 				ExecuteReduceOnADevice<T>(0, CLKernel::reduceColWise, rows, numThreads, numBlocks, d_input, d_output);
 				
-				clFinish(device->getQueue());
-				cl_helpers::copyDeviceToHost<T>(&res, d_output, 1, device, 0);
+				{
+					SKEPU_TRACE_RESULT_WAIT
+					clFinish(device->getQueue());
+					SKEPU_TRACE_SYNC_CL(device, Finish, UniqueIdentifier::null(), std::string())
+					cl_helpers::copyDeviceToHost<T>(&res, d_output, 1, device, 0);
+				}
 				res = ReduceFuncColWise::CPU(colStart, res);
 			}
 			else // do final reduction step on CPU instead

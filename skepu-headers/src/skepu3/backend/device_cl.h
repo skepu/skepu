@@ -161,6 +161,8 @@ namespace skepu
 			bool m_supportsDouble = false;
 			
 		public:
+			int m_index = 0; // index in the environment
+			
 			/*!
 			 *  The constructor creates a device from an ID, device type (should be GPU in this version)
 			 *  and a context. It gets all the properties and creates a command-queue.
@@ -314,8 +316,33 @@ namespace skepu
 			
 		};
 		
+#ifdef SKEPU_TRACING
+		inline void traceDeviceBuffer(tracing::DeviceBuffer &buffer, Device_CL *device, tracing::BufferOwner owner, size_t elements, size_t element_size, std::string const &element_type, std::string const &label)
+		{
+			char name[256] = "";
+			cl_ulong memory = 0;
+			clGetDeviceInfo(device->getDeviceID(), CL_DEVICE_NAME, sizeof(name) - 1, name, NULL);
+			clGetDeviceInfo(device->getDeviceID(), CL_DEVICE_GLOBAL_MEM_SIZE, sizeof(memory), &memory, NULL);
+			tracing::tracer().device("OpenCL", device->m_index, name, memory);
+			buffer.allocated("OpenCL", device->m_index, owner, elements, element_size, element_type, label);
+		}
+#endif
+		
 	} // end namespace backend
 } // end namespace skepu
+
+#ifdef SKEPU_TRACING
+namespace skepu
+{
+	namespace tracing
+	{
+		// for tracing.h; defined in tracing_opencl.h, which needs the environment
+		inline void referenceClock(backend::Device_CL *device);
+		inline std::shared_ptr<DeviceTimer> commandTimer(backend::Device_CL *device, cl_event event);
+		inline void hostWaited(backend::Device_CL *device, WaitCause cause, UniqueIdentifier::ID id, std::string const &label);
+	}
+}
+#endif
 
 #endif // SKEPU_OPENCL
 

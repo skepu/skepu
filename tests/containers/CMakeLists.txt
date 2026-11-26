@@ -14,6 +14,12 @@ skepu_add_test(print_format BACKENDS sequential)
 
 
 # ------------------------------------------------
+#   The elements of new containers
+# ------------------------------------------------
+
+skepu_add_test(init ALSO opencl_multi)
+
+# ------------------------------------------------
 #   Swapping
 # ------------------------------------------------
 

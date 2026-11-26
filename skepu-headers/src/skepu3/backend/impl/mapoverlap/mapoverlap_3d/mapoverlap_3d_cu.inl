@@ -79,9 +79,9 @@ namespace skepu
 			// in mirror mode only the inner elements are computed, they get the numbers one after the other; the stream is advanced over all the elements
 			const size_t computed = this->m_mirror_mode ? (out_size_i - 2 * this->m_overlap[0]) * (out_size_j - 2 * this->m_overlap[1]) * (out_size_k - 2 * this->m_overlap[2]) : out_size_i * out_size_j * out_size_k;
 			size_t prng_threads = std::min<size_t>(computed, numBlocks.x * numBlocks.y * numBlocks.z * numThreads.x * numThreads.y * numThreads.z);
-			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(computed, prng_threads);
+			auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(computed, prng_threads);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j * out_size_k - computed);
+				this->template skipRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j * out_size_k - computed);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 
 
@@ -196,7 +196,7 @@ namespace skepu
 		
 				// PRNG support
 				size_t prng_threads = std::min<size_t>(out_size_i * out_size_j * out_size_k, numBlocks.x * numBlocks.y * numBlocks.z * numThreads.x * numThreads.y * numThreads.z);
-				auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j * out_size_k, prng_threads);
+				auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(out_size_i * out_size_j * out_size_k, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, i, AccessMode::ReadWrite);
 				
 #ifdef USE_PINNED_MEMORY

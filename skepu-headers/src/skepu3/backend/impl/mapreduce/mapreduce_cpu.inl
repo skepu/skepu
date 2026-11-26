@@ -18,8 +18,8 @@ namespace skepu
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			auto random = this->template prepareRandom<MapFunc::randomCount>(size);
+			SKEPU_TRACE_START_EVENT(trace_handle);
 
 			// an element that is given no index is numbered in the whole container, for a MatRow: a part of a distributed container has an origin
 			size_t element_origin = 0;

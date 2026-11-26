@@ -115,13 +115,27 @@ namespace skepu
 #endif
 
 // OpenCL call times come from device profiling (backend/tracing_opencl.h); nothing waits for the devices at the call. SKEPU_TRACE_DEVICE_BEGIN_CL(handle)
-// goes after the start of the event, SKEPU_TRACE_DEVICE_END_CL(handle) after the work on the devices and before the call is traced.
+// goes after the start of the event, SKEPU_TRACE_DEVICE_END_CL(handle) after the kernels are launched and before the call is traced.
 #if defined(SKEPU_TRACING) && defined(SKEPU_OPENCL)
 	#define SKEPU_TRACE_DEVICE_BEGIN_CL(handle) (handle).m_device = std::make_shared<skepu::tracing::OpenClDeviceTimer>(), (handle).m_time = skepu::tracing::timestamp_now(), skepu::tracing::registerDeviceTimer((handle).m_device);
 	#define SKEPU_TRACE_DEVICE_END_CL(handle) if (auto skepu_timer = std::static_pointer_cast<skepu::tracing::OpenClDeviceTimer>((handle).m_device)) skepu_timer->recordEnd();
+	// Copy times of a transfer, from command profiling: SKEPU_TRACE_COPY_BEGIN_CL(device) before the event's start,
+	// SKEPU_TRACE_COPY_EVENT_CL(event) as the command's event argument, SKEPU_TRACE_COPY_END_CL before the transfer is traced.
+	// After a host wait (blocking copy, clFinish): a synchronization, if the device had kernels since the previous wait
+	#define SKEPU_TRACE_SYNC_CL(device, cause, id, label) skepu::tracing::hostWaited(device, skepu::tracing::WaitCause::cause, id, label);
+	// waits until the end of the block are for the result of the current call
+	#define SKEPU_TRACE_RESULT_WAIT skepu::tracing::ResultWait skepu_result_wait;
+	#define SKEPU_TRACE_COPY_BEGIN_CL(device) skepu::tracing::referenceClock(device);
+	#define SKEPU_TRACE_COPY_EVENT_CL(event) (&(event))
+	#define SKEPU_TRACE_COPY_END_CL(handle, device, event) (handle).m_device = skepu::tracing::commandTimer(device, event); skepu::tracing::registerDeviceTimer((handle).m_device);
 #else
 	#define SKEPU_TRACE_DEVICE_BEGIN_CL(handle)
 	#define SKEPU_TRACE_DEVICE_END_CL(handle)
+	#define SKEPU_TRACE_SYNC_CL(device, cause, id, label)
+	#define SKEPU_TRACE_RESULT_WAIT
+	#define SKEPU_TRACE_COPY_BEGIN_CL(device)
+	#define SKEPU_TRACE_COPY_EVENT_CL(event) NULL
+	#define SKEPU_TRACE_COPY_END_CL(handle, device, event)
 #endif
 
 // CUDA call times come from device events (tracing_cuda.hpp); nothing waits for the device at the call. SKEPU_TRACE_DEVICE_BEGIN_CU(handle) goes after
@@ -163,6 +177,7 @@ namespace skepu
 #define SKEPU_TRACE_RELABEL(...) skepu::tracing::tracer().relabel(__VA_ARGS__)
 #define SKEPU_TRACE_TRANSFER(...) skepu::tracing::tracer().transfer(__VA_ARGS__)
 #define SKEPU_TRACE_COMPILE(...) skepu::tracing::tracer().compile(__VA_ARGS__)
+#define SKEPU_TRACE_PRNG_FORWARD(...) skepu::tracing::tracer().prng_forward(__VA_ARGS__)
 #define SKEPU_TRACE_ELEMENT_ACCESS(...) skepu::tracing::tracer().element_access(__VA_ARGS__)
 #define SKEPU_TRACE_COPY(...) skepu::tracing::tracer().copy(__VA_ARGS__)
 #define SKEPU_TRACE_SCALAR_IO(...) skepu::tracing::tracer().scalar_io(__VA_ARGS__)
@@ -196,6 +211,7 @@ namespace skepu
 #define SKEPU_TRACE_RELABEL(...)
 #define SKEPU_TRACE_TRANSFER(...)
 #define SKEPU_TRACE_COMPILE(...)
+#define SKEPU_TRACE_PRNG_FORWARD(...)
 #define SKEPU_TRACE_ELEMENT_ACCESS(...)
 #define SKEPU_TRACE_COPY(...)
 #define SKEPU_TRACE_SCALAR_IO(...)
@@ -300,6 +316,13 @@ namespace skepu
 				std::lock_guard<std::mutex> lock(m_mutex);
 				if (!m_resolved)
 					settle();
+			}
+
+			// Whether the device could say both times
+			bool timed()
+			{
+				resolve();
+				return m_start && m_end;
 			}
 
 			unsigned long startTime(unsigned long hostStart)
@@ -416,6 +439,27 @@ namespace skepu
 		template<typename F>
 		LazyField<std::decay_t<F>> lazy(const std::string &key, F &&function) { return {key, std::forward<F>(function)}; }
 
+		// Temporary: a copy of data internal to the skeleton
+		enum class WaitCause { Upload, Download, Finish, Temporary };
+
+		// result waits not yet traced: host resume time by device
+		struct ResultWaits
+		{
+			int scopes = 0;
+			std::map<int, unsigned long> times;
+			static ResultWaits &ofThread() { static thread_local ResultWaits waits; return waits; }
+		};
+
+		struct ResultWait
+		{
+			ResultWait() { ++ResultWaits::ofThread().scopes; }
+			~ResultWait() { --ResultWaits::ofThread().scopes; }
+			ResultWait(ResultWait const &) = delete;
+		};
+
+		// copy start and end fields of a transfer [start, end] on the host; none if the device did not time it
+		struct CopyTimes { std::shared_ptr<DeviceTimer> device; unsigned long start, end; };
+
 		// Something that is done when the event is replayed, in the order of the fields, that is not a field (then([this]{ ... }))
 		template<typename F>
 		struct [[nodiscard]] Action { F run; };
@@ -472,6 +516,89 @@ namespace skepu
 #endif
 		};
 
+		// What a buffer of device memory is a copy of: a part of a container, from its element `offset`. A temporary of a skeleton has no container
+		struct BufferOwner
+		{
+#ifdef SKEPU_TRACING
+			TraceID container = UniqueIdentifier::null();
+			size_t offset = 0;
+#endif
+		};
+
+// owner of a buffer that holds a container from element `offset`
+#ifdef SKEPU_TRACING
+#define SKEPU_BUFFER_OWNER(offset) skepu::tracing::BufferOwner{this->getObjectID(), static_cast<size_t>(offset)}
+#else
+#define SKEPU_BUFFER_OWNER(offset) skepu::tracing::BufferOwner{}
+#endif
+
+#ifdef SKEPU_TRACING
+		// Invalid: it does not hold the data. Valid: it holds the current data of its part. Modified: it is newer than the host copy
+		enum class BufferState { Invalid, Valid, Modified };
+
+		// The trace of one buffer of device memory: "device_allocation", the changes of its state ("device_state"), "device_deallocation".
+		// The label is the one that the container has at the event
+		class DeviceBuffer
+		{
+		public:
+			// A new buffer, which is invalid
+			void allocated(std::string const &backend, int device, BufferOwner owner, size_t elements, size_t element_size, std::string const &element_type, std::string const &label);
+			// reallocation after release: CUDA frees buffers when a device runs out of memory
+			void restored(std::string const &label);
+			void becomes(BufferState state, std::string const &label);   // nothing if it is in the state, or released
+			void released(std::string const &label);                     // nothing if it is not allocated
+
+			size_t id = 0; // numbers the buffers of a run, apart from the ids of the objects
+			BufferOwner owner;
+			std::string backend, element_type;
+			int device = 0;
+			size_t elements = 0, element_size = 0;
+
+		private:
+			bool m_allocated = false;
+			BufferState m_state = BufferState::Invalid;
+		};
+
+		// buffers without an owning object, by address
+		class RawDeviceBuffers
+		{
+		public:
+			void add(void const *address, DeviceBuffer const &buffer, std::string const &label)
+			{
+				std::lock_guard<std::mutex> lock(this->m_mutex);
+				this->m_buffers[address] = {buffer, label};
+			}
+
+			// The buffer at an address, until it is released; null if it is not traced
+			DeviceBuffer *find(void const *address)
+			{
+				std::lock_guard<std::mutex> lock(this->m_mutex);
+				auto found = this->m_buffers.find(address);
+				return found == this->m_buffers.end() ? nullptr : &found->second.first;
+			}
+
+			void release(void const *address)
+			{
+				std::lock_guard<std::mutex> lock(this->m_mutex);
+				auto found = this->m_buffers.find(address);
+				if (found == this->m_buffers.end())
+					return;
+				found->second.first.released(found->second.second);
+				this->m_buffers.erase(found);
+			}
+
+		private:
+			std::mutex m_mutex;
+			std::map<void const *, std::pair<DeviceBuffer, std::string>> m_buffers;
+		};
+
+		inline RawDeviceBuffers &rawDeviceBuffers()
+		{
+			static RawDeviceBuffers buffers;
+			return buffers;
+		}
+#endif
+
 		struct Tracer
 		{
 
@@ -512,7 +639,31 @@ namespace skepu
 				int line,
 				size_t elements,
 				std::string direction,
-				std::string backend);
+				std::string backend
+#ifdef SKEPU_TRACING
+				, DeviceBuffer const *buffer = nullptr
+#endif
+				);
+#ifdef SKEPU_TRACING
+			// A device that has buffers in the trace: its entry in the header
+			void device(std::string const &backend, int index, std::string const &name, unsigned long long memory);
+			void device_memory(DeviceBuffer const &buffer, std::string const &label, bool allocated);
+			void device_state(DeviceBuffer const &buffer, std::string const &label, BufferState state);
+#endif
+			// A random stream advanced from `start` to now for `instance` (null: no skeleton): substreams made and numbers skipped, including those of
+			// elements that are not computed
+			void prng_forward(
+				unsigned long start,
+				TraceID stream,
+				std::string const& label,
+				TraceID instance,
+				size_t substreams,
+				size_t steps);
+#ifdef SKEPU_TRACING
+			// The host resumed at `time` after the device finished all its work. `ids`: the awaited data
+			void synchronization(std::string const &backend, int device_index, std::string const &cause, std::vector<TraceID> const &ids,
+				std::string const &label, bool internal, unsigned long time);
+#endif
 			void element_access(
 				TraceID id,
 				TraceID source_id,

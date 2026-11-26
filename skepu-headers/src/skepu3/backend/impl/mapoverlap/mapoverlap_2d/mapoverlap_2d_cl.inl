@@ -38,7 +38,7 @@ namespace skepu
 			if (computed == 0)
 			{
 				if (last_slice && skipped > 0)
-					this->template prepareRandom<MapOverlapFunc::randomCount>(skipped);
+					this->template skipRandom<MapOverlapFunc::randomCount>(skipped);
 				return;
 			}
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
@@ -53,9 +53,6 @@ namespace skepu
 			auto anyMemP = std::make_tuple(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(),
 				get<AI>(std::forward<CallArgs>(args)...).getParent().size(), device, hasReadAccess(MapOverlapFunc::anyAccessMode[AI-InArity-OutArity]))...);
 				
-			SKEPU_TRACE_START_EVENT(trace_handle);
-			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
-			
 			size_t numThreads[2], numBlocks[2];
 			size_t sizeLength = (size_t)std::sqrt(maxThreads);
 			numThreads[0] = this->isPool ? out_size_j : std::min<size_t>(out_size_j, sizeLength);
@@ -93,9 +90,13 @@ namespace skepu
 				<< ", numBlocks = " << "[" << numBlocks[0] << " x " << numBlocks[1] << "], shmem = " << shared_mem); 
 			
 			size_t threads = std::min<size_t>(computed, numBlocks[0] * numBlocks[1] * numThreads[0] * numThreads[1]);
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
 			auto random = this->template prepareRandom_CL<MapOverlapFunc::randomCount>(computed, threads);
 			if (last_slice && skipped > 0)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(skipped);
+				this->template skipRandom<MapOverlapFunc::randomCount>(skipped);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
+			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
 			
 			CLKernel::mapOverlap2D(

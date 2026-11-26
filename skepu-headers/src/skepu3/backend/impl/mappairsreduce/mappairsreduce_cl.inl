@@ -38,15 +38,26 @@ namespace skepu
 				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<AI>(std::forward<CallArgs>(args)...).getAddress(), get<AI>(std::forward<CallArgs>(args)...).size(), device, false));
 			}
 			
+			auto geometry = [&](size_t i)
+			{
+				const size_t numElem = numRowsPerSlice + ((i == numDevices-1) ? rest : 0);
+				const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), closestPow2(minorSize));
+				const size_t numBlocks = std::min(majorSize, this->m_selected_spec->GPUBlocks());
+				const size_t threads = std::min<size_t>(numElem * minorSize, numBlocks * minorSize); // FIX
+				return std::make_tuple(numElem, numThreads, numBlocks, threads);
+			};
+			auto random = this->template prepareDeviceRandom_CL<MapPairsFunc::randomCount>(numDevices, [&](size_t i)
+			{
+				const auto sizes = geometry(i);
+				return std::make_pair(std::get<0>(sizes) * minorSize, std::get<3>(sizes));
+			});
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			
 			for (size_t i = 0; i < numDevices; ++i)
 			{
+				const auto [numElem, numThreads, numBlocks, threads] = geometry(i);
 				Device_CL *device = this->m_environment->m_devices_CL[i];
-				const size_t numElem = (numRowsPerSlice + ((i == numDevices-1) ? rest : 0));
-				const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), closestPow2(minorSize));
-				const size_t numBlocks = std::min(majorSize, this->m_selected_spec->GPUBlocks());
 				const size_t baseIndex = /*startIdx +*/ i * numRowsPerSlice;
 				
 				size_t localVoffset = (this->m_mode == ReduceMode::RowWise) ? baseIndex : 0;
@@ -62,9 +73,7 @@ namespace skepu
 				auto HelwiseMemP = std::make_tuple(get<HEI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<HEI>(std::forward<CallArgs>(args)...).getAddress() + localHoffset, localHsize, device, true)...);
 				auto anyMemP = std::make_tuple(cl_helpers::randomAccessArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), device, hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity]))...);
 			
-				size_t threads = std::min<size_t>(numElem * minorSize, numBlocks * minorSize); // FIX
-				auto random = this->template prepareRandom_CL<MapPairsFunc::randomCount>(numElem * minorSize, threads);
-				auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
+				auto randomMemP = random[i].updateDevice_CL(random[i].getAddress(), threads, device, true);
 				
 				CLKernel::mapPairsReduce(
 					i, numThreads, numBlocks * numThreads,

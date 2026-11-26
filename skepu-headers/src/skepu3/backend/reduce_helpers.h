@@ -107,6 +107,9 @@ void ReducePartialResultsOnDevice(size_t n, size_t maxBlocks, size_t maxThreads,
 			if (src == d_data && !tmp)
 			{
 				SKEPU_CHECK_CUDA_ERROR(cudaMalloc(&tmp, sizeof(T) * n));
+#ifdef SKEPU_TRACING
+				skepuTraceRawBuffer_CU(tmp, n, "Internal (reduce-temp)");
+#endif
 				dst = tmp;
 			}
 			launch(s, threads, blocks, src, dst);
@@ -120,6 +123,9 @@ void ReducePartialResultsOnDevice(size_t n, size_t maxBlocks, size_t maxThreads,
 	{
 		SKEPU_CHECK_CUDA_ERROR(cudaStreamSynchronize(stream));
 		SKEPU_CHECK_CUDA_ERROR(cudaFree(tmp));
+#ifdef SKEPU_TRACING
+		skepuTraceRawRelease_CU(tmp);
+#endif
 	}
 }
 

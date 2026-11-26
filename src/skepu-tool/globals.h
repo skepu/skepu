@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "clang/AST/AST.h"
 #include "clang/AST/ASTConsumer.h"
@@ -158,28 +159,13 @@ inline std::string getSourceAsString(clang::SourceRange range)
 
 std::string lineDirectiveForSourceLoc(clang::SourceLocation &loc, int offset = 0);
 
-// Library markers: the extent of library files whose transformed text is injected into the main file
-namespace library_markers
+// A library header with skeletons: the part between its markers, startOf<name> and endOf<name>
+struct LibraryRegion
 {
-	extern bool foundBlas;
-	extern clang::SourceLocation blasBegin, blasEnd;
-
-	extern bool foundRandomize;
-	extern clang::SourceLocation randomizeBegin, randomizeEnd;
-
-	extern bool foundML;
-	extern clang::SourceLocation mlBegin, mlEnd;
-	extern clang::SourceLocation sequentialModelBegin, sequentialModelEnd;
-	extern clang::SourceLocation dnnSupportBegin, dnnSupportEnd;
-	extern clang::SourceLocation activationBegin, activationEnd;
-	extern clang::SourceLocation layerBegin, layerEnd;
-	extern clang::SourceLocation denseBegin, denseEnd;
-	extern clang::SourceLocation dropoutBegin, dropoutEnd;
-	extern clang::SourceLocation flattenBegin, flattenEnd;
-	extern clang::SourceLocation conv1dBegin, conv1dEnd;
-	extern clang::SourceLocation conv2dBegin, conv2dEnd;
-	extern clang::SourceLocation pool2dBegin, pool2dEnd;
-}
+	std::string name;
+	clang::SourceLocation begin, end;
+};
+extern std::vector<LibraryRegion> LibraryRegions;
 
 #ifdef SKEPU_LSP
 class SkepuMatcher

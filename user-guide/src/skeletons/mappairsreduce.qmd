@@ -32,6 +32,7 @@ Calls the `MapPairsReduce` instance, performing the first user function on the i
 ```{.cpp .run}
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/fill.hpp>
 
 int mult(int v1, int v2, int h)
 {
@@ -47,7 +48,10 @@ int main()
 {
     const int vSize = 3;
     const int hSize = 7;
-    skepu::Vector<int> v1(vSize, 1), v2(vSize, 1), h(hSize, 1), res(vSize);
+    skepu::Vector<int> v1(vSize), v2(vSize), h(hSize), res(vSize);
+    skepu::fill::value(v1, 1);
+    skepu::fill::value(v2, 1);
+    skepu::fill::value(h, 1);
 
     auto mpr = skepu::MapPairsReduce<2, 1>(mult, sum);
 
@@ -133,6 +137,7 @@ int main()
 ```{.cpp .run}
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/fill.hpp>
 
 int mult(int a, int b)
 {
@@ -148,7 +153,8 @@ int main()
 {
     const int vSize = 3;
     const int hSize = 7;
-    skepu::Vector<int> v(vSize), h(hSize, 2), res(hSize);
+    skepu::Vector<int> v(vSize), h(hSize), res(hSize);
+    skepu::fill::value(h, 2);
 
     skepu::external(skepu::read(v, h), [&](){
 	    for (int i = 0; i < v.size_i(); ++i)

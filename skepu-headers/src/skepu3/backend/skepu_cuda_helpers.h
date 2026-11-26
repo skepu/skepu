@@ -467,14 +467,25 @@ void copyHostToDevice(T *hostPtr, T *devPtr, int numElements)
 }
 
 
+#ifdef SKEPU_TRACING
+// Defined in device_cu.h, after the tracer: a buffer on the current device without an owning object, and its release
 template <typename T>
-inline void allocateCudaMemory(T **devicePointer, unsigned int size)
+void skepuTraceRawBuffer_CU(T *pointer, size_t elements, char const *label);
+inline void skepuTraceRawRelease_CU(void const *pointer);
+#endif
+
+
+template <typename T>
+inline void allocateCudaMemory(T **devicePointer, unsigned int size, [[maybe_unused]] char const *label)
 {
    SKEPU_DEBUG_TEXT_LEVEL2("** ALLOC CUDA: "<< size <<"!!!\n")
 
    size_t sizeVec = size*sizeof(T);
 
    SKEPU_CUTIL_SAFE_CALL_NO_SYNC( cudaMalloc((void**)devicePointer, sizeVec) );
+#ifdef SKEPU_TRACING
+   skepuTraceRawBuffer_CU(*devicePointer, size, label);
+#endif
 }
 
 
@@ -485,6 +496,9 @@ inline void freeCudaMemory(T *d_pointer)
 
    if(d_pointer!=NULL)
       SKEPU_CUTIL_SAFE_CALL_NO_SYNC(cudaFree(d_pointer));
+#ifdef SKEPU_TRACING
+   skepuTraceRawRelease_CU(d_pointer);
+#endif
 }
 
 

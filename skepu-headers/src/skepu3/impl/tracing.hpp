@@ -139,6 +139,8 @@ namespace skepu
 				static const KeyName START{"start"};
 				static const KeyName DEPTH{"region_depth"};
 				static const KeyName END{"end"};
+				static const KeyName COPY_START{"copy_start"};
+				static const KeyName COPY_END{"copy_end"};
 				static const KeyName ELEMENTS{"elements"};
 				static const KeyName ELEMENT_SIZE{"element_size"};
 				static const KeyName ELEMENT_TYPE{"element_type"};
@@ -153,6 +155,15 @@ namespace skepu
 				static const KeyName PARAMETERS{"parameters"};
 				static const KeyName DIRECTION{"direction"};
 				static const KeyName PRNG{"prng"};
+				static const KeyName INSTANCE{"instance"};
+				static const KeyName SUBSTREAMS{"substreams"};
+				static const KeyName STEPS{"steps"};
+				static const KeyName BUFFER{"buffer"};
+				static const KeyName DEVICE_INDEX{"device_index"};
+				static const KeyName OFFSET{"offset"};
+				static const KeyName STATE{"state"};
+				static const KeyName CAUSE{"cause"};
+				static const KeyName INTERNAL{"internal"};
 				static const KeyName SOURCE{"source"};
 				static const KeyName INDEX{"index"};
 				static const KeyName DATA_FILE{"data_file"};
@@ -181,6 +192,11 @@ namespace skepu
 					static const std::string SCALAR_VALUE{"scalar_value"};
 					static const std::string VIRTUAL_DATASET{"virtual_container"};
 					static const std::string COMPILE{"kernel_compile"};
+					static const std::string PRNG_FORWARD{"prng_forward"};
+					static const std::string DEVICE_ALLOCATION{"device_allocation"};
+					static const std::string DEVICE_DEALLOCATION{"device_deallocation"};
+					static const std::string DEVICE_STATE{"device_state"};
+					static const std::string SYNCHRONIZATION{"synchronization"};
 				}
 			}
 		}
@@ -649,6 +665,29 @@ namespace skepu
 #endif
 		}
 
+		inline void Tracer::prng_forward(
+			[[maybe_unused]] unsigned long start,
+			[[maybe_unused]] TraceID stream,
+			[[maybe_unused]] std::string const& label,
+			[[maybe_unused]] TraceID instance,
+			[[maybe_unused]] size_t substreams,
+			[[maybe_unused]] size_t steps)
+		{
+#ifdef SKEPU_TRACING
+			const unsigned long end = timestamp_now();
+
+			this->record(Type::PRNG_FORWARD,
+				Key::OBJECT_ID = stream,
+				Key::LABEL = label,
+				Key::INSTANCE.when(instance != UniqueIdentifier::null()) = instance,
+				Key::SUBSTREAMS = substreams,
+				Key::STEPS = steps,
+				Key::START = start,
+				Key::END = end,
+				Key::TIME = end);
+#endif
+		}
+
 		inline void Tracer::element_access(
 			[[maybe_unused]] TraceID id,
 			[[maybe_unused]] TraceID source_id,
@@ -748,12 +787,20 @@ namespace skepu
 			[[maybe_unused]] int line,
 			[[maybe_unused]] size_t elements,
 			[[maybe_unused]] std::string direction,
-			[[maybe_unused]] std::string backend)
+			[[maybe_unused]] std::string backend
+#ifdef SKEPU_TRACING
+			, DeviceBuffer const *buffer
+#endif
+			)
 		{
 #ifdef SKEPU_TRACING
 			unsigned long now = timestamp_now();
+			const size_t buffer_id = buffer ? buffer->id : 0;
+			const int device_index = buffer ? buffer->device : 0;
 
 			this->record(Type::TRANSFER,
+				Key::BUFFER.when(buffer != nullptr) = buffer_id,
+				Key::DEVICE_INDEX.when(buffer != nullptr) = device_index,
 				Key::OBJECT_ID = id,
 				Key::ELEMENTS = elements,
 				Key::DIRECTION = direction,
@@ -761,10 +808,109 @@ namespace skepu
 				Key::LABEL = label,
 				Key::START = h.m_time,
 				Key::END = now,
+				CopyTimes{h.m_device, h.m_time, now},
 				Key::TIME = now,
 				Key::LINE = line);
 #endif
 		}
+
+#ifdef SKEPU_TRACING
+		inline void Tracer::synchronization(std::string const &backend, int device_index, std::string const &cause, std::vector<TraceID> const &ids,
+			std::string const &label, bool internal, unsigned long time)
+		{
+			this->record(Type::SYNCHRONIZATION,
+				Key::BACKEND = backend,
+				Key::DEVICE_INDEX = device_index,
+				Key::CAUSE = cause,
+				Key::OBJECT_IDS.when(!ids.empty()) = ids,
+				Key::LABEL.when(!label.empty()) = label,
+				Key::INTERNAL.when(internal) = true,
+				Key::TIME = time);
+		}
+
+		inline void Tracer::device(std::string const &backend, int index, std::string const &name, unsigned long long memory)
+		{
+			auto capture = [this, backend, index, name, memory]
+			{
+				nlohmann::json &devices = this->m_header["devices"];
+				for (nlohmann::json const &known : devices)
+					if (known["backend"] == backend && known["index"] == index)
+						return;
+				devices.push_back({{"backend", backend}, {"index", index}, {"name", name}, {"memory", memory}});
+			};
+			this->push_capture(std::move(capture));
+		}
+
+		inline void Tracer::device_memory(DeviceBuffer const &buffer, std::string const &label, bool allocated)
+		{
+			const TraceID object = buffer.owner.container;
+
+			this->record(allocated ? Type::DEVICE_ALLOCATION : Type::DEVICE_DEALLOCATION,
+				Key::BUFFER = buffer.id,
+				Key::OBJECT_ID.when(object != UniqueIdentifier::null()) = object,
+				Key::LABEL = label,
+				Key::BACKEND = buffer.backend,
+				Key::DEVICE_INDEX = buffer.device,
+				Key::OFFSET = buffer.owner.offset,
+				Key::ELEMENTS = buffer.elements,
+				Key::ELEMENT_SIZE = buffer.element_size,
+				Key::ELEMENT_TYPE = buffer.element_type,
+				Key::TIME = timestamp_now());
+		}
+
+		inline void Tracer::device_state(DeviceBuffer const &buffer, std::string const &label, BufferState state)
+		{
+			const TraceID object = buffer.owner.container;
+			const std::string name = state == BufferState::Invalid ? "invalid" : state == BufferState::Valid ? "valid" : "modified";
+
+			this->record(Type::DEVICE_STATE,
+				Key::BUFFER = buffer.id,
+				Key::OBJECT_ID.when(object != UniqueIdentifier::null()) = object,
+				Key::LABEL = label,
+				Key::BACKEND = buffer.backend,
+				Key::DEVICE_INDEX = buffer.device,
+				Key::STATE = name,
+				Key::TIME = timestamp_now());
+		}
+
+		inline void DeviceBuffer::allocated(std::string const &backend, int device, BufferOwner owner, size_t elements, size_t element_size, std::string const &element_type, std::string const &label)
+		{
+			static std::atomic<size_t> buffers{0};
+			this->id = ++buffers;
+			this->backend = backend;
+			this->device = device;
+			this->owner = owner;
+			this->elements = elements;
+			this->element_size = element_size;
+			this->element_type = element_type;
+			this->restored(label);
+		}
+
+		inline void DeviceBuffer::restored(std::string const &label)
+		{
+			if (this->m_allocated)
+				return;
+			this->m_allocated = true;
+			this->m_state = BufferState::Invalid;
+			tracer().device_memory(*this, label.empty() ? std::string("Internal (device buffer)") : label, true);
+		}
+
+		inline void DeviceBuffer::becomes(BufferState state, std::string const &label)
+		{
+			if (!this->m_allocated || this->m_state == state)
+				return;
+			this->m_state = state;
+			tracer().device_state(*this, label.empty() ? std::string("Internal (device buffer)") : label, state);
+		}
+
+		inline void DeviceBuffer::released(std::string const &label)
+		{
+			if (!this->m_allocated)
+				return;
+			this->m_allocated = false;
+			tracer().device_memory(*this, label.empty() ? std::string("Internal (device buffer)") : label, false);
+		}
+#endif
 
 		// the events come from any thread that runs a skeleton or touches a container
 		inline int &allow_depth()
@@ -799,6 +945,14 @@ namespace skepu
 		inline void write_part(nlohmann::json &entry, const LazyField<F> &field)
 		{
 			entry[field.key] = field.compute();
+		}
+
+		inline void write_part(nlohmann::json &entry, const CopyTimes &copy)
+		{
+			if (!copy.device || !copy.device->timed())
+				return;
+			entry[Schema::Keys::COPY_START] = copy.device->startTime(copy.start);
+			entry[Schema::Keys::COPY_END] = copy.device->endTime(copy.start, copy.end);
 		}
 
 		// The fields of a JSON object, for the ones that an event gets from outside (the parameters of a skeleton): merge(object)
@@ -955,6 +1109,10 @@ namespace skepu
 				then([this, file, file_hash]{ this->noteSourceFile(file, file_hash); }),
 				then([this, id, label]{ this->noteInstance(id, label); }),
 				then([this, counter_sources]{ if (!counter_sources.is_null()) this->m_header["counters"] = counter_sources; }));
+			// the wait for a result follows the call that made it
+			for (auto const &[device_index, time] : ResultWaits::ofThread().times)
+				this->synchronization("OpenCL", device_index, "result", elwise_outputs, {}, false, time);
+			ResultWaits::ofThread().times.clear();
 #endif
 		}
 

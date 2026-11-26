@@ -27,6 +27,7 @@ Calls the `MapPool3D` instance, performing the user function on the input parame
 ```{.cpp .run}
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/fill.hpp>
 
 int sum(skepu::Pool3D<int> p)
 {
@@ -40,12 +41,13 @@ int sum(skepu::Pool3D<int> p)
 
 int main()
 {
-    skepu::Tensor3<int> in(5, 5, 5, "", 1), out(5, 5, 5);
+    skepu::Tensor3<int> in(5, 5, 5), out(5, 5, 5);
+    skepu::fill::value(in, 1);
 
     auto poolSum = skepu::MapPool(sum);
 
     poolSum(out, in);
-    skepu::io::cout << out(2, 2, 2) << "\n";
+    skepu::io::cout << out.at(2, 2, 2) << "\n";
 }
 ```
 

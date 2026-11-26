@@ -13,6 +13,7 @@ namespace.
 |---|---|---|
 | Pseudorandom numbers | `<skepu>` | `skepu` |
 | Utility functions | `<skepu-lib/util.hpp>` | `skepu::util` |
+| Container fills | `<skepu-lib/fill.hpp>` | `skepu::fill` |
 | Complex numbers | `<skepu-lib/complex.hpp>` | `skepu::complex` |
 | Linear algebra | `<skepu-lib/blas.hpp>` | `skepu::blas` |
 | Image filtering | `<skepu-lib/filter.hpp>` | `skepu::filter` |
@@ -78,10 +79,13 @@ satisfy a predicate, use `skepu::MapReduce<1>(skepu::util::is_positive<float>, s
 #include <skepu>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
+#include <skepu-lib/fill.hpp>
 
 int main()
 {
-   skepu::Vector<int> a(3, 1), b(3, 2), out(3);
+   skepu::Vector<int> a(3), b(3), out(3);
+   skepu::fill::value(a, 1);
+   skepu::fill::value(b, 2);
 
    auto add = skepu::Map(skepu::util::add<int>);
 
@@ -93,6 +97,59 @@ int main()
 
 ```{.text .output}
 Vector[3]: 3 3 3
+```
+
+## Filling Containers {#sec-fill}
+
+`skepu::fill` sets the elements of a `Vector`, `Matrix`, `Tensor3` or `Tensor4`. Each fill is a
+`Map` skeleton call, so it runs on the selected backend, and the data stays where the call wrote
+it.
+
+| Call | Element |
+|---|---|
+| `value(c, x)` | `x` |
+| `strided(c, start, stride)` | `start + i * stride` |
+| `strided(m, start, row_stride, col_stride)` | `start + row * row_stride + col * col_stride`; for a tensor, one stride per dimension |
+| `range(c, start, end)` | evenly spaced from `start`, below `end` |
+| `range(c, start, end, true)` | evenly spaced from `start` to `end`, both included |
+| `identity(m)`, `identity(m, x)` | 1, or `x`, on the diagonal of a matrix; 0 elsewhere |
+
+`i` counts the elements in the order of the memory. A range of `n` elements divides
+`end - start` by `n`, or by `n - 1` if it includes `end`; integer elements are truncated towards
+`start`. `value` also takes a struct, which has to be declared before `fill.hpp` is included.
+
+```{.cpp .run}
+#include <skepu>
+#include <skepu-lib/io.hpp>
+#include <skepu-lib/fill.hpp>
+
+int main()
+{
+   skepu::Vector<int> v(5);
+
+   skepu::fill::value(v, 7);
+   skepu::io::cout << v << "\n";
+
+   skepu::fill::strided(v, 10, 2);
+   skepu::io::cout << v << "\n";
+
+   skepu::fill::range(v, 0, 100, true);
+   skepu::io::cout << v << "\n";
+
+   skepu::Matrix<int> m(3, 3);
+   skepu::fill::identity(m);
+   skepu::io::cout << m << "\n";
+}
+```
+
+```{.text .output}
+Vector[5]: 7 7 7 7 7
+Vector[5]: 10 12 14 16 18
+Vector[5]: 0 25 50 75 100
+Matrix[3×3]:
+1 0 0
+0 1 0
+0 0 1
 ```
 
 ## Complex Numbers

@@ -12,6 +12,7 @@ namespace skepu
 		for (size_t i = 0; i < skepu::backend::Environment<int>::getInstance()->m_devices_CL.size(); ++i)
 		{
 			clFinish(skepu::backend::Environment<int>::getInstance()->m_devices_CL[i]->getQueue());
+			SKEPU_TRACE_SYNC_CL(skepu::backend::Environment<int>::getInstance()->m_devices_CL[i], Finish, UniqueIdentifier::null(), std::string())
 		}
 	}
 
@@ -37,16 +38,28 @@ namespace skepu
 			}
 
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: numDevices " << numDevices);
+			auto geometry = [&](size_t i)
+			{
+				const size_t numElem = numElemPerSlice + ((i == numDevices-1) ? rest : 0);
+				const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), numElem);
+				const size_t numBlocks = std::min(numElem / numThreads + (numElem % numThreads == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks());
+				const size_t threads = std::min<size_t>(numElem, numBlocks * numThreads);
+				return std::make_tuple(numElem, numThreads, numBlocks, threads);
+			};
+			// the slice of each device: its numbers follow those of the previous devices
+			auto random = this->template prepareDeviceSplit_CL<MapFunc::randomCount>(numDevices, [&](size_t i)
+			{
+				const auto sizes = geometry(i);
+				return std::make_pair(std::get<0>(sizes), std::get<3>(sizes));
+			});
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			std::vector<cl_event> events(numDevices);
 
 			for (size_t i = 0; i < numDevices; ++i)
 			{
+				const auto [numElem, numThreads, numBlocks, threads] = geometry(i);
 				Device_CL *device = this->m_environment->m_devices_CL[i];
-				const size_t numElem = numElemPerSlice + ((i == numDevices-1) ? rest : 0);
-				const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), numElem);
-				const size_t numBlocks = std::min(numElem / numThreads + (numElem % numThreads == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks());
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 
 				SKEPU_DEBUG_TEXT_LEVEL1("OpenCL Map: label = '" << this->getLabel() << "'  device " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
@@ -56,15 +69,10 @@ namespace skepu
 				auto anyMemP    = std::make_tuple(cl_helpers::proxyArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), device, hasReadAccess(MapFunc::anyAccessMode[AI-arity-outArity]), std::tuple_element_t<AI-arity-outArity, typename MapFunc::ProxyTags>{}, size, std::get<0>(get<0>(std::forward<CallArgs>(args)...).getParent().size_info()))...);
 				auto outMemP    = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + (startIdx + strided_slice_offset(this->m_strides[OI], i * numElemPerSlice, numElem, size)), numElem * abs(this->m_strides[OI]), device, abs(this->m_strides[OI]) != 1 /* upload if not unit stride */)...);
 
-				// the slice of this device: its numbers follow those of the previous devices
-				size_t threads = std::min<size_t>(numElem, numBlocks * numThreads);
-				auto random = this->template prepareRandom_CL<MapFunc::randomCount>(numElem, threads);
-				auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
-
 				CLKernel::map(
 					&events[i], i, numThreads, numBlocks * numThreads,
 					std::get<OI>(outMemP)...,
-					randomMemP,
+					random[i],
 					std::get<EI-outArity>(elwiseMemP)...,
 					std::get<AI-arity-outArity>(anyMemP)...,
 					get<CI>(std::forward<CallArgs>(args)...)...,

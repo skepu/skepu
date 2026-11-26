@@ -8,7 +8,7 @@
 //
 //   SKEPU_TRACE_THREADS=<period in microseconds>    1, or no number, is 200. The time of a start or an end of a run is as good as the period.
 //
-// What it gives (see TRACE_FORMAT.md, Threads): `thread_run` events {thread, start, end, cpu}, a run being the samples of one thread on one CPU that follow
+// What it gives (see TRACE_FORMAT.md, Threads): `thread_runs` events, a run being the samples of one thread on one CPU that follow
 // each other, and in the header the threads, the CPUs (the kind of core and which core) and what the sampling lost.
 //
 // One event with `inherit` for all the threads would do, but the kernel does not map the buffer of such an event, so each thread has an event and a buffer

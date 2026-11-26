@@ -221,7 +221,7 @@ namespace skepu
 
 				if (this->mirrorHasNoInterior(firstOutputRows, firstOutputCols)) // mirror mode with nothing to compute: only the random numbers are used
 				{
-					this->template prepareRandom<MapOverlapFunc::randomCount>(firstOutputRows * firstOutputCols);
+					this->template skipRandom<MapOverlapFunc::randomCount>(firstOutputRows * firstOutputCols);
 					return get<0>(std::forward<CallArgs>(args)...);
 				}
 

@@ -1,6 +1,7 @@
 // What the trace says about each skeleton, on every backend: the pattern name, the elements (the same
-// whatever the backend), the containers read and written, the random stream, the parameters, the
-// backend, and that the time of a call is measured (see tracing_skeletons in CMakeLists.txt).
+// whatever the backend), the containers read and written, the random stream and its forwarding, the
+// parameters, the backend, that the time of a call is measured, and the buffers of device memory
+// (see tracing_skeletons in CMakeLists.txt).
 #include "../../external/catch2/catch.hpp"
 #include "../../external/nlohmann/json.hpp"
 
@@ -24,17 +25,24 @@ float stencil2(skepu::Region2D<float> r) { return r(-r.oi, 0) + r(r.oi, 0) + r(0
 float pool2(skepu::Pool2D<float> p) { return p(0, 0) + p(p.si - 1, p.sj - 1); }
 float pair_f(float a, float b) { return a * b; }
 float pair_g(float a, float b) { return a - b; }
+float random_stencil(skepu::Random<1> &r, skepu::Region1D<float> m) { return m(0) + r.getNormalized(); }
+float inc_device(float a) { return a + 1.0f; }
 
 namespace
 {
 	using json = nlohmann::json;
 
-	json load_trace()
+	json load_file()
 	{
 		SKEPU_TRACE_FLUSH();
 		std::ifstream file(std::getenv("SKEPU_TRACE_FILE"));
 		REQUIRE(file.good());
-		json trace = json::parse(file);
+		return json::parse(file);
+	}
+
+	json load_trace()
+	{
+		json trace = load_file();
 		return trace.is_object() ? trace["data"] : trace;    // with a header, the events are the data
 	}
 
@@ -83,6 +91,9 @@ auto pool = skepu::MapPool(pool2);
 auto mappairs = skepu::MapPairs<1, 1>(pair_f);
 auto mappairsreduce = skepu::MapPairsReduce<1, 1>(pair_g, pairs_red_add);
 auto map_moved = skepu::Map<1>(inc_moved);
+auto overlap_random = skepu::MapOverlap(random_stencil);
+auto map_device = skepu::Map<1>(inc_device);
+auto reduce_both = skepu::Reduce(reduce_add, cols_add);
 
 TEST_CASE("the trace of the skeletons")
 {
@@ -255,7 +266,7 @@ TEST_CASE("the trace of the lifetime of containers")
 		skepu::Vector<float> moved(std::move(moved_from));
 		map_moved(moved, moved);
 		skepu::Matrix<float> filled(2, 2, "filled");
-		filled = 2.0f;
+		filled = {2.0f, 2.0f, 2.0f, 2.0f};
 	}
 
 	// the copies are of the data, not of the memory
@@ -350,11 +361,138 @@ TEST_CASE("the trace of the lifetime of containers")
 		CHECK(e["outputs"][0] == id_of("moved_from"));
 	}
 
-	SECTION("a fill writes the container")
+	SECTION("the assignment of a list writes the container")
 	{
-		bool fill = false;
+		bool assign = false;
 		for (auto const& e : trace)
-			if (e["type"] == "external" && e["label"] == "fill" && e["outputs"][0] == id_of("filled")) fill = true;
-		CHECK(fill);
+			if (e["type"] == "external" && e["label"] == "assign" && e["outputs"][0] == id_of("filled")) assign = true;
+		CHECK(assign);
+	}
+}
+
+
+// A call that draws numbers advances the stream before it starts: one event for the call, whatever the number of substreams
+TEST_CASE("the trace of the forwarding of a random stream")
+{
+	const size_t rows = 8, cols = 32;
+	skepu::PRNG prng("noise");
+	skepu::Matrix<float> in(rows, cols, "noise_in", 1.0f), out(rows, cols, "noise_out");
+	overlap_random.setLabel("overlap_random");
+	overlap_random.setOverlap(2);
+	overlap_random.setOverlapMode(skepu::Overlap::RowWise);
+	overlap_random.setPRNG(prng);
+	overlap_random(out, in);
+	overlap_random(out, in);
+
+	const json trace = load_trace();
+	std::vector<json> forwards, calls;
+	for (auto const& e : trace)
+	{
+		if (e["type"] == "prng_forward" && e["label"] == "noise") forwards.push_back(e);
+		if (e["type"] == "skeleton_call" && e["label"] == "overlap_random") calls.push_back(e);
+	}
+	REQUIRE(calls.size() == 2);
+	REQUIRE(forwards.size() == 2);
+	for (size_t i = 0; i < 2; ++i)
+	{
+		CHECK(forwards[i]["object_id"] == calls[i]["prng"]);
+		CHECK(forwards[i]["instance"] == calls[i]["object_id"]);
+		CHECK(forwards[i]["steps"] == rows * cols);
+		CHECK(forwards[i]["substreams"].get<size_t>() >= 1);
+		CHECK(forwards[i]["start"].get<unsigned long>() <= forwards[i]["end"].get<unsigned long>());
+		CHECK(forwards[i]["end"].get<unsigned long>() <= calls[i]["start"].get<unsigned long>());
+	}
+}
+
+
+TEST_CASE("the trace of device memory")
+{
+	const size_t n = 128;
+	skepu::Vector<float> in(n, "device_in", 1.0f), out(n, "device_out");
+	map_device.setLabel("map_device");
+	map_device(out, in);
+	skepu::external(skepu::read(out), [&] { CHECK(out(0) == 2.0f); });
+	skepu::external([&] { in(0) = 3.0f; out(0) = 4.0f; }, skepu::write(in, out));
+	// calls with temporary buffers
+	skepu::Vector<float> terms(n, "temp_terms", 1.0f), sums(n, "temp_sums");
+	skepu::Matrix<float> table(n, 4, "temp_table", 1.0f);
+	reduce(terms);
+	reduce_both(table);
+	mapreduce(terms, terms);
+	scan(sums, terms);
+
+	const json file = load_file();
+	const json &trace = file["data"];
+	std::map<int, std::string> state;    // of the buffers that have memory
+	std::map<std::string, std::string> history;    // of the buffers of a container, by its label
+	for (auto const& e : trace)
+	{
+		const std::string type = e["type"];
+		const std::string label = e.value("label", "");
+		if (type == "device_allocation")
+		{
+			CHECK(state.count(e["buffer"]) == 0);
+			state[e["buffer"]] = "invalid";
+			CHECK(e["elements"].get<size_t>() > 0);
+			CHECK(e["element_size"].get<size_t>() > 0);
+			CHECK(e["backend"] == backend);
+			history[label] += "allocated ";
+		}
+		else if (type == "device_state")
+		{
+			REQUIRE(state.count(e["buffer"]) == 1);
+			CHECK(state[e["buffer"]] != e["state"]);
+			state[e["buffer"]] = e["state"];
+			history[label] += e["state"].get<std::string>() + " ";
+		}
+		else if (type == "device_deallocation")
+		{
+			CHECK(state.erase(e["buffer"]) == 1);
+			history[label] += "released ";
+		}
+		else if (type == "transfer")
+		{
+			REQUIRE(e.contains("buffer"));
+			CHECK(state.count(e["buffer"]) == 1);
+			history[label] += e["direction"].get<std::string>() + " ";
+		}
+	}
+
+	std::map<int, std::string> temporaries;    // the labels of their buffers, which hold for all their events
+	for (auto const& e : trace)
+	{
+		const std::string type = e["type"];
+		if (type != "device_allocation" && type != "device_state" && type != "device_deallocation" && type != "transfer")
+			continue;
+		const std::string label = e["label"];
+		CHECK(label != "Internal (device buffer)");
+		if (type == "device_allocation" && label.rfind("Internal", 0) == 0)
+			temporaries[e["buffer"]] = label;
+		else if (e.contains("buffer") && temporaries.count(e["buffer"]))
+			CHECK(label == temporaries[e["buffer"]]);
+		else
+			CHECK(label.rfind("Internal", 0) != 0);
+	}
+	if (backend == "OpenCL")
+	{
+		CHECK(history.count("Internal (reduce-temp)") == 1);
+		CHECK(history.count("Internal (scan-temp)") == 1);
+	}
+
+	if (backend == "CPU" || backend == "OpenMP")
+		CHECK(history.empty());
+	else
+	{
+		const json &devices = file["header"]["devices"];
+		REQUIRE(!devices.empty());
+		CHECK(devices[0]["backend"] == backend);
+		CHECK(devices[0]["memory"].get<size_t>() > 0);
+		CHECK(!devices[0]["name"].get<std::string>().empty());
+	}
+	if (backend == "OpenCL")
+	{
+		// the write of the host releases the copies
+		CHECK(history["device_in"] == "allocated host-to-device valid released ");
+		CHECK(history["device_out"] == "allocated modified device-to-host valid released ");
 	}
 }

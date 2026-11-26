@@ -125,6 +125,13 @@ target_include_directories(included_uf_cpu_test PRIVATE ./)
 add_test(NAME included_uf COMMAND included_uf_cpu_test)
 
 # ------------------------------------------------
+#   Library headers that come through headers of the program
+# ------------------------------------------------
+
+include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+skepu_add_test(nested_includes)
+
+# ------------------------------------------------
 #   Lambda expressions in skeleton instances
 # ------------------------------------------------
 
@@ -270,7 +277,7 @@ add_test(NAME tracing_instance_labels COMMAND tracing_instance_labels_test)
 set_tests_properties(tracing_instance_labels PROPERTIES
 	ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_instance_labels.json")
 
-# The calls of the library functions (blas, randomize, dnn) are regions at the places of the calls
+# The calls of the library functions (blas, fill, randomize, dnn) are regions at the places of the calls
 skepu_add_executable(tracing_library_regions_test SKEPUSRC tracing_library_regions.cpp)
 target_link_libraries(tracing_library_regions_test PRIVATE catch2_main)
 target_compile_definitions(tracing_library_regions_test PRIVATE SKEPU_TRACING)
@@ -348,6 +355,30 @@ skepu_add_tool_error_test(tool_std_call_cpu std_call.cpp "")
 skepu_add_tool_error_test(tool_library_call_opencl library_call.cpp "lgamma, a library function" -opencl)
 skepu_add_tool_error_test(tool_library_call_cuda library_call.cpp "lgamma, a library function" -cuda)
 skepu_add_tool_error_test(tool_library_call_openmp library_call.cpp "" -openmp)
+
+# The times of the CUDA and OpenCL backends are measured by the device without waiting for it at the calls (see tracing_cuda.hpp, tracing_opencl.h)
+foreach(_backend cuda opencl)
+	if(_backend STREQUAL cuda)
+		set(_flags CUDA)
+		set(_needs cuda)
+	else()
+		set(_flags OpenCL)
+		set(_needs opencl opencl_device)
+	endif()
+	skepu_gate(_gate_ok tracing_${_backend}_timing ${_needs})
+	if(NOT _gate_ok)
+		continue()
+	endif()
+	skepu_add_executable(tracing_${_backend}_timing_test ${_flags} SKEPUSRC tracing_device_timing.cpp)
+	target_link_libraries(tracing_${_backend}_timing_test PRIVATE catch2_main)
+	target_compile_definitions(tracing_${_backend}_timing_test PRIVATE SKEPU_TRACING)
+	if(_backend STREQUAL opencl)
+		target_compile_definitions(tracing_${_backend}_timing_test PRIVATE TIMING_OPENCL)
+	endif()
+	add_test(NAME tracing_${_backend}_timing COMMAND tracing_${_backend}_timing_test)
+	set_tests_properties(tracing_${_backend}_timing PROPERTIES
+		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_${_backend}_timing.json")
+endforeach()
 
 # ------------------------------------------------
 #   `using namespace std;` before the SkePU headers

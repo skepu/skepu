@@ -68,8 +68,8 @@ namespace skepu
 		{
 
 		public:
-			DeviceMemPointer_CU(T* start, size_t numElements, Device_CU *device, std::string name="");
-			DeviceMemPointer_CU(T* start, size_t rows, size_t cols, Device_CU *device, bool usePitch=false, std::string name="");
+			DeviceMemPointer_CU(T* start, size_t numElements, Device_CU *device, std::string name="", tracing::BufferOwner owner = {});
+			DeviceMemPointer_CU(T* start, size_t rows, size_t cols, Device_CU *device, bool usePitch=false, std::string name="", tracing::BufferOwner owner = {});
 
 //       DeviceMemPointer_CU(T* root, T* start, size_t numElements, Device_CU *device);
 			~DeviceMemPointer_CU();
@@ -128,6 +128,10 @@ namespace skepu
 		private:
 			unsigned int m_deviceID;
 			Device_CU *m_dev;
+#ifdef SKEPU_TRACING
+			mutable tracing::DeviceBuffer m_trace;
+			void traceAllocation(tracing::BufferOwner owner);
+#endif
 
 			bool m_usePitch;
 
@@ -205,7 +209,7 @@ namespace skepu
 		*  \param device pointer to Device_CU object of a valid CUDA device to allocate memory on.
 		*/
 		template <typename T>
-		DeviceMemPointer_CU<T>::DeviceMemPointer_CU(T* start, size_t numElements, Device_CU *device, std::string name) : m_hostDataPointer(start), m_numElements(numElements), m_dev(device), m_rows(1), m_cols(numElements), m_pitch(numElements), m_valid(false), m_usePitch(false), m_numOfRanges(0)
+		DeviceMemPointer_CU<T>::DeviceMemPointer_CU(T* start, size_t numElements, Device_CU *device, std::string name, [[maybe_unused]] tracing::BufferOwner owner) : m_hostDataPointer(start), m_numElements(numElements), m_dev(device), m_rows(1), m_cols(numElements), m_pitch(numElements), m_valid(false), m_usePitch(false), m_numOfRanges(0)
 		{
 			m_nameVerbose = name;
    
@@ -227,6 +231,9 @@ namespace skepu
 				SKEPU_CHECK_CUDA_ERROR(er);
 			// add to list of device allocations
 			dev_alloc->addAllocation((void*)m_deviceDataPointer,this,m_deviceID);
+#ifdef SKEPU_TRACING
+			traceAllocation(owner);
+#endif
 
 			/*! ranges that should be checked for overlap with other copies */
 			m_rangesToCompare[m_numOfRanges] = std::make_pair(m_hostDataPointer, m_numElements);
@@ -248,7 +255,7 @@ namespace skepu
 		*  \param usePitch To specify whether to use padding to ensure proper coalescing for row-wise access from CUDA global memory.
 		*/
 		template <typename T>
-		DeviceMemPointer_CU<T>::DeviceMemPointer_CU(T* start, size_t rows, size_t cols, Device_CU *device, bool usePitch, std::string name) : m_hostDataPointer(start), m_numElements(rows*cols), m_rows(rows), m_cols(cols), m_dev(device), m_valid(false), m_usePitch(usePitch), m_numOfRanges(0)
+		DeviceMemPointer_CU<T>::DeviceMemPointer_CU(T* start, size_t rows, size_t cols, Device_CU *device, bool usePitch, std::string name, [[maybe_unused]] tracing::BufferOwner owner) : m_hostDataPointer(start), m_numElements(rows*cols), m_rows(rows), m_cols(cols), m_dev(device), m_valid(false), m_usePitch(usePitch), m_numOfRanges(0)
 		{
 			m_nameVerbose = name;
    
@@ -279,6 +286,9 @@ namespace skepu
 				dev_alloc->addAllocation((void*)m_deviceDataPointer,this,m_deviceID);
 				m_pitch = cols;
 			}
+#ifdef SKEPU_TRACING
+			traceAllocation(owner);
+#endif
 			
 			/*! ranges that should be checked for overlap with other copies */
 			m_rangesToCompare[m_numOfRanges] = std::make_pair(m_hostDataPointer, m_numElements);
@@ -287,6 +297,19 @@ namespace skepu
 		}
 
 
+
+#ifdef SKEPU_TRACING
+		template <typename T>
+		void DeviceMemPointer_CU<T>::traceAllocation(tracing::BufferOwner owner)
+		{
+			if (owner.container != UniqueIdentifier::null())
+				m_container_id = owner.container;
+			cudaDeviceProp properties;
+			SKEPU_CHECK_CUDA_ERROR(cudaGetDeviceProperties(&properties, m_deviceID));
+			tracing::tracer().device("CUDA", m_deviceID, properties.name, properties.totalGlobalMem);
+			m_trace.allocated("CUDA", m_deviceID, owner, m_numElements, sizeof(T), tracing::type_name<T>(), m_nameVerbose);
+		}
+#endif
 
 		/*!
 		*  The destructor releases the allocated device memory.
@@ -302,6 +325,9 @@ namespace skepu
 			if (m_deviceDataPointer)
 				cudaFree(m_deviceDataPointer);
 			m_deviceDataPointer = NULL;
+#ifdef SKEPU_TRACING
+			m_trace.released(m_nameVerbose);
+#endif
 		}
 
 		/*!
@@ -536,6 +562,9 @@ namespace skepu
 			if (m_deviceDataPointer)
 				cudaFree(m_deviceDataPointer);
 			m_deviceDataPointer = NULL;
+#ifdef SKEPU_TRACING
+			m_trace.released(m_nameVerbose);
+#endif
 		}
 
 
@@ -561,6 +590,9 @@ namespace skepu
 				{
 					freeUpDeviceMem();
 				}
+#ifdef SKEPU_TRACING
+				m_trace.restored(m_nameVerbose);
+#endif
 			}
 
 			/*! how can we copy into something that has changed... we can copy from something that has changed but not this way??? */
@@ -608,7 +640,7 @@ namespace skepu
 						else
 							SKEPU_CHECK_CUDA_ERROR(cudaMemcpyPeer(m_deviceDataPointer + updateStruct[i].dstOffset, m_deviceID, updateStruct[i].src + updateStruct[i].srcOffset, updateStruct[i].srcDevId, sizeVec));
 #endif
-				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, sizeVec / sizeof(T), updateStruct[i].srcIsHost ? "host-to-device" : "device-to-device", "CUDA");
+				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, sizeVec / sizeof(T), updateStruct[i].srcIsHost ? "host-to-device" : "device-to-device", "CUDA", &m_trace);
 			}
 #ifdef VERBOSE
 			T *h_ptr;
@@ -624,6 +656,9 @@ namespace skepu
 #endif
 
 			m_valid = true;
+#ifdef SKEPU_TRACING
+			m_trace.becomes(tracing::BufferState::Valid, m_nameVerbose);
+#endif
 		}
 
 
@@ -681,7 +716,10 @@ namespace skepu
 						else
 							SKEPU_CHECK_CUDA_ERROR(cudaMemcpy(m_deviceDataPointer, m_hostDataPointer, sizeVec, cudaMemcpyHostToDevice));
 #endif
-				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, numElements, "host-to-device", "CUDA");
+				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, numElements, "host-to-device", "CUDA", &m_trace);
+#ifdef SKEPU_TRACING
+				m_trace.becomes(tracing::BufferState::Valid, m_nameVerbose);
+#endif
 
 				/*! set that the copy is valid now */
 				m_valid = true;
@@ -742,7 +780,10 @@ namespace skepu
 				else
 					{ SKEPU_CHECK_CUDA_ERROR(cudaMemcpy(m_hostDataPointer, m_deviceDataPointer, sizeVec, cudaMemcpyDeviceToHost)); }
 #endif
-				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, numElements, "device-to-host", "CUDA");
+				SKEPU_TRACE_TRANSFER(trace_handle, m_container_id, m_nameVerbose.empty() ? std::string("Internal (device buffer)") : m_nameVerbose, __LINE__, numElements, "device-to-host", "CUDA", &m_trace);
+#ifdef SKEPU_TRACING
+				m_trace.becomes(tracing::BufferState::Valid, m_nameVerbose);
+#endif
       
 				m_deviceDataHasChanged = false;
 			}
@@ -782,6 +823,9 @@ namespace skepu
 					m_valid = true;
 			}
 			m_deviceDataHasChanged = true;
+#ifdef SKEPU_TRACING
+			m_trace.becomes(tracing::BufferState::Modified, m_nameVerbose);
+#endif
 		}
 
 		/*!
@@ -806,7 +850,9 @@ namespace skepu
 				SKEPU_DEBUG_TEXT_LEVEL2(m_nameVerbose + " DEVICE_DATA_MARKED_INVALID: GPU_" << m_deviceID << ", size: " <<  m_numElements << "x" << sizeof(T) << "\n")
 					m_valid = false;
 				m_deviceDataHasChanged = false;
-				
+#ifdef SKEPU_TRACING
+				m_trace.becomes(tracing::BufferState::Invalid, m_nameVerbose);
+#endif
 			}
 		}
 

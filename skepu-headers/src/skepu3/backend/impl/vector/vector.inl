@@ -185,6 +185,31 @@ namespace skepu
 	 *  Please refer to the documentation of \p std::vector.
 	 */
 	template <typename T>
+	inline Vector<T>::Vector(size_type num)
+	:	m_valid(true),
+		m_size(num),
+		m_deallocEnabled(true),
+		m_noValidDeviceCopy(true),
+		m_object_id(UniqueIdentifier::generate())
+	{
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Constructor with " << num << " elements");
+		this->init(num);
+	}
+
+	template <typename T>
+	inline Vector<T>::Vector(size_type num, std::string label)
+	:	m_valid(true),
+		m_size(num),
+		m_deallocEnabled(true),
+		m_noValidDeviceCopy(true),
+		m_label(new std::string(label)),
+		m_object_id(UniqueIdentifier::generate())
+	{
+		SKEPU_DEBUG_TEXT_LEVEL1("Vector: Constructor with label and " << num << " elements");
+		this->init(num);
+	}
+
+	template <typename T>
 	inline Vector<T>::Vector(size_type num, const T& val)
 	:	m_valid(true),
 		m_size(num),
@@ -223,6 +248,7 @@ namespace skepu
 				SKEPU_ERROR("The container size must be positive.");
 			this->m_size = size;
 			backend::allocateHostMemory<T>(this->m_data, this->m_size);
+			this->m_allocated = true;
 	    this->m_deallocEnabled = true;
 
 			SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
@@ -234,6 +260,9 @@ namespace skepu
 	void Vector<T>::init(size_type size, const T& val)
 	{
 		this->init(size);
+		if constexpr (backend::host_memory_from_calloc<T> && std::is_trivially_default_constructible_v<T>)
+			if (backend::all_zero_bytes(val))
+				return; // the memory is zeroed
 		std::fill(this->m_data, this->m_data + m_size, val);
 	}
 	
@@ -255,7 +284,7 @@ namespace skepu
 
 		if (this->m_data && this->m_deallocEnabled)
 		{
-			backend::deallocateHostMemory<T>(this->m_data);
+			backend::deallocateHostMemory<T>(this->m_data, this->m_allocated);
 			SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
 			SKEPU_DEBUG_TEXT_LEVEL1("Vector: Destroyed with " << this->m_size << " elements");
 		}
@@ -456,11 +485,12 @@ namespace skepu
 			// a vector that is empty, or was moved from, gets its memory here: its life starts
 			const bool first = !m_data;
 			if (m_data && m_deallocEnabled)
-				backend::deallocateHostMemory<T>(m_data);
+				backend::deallocateHostMemory<T>(m_data, this->m_allocated);
 			
 			m_size = other.m_size;
 			
 			backend::allocateHostMemory<T>(m_data, m_size);
+			this->m_allocated = true;
 			m_deallocEnabled = true;
 			if (first)
 			{
@@ -588,29 +618,32 @@ namespace skepu
 		return *this;
 	}
 
+	/*!
+	 *  Swaps host memory, device allocations and their validity, trace identity and label. Nothing is copied or updated: flush() a vector before
+	 *  reading its memory directly.
+	 */
 	template <typename T>
 	void Vector<T>::swap(Vector<T>& from)
 	{
-		updateHostAndReleaseDeviceAllocations();
-		from.updateHostAndReleaseDeviceAllocations();
-		
 		std::swap(this->m_data, from.m_data);
+		std::swap(this->m_allocated, from.m_allocated);
 		std::swap(this->m_size, from.m_size);
 		std::swap(this->m_index_origin, from.m_index_origin);
 		std::swap(this->m_deallocEnabled, from.m_deallocEnabled);
-	  std::swap(this->m_valid, from.m_valid);
-	  std::swap(this->m_noValidDeviceCopy, from.m_noValidDeviceCopy);
+		std::swap(this->m_valid, from.m_valid);
+		std::swap(this->m_noValidDeviceCopy, from.m_noValidDeviceCopy);
 		std::swap(this->m_label, from.m_label);
 		std::swap(this->m_object_id, from.m_object_id);
 
+		// device allocations point into the moved host memory
 #ifdef SKEPU_OPENCL
-  	std::swap(this->m_deviceMemPointers_CL, from.m_deviceMemPointers_CL);
-    std::swap(this->m_deviceConstMemPointers_CL, from.m_deviceConstMemPointers_CL);
+		std::swap(this->m_deviceMemPointers_CL, from.m_deviceMemPointers_CL);
+		std::swap(this->m_deviceConstMemPointers_CL, from.m_deviceConstMemPointers_CL);
 #endif
 
 #ifdef SKEPU_CUDA
-	  std::swap(this->m_deviceMemPointers_CU, from.m_deviceMemPointers_CU);
-	  std::swap(this->m_deviceMemPointers_Modified_CU, from.m_deviceMemPointers_Modified_CU);
+		std::swap(this->m_deviceMemPointers_CU, from.m_deviceMemPointers_CU);
+		std::swap(this->m_deviceMemPointers_Modified_CU, from.m_deviceMemPointers_Modified_CU);
 #endif
 	}
 

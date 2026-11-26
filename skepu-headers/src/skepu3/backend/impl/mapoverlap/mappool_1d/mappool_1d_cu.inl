@@ -35,7 +35,7 @@ namespace skepu
 			auto anyMemP = std::make_tuple(std::get<AI-1-outArity>(aArgs).getParent().cudaProxy(deviceID, MapFunc::anyAccessMode[AI-1-outArity], std::get<AI-1-outArity>(proxy_tags), Index1D{0})...);
 
 			size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
-			auto random = this->template prepareRandom<MapFunc::randomCount>(size, prng_threads);
+			auto random = this->template prepareRandom_CU<MapFunc::randomCount>(size, prng_threads);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 
 			this->m_cuda_kernel<<<numBlocks, numThreads>>>

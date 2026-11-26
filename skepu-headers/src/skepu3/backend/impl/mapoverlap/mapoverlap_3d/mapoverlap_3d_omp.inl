@@ -28,7 +28,6 @@ namespace skepu
 			if (p != Parity::None || this->m_mirror_mode)
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().updateHost());
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 			
@@ -42,9 +41,12 @@ namespace skepu
 			const size_t work_unit = (out_size_j - 2 * first_j) * (out_size_k - 2 * first_k);
 			size_t threads = std::min<size_t>(rows, omp_get_max_threads());
 			size_t final_size = out_size_i * out_size_j * out_size_k;
+			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
 			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(rows * work_unit, threads, work_unit);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(final_size - rows * work_unit);
+				this->template skipRandom<MapOverlapFunc::randomCount>(final_size - rows * work_unit);
+			forwarding.finish();
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
             Index3D offset{0, 0, 0};
             if (!this->isPool && !this->m_mirror_mode)

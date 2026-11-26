@@ -93,9 +93,9 @@ namespace skepu
 			// one number for each element of the output; mirror mode: the elements near the edges are not computed and their numbers are skipped
 			const size_t computed = this->m_mirror_mode ? out_numelements - 2 * overlap : out_numelements;
 			size_t prng_threads = computed;
-			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(computed, prng_threads);
+			auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(computed, prng_threads);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(out_numelements - computed);
+				this->template skipRandom<MapOverlapFunc::randomCount>(out_numelements - computed);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 			
 			SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapOverlap kernel: size = " << numElem << ", one device, numBlocks = " << numBlocks << ", numThreads = " << numThreads);
@@ -191,7 +191,7 @@ namespace skepu
 				out_mem_p[i] = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress() + i * numElemPerSlice, numElem, i, AccessMode::None)...);
 				
 				// wrap vector, don't copy just allocates space onf CUDA device.
-				wrap_mem_p[i] = new DeviceMemPointer_CU<T>(&wrap[0], wrap.size(), this->m_environment->m_devices_CU.at(i));
+				wrap_mem_p[i] = new DeviceMemPointer_CU<T>(&wrap[0], wrap.size(), this->m_environment->m_devices_CU.at(i), "Internal (overlap-wrap)");
 				
 				numThreads[i] = std::min(this->m_selected_spec->GPUThreads(), n[i]);
 				
@@ -240,7 +240,7 @@ namespace skepu
 			
 				// PRNG support
 				size_t prng_threads = numElem; // one number for each element of the output
-				auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(numElem, prng_threads);
+				auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(numElem, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, i, AccessMode::ReadWrite);
 				
 				const size_t sharedMemSize = sizeof(T) * (numThreads[i] + 2 * overlap);
@@ -395,7 +395,7 @@ namespace skepu
 			
 			// Allocate wrap vector to device (the kernel does not use it)
 			std::vector<T> wrap(2 * overlap * numCols + 1);
-			DeviceMemPointer_CU<T> wrap_mem_p(&wrap[0], wrap.size(), this->m_environment->m_devices_CU.at(deviceID));
+			DeviceMemPointer_CU<T> wrap_mem_p(&wrap[0], wrap.size(), this->m_environment->m_devices_CU.at(deviceID), "Internal (overlap-wrap)");
 			
 			size_t numBlocks = std::max<size_t>(1, std::min(blocksPerCol * numCols, this->m_selected_spec->GPUBlocks()));
 			size_t sharedMemSize = sizeof(T) * (numThreads + 2 * overlap);
@@ -410,9 +410,9 @@ namespace skepu
 			// PRNG support (one number for each element of the output; mirror mode: the elements near the edges are not computed and their numbers are skipped)
 			const size_t computed = this->m_mirror_mode ? numCols * (colWidth - 2 * overlap) : out_numelements;
 			size_t prng_threads = computed;
-			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(computed, prng_threads);
+			auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(computed, prng_threads);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(out_numelements - computed);
+				this->template skipRandom<MapOverlapFunc::randomCount>(out_numelements - computed);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 			
 #ifdef USE_PINNED_MEMORY
@@ -523,8 +523,8 @@ namespace skepu
 				out_mem_p[i] = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress() + i * numElemPerSlice, numRows * numCols, i, AccessMode::None, false)...);
 				
 				// wrap vector, don't copy just allocates space on CUDA device.
-				wrapStartDev_mem_p[i] = new DeviceMemPointer_CU<T>(&wrapStartDev[0], wrapStartDev.size(), this->m_environment->m_devices_CU.at(i));
-				wrapEndDev_mem_p[i]   = new DeviceMemPointer_CU<T>(&wrapEndDev[0],   wrapEndDev.size(),   this->m_environment->m_devices_CU.at(i));
+				wrapStartDev_mem_p[i] = new DeviceMemPointer_CU<T>(&wrapStartDev[0], wrapStartDev.size(), this->m_environment->m_devices_CU.at(i), "Internal (overlap-wrap)");
+				wrapEndDev_mem_p[i]   = new DeviceMemPointer_CU<T>(&wrapEndDev[0],   wrapEndDev.size(),   this->m_environment->m_devices_CU.at(i), "Internal (overlap-wrap)");
 			}
 			
 			// we will divide the computation row-wise... copy data and do operation
@@ -573,7 +573,7 @@ namespace skepu
 		
 				// PRNG support
 				size_t prng_threads = std::min<size_t>(numElems, numBlocks * numThreads);
-				auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(numElems, prng_threads);
+				auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(numElems, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, i, AccessMode::ReadWrite);
 				
 				cudaSetDevice(i);
@@ -682,7 +682,7 @@ namespace skepu
 			
 			// Allocate wrap vector to device (the kernel does not use it)
 			std::vector<T> wrap(2 * overlap * numrows + 1);
-			DeviceMemPointer_CU<T> wrap_mem_p(&wrap[0], wrap.size(), this->m_environment->m_devices_CU[deviceID]);
+			DeviceMemPointer_CU<T> wrap_mem_p(&wrap[0], wrap.size(), this->m_environment->m_devices_CU[deviceID], "Internal (overlap-wrap)");
 			
 			const size_t numBlocks = std::max<size_t>(1, std::min(blocksPerRow * numrows, maxBlocks));
 			const size_t sharedMemSize = sizeof(T) * (numThreads + 2 * overlap);
@@ -695,9 +695,9 @@ namespace skepu
 			// PRNG support (one number for each element of the output; mirror mode: the elements near the edges are not computed and their numbers are skipped)
 			const size_t computed = this->m_mirror_mode ? numrows * (rowWidth - 2 * overlap) : out_numelements;
 			size_t prng_threads = computed;
-			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(computed, prng_threads);
+			auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(computed, prng_threads);
 			if (this->m_mirror_mode)
-				this->template prepareRandom<MapOverlapFunc::randomCount>(out_numelements - computed);
+				this->template skipRandom<MapOverlapFunc::randomCount>(out_numelements - computed);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 			
 #ifdef USE_PINNED_MEMORY
@@ -796,7 +796,7 @@ namespace skepu
 				const size_t numRows = numRowsPerSlice + ((i == numDevices - 1) ? restRows : 0);
 				
 				// Copy wrap vector to device.
-				wrap_mem_p[i] = new DeviceMemPointer_CU<T>(&wrap[i * numRowsPerSlice * overlap * 2], numRowsPerSlice * overlap * 2, this->m_environment->m_devices_CU.at(i));
+				wrap_mem_p[i] = new DeviceMemPointer_CU<T>(&wrap[i * numRowsPerSlice * overlap * 2], numRowsPerSlice * overlap * 2, this->m_environment->m_devices_CU.at(i), "Internal (overlap-wrap)");
 				
 				// Copy elements to device and allocate output memory.
 				in_mem_p[i]  = arg.updateDevice_CU(arg.getAddress() + i * numElemPerSlice, numRows * rowWidth, i, AccessMode::None, false);
@@ -824,7 +824,7 @@ namespace skepu
 			
 				// PRNG support
 				size_t prng_threads = numElems; // one number for each element of the output
-				auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(numElems, prng_threads);
+				auto random = this->template prepareRandom_CU<MapOverlapFunc::randomCount>(numElems, prng_threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, i, AccessMode::ReadWrite);
 				
 				cudaSetDevice(i);

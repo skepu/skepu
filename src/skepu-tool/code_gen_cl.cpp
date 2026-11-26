@@ -462,10 +462,32 @@ std::string generateOpenCLComplex()
 
 
 
+// The table of the jumps for the 48 bits of the state. One number is the step of RandomImpl (skepu3/impl/random.hpp): SKEPU_RND_BASE and SKEPU_RND_INC
+static std::string openCLRandomJumps()
+{
+	const uint64_t mask = (1ULL << 48) - 1;
+	uint64_t step_a = 0x5deece66d, step_c = 11; // one number, then 16 times more for each row
+	std::stringstream table;
+	table << std::hex;
+	for (int row = 0; row < 12; ++row)
+	{
+		uint64_t a = 1, c = 0;
+		for (int digit = 0; digit < 16; ++digit)
+		{
+			table << "\t(ulong2)(0x" << a << "UL, 0x" << c << "UL),\n";
+			c = (step_a * c + step_c) & mask;
+			a = (step_a * a) & mask;
+		}
+		step_a = a;
+		step_c = c;
+	}
+	return table.str();
+}
+
 // The normalized random numbers are float unless the user function needs double precision:
 // Apple's OpenCL front end defines cl_khr_fp64, but Metal cannot create pipelines for kernels that
 // use double, so the type cannot be selected with #ifdef cl_khr_fp64 in the kernel.
-std::string generateOpenCLRandom(bool doublePrecision)
+std::string generateOpenCLRandom(bool doublePrecision, bool statesInKernel)
 {
 static const std::string OpenCLRandomTemplate = R"~~~(
 #define RND_STATE_T ulong
@@ -481,7 +503,9 @@ typedef struct {
 	RND_STATE_T m_state;
 } skepu_random;
 
-RND_STATE_T skepu_random_get(__global skepu_random *prng)
+#define SKEPU_RANDOM_SPACE @RND_SPACE@
+
+RND_STATE_T skepu_random_get(SKEPU_RANDOM_SPACE skepu_random *prng)
 {
 	for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
 		prng->m_state = (prng->m_state * SKEPU_RND_BASE + SKEPU_RND_INC) & SKEPU_RND_MOD;
@@ -504,7 +528,7 @@ RND_NORMALIZED_T skepu_random_get_normalized_value(skepu_random *prng)
 }
 
 // A copy of the stream of the work item for an element, which the stream moves on from by its N draws
-skepu_random skepu_random_next(__global skepu_random *prng, size_t draws)
+skepu_random skepu_random_next(SKEPU_RANDOM_SPACE skepu_random *prng, size_t draws)
 {
 	skepu_random element;
 	element.m_state = prng->m_state;
@@ -513,7 +537,7 @@ skepu_random skepu_random_next(__global skepu_random *prng, size_t draws)
 	return element;
 }
 
-RND_NORMALIZED_T skepu_random_get_normalized(__global skepu_random *prng)
+RND_NORMALIZED_T skepu_random_get_normalized(SKEPU_RANDOM_SPACE skepu_random *prng)
 {
 	// Two statements: Apple's OpenCL compiler fails to create a pipeline for
 	// 'return (float)ulong_expression / constant;' in a helper function
@@ -522,8 +546,44 @@ RND_NORMALIZED_T skepu_random_get_normalized(__global skepu_random *prng)
 	return r;
 }
 )~~~";
+
+// skepu::RandomSplitCL: the substream of work item i starts i * per + min(i, rest) * extra numbers after `state` (`counting`: the state of a
+// stream in the debug mode, which counts its numbers). The numbers are skipped with a table: a digit of their count, in base 16, at a time
+static const std::string OpenCLRandomSplit = R"~~~(
+typedef struct {
+	ulong state, per, rest, extra, counting;
+} skepu_random_split;
+
+// entry d of row r: the map of the state (x * state + y, modulo 2^48) for d * 16^r numbers
+__constant ulong2 skepu_random_jumps[] = {
+@RND_JUMPS@};
+
+skepu_random skepu_random_of(skepu_random_split split, ulong item)
+{
+	ulong state = split.state;
+	ulong steps = item * split.per + min(item, split.rest) * split.extra;
+	if (split.counting)
+		state += steps;
+	else
+		for (size_t row = 0; steps > 0; steps >>= 4, row += 16)
+		{
+			const ulong2 jump = skepu_random_jumps[row + (steps & 15)];
+			state = jump.x * state + jump.y;
+		}
+	skepu_random random = { state & SKEPU_RND_MOD };
+	return random;
+}
+)~~~";
+
+
 	std::string source = OpenCLRandomTemplate;
 	source.replace(source.find("@RND_NORMALIZED_TYPE@"), std::string("@RND_NORMALIZED_TYPE@").size(), doublePrecision ? "double" : "float");
+	source.replace(source.find("@RND_SPACE@"), std::string("@RND_SPACE@").size(), statesInKernel ? "__private" : "__global");
+	if (statesInKernel)
+	{
+		source += OpenCLRandomSplit;
+		source.replace(source.find("@RND_JUMPS@"), std::string("@RND_JUMPS@").size(), openCLRandomJumps());
+	}
 	return source;
 }
 
@@ -535,14 +595,27 @@ void handleRandomParam_CL(
 	std::stringstream& SSHostKernelParamList,
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
-	bool &first
+	bool &first,
+	std::string *kernelInit
 )
 {
 	if (UserFunction::RandomParam *param = func.randomParam)
 	{
-		sourceStream << generateOpenCLRandom(func.requiresDoublePrecision);
+		sourceStream << generateOpenCLRandom(func.requiresDoublePrecision, kernelInit != nullptr);
 		if (!first) { SSMapFuncArgs << ", "; }
 		first = false;
+		if (kernelInit)
+		{
+			*kernelInit = "skepu_random skepu_item_random = skepu_random_of(skepu_split, skepu_global_prng_id);";
+			if (param->isReferenceType) // [deprecated-random-reference]
+				SSMapFuncArgs << "&skepu_item_random";
+			else
+				SSMapFuncArgs << "skepu_random_next(&skepu_item_random, " << param->randomCount << ")";
+			SSKernelArgs << "skepu_split, ";
+			SSKernelParamList << "skepu_random_split skepu_split, ";
+			SSHostKernelParamList << "skepu::RandomSplitCL const &skepu_split, ";
+			return;
+		}
 		if (param->isReferenceType) // [deprecated-random-reference]
 			SSMapFuncArgs << "&" << param->name << "[skepu_global_prng_id]";
 		else
@@ -1025,7 +1098,7 @@ std::string generateUserFunctionCode_CL(UserFunction &Func, std::set<UserFunctio
 	{
 		if (!first) { SSFuncParamList << ", "; }
 		if (param->isReferenceType) // [deprecated-random-reference]
-			SSFuncParamList << "__global skepu_random *" << param->name;
+			SSFuncParamList << "SKEPU_RANDOM_SPACE skepu_random *" << param->name;
 		else
 			SSFuncParamList << "skepu_random " << param->name;
 		first = false;

@@ -17,7 +17,7 @@ std::string generateOpenCLTensor3Proxy(UserFunction::RandomAccessParam const& pa
 std::string generateOpenCLTensor4Proxy(UserFunction::RandomAccessParam const& param);
 
 std::string generateOpenCLRegion(size_t dim, UserFunction::RegionParam const& param);
-std::string generateOpenCLRandom(bool doublePrecision = false);
+std::string generateOpenCLRandom(bool doublePrecision = false, bool statesInKernel = false);
 
 std::string generateOpenCLMultipleReturn(UserFunction &UF);
 // A function that is called from several places (or by two of the user functions of a
@@ -72,7 +72,9 @@ void handleRandomParam_CL(
 	std::stringstream& SSHostKernelParamList,
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
-	bool &first
+	bool &first,
+	// null: the work items read their substreams from a buffer; else they compute them, and this gets the declaration that the kernel needs
+	std::string *kernelInit = nullptr
 );
 void handleUserTypesConstantsAndPrecision_CL(std::vector<UserFunction const*> funcs, std::stringstream &sourceStream);
 

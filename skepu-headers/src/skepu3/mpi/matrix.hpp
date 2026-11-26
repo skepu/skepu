@@ -22,8 +22,11 @@ namespace skepu
 		Matrix() = default;
 		Matrix(std::string label) { this->setLabel(label); }
 
-		Matrix(size_type rows, size_type cols, const T &val = T()) { this->init(rows, cols, val); }
-		Matrix(size_type rows, size_type cols, std::string label, const T &val = T()) { this->setLabel(label); this->init(rows, cols, val); }
+		Matrix(size_type rows, size_type cols) { this->init(rows, cols); }
+		Matrix(size_type rows, size_type cols, std::string label) { this->setLabel(label); this->init(rows, cols); }
+		// Legacy: use skepu::fill::value
+		Matrix(size_type rows, size_type cols, const T &val) { this->init(rows, cols, val); }
+		Matrix(size_type rows, size_type cols, std::string label, const T &val) { this->setLabel(label); this->init(rows, cols, val); }
 
 		// A square matrix of the elements of the list, by rows (as in the single-node matrix). The same list on every process: the matrix is
 		// replicated.

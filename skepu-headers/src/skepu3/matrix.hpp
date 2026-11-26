@@ -240,8 +240,11 @@ namespace skepu
 		Matrix(std::string label);
 		Matrix(const Matrix<T>& copy);
 		Matrix(Matrix<T>&& move);
-		Matrix(size_type _rows, size_type _cols, const T& val = T());
-		Matrix(size_type _rows, size_type _cols, std::string label, const T& val = T());
+		Matrix(size_type _rows, size_type _cols);   // value-initialized elements
+		Matrix(size_type _rows, size_type _cols, std::string label);
+		// Legacy: fills on the host, sequentially. Use skepu::fill::value.
+		Matrix(size_type _rows, size_type _cols, const T& val);
+		Matrix(size_type _rows, size_type _cols, std::string label, const T& val);
 		Matrix(std::initializer_list<T> l);
 		Matrix(T * const ptr, size_type _rows, size_type _cols, bool deallocEnabled = true);
 
@@ -262,7 +265,7 @@ namespace skepu
 		}
 
 		void init(size_type _rows, size_type _cols);
-		void init(size_type _rows, size_type _cols, const T& val);
+		void init(size_type _rows, size_type _cols, const T& val);   // legacy
 
 		const Matrix<T>& getParent() const
 		{
@@ -473,6 +476,7 @@ namespace skepu
 #else
 		T *m_data = nullptr;
 #endif
+		bool m_allocated = false;   // m_data is from allocateHostMemory
 
 		mutable bool m_valid; /*! to keep track of whether the main copy is valid or not */
 
@@ -494,7 +498,6 @@ namespace skepu
 
 		Matrix<T>& operator=(const Matrix<T>& other);
 		Matrix<T>& operator=(Matrix<T>&& other); // takes the memory (and the identity in a trace) of the other matrix, which gets ours: std::swap does not copy
-		Matrix<T>& operator=(const T& elem);
 		void set(const size_t & row, const size_t & col, const T & value);
 
 		bool operator==(const Matrix<T>& c1);
@@ -632,7 +635,7 @@ namespace skepu
 
 #ifdef SKEPU_OPENCL
 		void transpose_CL(size_t deviceID);
-		std::vector<std::pair<cl_kernel, backend::Device_CL*> > *m_transposeKernels_CL;
+		std::vector<std::pair<cl_kernel, backend::Device_CL*> > *m_transposeKernels_CL = nullptr;
 #endif
 
 		// unary transpose operator

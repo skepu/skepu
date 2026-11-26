@@ -60,7 +60,7 @@ namespace skepu
 				anyMemP[i]    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).getParent().cudaProxy(i, MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity], std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 				
 				size_t threads = Vsize * Hsize; // one number for each pair
-				auto random = this->template prepareRandom<MapPairsFunc::randomCount>(Vsize * Hsize, threads);
+				auto random = this->template prepareRandom_CU<MapPairsFunc::randomCount>(Vsize * Hsize, threads);
 				auto randomMemP = random.updateDevice_CU(random.getAddress(), threads, i, AccessMode::ReadWrite);
 				
 #ifdef USE_PINNED_MEMORY

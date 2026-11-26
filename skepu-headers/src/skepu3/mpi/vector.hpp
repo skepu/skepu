@@ -21,8 +21,11 @@ namespace skepu
 
 		Vector() = default;
 
-		explicit Vector(size_type num, const T &val = T()) { this->init(num, val); }
-		Vector(size_type num, std::string label, const T &val = T()) { this->setLabel(label); this->init(num, val); }
+		explicit Vector(size_type num) { this->init(num); }
+		Vector(size_type num, std::string label) { this->setLabel(label); this->init(num); }
+		// Legacy: use skepu::fill::value
+		explicit Vector(size_type num, const T &val) { this->init(num, val); }
+		Vector(size_type num, std::string label, const T &val) { this->setLabel(label); this->init(num, val); }
 		Vector(std::string label) { this->setLabel(label); }
 
 		Vector(std::initializer_list<T> l)

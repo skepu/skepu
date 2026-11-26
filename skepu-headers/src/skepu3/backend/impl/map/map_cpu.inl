@@ -19,8 +19,8 @@ namespace skepu
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
 
-			SKEPU_TRACE_START_EVENT(trace_handle);
 			auto random = this->template prepareRandom<MapFunc::randomCount>(size);
+			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			for (size_t i = 0; i < size; ++i)
 			{

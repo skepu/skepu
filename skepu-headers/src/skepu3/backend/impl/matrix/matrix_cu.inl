@@ -204,7 +204,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
 #ifdef NO_LAZY_MEMORY_COPYING
    if(result == m_deviceMemPointers_CU[deviceID].end()) //no copy should be reused, right? may be not in multigpu case as it is allocated and then copied data
    {
-      tempCopy = new backend::DeviceMemPointer_CU<T>(start, rows, cols, backend::Environment<int>::getInstance()->m_devices_CU.at(deviceID), usePitch, this->getLabel());
+      tempCopy = new backend::DeviceMemPointer_CU<T>(start, rows, cols, backend::Environment<int>::getInstance()->m_devices_CU.at(deviceID), usePitch, this->getLabel(), SKEPU_BUFFER_OWNER(start - this->m_data));
 #ifdef SKEPU_TRACING
       tempCopy->m_container_id = this->getObjectID();
 #endif
@@ -232,7 +232,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
 #else   
    if(result == m_deviceMemPointers_CU[deviceID].end()) //insert new, alloc mem and copy
    {
-      tempCopy = new backend::DeviceMemPointer_CU<T>(start, rows, cols, backend::Environment<int>::getInstance()->m_devices_CU.at(deviceID), usePitch, this->getLabel());
+      tempCopy = new backend::DeviceMemPointer_CU<T>(start, rows, cols, backend::Environment<int>::getInstance()->m_devices_CU.at(deviceID), usePitch, this->getLabel(), SKEPU_BUFFER_OWNER(start - this->m_data));
 #ifdef SKEPU_TRACING
       tempCopy->m_container_id = this->getObjectID();
 #endif

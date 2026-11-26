@@ -13,6 +13,7 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} {{SIZE_PARAMS}} {{STRIDE_PARAMS}
 	size_t skepu_i = get_global_id(0);
 	size_t skepu_global_prng_id = get_global_id(0);
 	size_t skepu_gridSize = get_local_size(0) * get_num_groups(0);
+	{{RANDOM_INIT}}
 	{{CONTAINER_PROXIES}}
 	{{STRIDE_INIT}}
 
@@ -80,7 +81,7 @@ public:
 	)
 	{
 		skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} {{SIZE_ARGS}} {{STRIDE_ARGS}} skepu_n, skepu_base);
-		cl_int skepu_err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernels(skepu_deviceID), 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, event);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernels(skepu_deviceID), 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, event);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching Map kernel");
 	}
 };
@@ -95,7 +96,8 @@ std::string createMapKernelProgram_CL(SkeletonInstance &instance, UserFunction &
 	bool first = !indexInfo.hasIndex;
 	SSMapFuncArgs << indexInfo.mapFuncParam;
 	std::string multiOutputAssign = handleOutputs_CL(mapFunc, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, true);
-	handleRandomParam_CL(mapFunc, sourceStream, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
+	std::string randomInit;
+	handleRandomParam_CL(mapFunc, sourceStream, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, &randomInit);
 	
 	size_t stride_counter = 0;
 	for (size_t er = 0; er < std::max<size_t>(1, mapFunc.multipleReturnTypes.size()); ++er)
@@ -155,6 +157,7 @@ std::string createMapKernelProgram_CL(SkeletonInstance &instance, UserFunction &
 		{"{{STRIDE_ARGS}}",            SSStrideArgs.str()},
 		{"{{STRIDE_COUNT}}",           SSStrideCount.str()},
 		{"{{STRIDE_INIT}}",            SSStrideInit.str()},
+		{"{{RANDOM_INIT}}",            randomInit},
 		{"{{TEMPLATE_HEADER}}",        indexInfo.templateHeader},
 		{"{{MULTI_TYPE}}",             mapFunc.multiReturnTypeNameGPU()},
 		{"{{USE_MULTIRETURN}}",        (mapFunc.multipleReturnTypes.size() > 0) ? "1" : "0"},

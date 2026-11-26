@@ -30,6 +30,7 @@ Calls the `MapOverlap1D` instance, performing the user function on the input par
 ```{.cpp .run}
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/fill.hpp>
 
 int sum(skepu::Region1D<int> r)
 {
@@ -41,8 +42,10 @@ int sum(skepu::Region1D<int> r)
 
 int main()
 {
-    skepu::Vector<int> v(5, 1), out(5);
-    skepu::Matrix<int> m(5, 5, 1), mOut(5, 5);
+    skepu::Vector<int> v(5), out(5);
+    skepu::Matrix<int> m(5, 5), mOut(5, 5);
+    skepu::fill::value(v, 1);
+    skepu::fill::value(m, 1);
 
     auto regionSum = skepu::MapOverlap(sum);
 

@@ -107,7 +107,14 @@ namespace skepu
 		m_stride_1(0), m_stride_2(0)
 		{}
 			
-		explicit Tensor3(size_type si, size_type sj, size_type sk, std::string label = "", const T& val = T())
+		explicit Tensor3(size_type si, size_type sj, size_type sk, std::string label = "")
+		: Vector<T>(si * sj * sk, label),
+		m_size_i(si), m_size_j(sj), m_size_k(sk),
+		m_stride_1(sj * sk), m_stride_2(sk)
+		{}
+		
+		// Legacy: fills on the host, sequentially. Use skepu::fill::value.
+		explicit Tensor3(size_type si, size_type sj, size_type sk, std::string label, const T& val)
 		: Vector<T>(si * sj * sk, label, val),
 		m_size_i(si), m_size_j(sj), m_size_k(sk),
 		m_stride_1(sj * sk), m_stride_2(sk)
@@ -175,6 +182,7 @@ namespace skepu
 			this->m_stride_2 = sk;
 		}
 		
+		// legacy
 		void init(size_type si, size_type sj, size_type sk, const T& val)
 		{
 			Vector<T>::init(si * sj * sk, val);
@@ -291,6 +299,23 @@ namespace skepu
 		const T& operator()(size_type i, size_type j, size_type k) const
 		{
 			return Vector<T>::m_data[i * this->m_stride_1 + j * this->m_stride_2 + k];
+		}
+		
+		// coherent access, as Vector::at
+		using Vector<T>::at;
+
+		const T& at(size_type i, size_type j, size_type k) const
+		{
+			return Vector<T>::at(i * this->m_stride_1 + j * this->m_stride_2 + k);
+		}
+
+#ifdef SKEPU_PRECOMPILED
+		typename Vector<T>::proxy_elem at(size_type i, size_type j, size_type k)
+#else
+		T& at(size_type i, size_type j, size_type k)
+#endif // SKEPU_PRECOMPILED
+		{
+			return Vector<T>::at(i * this->m_stride_1 + j * this->m_stride_2 + k);
 		}
 		
 		const Tensor3<T>& getParent() const { return *this; }
@@ -496,7 +521,14 @@ namespace skepu
 		m_stride_1(0), m_stride_2(0), m_stride_3(0)
 		{}
 		
-		explicit Tensor4(size_type si, size_type sj, size_type sk, size_type sl, std::string label = "", const T& val = T())
+		explicit Tensor4(size_type si, size_type sj, size_type sk, size_type sl, std::string label = "")
+		: Vector<T>(si * sj * sk * sl, label),
+		m_size_i(si), m_size_j(sj), m_size_k(sk), m_size_l(sl),
+		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl)
+		{}
+		
+		// Legacy: fills on the host, sequentially. Use skepu::fill::value.
+		explicit Tensor4(size_type si, size_type sj, size_type sk, size_type sl, std::string label, const T& val)
 		: Vector<T>(si * sj * sk * sl, label, val),
 		m_size_i(si), m_size_j(sj), m_size_k(sk), m_size_l(sl),
 		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl)
@@ -566,6 +598,7 @@ namespace skepu
 			this->m_stride_3 = sl;
 		}
 		
+		// legacy
 		void init(size_type si, size_type sj, size_type sk, size_type sl, const T& val)
 		{
 			Vector<T>::init(si * sj * sk * sl, val);
@@ -690,6 +723,23 @@ namespace skepu
 		const T& operator()(size_type i, size_type j, size_type k, size_type l) const
 		{
 			return Vector<T>::m_data[i * this->m_stride_1 + j * this->m_stride_2 + k * this->m_stride_3 + l];
+		}
+		
+		// coherent access, as Vector::at
+		using Vector<T>::at;
+
+		const T& at(size_type i, size_type j, size_type k, size_type l) const
+		{
+			return Vector<T>::at(i * this->m_stride_1 + j * this->m_stride_2 + k * this->m_stride_3 + l);
+		}
+
+#ifdef SKEPU_PRECOMPILED
+		typename Vector<T>::proxy_elem at(size_type i, size_type j, size_type k, size_type l)
+#else
+		T& at(size_type i, size_type j, size_type k, size_type l)
+#endif // SKEPU_PRECOMPILED
+		{
+			return Vector<T>::at(i * this->m_stride_1 + j * this->m_stride_2 + k * this->m_stride_3 + l);
 		}
 		
 		const Tensor4<T>& getParent() const { return *this; }

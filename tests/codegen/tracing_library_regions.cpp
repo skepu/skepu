@@ -1,4 +1,4 @@
-// A call of a function of a SkePU library (skepu-lib: blas, randomize, dnn) is a region in the trace at the place of the call in the
+// A call of a function of a SkePU library (skepu-lib: blas, fill, randomize, dnn) is a region in the trace at the place of the call in the
 // program, named after the function; a frontend that is not C++ gives the place with a CallSite object, and a call that the library makes of
 // another function of the same name (an overload) is not a region of its own.
 #include "../../external/catch2/catch.hpp"
@@ -8,6 +8,7 @@
 #include <skepu>
 #include <skepu-lib/blas.hpp>
 #include <skepu-lib/randomize.hpp>
+#include <skepu-lib/fill.hpp>
 #include <skepu-lib/ml.hpp>
 #include <skepu-lib/benchmark.hpp>
 
@@ -54,6 +55,8 @@ TEST_CASE("Calls of the library functions are regions at the lines of the calls"
 	skepu::Vector<int> classes(4, 1);
 	const int one_hot_line = __LINE__ + 1;
 	auto labels = skepu::dnn::one_hot(classes, 3);   // calls the overload that fills a tensor: no region of its own
+	const int fill_line = __LINE__ + 1;
+	skepu::fill::value(y, 3.f);
 	(void) first; (void) labels;
 
 	auto trace = read_trace();
@@ -68,6 +71,7 @@ TEST_CASE("Calls of the library functions are regions at the lines of the calls"
 	REQUIRE(one("randomize.uniform") == uniform_line);
 	REQUIRE(one("dnn.argmax") == argmax_line);
 	REQUIRE(one("dnn.one_hot") == one_hot_line);
+	REQUIRE(one("fill.value") == fill_line);
 }
 
 TEST_CASE("A frontend gives the place of a call with a CallSite")

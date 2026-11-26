@@ -119,6 +119,36 @@ inline Matrix<T>::Matrix(std::string label)
 }
 
 /*!
+ *  Allocates $_rows * _cols$ value-initialized elements.
+ */
+template<typename T>
+Matrix<T>::Matrix(typename Matrix<T>::size_type _rows, typename Matrix<T>::size_type _cols)
+: m_rows(_rows), m_cols(_cols),
+  m_dataChanged(false),
+  m_noValidDeviceCopy(true),
+  m_deallocEnabled(true),
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(true)
+{
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Constructor with " << _rows << " x " << _cols << " (total " << this->size() << ") elements");
+  this->init(_rows, _cols);
+}
+
+template<typename T>
+Matrix<T>::Matrix(typename Matrix<T>::size_type _rows, typename Matrix<T>::size_type _cols, std::string label)
+: m_rows(_rows), m_cols(_cols),
+  m_dataChanged(false),
+  m_noValidDeviceCopy(true),
+  m_deallocEnabled(true),
+  m_label(label),
+	m_object_id(UniqueIdentifier::generate()),
+  m_valid(true)
+{
+  SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Constructor with label and " << _rows << " x " << _cols << " (total " << this->size() << ") elements");
+  this->init(_rows, _cols);
+}
+
+/*!
  *  Constructor, used to allocate memory ($_rows * _cols$). With a value ot initialize all elements.
  * \param _rows Number of rows in the matrix.
  * \param _cols Number of columns in the matrix.
@@ -253,6 +283,7 @@ void Matrix<T>::init(size_type _rows, size_type _cols)
     this->m_rows = _rows;
     this->m_cols = _cols;
     backend::allocateHostMemory<T>(this->m_data, this->m_rows * this->m_cols);
+    this->m_allocated = true;
     this->m_deallocEnabled = true;
     SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
 
@@ -267,6 +298,9 @@ template<typename T>
 void Matrix<T>::init(size_type _rows, size_type _cols, const T& val)
 {
   this->init(_rows, _cols);
+  if constexpr (backend::host_memory_from_calloc<T> && std::is_trivially_default_constructible_v<T>)
+    if (backend::all_zero_bytes(val))
+      return; // the memory is zeroed
 	std::fill(this->m_data, this->m_data + this->m_rows * this->m_cols, val);
 }
 
@@ -283,7 +317,7 @@ Matrix<T>::~Matrix()
   
   if (this->m_data && this->m_deallocEnabled)
   {
-    backend::deallocateHostMemory<T>(this->m_data);
+    backend::deallocateHostMemory<T>(this->m_data, this->m_allocated);
     SKEPU_TRACE_DEALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
     SKEPU_DEBUG_TEXT_LEVEL1("Matrix: Destroyed with " << this->m_rows << " x " << this->m_cols << " (total " << this->size() << ") elements");
   }
@@ -319,13 +353,14 @@ Matrix<T>& Matrix<T>::operator=(const Matrix<T>& other)
    {
       const bool first = !m_data;
       if (m_data && m_deallocEnabled)
-         backend::deallocateHostMemory<T>(m_data);
+         backend::deallocateHostMemory<T>(m_data, this->m_allocated);
       
       backend::allocateHostMemory<T>(m_data, other.m_rows * other.m_cols);
+      this->m_allocated = true;
       m_deallocEnabled = true;
       if (first)
       {
-         SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
+         SKEPU_TRACE_ALLOCATION(this->m_object_id, this->getLabel(), __LINE__, other.m_rows * other.m_cols, sizeof(T), skepu::tracing::type_name<T>());
       }
    }
    m_rows = other.m_rows;
@@ -556,27 +591,6 @@ T& Matrix<T>::at(size_type row, size_type col)
 #endif
 
 /*!
- *  To initialize a matrix with some scalar value.
- *
- *  \param elem The element you want to assign to all matrix.
- */
-template <typename T>
-Matrix<T>& Matrix<T>::operator=(const T& elem)
-{
-   invalidateDeviceData();
-   SKEPU_TRACE_START_EVENT(trace_handle);
-   for (size_type i = 0; i < size(); i++)
-   {
-      this->m_data[i] = elem;
-   }
-   SKEPU_TRACE_EXTERNAL(trace_handle, "fill", "", 0, {this->m_object_id}, {});
-   return *this;
-}
-
-
-
-
-/*!
  * Move assignment: the matrices exchange their memory (as with swap), so that nothing is copied. The identity of the
  * memory in a trace, and its label, go with it. A matrix that wraps memory it does not own keeps it, as with copy
  * assignment: the elements are copied into the memory.
@@ -593,25 +607,31 @@ Matrix<T>& Matrix<T>::operator=(Matrix<T>&& other)
 }
 
 /*!
- * Updates and invalidate both Matrices before swapping.
+ * Swaps host memory, device allocations and their validity, transposes, trace identity and label. Nothing is copied or updated: flush() a matrix
+ * before reading its memory directly.
  */
 template <typename T>
 void Matrix<T>::swap(Matrix<T>& from)
 {
-  updateHostAndInvalidateDevice();
-  from.updateHostAndInvalidateDevice();
-
   std::swap(this->m_rows, from.m_rows);
   std::swap(this->m_cols, from.m_cols);
   std::swap(this->m_index_origin, from.m_index_origin);
   std::swap(this->m_data, from.m_data);
+  std::swap(this->m_allocated, from.m_allocated);
   std::swap(this->m_deallocEnabled, from.m_deallocEnabled);
   std::swap(this->m_valid, from.m_valid);
   std::swap(this->m_noValidDeviceCopy, from.m_noValidDeviceCopy);
-	std::swap(this->m_label, from.m_label);
-	std::swap(this->m_object_id, from.m_object_id);
+  std::swap(this->m_label, from.m_label);
+  std::swap(this->m_object_id, from.m_object_id);
 
+  // a transpose follows the data and its trace id; it is recomputed before its next use
+  std::swap(this->m_transpose_matrix, from.m_transpose_matrix);
+  std::swap(this->m_trace_source, from.m_trace_source);
+  this->m_dataChanged = from.m_dataChanged = true;
+
+  // device allocations point into the moved host memory
 #ifdef SKEPU_OPENCL
+  std::swap(this->m_transposeKernels_CL, from.m_transposeKernels_CL);
   std::swap(this->m_deviceMemPointers_CL, from.m_deviceMemPointers_CL);
   std::swap(this->m_deviceConstMemPointers_CL, from.m_deviceConstMemPointers_CL);
 #endif

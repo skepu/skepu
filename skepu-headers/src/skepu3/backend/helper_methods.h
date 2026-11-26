@@ -9,6 +9,11 @@
 #ifndef _HELPER_METHODS_H
 #define _HELPER_METHODS_H
 
+#include <cstddef>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <type_traits>
 #include <string>
 #include <algorithm>
 #include <fstream>
@@ -44,8 +49,20 @@ namespace skepu
 		}
 		
 		
+		// calloc: zeroed, and pages cost nothing until used. Other types use new[]: destruction needs the count, and calloc may not meet their alignment.
+		template<typename T>
+		inline constexpr bool host_memory_from_calloc =
+			std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T> && alignof(T) <= alignof(std::max_align_t);
+
+		template<typename T>
+		bool all_zero_bytes(T const &value)
+		{
+			static const unsigned char zero[sizeof(T)] = {};
+			return std::memcmp(static_cast<void const *>(&value), zero, sizeof(T)) == 0;
+		}
+
 		/*!
-		 * Method to allocate host memory of a given size. Can do pinned memory allocation if enabled.
+		 * Allocates value-initialized host memory, pinned if enabled.
 		 */
 		template<typename T>
 		void allocateHostMemory(T* &data, const size_t numElems)
@@ -56,8 +73,19 @@ namespace skepu
 			{
 				SKEPU_ERROR("Error allocating pinned host memory\n");
 			}
+			std::memset(static_cast<void*>(data), 0, numElems*sizeof(T));
+			if constexpr (!std::is_trivially_default_constructible_v<T>)
+				std::uninitialized_value_construct_n(data, numElems);
 #else
-			data = new T[numElems];
+			if constexpr (host_memory_from_calloc<T>)
+			{
+				data = static_cast<T*>(std::calloc(numElems, sizeof(T)));
+				if constexpr (!std::is_trivially_default_constructible_v<T>)
+					if (data)
+						std::uninitialized_value_construct_n(data, numElems);
+			}
+			else
+				data = new T[numElems]();
 			if (!data)
 				SKEPU_ERROR("Memory allocation failed\n");
 #endif   
@@ -65,10 +93,10 @@ namespace skepu
 		
 		
 		/*!
-		 * Method to deallocate host memory.
+		 * \param allocated From allocateHostMemory, else from new[] of the program.
 		 */
 		template<typename T>
-		void deallocateHostMemory(T *data)
+		void deallocateHostMemory(T *data, [[maybe_unused]] bool allocated)
 		{
 			if (!data)
 				return;
@@ -78,6 +106,12 @@ namespace skepu
 			if (status != cudaSuccess)
 				SKEPU_ERROR("Error de-allocating pinned host memory.\n");
 #else
+			if constexpr (host_memory_from_calloc<T>)
+				if (allocated)
+				{
+					std::free(data);
+					return;
+				}
 			delete[] data;
 #endif
 		}

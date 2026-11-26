@@ -123,6 +123,10 @@ TEST_CASE("The allocation and deallocation events of a container have its size: 
 		skepu::Vector<double> sized_vector(7);
 		skepu::Matrix<int> sized_matrix(3, 5);
 		sized_vector.flush(); sized_matrix.flush();
+		// an empty matrix gets its memory, and its size, at the assignment
+		skepu::Matrix<char> source(2, 4), assigned;
+		assigned = source;
+		assigned.flush();
 	}
 	SKEPU_TRACE_FLUSH();
 	std::ifstream file(std::getenv("SKEPU_TRACE_FILE"));
@@ -141,6 +145,14 @@ TEST_CASE("The allocation and deallocation events of a container have its size: 
 		CHECK(e["element_size"].get<size_t>() == size);
 		CHECK(e["element_type"].get<std::string>() == type);
 	};
+	int chars = 0;
+	for (auto const& [label, e] : allocated)
+		if (e["element_type"] == "char")
+		{
+			++chars;
+			sizes(e, 8, 1, "char");
+		}
+	CHECK(chars == 2);
 	std::string vector_label, matrix_label;
 	for (auto const& [label, e] : allocated)
 	{

@@ -37,10 +37,9 @@ namespace skepu
 			// Create the output memory
 		//	auto outMemP = std::make_tuple(makeTempReduceMemPointer(&get_or_return<OI>(res), numBlocks, device)...);
 			auto outMemP = std::make_tuple(
-				new DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>(&get_or_return<OI>(res), numBlocks, device
+				new DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>(&get_or_return<OI>(res), numBlocks, device, "Internal (reduce-temp)"
 			)...);
 #ifdef SKEPU_TRACING
-			std::get<0>(outMemP)->m_label = "Internal (reduce-temp)";
 			std::get<0>(outMemP)->m_container_id = UniqueIdentifier::generate();
 #endif
 			
@@ -73,7 +72,10 @@ namespace skepu
 			// Copy back result
 			SKEPU_EXPAND(std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
-			SKEPU_EXPAND(std::get<OI>(outMemP)->copyDeviceToHost(1));
+			{
+				SKEPU_TRACE_RESULT_WAIT
+				SKEPU_EXPAND(std::get<OI>(outMemP)->copyDeviceToHost(1));
+			}
 			SKEPU_EXPAND(delete std::get<OI>(outMemP));
 
 		//	return ReduceFunc::CPU(res, startValue);
@@ -105,15 +107,27 @@ namespace skepu
 			Ret result[numDevices];//[sizeof...(OI)];
 			// (by pointer: a DeviceMemPointer_CL that is copied would release its memory more than once)
 			std::vector<std::tuple<std::unique_ptr<DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>>...>> outMemP;
+			auto geometry = [&](size_t i)
+			{
+				const size_t numElem = numElemPerSlice + (i == numDevices - 1 ? rest : 0);
+				const size_t numThreads = this->m_selected_spec->GPUThreads();
+				const size_t numBlocks = std::max<size_t>(1, std::min(numElem / numThreads, this->m_selected_spec->GPUBlocks()));
+				const size_t threads = std::min<size_t>(numElem, numBlocks * numThreads);
+				return std::make_tuple(numElem, numThreads, numBlocks, threads);
+			};
+			// the slice of each device: its numbers follow those of the previous devices
+			auto random = this->template prepareDeviceRandom_CL<MapFunc::randomCount>(numDevices, [&](size_t i)
+			{
+				const auto sizes = geometry(i);
+				return std::make_pair(std::get<0>(sizes), std::get<3>(sizes));
+			});
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 
 			for (size_t i = 0; i < numDevices; ++i)
 			{
+				const auto [numElem, numThreads, numBlocks, threads] = geometry(i);
 				Device_CL *device = this->m_environment->m_devices_CL[i];
-				const size_t numElem = numElemPerSlice + (i == numDevices - 1 ? rest : 0);
-				const size_t numThreads = this->m_selected_spec->GPUThreads();
-				const size_t numBlocks = std::max<size_t>(1, std::min(numElem / numThreads, this->m_selected_spec->GPUBlocks()));
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 				
 				SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapReduce: device = " << i << ", numThreads = " << numThreads << ", numBlocks = " << numBlocks);
@@ -125,15 +139,12 @@ namespace skepu
 			
 				// Create the output memory
 		//		outMemP.emplace_back(&result[i], numBlocks, device);
-				outMemP.emplace_back(std::make_unique<DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>>(&get_or_return<OI>(result[i]), numBlocks, device)...);
+				outMemP.emplace_back(std::make_unique<DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>>(&get_or_return<OI>(result[i]), numBlocks, device, "Internal (reduce-temp)")...);
 #ifdef SKEPU_TRACING
-				SKEPU_EXPAND(std::get<OI>(outMemP.back())->m_label = "Internal (reduce-temp)", std::get<OI>(outMemP.back())->m_container_id = UniqueIdentifier::generate());
+				SKEPU_EXPAND(std::get<OI>(outMemP.back())->m_container_id = UniqueIdentifier::generate());
 #endif
 
-				// the slice of this device: its numbers follow those of the previous devices
-				size_t threads = std::min<size_t>(numElem, numBlocks * numThreads);
-				auto random = this->template prepareRandom_CL<MapFunc::randomCount>(numElem, threads);
-				auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
+				auto randomMemP = random[i].updateDevice_CL(random[i].getAddress(), threads, device, true);
 				
 				CLKernel::mapReduce (
 					i, numThreads, numBlocks * numThreads,
@@ -163,7 +174,10 @@ namespace skepu
 			bool seeded = this->m_apply_start;
 			for (size_t i = 0; i < numDevices; ++i)
 			{
-				SKEPU_EXPAND(std::get<OI>(outMemP[i])->copyDeviceToHost(1));
+				{
+					SKEPU_TRACE_RESULT_WAIT
+					SKEPU_EXPAND(std::get<OI>(outMemP[i])->copyDeviceToHost(1));
+				}
 			//	res = ReduceFunc::CPU(res, result[i]);
 				if (!seeded)
 				{
@@ -237,9 +251,9 @@ namespace skepu
 				// The partial results of each returned value, in host memory of their own
 				std::tuple<std::vector<PartialValue<OI>>...> backing{std::vector<PartialValue<OI>>(chunks * count)...};
 				std::tuple<std::unique_ptr<DeviceMemPointer_CL<PartialValue<OI>>>...> partials{
-					std::make_unique<DeviceMemPointer_CL<PartialValue<OI>>>(std::get<OI>(backing).data(), chunks * count, device)...};
+					std::make_unique<DeviceMemPointer_CL<PartialValue<OI>>>(std::get<OI>(backing).data(), chunks * count, device, "Internal (reduce-temp)")...};
 #ifdef SKEPU_TRACING
-				SKEPU_EXPAND(std::get<OI>(partials)->m_label = "Internal (reduce-temp)", std::get<OI>(partials)->m_container_id = UniqueIdentifier::generate());
+				SKEPU_EXPAND(std::get<OI>(partials)->m_container_id = UniqueIdentifier::generate());
 #endif
 
 				CLKernel::partial(

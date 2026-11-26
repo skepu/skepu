@@ -93,7 +93,7 @@ public:
 	{
 		skepu::backend::cl_helpers::setKernelArgs(kernels(deviceID), input, output, n);
 		clSetKernelArg(kernels(deviceID), 3, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernels(deviceID), 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernels(deviceID), 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
 	}
 };
@@ -189,7 +189,7 @@ public:
 		cl_kernel kernel = kernels(deviceID, KERNEL_ROWWISE);
 		skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
 		clSetKernelArg(kernel, 3, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
 	}
 
@@ -198,7 +198,7 @@ public:
 		cl_kernel kernel = kernels(deviceID, KERNEL_COLWISE);
 		skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
 		clSetKernelArg(kernel, 3, sharedMemSize, NULL);
-		cl_int err = clEnqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
 	}
 
