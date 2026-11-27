@@ -1,4 +1,4 @@
-// CUDA and OpenCL call times come from the devices (CUDA events, profiling of OpenCL kernels): the host does not wait for the device at a call. A kernel
+// CUDA, OpenCL and Metal call times come from the devices (CUDA events, profiling of OpenCL kernels, Metal command buffers): the host does not wait for the device at a call. A kernel
 // that takes long is queued several times: the host is back before the kernels are done, and the trace has the device time of each call (a host time
 // would be that of the launch), one after the other, as they run in the stream.
 #include "../../external/catch2/catch.hpp"
@@ -38,8 +38,10 @@ auto blur = skepu::MapOverlap(smooth);
 auto sum = skepu::Reduce(add);
 auto sum2d = skepu::Reduce(add, add);
 
-#ifdef TIMING_OPENCL
+#if defined(TIMING_OPENCL)
 static const char *kBackend = "opencl";
+#elif defined(TIMING_METAL)
+static const char *kBackend = "metal";
 #else
 static const char *kBackend = "cuda";
 #endif
@@ -242,7 +244,7 @@ TEST_CASE("the upload of the row results of a 2D reduction is traced")
 }
 #endif
 
-#ifdef TIMING_OPENCL
+#if defined(TIMING_OPENCL) || defined(TIMING_METAL)
 static nlohmann::json events_since(size_t first)
 {
 	skepu::tracing::tracer().flush();
@@ -250,7 +252,52 @@ static nlohmann::json events_since(size_t first)
 	const nlohmann::json data = nlohmann::json::parse(in_file)["data"];
 	return nlohmann::json(data.begin() + first, data.end());
 }
+#endif
 
+#ifdef TIMING_METAL
+TEST_CASE("the wait for a result is traced where it is a wait for all the kernels")
+{
+	skepu::Vector<float> in(1 << 16, "waited_in", 0.5f), out(1 << 16, "waited_out");
+	light_map.setBackend(skepu::BackendSpec{kBackend});
+	light_map.setLabel("waited_map");
+	sum.setBackend(skepu::BackendSpec{kBackend});
+	const size_t first = events_since(0).size();
+
+	const float read_at_once = sum(in);   // a wait
+	auto read_later = sum(in);
+	light_map(out, in);
+	CHECK((float)read_later == read_at_once);   // kernels since the call: no event
+	auto one = sum(in), other = sum(in);
+	CHECK((float)other == read_at_once);   // a wait
+	CHECK((float)one == read_at_once);     // kernels since the call
+	auto never_read = sum(in);
+
+	const nlohmann::json events = events_since(first);
+	std::vector<nlohmann::json> calls, waits;
+	bool recorded = false;
+	for (auto const &e : events)
+		if (e["type"] == "skeleton_call")
+			calls.push_back(e);
+		else if (e["type"] == "synchronization")
+			waits.push_back(e);
+		else if (e["type"] == "scalar_value" && e["object_id"] == never_read.m_ids[0])
+			recorded = e["value"] == read_at_once;
+	CHECK(recorded);   // the value of a result that the program does not read is in the trace
+	REQUIRE(calls.size() == 6);
+	REQUIRE(waits.size() == 2);
+	for (auto const &wait : waits)
+	{
+		CHECK(wait["cause"] == "result");
+		CHECK(wait["backend"] == "Metal");
+		CHECK(wait["device_index"] == 0);
+	}
+	CHECK(waits[0]["object_ids"] == calls[0]["outputs"]);
+	CHECK(waits[1]["object_ids"] == calls[4]["outputs"]);
+	CHECK(waits[1]["time"] >= calls[4]["start"]);
+}
+#endif
+
+#ifdef TIMING_OPENCL
 TEST_CASE("a synchronization is traced where the host waited for kernels, and only there")
 {
 	const size_t n = 1 << 16, rows = 200, cols = 100;

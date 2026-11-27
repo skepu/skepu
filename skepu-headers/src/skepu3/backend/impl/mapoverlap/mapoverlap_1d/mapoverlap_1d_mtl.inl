@@ -118,18 +118,17 @@ namespace skepu
 					traceSizes = {static_cast<size_t>(first.total_rows()), static_cast<size_t>(first.total_cols())};
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				metal::Fence fence = metal::makeFence(metal::dispatch2d(pipeline, this->getLabel().c_str(), launch.args(), launch.count(),
 					static_cast<size_t>(info.computed[1]), static_cast<size_t>(lines), groupWidth, groupHeight));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().metalBinding().use(fence, true));
 				arg.getParent().metalBinding().use(fence, false);
 				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().metalBinding().use(fence, hasWriteAccess(MapOverlapFunc::anyAccessMode[AI - InArity - OutArity])));
 
-#ifdef SKEPU_TRACING
-				metal::wait(fence); // (a traced call has its time measured: it is waited for)
-#endif
 				SKEPU_TRACE_CALL(trace_handle, mode == 0 ? "MapOverlap 1D" : (mode == 1 ? "MapOverlap RowWise" : "MapOverlap ColWise"), this,
-					traceSizes,
+					std::move(traceSizes),
 					{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 					{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 					{get<AI>(std::forward<CallArgs>(args)...).getObjectID()...},

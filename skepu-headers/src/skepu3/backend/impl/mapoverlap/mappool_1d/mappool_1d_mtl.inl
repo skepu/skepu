@@ -54,7 +54,9 @@ namespace skepu
 				skepu_mtl_pipeline *pipeline = metal::pipeline<Kernel>();
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				metal::Fence fence = metal::makeFence(metal::dispatch(pipeline, this->getLabel().c_str(), launch.args(), launch.count(), size, metal::mapGroupSize(pipeline), 0));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().metalBinding().use(fence, true));
 				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().metalBinding().use(fence, false));

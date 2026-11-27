@@ -63,15 +63,14 @@ namespace skepu
 				const size_t group = metal::mapGroupSize(pipeline);
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				metal::Fence fence = metal::makeFence(metal::dispatch(pipeline, this->getLabel().c_str(), launch.args(), launch.count(), size, group, 0));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().metalBinding().use(fence, true));
 				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().metalBinding().use(fence, false));
 				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).metalBinding().use(fence, hasWriteAccess(MapFunc::anyAccessMode[AI - arity - outArity])));
 
-#ifdef SKEPU_TRACING
-				metal::wait(fence); // (a traced call has its time measured: it is waited for)
-#endif
 				SKEPU_TRACE_CALL(trace_handle, "Map", this, {size},
 					{get<OI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
 					{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},

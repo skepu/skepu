@@ -54,6 +54,7 @@ namespace skepu
 				skepu_mtl_buffer *scratch = this->m_metal_scratch.get(offset);
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				const char *label = this->getLabel().c_str();
 				metal::Fence fence;
 
@@ -70,6 +71,7 @@ namespace skepu
 					launch.uniform(3, static_cast<uint64_t>(counts[level]));
 					launch.threadgroupMemory(0, group * sizeof(T));
 					fence = metal::makeFence(metal::dispatch(scan, label, launch.args(), launch.count(), (counts[level] + group - 1) / group, group, 1));
+					SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 				}
 
 				// add the totals, down the levels; the first level writes the result. A single top block is done unless it is also the first.
@@ -87,6 +89,7 @@ namespace skepu
 					launch.uniform(4, initial);
 					launch.uniform(5, static_cast<uint32_t>(first && mode == ScanMode::Exclusive ? 1 : 0));
 					fence = metal::makeFence(metal::dispatch(add, label, launch.args(), launch.count(), counts[level], group, 0));
+					SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 				};
 				if (top == 0)
 					addLevel(0);
@@ -97,9 +100,6 @@ namespace skepu
 				res.getParent().metalBinding().use(fence, true);
 				arg.getParent().metalBinding().use(fence, false);
 
-#ifdef SKEPU_TRACING
-				metal::wait(fence); // (a traced call has its time measured: it is waited for)
-#endif
 				SKEPU_TRACE_CALL(trace_handle, "Scan", this, {size}, {res.getParent().getObjectID()}, {arg.getParent().getObjectID()}, {}, {});
 			}
 		}

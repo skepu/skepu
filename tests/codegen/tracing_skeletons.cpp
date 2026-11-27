@@ -66,7 +66,9 @@ namespace
 		return {};
 	}
 
-#ifdef SKEPU_OPENCL
+#ifdef SKEPU_METAL
+	const std::string backend = "Metal";
+#elif defined(SKEPU_OPENCL)
 	const std::string backend = "OpenCL";
 #elif defined(SKEPU_CUDA)
 	const std::string backend = "CUDA";
@@ -214,9 +216,10 @@ TEST_CASE("the trace of the skeletons")
 		{
 			if (e["type"] != "skeleton_call")
 				continue;
-			if (backend == "CPU")
+			const std::string used = e["backend"];
+			if (used == "CPU")
 				CHECK(e["threads"] == 1);
-			else if (backend == "OpenMP")
+			else if (used == "OpenMP")
 				CHECK(e["threads"].get<int>() >= 1);
 			else
 			{
@@ -486,7 +489,7 @@ TEST_CASE("the trace of device memory")
 		CHECK(history.count("Internal (scan-temp)") == 1);
 	}
 
-	if (backend == "CPU" || backend == "OpenMP")
+	if (backend == "CPU" || backend == "OpenMP" || backend == "Metal")   // Metal uses the host memory
 		CHECK(history.empty());
 	else
 	{

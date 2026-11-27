@@ -127,7 +127,9 @@ namespace skepu
 #ifdef SKEPU_TRACING
 					auto const scope = tracing::LaunchingInstance::ofThread().compileScope();
 #endif
+					BuildTrace build;
 					skepu_mtl_pipeline *built = skepu_mtl_make_pipeline(known.source, known.entry.c_str(), constants.data(), static_cast<unsigned>(constants.size()), message, sizeof(message));
+					build.finish(("specialized " + known.entry).c_str(), options, std::strlen(known.source), built != nullptr, message);
 					if (!built)
 						SKEPU_ERROR("Error building the specialized Metal kernel '" << known.entry << "': " << message);
 					variant = known.variants.emplace(std::move(key), built).first;

@@ -23,6 +23,9 @@ namespace skepu
 
 			const auto id = UniqueIdentifier::generate();
 			std::function<void()> on_read;
+#ifdef SKEPU_TRACING
+			on_read = tracing::deferredMetalWait(id);
+#endif
 			auto value = std::make_shared<impl::PendingValue<T>>(std::move(compute), std::move(on_read));
 			buffers.pending(*buffer, fence, [weak = std::weak_ptr<impl::PendingValue<T>>(value)]
 			{

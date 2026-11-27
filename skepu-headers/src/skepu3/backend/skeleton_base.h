@@ -389,6 +389,7 @@ public: // friend the tracer?
 			template<typename Kernel>
 			bool metalKernelBuildsFor(const metal::OverlapKey &key)
 			{
+				tracing::CompileScope compile_scope(this->getObjectIDForTrace(), this->getLabel());
 				if (!metal::pipeline<Kernel, 0>(key))
 				{
 					this->m_metal_error = "its Metal kernel could not be built (" + metal::pipelineError<Kernel, 0>(key) + ")";
@@ -401,6 +402,7 @@ public: // friend the tracer?
 			template<typename Kernel, int Functions = 1, int First = 0>
 			bool metalKernelBuilds()
 			{
+				tracing::CompileScope compile_scope(this->getObjectIDForTrace(), this->getLabel());
 				if (!metal::pipeline<Kernel, First>())
 				{
 					this->m_metal_error = "its Metal kernel could not be built (" + metal::pipelineError<Kernel, First>() + ")";

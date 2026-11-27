@@ -49,11 +49,11 @@ namespace skepu
             int m_overlap[4] = {1, 1, 1, 1};
 
 #ifdef SKEPU_METAL
-            // The constants of a Metal kernel: the edge mode and the overlap of each dimension (the kernel of one dimension has its overlap in the second place, see mapoverlap_1d_mtl.inl)
+            // see metal::OverlapKey; a kernel of one dimension has only the first overlap
             std::array<int, 5> metalKey(bool oneDimension = false) const
             {
                 if (oneDimension)
-                    return {static_cast<int>(this->m_edge), 1, this->m_overlap[0], 1, 1};
+                    return {static_cast<int>(this->m_edge), this->m_overlap[0], 1, 1, 1};
                 return {static_cast<int>(this->m_edge), this->m_overlap[0], this->m_overlap[1], this->m_overlap[2], this->m_overlap[3]};
             }
 #endif

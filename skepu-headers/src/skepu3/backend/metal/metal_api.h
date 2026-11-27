@@ -68,7 +68,12 @@ skepu_mtl_fence *skepu_mtl_dispatch2d_tile(skepu_mtl_pipeline *pipeline, const c
 	size_t width, size_t height, size_t group_width, size_t group_height, size_t threadgroup_bytes);
 
 void skepu_mtl_wait(skepu_mtl_fence *fence);
-double skepu_mtl_gpu_seconds(skepu_mtl_fence *fence); // after wait
+// done or failed; does not wait
+int skepu_mtl_fence_done(skepu_mtl_fence *fence);
+// device start and end of the work, in seconds on the clock of skepu_mtl_now; waits
+void skepu_mtl_fence_times(skepu_mtl_fence *fence, double *start, double *end);
+// mach_absolute_time in seconds
+double skepu_mtl_now(void);
 void skepu_mtl_release_fence(skepu_mtl_fence *fence);
 
 #ifdef __cplusplus

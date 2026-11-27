@@ -647,14 +647,15 @@ namespace skepu
 			[[maybe_unused]] std::string const& options,
 			[[maybe_unused]] size_t source_bytes,
 			[[maybe_unused]] bool ok,
-			[[maybe_unused]] std::string const& error)
+			[[maybe_unused]] std::string const& error,
+			[[maybe_unused]] std::string const& backend)
 		{
 #ifdef SKEPU_TRACING
 			this->record(Type::COMPILE,
 				Key::OBJECT_ID.when(instance != UniqueIdentifier::null()) = instance,
 				Key::LABEL = label,
 				Key::QUALIFIER.when(!qualifier.empty()) = qualifier,
-				Key::BACKEND = std::string("OpenCL"),
+				Key::BACKEND = backend,
 				Key::DEVICE = device,
 				Key::OPTIONS.when(!options.empty()) = options,
 				Key::SOURCE_BYTES = source_bytes,
@@ -673,7 +674,7 @@ namespace skepu
 			{
 				Build const& b = this->m_builds[i];
 				const unsigned long end = i + 1 < this->m_builds.size() ? this->m_builds[i + 1].start : timestamp_now();
-				tracer().compile(b.start, end, this->m_instance, this->m_label, b.qualifier, b.device, b.options, b.source_bytes, b.ok, b.error);
+				tracer().compile(b.start, end, this->m_instance, this->m_label, b.qualifier, b.device, b.options, b.source_bytes, b.ok, b.error, b.backend);
 			}
 			this->m_builds.clear();
 		}
@@ -1637,6 +1638,10 @@ namespace { [[maybe_unused]] const bool skepu_compile_dir_noted = skepu::tracing
 
 #if defined(SKEPU_TRACING) && defined(SKEPU_CUDA)
 #include "tracing_cuda.hpp"
+#endif
+
+#if defined(SKEPU_TRACING) && defined(SKEPU_METAL)
+#include "../backend/tracing_metal.h"
 #endif
 
 #endif

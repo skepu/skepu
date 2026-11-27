@@ -138,6 +138,16 @@ namespace skepu
 	#define SKEPU_TRACE_COPY_END_CL(handle, device, event)
 #endif
 
+// Metal call times come from the command buffers, see backend/tracing_metal.h; no call waits for the device. SKEPU_TRACE_DEVICE_BEGIN_MTL(handle) goes after
+// the start of the event, SKEPU_TRACE_DEVICE_FENCE_MTL(handle, fence) after each launch of the call and before the call is traced.
+#if defined(SKEPU_TRACING) && defined(SKEPU_METAL)
+	#define SKEPU_TRACE_DEVICE_BEGIN_MTL(handle) (handle).m_device = std::make_shared<skepu::tracing::MetalDeviceTimer>(), (handle).m_time = skepu::tracing::timestamp_now(), skepu::tracing::registerDeviceTimer((handle).m_device);
+	#define SKEPU_TRACE_DEVICE_FENCE_MTL(handle, fence) if (auto skepu_timer = std::static_pointer_cast<skepu::tracing::MetalDeviceTimer>((handle).m_device)) skepu_timer->add(fence);
+#else
+	#define SKEPU_TRACE_DEVICE_BEGIN_MTL(handle)
+	#define SKEPU_TRACE_DEVICE_FENCE_MTL(handle, fence)
+#endif
+
 // CUDA call times come from device events (tracing_cuda.hpp); nothing waits for the device at the call. SKEPU_TRACE_DEVICE_BEGIN_CU(handle) goes after
 // the start of the event, SKEPU_TRACE_DEVICE_END_CU(handle, device) after the work on the device (once per device) and before the call is traced.
 #if defined(SKEPU_TRACING) && defined(SKEPU_CUDA)
@@ -506,6 +516,7 @@ namespace skepu
 				size_t source_bytes;
 				bool ok;
 				std::string error;
+				std::string backend = "OpenCL";
 			};
 			void add(Build &&build) { this->m_builds.push_back(std::move(build)); }
 			void finish();
@@ -637,8 +648,8 @@ namespace skepu
 			// The place in the program where a container was declared (see skepu::trace_label): the allocation event, which has the place of the
 			// header that made it, gets this place. Like relabel, it reaches only the newest events
 			void place(TraceID id, std::string const& file, int line);
-			// The build of an OpenCL kernel for a device: `instance` and `label` are the skeleton instance whose kernel it is (null and a name of
-			// its own for a kernel of the library), `qualifier` says which one of its kernels (empty if it has one). A failed build is recorded too.
+			// The build of a kernel for a device of `backend`. `instance` and `label` are the skeleton instance of the kernel, or null and a name of its own for a
+			// kernel of the library; `qualifier` says which of its kernels, empty if it has one. A failed build is recorded too.
 			void compile(
 				unsigned long start,
 				unsigned long end,
@@ -649,7 +660,8 @@ namespace skepu
 				std::string const& options,
 				size_t source_bytes,
 				bool ok,
-				std::string const& error);
+				std::string const& error,
+				std::string const& backend = "OpenCL");
 			void transfer(
 				EventHandle &h,
 				TraceID id,

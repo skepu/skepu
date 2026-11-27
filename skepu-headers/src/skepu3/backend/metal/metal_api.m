@@ -4,6 +4,7 @@
 #import <Metal/Metal.h>
 #import <Foundation/Foundation.h>
 #include <stdio.h>
+#include <mach/mach_time.h>
 #include "metal_api.h"
 
 static id<MTLDevice> gDevice = nil;
@@ -216,10 +217,26 @@ void skepu_mtl_wait(skepu_mtl_fence *fence)
 		fprintf(stderr, "[SkePU] Metal command buffer \"%s\" failed: %s\n", [commands.label UTF8String] ?: "", [[commands.error localizedDescription] UTF8String]);
 }
 
-double skepu_mtl_gpu_seconds(skepu_mtl_fence *fence)
+int skepu_mtl_fence_done(skepu_mtl_fence *fence)
+{
+	MTLCommandBufferStatus status = ((__bridge id<MTLCommandBuffer>)fence).status;
+	return status == MTLCommandBufferStatusCompleted || status == MTLCommandBufferStatusError;
+}
+
+void skepu_mtl_fence_times(skepu_mtl_fence *fence, double *start, double *end)
 {
 	id<MTLCommandBuffer> commands = (__bridge id<MTLCommandBuffer>)fence;
-	return commands.GPUEndTime - commands.GPUStartTime;
+	[commands waitUntilCompleted];
+	*start = commands.GPUStartTime;
+	*end = commands.GPUEndTime;
+}
+
+double skepu_mtl_now(void)
+{
+	static mach_timebase_info_data_t timebase;
+	if (!timebase.denom)
+		mach_timebase_info(&timebase);
+	return (double)mach_absolute_time() * timebase.numer / timebase.denom / 1e9;
 }
 
 void skepu_mtl_release_fence(skepu_mtl_fence *fence)

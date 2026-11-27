@@ -87,6 +87,17 @@ namespace metal
 
 	// A pipeline build as a trace event that starts with the object; the definitions are in backend/tracing_metal.h. A build outside a tracing::CompileScope
 	// is an event of its own, and the first build also traces the initialization of Metal.
+	struct BuildTrace
+	{
+#ifdef SKEPU_TRACING
+		BuildTrace();
+		void finish(const char *qualifier, const std::string &options, size_t sourceBytes, bool ok, const std::string &error);
+		unsigned long m_start;
+#else
+		void finish(const char *, const std::string &, size_t, bool, const std::string &) {}
+#endif
+	};
+
 } // namespace metal
 } // namespace backend
 } // namespace skepu
@@ -109,6 +120,16 @@ namespace metal
 		std::string error;
 
 		// names the kernel among those of an instance in the trace
+		static const char *qualifier()
+		{
+			if constexpr (Index == 0)
+				return "";
+			else if constexpr (Index == 3)
+				return "tiled";
+			else
+				return Index == 1 ? "second kernel" : "third kernel";
+		}
+
 		static const char *entry()
 		{
 			if constexpr (Index == 3)
@@ -128,6 +149,7 @@ namespace metal
 			std::call_once(once, []
 			{
 				char message[4096] = "";
+				BuildTrace build;
 				instance.pipeline = skepu_mtl_make_pipeline(K::source(), entry(), nullptr, 0, message, sizeof(message));
 				registerKernel(instance.pipeline, K::source(), entry());
 				if (!instance.pipeline)
@@ -135,6 +157,7 @@ namespace metal
 					instance.error = message;
 					instance.error = instance.error.substr(0, instance.error.find('\n'));
 				}
+				build.finish(qualifier(), "", std::strlen(K::source()), instance.pipeline != nullptr, instance.error);
 			});
 			return instance;
 		}
@@ -166,6 +189,14 @@ namespace metal
 		}
 
 		// the constants as the options of a build in the trace
+		static std::string constantsText(const OverlapKey &key)
+		{
+			std::string text = "edge=" + std::to_string(key[0]) + " overlap=";
+			for (size_t d = 1; d < key.size(); ++d)
+				text += (d > 1 ? "," : "") + std::to_string(key[d]);
+			return text;
+		}
+
 		static KeyedPipelines &instance() { static KeyedPipelines cache; return cache; }
 
 		Entry &get(const OverlapKey &key)
@@ -176,6 +207,7 @@ namespace metal
 				return found->second;
 			Entry &entry = entries[key];
 			char message[4096] = "";
+			BuildTrace build;
 			std::vector<skepu_mtl_constant> constants;
 			for (size_t k = 0; k < key.size(); ++k)
 				constants.push_back({static_cast<unsigned>(k), 0, static_cast<unsigned long long>(key[k])});
@@ -186,6 +218,7 @@ namespace metal
 				entry.error = message;
 				entry.error = entry.error.substr(0, entry.error.find('\n'));
 			}
+			build.finish(Pipeline<K, Index>::qualifier(), constantsText(key), std::strlen(source()), entry.pipeline != nullptr, entry.error);
 			return entry;
 		}
 	};

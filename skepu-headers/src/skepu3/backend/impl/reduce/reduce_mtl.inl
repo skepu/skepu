@@ -54,7 +54,9 @@ namespace skepu
 				launchArgs[3].size = group * sizeof(T);
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				metal::Fence fence = metal::makeFence(metal::dispatch(metal::pipeline<Kernel>(), this->getLabel().c_str(), launchArgs, 4, groups, group, 1));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 				parent.metalBinding().use(fence, false);
 
 				auto scalar_res = pendingScalar_MTL<T, T>(this->m_metal_results, partials, fence, [groups, start = res](const T *partial)
@@ -105,14 +107,13 @@ namespace skepu
 				launch.threadgroupMemory(0, group * sizeof(T));
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				metal::Fence fence = metal::makeFence(metal::dispatch(pipeline, this->getLabel().c_str(), launch.args(), launch.count(), count, group, 1));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 				res.metalBinding().use(fence, true);
 				arg.metalBinding().use(fence, false);
 
-#ifdef SKEPU_TRACING
-				metal::wait(fence); // (a traced call has its time measured: it is waited for)
-#endif
-				SKEPU_TRACE_CALL(trace_handle, "Reduce 1D-Partial", this, {rows, cols}, {res.getParent().getObjectID()}, {arg.getParent().getTraceObjectID()}, {}, {});
+				SKEPU_TRACE_CALL(trace_handle, "Reduce 1D-Partial", this, {count, length}, {res.getParent().getObjectID()}, {arg.getParent().getTraceObjectID()}, {}, {});
 			}
 		}
 
@@ -143,6 +144,7 @@ namespace skepu
 					return res;
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				skepu_mtl_buffer *scratch = this->m_metal_scratch.get(count * sizeof(T));
 
 				{
@@ -159,6 +161,7 @@ namespace skepu
 					launch.uniform(4, static_cast<uint32_t>(columns ? 1 : 0));
 					launch.threadgroupMemory(0, group * sizeof(T));
 					metal::Fence first = metal::makeFence(metal::dispatch(pipeline, this->getLabel().c_str(), launch.args(), launch.count(), count, group, 1));
+					SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, first);
 					metal::wait(first);
 				}
 
@@ -176,6 +179,7 @@ namespace skepu
 				launch.uniform(2, static_cast<uint32_t>(count));
 				launch.threadgroupMemory(0, group * sizeof(T));
 				metal::Fence fence = metal::makeFence(metal::dispatch(pipeline, this->getLabel().c_str(), launch.args(), launch.count(), groups, group, 1));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 				arg.metalBinding().use(fence, false);
 				metal::wait(fence);
 

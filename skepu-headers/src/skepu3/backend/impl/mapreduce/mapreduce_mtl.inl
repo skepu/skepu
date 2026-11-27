@@ -91,7 +91,9 @@ namespace skepu
 				SKEPU_EXPAND(launch.threadgroupMemory(OI, group * sizeof(ReducedValue<OI>)));
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				metal::Fence fence = metal::makeFence(metal::dispatch(pipeline, this->getLabel().c_str(), launch.args(), launch.count(), groups, group, 1));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 				SKEPU_EXPAND(get<EI>(std::forward<CallArgs>(args)...).getParent().metalBinding().use(fence, false));
 				SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).metalBinding().use(fence, hasWriteAccess(MapFunc::anyAccessMode[AI - arity])));
 
@@ -183,9 +185,12 @@ namespace skepu
 				const size_t width = std::min(group, total);
 
 				SKEPU_TRACE_START_EVENT(trace_handle);
+				SKEPU_TRACE_DEVICE_BEGIN_MTL(trace_handle);
 				metal::Fence fence = metal::makeFence(metal::dispatch2d(reduce, this->getLabel().c_str(), launch.args(), launch.count(),
 					total, chunks, width, std::min(group / width, chunks)));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 				fence = metal::makeFence(metal::dispatch(add, this->getLabel().c_str(), combine.args(), combine.count(), total, metal::mapGroupSize(add), 0));
+				SKEPU_TRACE_DEVICE_FENCE_MTL(trace_handle, fence);
 
 				SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).metalBinding().use(fence, true));
 				SKEPU_EXPAND(get<AI + outArity>(std::forward<CallArgs>(args)...).metalBinding().use(fence, hasWriteAccess(MapFunc::anyAccessMode[AI - arity])));
