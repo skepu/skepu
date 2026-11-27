@@ -3,6 +3,8 @@
 #ifndef SKEPU_PRECOMPILED
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_Conv2D_HPP;
 
+[[maybe_unused]] static const bool dnnConv2dBefore = skepu::setBuildAtFirstLaunch(true);
+
 
 float convolutional_2d_uf(
 	skepu::Index4D index,
@@ -21,6 +23,17 @@ float convolutional_2d_uf(
 			}
 		}
 	return res;
+}
+
+// The convolution followed by ReLU
+float convolutional_2d_relu_uf(
+	skepu::Index4D index,
+	const skepu::Region4D<float> in,
+	const skepu::Ten4<float> weights,
+	const skepu::Vec<float> bias
+)
+{
+	return relu_uf(convolutional_2d_uf(index, in, weights, bias));
 }
 
 float conv_2d_backward_uf(
@@ -68,6 +81,7 @@ float propagate_conv_2d_bias_gradient_uf(
 
 
 auto skel_conv_2d = skepu::MapOverlap(convolutional_2d_uf);
+auto skel_conv_2d_relu = skepu::MapOverlap(convolutional_2d_relu_uf);
 auto skel_conv_2d_backward = skepu::MapOverlap(conv_2d_backward_uf);
 auto skel_conv_channel_major = skepu::Map<0>(channel_major_uf);
 auto skel_propagate_conv_2d_weight_gradient = skepu::MapReduce(propagate_conv_2d_weight_gradient_uf, sum_uf<float>);
@@ -309,25 +323,38 @@ namespace skepu::dnn::impl
 		return os.str();
 	}
 
+	bool fuse_relu(Layer<T> *after) override
+	{
+		this->m_relu = true;
+		this->m_relu_derivative = !(after && after->fold_relu_derivative());
+		return true;
+	}
+
 	Tensor4<T> *forward(Tensor4<T> *inputs, bool /*is_training*/=false) override
 	{
-		skel_conv_2d.setOverlap(0, (std::get<0>(this->m_kernel) - 1) / 2, (std::get<1>(this->m_kernel) - 1) / 2, /*this->m_no_features - 1*/ 0);
-		skel_conv_2d.setStride(1, 1, 1, 1);
-
-		// "Valid" convolution: output (y, x) uses the input window starting at (y, x).
-		// Must be set explicitly, the MapOverlap default (Duplicate) computes a "same"-style convolution.
-		skel_conv_2d.setEdgeMode(skepu::Edge::None);
-
-
-		skel_conv_2d.setLabel(this->label() + " Conv2D forward");
-		skel_conv_2d(this->m_vals, *inputs, this->m_weights, this->m_biases);
-
+		if (this->m_relu)
+		{
+			this->set_forward(skel_conv_2d_relu, " Conv2D forward with ReLU");
+			skel_conv_2d_relu(this->m_vals, *inputs, this->m_weights, this->m_biases);
+		}
+		else
+		{
+			this->set_forward(skel_conv_2d, " Conv2D forward");
+			skel_conv_2d(this->m_vals, *inputs, this->m_weights, this->m_biases);
+		}
 
 		return &this->m_vals;
 	}
 
 	Tensor4<T> *backward(Tensor4<T> *inputs, Tensor4<T> *gradient, Tensor4<T> */*y*/) override
 	{
+		if (this->m_relu && this->m_relu_derivative)
+		{
+			// the derivative from the output of the ReLU: it is positive where the input is
+			skel_act_relu_prime.setLabel(this->label() + " ReLU derivative");
+			skel_act_relu_prime(*gradient, this->m_vals, *gradient);
+		}
+
 		if (this->m_layer_level != Level::Input)
 		{
 			skel_conv_2d_backward.setOverlap(0, (std::get<0>(this->m_kernel) - 1) / 2, (std::get<1>(this->m_kernel) - 1) / 2, /*this->m_no_features - 1*/ 0);
@@ -398,8 +425,23 @@ namespace skepu::dnn::impl
 
 
 	protected:
+	template<typename Skeleton>
+	void set_forward(Skeleton &skel, const char *name)
+	{
+		skel.setOverlap(0, (std::get<0>(this->m_kernel) - 1) / 2, (std::get<1>(this->m_kernel) - 1) / 2, /*this->m_no_features - 1*/ 0);
+		skel.setStride(1, 1, 1, 1);
+
+		// "Valid" convolution: output (y, x) uses the input window starting at (y, x).
+		// Must be set explicitly, the MapOverlap default (Duplicate) computes a "same"-style convolution.
+		skel.setEdgeMode(skepu::Edge::None);
+
+		skel.setLabel(this->label() + name);
+	}
+
 	int m_no_features;
 	std::tuple<int, int> m_kernel{3, 3};  // default
+	bool m_relu = false;             // the ReLU after the layer is fused into it
+	bool m_relu_derivative = false;  // and its derivative is not folded into the layer after
 
 	Tensor4<T> m_weights;
 	Vector<T> m_biases;
@@ -420,5 +462,6 @@ namespace skepu::dnn
 	}
 }
 
+[[maybe_unused]] static const bool dnnConv2dRestore = skepu::setBuildAtFirstLaunch(dnnConv2dBefore);
 [[maybe_unused]] static skepu::PrecompilerMarker endOf_Conv2D_HPP;
 #endif // SKEPU_PRECOMPILED

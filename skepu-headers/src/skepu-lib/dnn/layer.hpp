@@ -76,6 +76,12 @@ namespace skepu::dnn::impl
 	// Override for layer classes with trainable parameters.
 	virtual bool is_trainable() const { return false; }
 
+	// Fusion with a ReLU (SequentialModel::fuse()). A layer that takes over the ReLU after it returns true: its output is that of the
+	// ReLU, which no longer runs, and the derivative is applied by its backward pass, or by that of the layer `after` the ReLU.
+	virtual bool fuse_relu(Layer<T> */*after*/) { return false; }
+	// A layer whose input is the output of a fused ReLU returns true if its backward pass applies the derivative to the gradient that it gives
+	virtual bool fold_relu_derivative() { return false; }
+
 	// Applies one optimizer step to the layer's trainable parameters (after its backward pass).
 	// Layers with parameters override this and pass their weights, biases and gradients to the
 	// optimizer; the optimizer picks the update for the container types it is given.

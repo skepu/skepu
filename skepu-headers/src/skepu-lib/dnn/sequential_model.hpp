@@ -2,6 +2,7 @@
 #include <skepu>
 #ifndef SKEPU_PRECOMPILED
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_SequentialModel_HPP;
+#include <deque>
 #include <map>
 
 
@@ -23,6 +24,14 @@ public:
 		this->m_tensor_state.clear();
 	}
 
+	// An optimizer of the same kind, without state, whose updates change no parameter: they clear the gradients and use a learning rate of zero
+	Optimizer rehearsal() const
+	{
+		Optimizer copy(this->m_optimizer_type, this->m_beta1, this->m_beta2, this->m_epsilon);
+		copy.m_rehearsal = true;
+		return copy;
+	}
+
 	// Update the parameters of one layer after its backward pass
 	void step(Layer<T>& layer, float learning_rate)
 	{
@@ -34,6 +43,12 @@ public:
 	template <typename Weights>
 	void update(Layer<T>& layer, const std::string &kind, Weights &w, Weights &dw, Vector<T> &b, Vector<T> &db, float lr)
 	{
+		if (this->m_rehearsal)
+		{
+			skepu::fill::value(dw, T(0));
+			skepu::fill::value(db, T(0));
+			lr = 0;
+		}
 		if (this->m_optimizer_type == Opt::SGD)
 		{
 			skel_update_params.setLabel(layer.label() + " " + kind + " Update Weights");
@@ -89,6 +104,7 @@ private:
 
 	Opt m_optimizer_type;
 	float m_beta1, m_beta2, m_epsilon;
+	bool m_rehearsal = false;
 	std::map<const Layer<T>*, AdamState<Matrix<T>>> m_matrix_state;
 	std::map<const Layer<T>*, AdamState<Tensor4<T>>> m_tensor_state;
 };
@@ -102,7 +118,7 @@ public:
 
 	// Sum over the batch items from 'skip' on of the log-likelihood terms: sum_c y_c log(p_c) for categorical cross-entropy,
 	// y log(p) + (1 - y) log(1 - p) for binary cross-entropy. The loss of the items is minus this sum.
-	float log_likelihood_sum(Tensor4<T>& batched_train_y, Tensor4<T>& predicted, size_t skip)
+	skepu::Scalar<float> log_likelihood_sum(Tensor4<T>& batched_train_y, Tensor4<T>& predicted, size_t skip)
 	{
 		if (this->m_loss_type == Loss::CategoricalCrossEntropy)
 			return skel_cross_entropy_batched_loss(batched_train_y, predicted, skip);
@@ -119,16 +135,26 @@ public:
 		return computed_loss;
 	}
 
-	// backward pass
-	Tensor4<T> compute_gradient(Tensor4<T>& predicted, Tensor4<T>& batched_train_y)
-	{
-		Tensor4<T> initial_gradient( // move out of loop
-			predicted.size_i(), predicted.size_j(),
-			predicted.size_k(), predicted.size_l(),
-			"Initial gradient"
-		);
+	Loss type() const { return this->m_loss_type; }
 
-		if (this->m_loss_type == Loss::CategoricalCrossEntropy)
+	// backward pass; the result is valid until the next call, and the layers may change it. softmax_input: with respect to the input of the
+	// SoftMax that gave the predictions, for categorical cross-entropy
+	Tensor4<T> &compute_gradient(Tensor4<T>& predicted, Tensor4<T>& batched_train_y, bool softmax_input = false)
+	{
+		if (!this->m_gradient || this->m_gradient->size_i() != predicted.size_i() || this->m_gradient->size_j() != predicted.size_j()
+			|| this->m_gradient->size_k() != predicted.size_k() || this->m_gradient->size_l() != predicted.size_l())
+			this->m_gradient = std::make_unique<Tensor4<T>>(
+				predicted.size_i(), predicted.size_j(),
+				predicted.size_k(), predicted.size_l(),
+				"Initial gradient"
+			);
+		Tensor4<T> &initial_gradient = *this->m_gradient;
+
+		if (softmax_input)
+		{
+			skel_delta_softmax_cce(initial_gradient, predicted, batched_train_y);
+		}
+		else if (this->m_loss_type == Loss::CategoricalCrossEntropy)
 		{
 			skel_delta_cce(initial_gradient, predicted, batched_train_y);
 		}
@@ -141,6 +167,7 @@ public:
 
 private:
 	Loss m_loss_type;
+	std::unique_ptr<Tensor4<T>> m_gradient;
 };
 
 
@@ -179,6 +206,9 @@ public:
 			input_size = current->m_output_size;
 		}
 
+		for (auto &current : this->m_layers)
+			this->m_passes.push_back(current.get());
+
 		this->m_initialized = true;
 	}
 
@@ -200,6 +230,10 @@ public:
 			this->m_layers.push_back(act_layer);
 		}
 	}
+
+	// fit() reads the loss and accuracy of a batch when this many later batches have been launched, 0: before the next batch. It keeps one
+	// more pair of batch containers than that.
+	void set_report_lag(size_t batches) { this->m_report_lag = batches; }
 
 	void init_parameters(SKEPU_CALL_SITE_PARAM_ONLY)
 	{
@@ -262,7 +296,7 @@ public:
 
 		Tensor4<T> *temp = &inputs;
 		int i = 1;
-		for (auto &current : this->m_layers)
+		for (Layer<T> *current : this->m_passes)
 		{
 			dnn_debug << "Layer number " << i++ << ": " << current->summary() << "\n";
 			temp = current->forward(temp, is_training);
@@ -278,7 +312,69 @@ public:
 	{
 		loss_function = std::make_unique<LossFunction<T>>(loss_type);
 		optimizer = std::make_unique<Optimizer<T>>(optimizer_type, adam_beta1, adam_beta2, adam_epsilon);
-		compiled = true;
+		m_configured = true;
+	}
+
+	// Fuses kernels of the layers: each ReLU after a convolution into it, and SoftMax into one kernel. A final SoftMax goes into the
+	// gradient of categorical cross-entropy, which rounds differently. Call it before compile(), which then builds the fused kernels.
+	void fuse()
+	{
+		this->init();
+		for (size_t i = 0; i + 1 < this->m_passes.size(); ++i)
+		{
+			auto *activation = dynamic_cast<Activation<T> *>(this->m_passes[i + 1]);
+			Layer<T> *after = i + 2 < this->m_passes.size() ? this->m_passes[i + 2] : nullptr;
+			if (activation && activation->m_act == Act::ReLU && this->m_passes[i]->fuse_relu(after))
+				this->m_passes.erase(this->m_passes.begin() + i + 1);
+		}
+		for (Layer<T> *pass : this->m_passes)
+		{
+			auto *activation = dynamic_cast<Activation<T> *>(pass);
+			if (activation && activation->m_act == Act::SoftMax)
+				activation->fuse_softmax();
+		}
+		this->m_fused = true;
+	}
+
+	// Builds the OpenCL kernels for the layers: their shapes and settings are constants in them (skepu::KernelSpecialization). It runs the
+	// passes of inference and training on a batch of zeros, with updates that change no parameter, and changes no later result. Other
+	// backends: only the passes. Requires configure().
+	void compile(SKEPU_CALL_SITE_PARAM_ONLY)
+	{
+		SKEPU_TRACE_API("Model Compile");
+		this->require_configured("compile");
+		this->init();
+
+		const Dimensions out = this->m_layers.back()->m_output_size;
+		Tensor4<T> x(this->m_batch_size, std::get<1>(this->m_input_size), std::get<2>(this->m_input_size), std::get<3>(this->m_input_size), "Batch compile data X");
+		Tensor4<T> y(this->m_batch_size, 1, 1, std::get<3>(out), "Batch compile data Y");
+
+		// a stream of its own: the numbers that the model draws later are the same with and without this call
+		skepu::PRNG scratch(0);
+		for (auto &layer : this->m_layers)
+			layer->m_prng = &scratch;
+
+		{
+			skepu::KernelSpecialization specialization;
+			this->forward(x);
+			Tensor4<T> &predicted = this->forward(x, true);
+
+			Tensor4<T> *gradient = &loss_function->compute_gradient(predicted, y, this->softmax_in_loss());
+			skel_accuracy_batched(y, predicted, 0);
+			loss_function->compute_loss(y, predicted, this->m_batch_size);
+
+			Optimizer<T> rehearsal = optimizer->rehearsal();
+			for (auto it = this->first_backward_pass(); it != this->m_passes.rend(); ++it)
+			{
+				auto &current_layer = **it;
+				Tensor4<T> *forward_inputs = ((it + 1) != this->m_passes.rend()) ? &(**(it + 1)).m_vals : &x;
+				gradient = current_layer.backward(forward_inputs, gradient, &y);
+				if (current_layer.is_trainable()) rehearsal.step(current_layer, 0);
+			}
+		}
+
+		for (auto &layer : this->m_layers)
+			layer->m_prng = this->m_prng.get();
 	}
 
 	// Runs inference on a whole dataset (any number of samples, at least one batch) and returns the
@@ -521,61 +617,84 @@ protected:
 		// The training and validation samples are ranges of the data set: nothing is copied
 		const Batches train_split = data.subset(0, train_size), valid_split = data.subset(train_size, valid_size);
 
-		Tensor4<T> batched_train_x(
-			this->m_batch_size,
-			std::get<1>(this->m_input_size),
-			std::get<2>(this->m_input_size),
-			std::get<3>(this->m_input_size),
-			"Batch train data X"
-		);
-		Tensor4<T> batched_train_y(this->m_batch_size, 1, 1, data.label_size, "Batch train data Y");
-
 		// When the training size is not a multiple of the batch size, the last batch overlaps the
 		// previous one, so a few samples are trained on twice per epoch
 		BatchPlan plan(train_size, this->m_batch_size);
+
+		// The pairs of batch containers are used in turn, so their uploads need not block: when a pair is loaded again, the results of the batch
+		// that used it have been read, and its upload is done
+		const size_t pairs = std::min(this->m_report_lag, plan.total - 1) + 1;
+		std::deque<Tensor4<T>> train_x, train_y;
+		for (size_t i = 0; i < pairs; ++i)
+		{
+			train_x.emplace_back(
+				this->m_batch_size,
+				std::get<1>(this->m_input_size),
+				std::get<2>(this->m_input_size),
+				std::get<3>(this->m_input_size),
+				"Batch train data X"
+			);
+			train_y.emplace_back(this->m_batch_size, 1, 1, data.label_size, "Batch train data Y");
+			train_x.back().setNonblockingUpload(true);
+			train_y.back().setNonblockingUpload(true);
+		}
 
 		for (int epoch = 0; epoch < epochs; ++epoch)
 		{
 			SKEPU_TRACE_SCOPE("Epoch");
 			skepu::Scalar<float> total_train_loss = 0, total_train_accuracy = 0;
 
+			// the batches whose metrics have not been read, oldest first
+			std::deque<BatchMetrics> unreported;
+			auto report = [&](size_t keep)
+			{
+				for (; unreported.size() > keep; unreported.pop_front())
+				{
+					const BatchMetrics &batch = unreported.front();
+					skepu::Scalar<float> accuracy = batch.correct / (float)this->m_batch_size;
+					skepu::Scalar<float> loss = -batch.log_likelihood / (float)this->m_batch_size;
+
+					total_train_loss += loss;
+					total_train_accuracy += accuracy;
+
+					if (print_progress)
+						skepu::io::cout
+							<< "Epoch " << epoch
+							<< " Train Batch " << batch.number + 1
+							<< " - Loss: " << loss
+							<< " - Accuracy: " << accuracy << "\n";
+				}
+			};
+
 			for (size_t mini_batch = 0; mini_batch < plan.total; ++mini_batch)
 			{
+				report(this->m_report_lag);
 				SKEPU_TRACE_SCOPE("Batch");
+				Tensor4<T> &batched_train_x = train_x[mini_batch % pairs], &batched_train_y = train_y[mini_batch % pairs];
 				train_split.load(plan.first_sample(mini_batch), batched_train_x, batched_train_y);
 
 				// Forward
 				auto &predicted = this->forward(batched_train_x, true);
 
-				Tensor4<T> grad = loss_function->compute_gradient(predicted, batched_train_y);
-				Tensor4<T> *gradient = &grad;
+				Tensor4<T> *gradient = &loss_function->compute_gradient(predicted, batched_train_y, this->softmax_in_loss());
 
-				skepu::Scalar<float> accuracy = 0;
-				accuracy += skel_accuracy_batched(batched_train_y, predicted, 0) / (float)this->m_batch_size;
-				skepu::Scalar<float> loss = loss_function->compute_loss(batched_train_y, predicted, this->m_batch_size);
-
-				total_train_loss += loss;
-				total_train_accuracy += accuracy;
-
-				if (print_progress)
-					skepu::io::cout
-						<< "Epoch " << epoch
-						<< " Train Batch " << mini_batch + 1
-						<< " - Loss: " << loss
-						<< " - Accuracy: " << accuracy << "\n";
+				// the accuracy is computed first
+				auto correct = skel_accuracy_batched(batched_train_y, predicted, 0);
+				unreported.push_back({mini_batch, correct, loss_function->log_likelihood_sum(batched_train_y, predicted, 0)});
 
 				// Backward, updating the parameters of each layer right after its backward pass
 				SKEPU_TRACE_REGION_BEGIN("Backward");
-				for (auto it = this->m_layers.rbegin(); it != this->m_layers.rend(); ++it)
+				for (auto it = this->first_backward_pass(); it != this->m_passes.rend(); ++it)
 				{
 					auto &current_layer = **it;
-					Tensor4<T> *forward_inputs = ((it + 1) != this->m_layers.rend()) ? &(**(it + 1)).m_vals : &batched_train_x;
+					Tensor4<T> *forward_inputs = ((it + 1) != this->m_passes.rend()) ? &(**(it + 1)).m_vals : &batched_train_x;
 
 					gradient = current_layer.backward(forward_inputs, gradient, &batched_train_y);
 					if (current_layer.is_trainable()) optimizer->step(current_layer, learning_rate);
 				}
 				SKEPU_TRACE_REGION_END();
 			}
+			report(0);
 
 			// Validation needs at least one full batch; otherwise it is skipped (reported as 0)
 			std::tuple<skepu::Scalar<float>, skepu::Scalar<float>> score{0.f, 0.f};
@@ -606,7 +725,7 @@ protected:
 
 	void require_configured(const char *what)
 	{
-		if (!this->compiled || !this->loss_function || !this->optimizer)
+		if (!this->m_configured || !this->loss_function || !this->optimizer)
 			SKEPU_ERROR("SkePU-DNN: configure(loss, optimizer) must be called before " << what << "()");
 	}
 
@@ -648,9 +767,28 @@ protected:
 		}, skepu::write(confusion_matrix));
 	}
 
+	// Whether the gradient of the loss is that of the input of the final SoftMax, whose backward pass is then not run
+	bool softmax_in_loss() const
+	{
+		auto *last = dynamic_cast<Activation<T> *>(this->m_passes.back());
+		return this->m_fused && last && last->m_act == Act::SoftMax && this->loss_function->type() == Loss::CategoricalCrossEntropy;
+	}
+
+	auto first_backward_pass() { return this->m_passes.rbegin() + (this->softmax_in_loss() ? 1 : 0); }
+
+	struct BatchMetrics
+	{
+		size_t number;
+		skepu::Scalar<int> correct;
+		skepu::Scalar<float> log_likelihood;
+	};
+
 	bool m_initialized = false;
+	size_t m_report_lag = 2;
 
 	std::vector<std::shared_ptr<Layer<T>>> m_layers{};
+	std::vector<Layer<T> *> m_passes;  // the layers that the forward and backward passes run, in order
+	bool m_fused = false;
 	size_t m_layers_count = 0;
 	// Heap-allocated so that the pointer given to the layers stays valid when the model is moved
 	// models are usually built as temporaries and moved into place
@@ -663,7 +801,7 @@ protected:
 
 	std::unique_ptr<LossFunction<T>> loss_function;
 	std::unique_ptr<Optimizer<T>> optimizer;
-	bool compiled = false;
+	bool m_configured = false;
 
 };
 

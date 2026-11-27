@@ -3,6 +3,8 @@
 #ifndef SKEPU_PRECOMPILED
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_Dense_HPP;
 
+[[maybe_unused]] static const bool dnnDenseBefore = skepu::setBuildAtFirstLaunch(true);
+
 
 float fully_connected_batched_uf(
 	skepu::Index4D index,
@@ -311,5 +313,6 @@ namespace skepu::dnn
 	}
 }
 
+[[maybe_unused]] static const bool dnnDenseRestore = skepu::setBuildAtFirstLaunch(dnnDenseBefore);
 [[maybe_unused]] static skepu::PrecompilerMarker endOf_Dense_HPP;
 #endif // SKEPU_PRECOMPILED

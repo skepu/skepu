@@ -8,6 +8,7 @@
 
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/fill.hpp>
 
 #include <skepu-lib/dnn/csv_io.hpp>
 

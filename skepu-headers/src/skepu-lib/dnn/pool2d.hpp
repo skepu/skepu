@@ -3,6 +3,8 @@
 #ifndef SKEPU_PRECOMPILED
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_Pool2D_HPP;
 
+[[maybe_unused]] static const bool dnnPool2dBefore = skepu::setBuildAtFirstLaunch(true);
+
 
 float pool_max_masked_backward_uf(
 skepu::Index4D index,
@@ -80,11 +82,38 @@ float pool_avg_backward_uf(
 }
 
 
+// The pooling gradients for an input that is the output of a ReLU, whose derivative they apply
+float pool_max_masked_relu_backward_uf(
+	skepu::Index4D index,
+	skepu::Slice3D<float> gradient,
+	skepu::Slice3D<char> mask,
+	skepu::Slice3D<float> input,
+	size_t pool_size_j,
+	size_t pool_size_k
+)
+{
+	return relu_prime_uf(input(index.j, index.k, index.l), pool_max_masked_backward_uf(index, gradient, mask, pool_size_j, pool_size_k));
+}
+
+float pool_avg_relu_backward_uf(
+	skepu::Index4D index,
+	skepu::Slice3D<float> gradient,
+	skepu::Slice3D<float> input,
+	size_t pool_size_j,
+	size_t pool_size_k
+)
+{
+	return relu_prime_uf(input(index.j, index.k, index.l), pool_avg_backward_uf(index, gradient, pool_size_j, pool_size_k));
+}
+
+
 auto skel_pool_max_masked = skepu::MapPool(max_pooling_masked_uf);
 auto skel_pool_avg = skepu::MapPool(avg_pooling_uf);
 
 auto skel_pool_max_masked_backward = skepu::Map<0>(pool_max_masked_backward_uf);
 auto skel_pool_avg_backward = skepu::Map<0>(pool_avg_backward_uf);
+auto skel_pool_max_masked_relu_backward = skepu::Map<0>(pool_max_masked_relu_backward_uf);
+auto skel_pool_avg_relu_backward = skepu::Map<0>(pool_avg_relu_backward_uf);
 
 
 namespace skepu::dnn::impl
@@ -121,6 +150,12 @@ namespace skepu::dnn::impl
 		};
 
 		Layer<T>::setup(input_size);
+	}
+
+	bool fold_relu_derivative() override
+	{
+		this->m_relu_input = true;
+		return true;
 	}
 
 	virtual Subsampling2D &&kernel(size_t k1, size_t k2)
@@ -160,6 +195,7 @@ namespace skepu::dnn::impl
 	std::tuple<int, int> m_kernel{1, 1};  // default
 	std::tuple<int, int> m_stride_requested{1, 1};
 	bool m_has_stride_request = false;
+	bool m_relu_input = false;  // the backward pass applies the derivative of the ReLU that gave the input
 	};
 
 
@@ -242,10 +278,18 @@ namespace skepu::dnn::impl
 		return &this->m_vals;
 	}
 
-	Tensor4<T> *backward(Tensor4<T> */*inputs*/, Tensor4<T> *gradient, Tensor4<T> */*y*/) override
+	Tensor4<T> *backward(Tensor4<T> *inputs, Tensor4<T> *gradient, Tensor4<T> */*y*/) override
 	{
-		skel_pool_max_masked_backward.setLabel(this->label() + " MaxPool2D backward");
-		skel_pool_max_masked_backward(this->m_temp, *gradient, this->m_mask, std::get<0>(this->m_kernel), std::get<1>(this->m_kernel));
+		if (this->m_relu_input)
+		{
+			skel_pool_max_masked_relu_backward.setLabel(this->label() + " MaxPool2D backward with ReLU derivative");
+			skel_pool_max_masked_relu_backward(this->m_temp, *gradient, this->m_mask, *inputs, std::get<0>(this->m_kernel), std::get<1>(this->m_kernel));
+		}
+		else
+		{
+			skel_pool_max_masked_backward.setLabel(this->label() + " MaxPool2D backward");
+			skel_pool_max_masked_backward(this->m_temp, *gradient, this->m_mask, std::get<0>(this->m_kernel), std::get<1>(this->m_kernel));
+		}
 
 		return &this->m_temp;
 	}
@@ -332,10 +376,18 @@ namespace skepu::dnn::impl
 		return &this->m_vals;
 	}
 
-	Tensor4<T> *backward(Tensor4<T> */*inputs*/, Tensor4<T> *gradient, Tensor4<T> */*y*/) override
+	Tensor4<T> *backward(Tensor4<T> *inputs, Tensor4<T> *gradient, Tensor4<T> */*y*/) override
 	{
-		skel_pool_avg_backward.setLabel(this->label() + " AvgPool2D backward");
-		skel_pool_avg_backward(this->m_temp, *gradient, std::get<0>(this->m_kernel), std::get<1>(this->m_kernel));
+		if (this->m_relu_input)
+		{
+			skel_pool_avg_relu_backward.setLabel(this->label() + " AvgPool2D backward with ReLU derivative");
+			skel_pool_avg_relu_backward(this->m_temp, *gradient, *inputs, std::get<0>(this->m_kernel), std::get<1>(this->m_kernel));
+		}
+		else
+		{
+			skel_pool_avg_backward.setLabel(this->label() + " AvgPool2D backward");
+			skel_pool_avg_backward(this->m_temp, *gradient, std::get<0>(this->m_kernel), std::get<1>(this->m_kernel));
+		}
 
 		return &this->m_temp;
 	}
@@ -364,5 +416,6 @@ namespace skepu::dnn
 	}
 }
 
+[[maybe_unused]] static const bool dnnPool2dRestore = skepu::setBuildAtFirstLaunch(dnnPool2dBefore);
 [[maybe_unused]] static skepu::PrecompilerMarker endOf_Pool2D_HPP;
 #endif // SKEPU_PRECOMPILED

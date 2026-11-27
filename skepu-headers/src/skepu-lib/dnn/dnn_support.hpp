@@ -8,6 +8,8 @@
 #ifndef SKEPU_PRECOMPILED
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_DNN_Support_HPP;
 
+[[maybe_unused]] static const bool dnnSupportBefore = skepu::setBuildAtFirstLaunch(true);
+
 
 float cross_entropy_batched_uf(
 		skepu::Index1D index,
@@ -68,6 +70,9 @@ int accuracy_batched_uf(
 // Gradient of categorical cross-entropy w.r.t. the softmax output (dL/ds).
 // The softmax layer's backward pass then applies the softmax Jacobian.
 float cce_grad_uf(float pred, float gold) { return -gold / (pred + 1e-9f); }
+
+// The gradient of categorical cross-entropy with respect to the input of the SoftMax that gave pred
+float softmax_cce_grad_uf(float pred, float gold) { return pred - gold; }
 
 // Works regardless of weights shape, i.e., on dense weight matrices,
 // convolutional weight tensors, bias vectors
@@ -184,6 +189,7 @@ auto skel_init_random_uniform = skepu::Map<0>(init_random_uniform_uf<float>);
 
 // Backprop
 auto skel_delta_cce = skepu::Map(cce_grad_uf);
+auto skel_delta_softmax_cce = skepu::Map(softmax_cce_grad_uf);
 
 auto skel_update_params = skepu::Map<2>(update_params_uf);
 
@@ -430,5 +436,6 @@ static auto &dnn_debug = debugSink;
 #endif
 }
 
+[[maybe_unused]] static const bool dnnSupportRestore = skepu::setBuildAtFirstLaunch(dnnSupportBefore);
 [[maybe_unused]] static skepu::PrecompilerMarker endOf_DNN_Support_HPP;
 #endif // SKEPU_PRECOMPILED

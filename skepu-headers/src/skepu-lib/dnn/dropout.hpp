@@ -3,6 +3,8 @@
 #ifndef SKEPU_PRECOMPILED
 [[maybe_unused]] static skepu::PrecompilerMarker startOf_Dropout_HPP;
 
+[[maybe_unused]] static const bool dnnDropoutBefore = skepu::setBuildAtFirstLaunch(true);
+
 template <typename T> skepu::multiple<T, char> dropout_masked_uf(skepu::Random<1> rand, T el, float rate)
 {
 	float p = rand.getNormalized();
@@ -112,5 +114,6 @@ namespace skepu::dnn
 	}
 }
 
+[[maybe_unused]] static const bool dnnDropoutRestore = skepu::setBuildAtFirstLaunch(dnnDropoutBefore);
 [[maybe_unused]] static skepu::PrecompilerMarker endOf_Dropout_HPP;
 #endif // SKEPU_PRECOMPILED

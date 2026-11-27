@@ -666,6 +666,150 @@ TEST_CASE("DNN Dataset: fit on a data set and on its tensors train the same mode
 	REQUIRE((float)std::get<1>(a) == Approx((float)std::get<1>(b)).epsilon(1e-6));
 }
 
+TEST_CASE("DNN compile() changes no result, and no parameter")
+{
+	use_sequential_cpu();
+	const size_t B = 4, N = 13;
+	skepu::Tensor4<float> x(N, 6, 6, 1), y(N, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	auto build = [&]
+	{
+		return SequentialModel(Dimensions{B, 6, 6, 1})
+			<< Conv2D(2).kernel(3, 3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::ReLU)
+			<< MaxPooling2D().kernel(2, 2)
+			<< Flatten()
+			<< Dropout(0.25f)
+			<< Dense(3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax);
+	};
+	auto plain = build(), built = build();
+	for (auto *model : {&plain, &built})
+	{
+		model->init();
+		model->configure(Loss::CategoricalCrossEntropy, Opt::Adam);
+	}
+	built.compile();
+	plain.fit(x, y, 2, 0.01f, 0.2f, "plain", false);
+	built.fit(x, y, 2, 0.01f, 0.2f, "compiled", false);
+
+	const auto a = plain.evaluate(x, y), b = built.evaluate(x, y);
+	REQUIRE((float)std::get<0>(a) == Approx((float)std::get<0>(b)).epsilon(1e-6));
+	REQUIRE((float)std::get<1>(a) == Approx((float)std::get<1>(b)).epsilon(1e-6));
+
+	// a trained model keeps its parameters
+	built.compile();
+	const auto c = built.evaluate(x, y);
+	REQUIRE((float)std::get<0>(c) == (float)std::get<0>(b));
+}
+
+TEST_CASE("DNN fit() results do not depend on the report lag")
+{
+	const size_t B = 4, N = 29;
+	skepu::Tensor4<float> x(N, 1, 1, 6), y(N, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	std::vector<std::tuple<float, float>> scores;
+	// a pair of batch containers, several, and more than there are batches
+	for (size_t lag : {0, 2, 100})
+	{
+		auto model = SequentialModel(Dimensions{B, 1, 1, 6})
+			<< Dense(5).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::ReLU)
+			<< Dense(3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax);
+		model.init();
+		model.configure(Loss::CategoricalCrossEntropy, Opt::SGD);
+		model.set_report_lag(lag);
+		model.fit(x, y, 3, 0.05f, 0.f, "lag", false);
+		const auto score = model.evaluate(x, y);
+		scores.emplace_back((float)std::get<0>(score), (float)std::get<1>(score));
+	}
+	REQUIRE(scores[1] == scores[0]);
+	REQUIRE(scores[2] == scores[0]);
+}
+
+TEST_CASE("DNN convolution and ReLU in one kernel give the results of two")
+{
+	use_sequential_cpu();
+	const size_t B = 3, C = 2, F = 4;
+	skepu::Tensor4<float> x(B, 6, 5, C), weights(3, 3, C, F), apart(B, 4, 3, F), fused(B, 4, 3, F);
+	skepu::Vector<float> bias(F);
+	fill_random(x, -1, 1);
+	fill_random(weights, -1, 1);
+	for (size_t i = 0; i < F; ++i)
+		bias(i) = uniform(rng, -1, 1);
+
+	auto configure = [](auto &skel)
+	{
+		skel.setOverlap(0, 1, 1, 0);
+		skel.setStride(1, 1, 1, 1);
+		skel.setEdgeMode(skepu::Edge::None);
+	};
+	configure(skel_conv_2d);
+	configure(skel_conv_2d_relu);
+	skel_conv_2d(apart, x, weights, bias);
+	skel_act_relu(apart, apart);
+	skel_conv_2d_relu(fused, x, weights, bias);
+
+	apart.flush();
+	fused.flush();
+	size_t zeros = 0, different = 0;
+	for (size_t i = 0; i < apart.size(); ++i)
+	{
+		zeros += apart.getAddress()[i] == 0;
+		different += fused.getAddress()[i] != Approx(apart.getAddress()[i]).margin(1e-6);
+	}
+	// both sides of the activation are reached
+	REQUIRE(zeros > 0);
+	REQUIRE(zeros < apart.size());
+	REQUIRE(different == 0);
+}
+
+TEST_CASE("DNN fuse() fuses ReLU without changing a parameter")
+{
+	use_sequential_cpu();
+	const size_t B = 4, N = 13;
+	skepu::Tensor4<float> x(N, 14, 14, 2), y(N, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	// a ReLU whose derivative each kind of next layer applies: max pooling, average pooling, and one that does not (a convolution)
+	auto build = [&]
+	{
+		return SequentialModel(Dimensions{B, 14, 14, 2})
+			<< Conv2D(3).kernel(3, 3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::ReLU)  // 12
+			<< MaxPooling2D().kernel(2, 2)                                                                       // 6
+			<< Conv2D(3).kernel(3, 3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::ReLU)  // 4
+			<< Conv2D(2).kernel(3, 3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::ReLU)  // 2
+			<< AvgPooling2D().kernel(2, 2)
+			<< Flatten()
+			<< Dense(3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax);
+	};
+	auto plain = build(), fused = build();
+	for (auto *model : {&plain, &fused})
+	{
+		model->init();
+		model->configure(Loss::CategoricalCrossEntropy, Opt::SGD);
+	}
+	fused.fuse();
+	fused.compile();
+	plain.fit(x, y, 3, 0.05f, 0.f, "plain", false);
+	fused.fit(x, y, 3, 0.05f, 0.f, "fused", false);
+
+	size_t parameters = 0, different = 0;
+	for (size_t i = 0; i < plain.layerCount(); ++i)
+	{
+		auto *a = dynamic_cast<skepu::dnn::impl::Conv2D<float> *>(&plain.getLayer(i));
+		auto *b = dynamic_cast<skepu::dnn::impl::Conv2D<float> *>(&fused.getLayer(i));
+		if (!a)
+			continue;
+		auto &wa = a->get_weights(), &wb = b->get_weights();
+		wa.flush();
+		wb.flush();
+		for (size_t k = 0; k < wa.size(); ++k, ++parameters)
+			different += wb.getAddress()[k] != Approx(wa.getAddress()[k]).epsilon(1e-6).margin(1e-7);
+	}
+	REQUIRE(parameters == 3 * 3 * (2 * 3 + 3 * 3 + 3 * 2));
+	REQUIRE(different == 0);
+
+	const auto a = plain.evaluate(x, y), b = fused.evaluate(x, y);
+	REQUIRE((float)std::get<0>(b) == Approx((float)std::get<0>(a)).epsilon(1e-6));
+}
+
 TEST_CASE("DNN SoftMax layer is over the last axis of every position")
 {
 	use_sequential_cpu();
@@ -687,6 +831,54 @@ TEST_CASE("DNN SoftMax layer is over the last axis of every position")
 				for (size_t l = 0; l < 5; ++l)
 					REQUIRE(output(i, j, k, l) == Approx(std::exp((double)input(i, j, k, l)) / sum).epsilon(1e-5));
 			}
+}
+
+TEST_CASE("DNN SoftMax in one kernel is over the last axis")
+{
+	use_sequential_cpu();
+	skepu::Tensor4<float> input(3, 2, 2, 5), output(3, 2, 2, 5);
+	fill_random(input, -3, 3);
+	skel_softmax_row(output, input);
+	output.flush();
+	for (size_t i = 0; i < input.size_i(); ++i)
+		for (size_t j = 0; j < input.size_j(); ++j)
+			for (size_t k = 0; k < input.size_k(); ++k)
+			{
+				double sum = 0;
+				for (size_t l = 0; l < input.size_l(); ++l)
+					sum += std::exp((double)input(i, j, k, l));
+				for (size_t l = 0; l < input.size_l(); ++l)
+					REQUIRE(output(i, j, k, l) == Approx(std::exp((double)input(i, j, k, l)) / sum).epsilon(1e-5));
+			}
+}
+
+TEST_CASE("DNN fuse() computes the gradient of SoftMax and cross-entropy in one step")
+{
+	use_sequential_cpu();
+	const size_t B = 4, N = 13;
+	skepu::Tensor4<float> x(N, 1, 1, 6), y(N, 1, 1, 3);
+	fill_random(x, -1, 1); fill_labels(y);
+	auto build = [&]
+	{
+		return SequentialModel(Dimensions{B, 1, 1, 6})
+			<< Dense(3).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::SoftMax);
+	};
+	auto plain = build(), fused = build();
+	for (auto *model : {&plain, &fused})
+	{
+		model->init();
+		model->configure(Loss::CategoricalCrossEntropy, Opt::SGD);
+	}
+	fused.fuse();
+	plain.fit(x, y, 4, 0.1f, 0.f, "plain", false);
+	fused.fit(x, y, 4, 0.1f, 0.f, "fused", false);
+
+	auto &a = dynamic_cast<skepu::dnn::impl::Dense<float> &>(plain.getLayer(0)).get_d_weights();
+	auto &b = dynamic_cast<skepu::dnn::impl::Dense<float> &>(fused.getLayer(0)).get_d_weights();
+	a.flush();
+	b.flush();
+	for (size_t i = 0; i < a.size(); ++i)
+		REQUIRE(b.getAddress()[i] == Approx(a.getAddress()[i]).epsilon(1e-4).margin(1e-5));
 }
 
 TEST_CASE("DNN tensors with another shape of a sample than the model input are read in order")

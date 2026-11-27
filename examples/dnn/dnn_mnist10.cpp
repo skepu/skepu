@@ -1,6 +1,6 @@
 // Full 10-digit MNIST classification with the SkePU DNN library.
 //
-// Usage: dnn_mnist10 model batch_size learning_rate epochs [backend] [--train N] [--test N] [--adam] [--save FILE]
+// Usage: dnn_mnist10 model batch_size learning_rate epochs [backend] [--train N] [--test N] [--adam] [--fuse] [--compile] [--lag K] [--save FILE]
 //
 // Sequential build (no precompiler):
 //   clang++ -std=c++20 -O2 -I ../../skepu-headers/src -Wno-attributes dnn_mnist10.cpp -o dnn_mnist10
@@ -28,6 +28,9 @@ int main(int argc, char *argv[])
 	const size_t max_train = args.named<size_t>("train", 0, "use only the first N training samples (0: all)");
 	const size_t max_test = args.named<size_t>("test", 0, "use only the first N test samples (0: all)");
 	const Opt optimizer = args.flag("adam", "use Adam instead of SGD (with a smaller learning rate, e.g. 0.001)") ? Opt::Adam : Opt::SGD;
+	const bool fuse = args.flag("fuse", "fuse the kernels of neighbouring layers");
+	const bool compile = args.flag("compile", "build the OpenCL kernels for the layers before training");
+	const size_t lag = args.named<size_t>("lag", 2, "report a training batch when this many later batches have been launched");
 	const std::string save_file = args.named<std::string>("save", "", "save the model to FILE, load it again and check its test accuracy");
 	args.backend().setAsGlobal();
 	args.done();
@@ -76,7 +79,12 @@ int main(int argc, char *argv[])
 	{
 		model.init();
 		model.configure(Loss::CategoricalCrossEntropy, optimizer);
+		model.set_report_lag(lag);
 		skepu::io::cout << model.summary();
+		if (fuse)
+			model.fuse();
+		if (compile)
+			model.compile();
 
 		model.fit(train, epochs, learning_rate, 0.1, "mnist10", true);
 
