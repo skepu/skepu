@@ -30,6 +30,9 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<MapOverlapFunc>::value);
 #endif
+#ifdef SKEPU_METAL
+				this->prepareMetal(any_uf_requires_double<MapOverlapFunc>::value);
+#endif
 			}
 
 			auto &setOverlap(int oi, int oj, int ok, int ol)
@@ -95,6 +98,30 @@ namespace skepu
 			CUDAKernel m_cuda_kernel;
 
 
+#ifdef SKEPU_METAL
+		private:
+			// Whether a call can run on Metal; records the reason if not
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			bool metalCapable(pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+			{
+				constexpr bool containers = metal::all_of_type<metal::is_container, std::decay_t<decltype(get<OI>(std::forward<CallArgs>(args)...))>...,
+						std::decay_t<decltype(get<EI>(std::forward<CallArgs>(args)...))>..., std::decay_t<decltype(get<AI>(std::forward<CallArgs>(args)...))>...>::value;
+
+				if constexpr (!metal::has_kernel<CLKernel>)
+					return this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!containers)
+					return this->metalNotCapable("its containers are not vectors, matrices or tensors");
+				else if constexpr (OutArity + InArity + 2 * Base::anyArity + sizeof...(CI) + (MapOverlapFunc::usesPRNG ? 1 : 0) + 2 > 31)
+					return this->metalNotCapable("too many arguments for a Metal kernel");
+				else
+					return this->template metalKernelBuildsFor<metal::kernel_of_t<CLKernel>>(this->metalKey(false));
+			}
+
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			void helper_Metal(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+#endif
+
+		private:
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void helper_CPU(Parity p, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
 
@@ -263,10 +290,18 @@ namespace skepu
 				[[maybe_unused]] auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 				// End remove
 
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->metalCapable(this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
+#endif
 				this->selectBackend(get<0>(std::forward<CallArgs>(args)...).size());
 
 				switch (this->checkMirrorBackend(this->m_selected_spec->activateBackend(), "MapOverlap 4D"))
 				{
+				case Backend::Type::Metal:
+#ifdef SKEPU_METAL
+					this->helper_Metal(p, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
+					break;
+#endif
 				case Backend::Type::Hybrid:
 #ifdef SKEPU_HYBRID
 					this->helper_Hybrid(p, this->out_indices, this->elwise_indices, this->any_indices, this->const_indices, std::forward<CallArgs>(args)...);
@@ -389,5 +424,6 @@ namespace skepu
 #include "skepu3/backend/impl/mapoverlap/mapoverlap_4d/mapoverlap_4d_cl.inl"
 #include "skepu3/backend/impl/mapoverlap/mapoverlap_4d/mapoverlap_4d_cu.inl"
 #include "skepu3/backend/impl/mapoverlap/mapoverlap_4d/mapoverlap_4d_hy.inl"
+#include "skepu3/backend/impl/mapoverlap/mapoverlap_4d/mapoverlap_4d_mtl.inl"
 
 #endif // MAPOVERLAP_4D_H

@@ -14,10 +14,12 @@ auto incremented = skepu::Map<1>(increment);
 
 namespace
 {
-	// whether reductions return before the value is there: OpenCL on one device
+	// whether reductions return before their value: Metal, and OpenCL on one device
 	bool deferring()
 	{
-#if defined(SKEPU_OPENCL) && !defined(SKEPU_HYBRID)
+#ifdef SKEPU_METAL
+		return true;
+#elif defined(SKEPU_OPENCL) && !defined(SKEPU_HYBRID)
 		return skepu::backend::Environment<int>::getInstance()->m_devices_CL.size() == 1;
 #else
 		return false;
@@ -89,6 +91,39 @@ TEST_CASE("results that are never read, and results that outlive their data")
 		kept = sum(v);
 	}
 	CHECK((int)kept == 100000);
+}
+
+TEST_CASE("more unread results than a device queues at once")
+{
+	const int n = 64, rounds = 3000;
+	skepu::Vector<int> v(n, 0);
+	std::vector<skepu::Scalar<int>> sums;
+	for (int r = 0; r < rounds; ++r)
+	{
+		sums.push_back(sum(v));
+		incremented(v, v);
+		// dropped unread
+		dot(v, v);
+	}
+	int wrong = 0;
+	for (int r = 0; r < rounds; ++r)
+		wrong += (int)sums[r] != n * r;
+	CHECK(wrong == 0);
+}
+
+TEST_CASE("the host writes the data of a pending result")
+{
+	const size_t n = 1 << 20;
+	skepu::Vector<int> v(n, 1);
+	auto reduced = sum(v);
+	auto mapped = dot(v, v);
+	v.flush();
+	for (size_t i = 0; i < n; ++i)
+		v.getAddress()[i] = 2;
+	v.invalidateDeviceData();
+	CHECK((int)reduced == (int)n);
+	CHECK((int)mapped == (int)n);
+	CHECK((int)sum(v) == 2 * (int)n);
 }
 
 TEST_CASE("uploads that do not block take the data as it is at the call")

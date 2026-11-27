@@ -2,6 +2,7 @@
 #include <fstream>
 #include <sha256.hpp>
 #include "code_gen.h"
+#include "code_gen_mtl.h"
 #include "code_gen_cu.h"
 
 // The SHA-256 (hex) of a source file for header.files of the traces; empty if it cannot be read. Each file is read once.
@@ -247,7 +248,7 @@ std::string replaceReferencesToOtherUFs(Backend backend, UserFunction &UF, std::
 				continue;
 
 			std::string name = ref.second->typeNameOpenCL; // escaped qualified name, defined in the kernel code
-			if (backend != Backend::OpenCL)
+			if (backend != Backend::OpenCL && backend != Backend::Metal)
 			{
 				name = ref.second->type->getCanonicalTypeInternal().getAsString();
 				replaceTextInString(name, "struct ", "");
@@ -256,8 +257,8 @@ std::string replaceReferencesToOtherUFs(Backend backend, UserFunction &UF, std::
 		}
 	}
 
-	// The user constants that the body names with a qualifier: in OpenCL C they are macros with their plain names
-	if (backend == Backend::OpenCL)
+	// The user constants that the body names with a qualifier: in OpenCL C and Metal they are macros with their plain names
+	if (backend == Backend::OpenCL || backend == Backend::Metal)
 		if (const Stmt *body = f->getBody())
 		{
 			const SourceManager &SM = GlobalRewriter.getSourceMgr();
@@ -1046,9 +1047,10 @@ bool transformSkeletonInvocation(const Skeleton &skeleton, std::string InstanceN
 		}
 	}
 
+	std::string kernelSlotType = "void"; // the kernel type of the instance for the devices that are not CUDA
+	std::string KernelName_CL;
 	if (GenCL)
 	{
-		std::string KernelName_CL;
 		switch (skeleton.type)
 		{
 		case Skeleton::Type::MapReduce:
@@ -1107,18 +1109,78 @@ bool transformSkeletonInvocation(const Skeleton &skeleton, std::string InstanceN
 		if (GlobalRewriter.InsertText(loc, "#include \"" + KernelName_CL + "_cl_source.inl\"\n" + lineDirectiveForSourceLoc(loc) + "\n"))
 			SkePUAbort("Code gen target source loc not rewritable: instance" + InstanceName);
 
-		if (site)
+		kernelSlotType = "CLWrapperClass_" + KernelName_CL;
+	}
+
+	// the Metal kernel of an instance is part of its kernel type for non-CUDA devices, the OpenCL one if the program has that backend
+	if (GenMetal)
+	{
+		std::string KernelName_MTL;
+		switch (skeleton.type)
 		{
-			SSSelectorMembers << "using cl = CLWrapperClass_" << KernelName_CL << ";\n";
-			SSTemplateArgs << ", typename " << selectorUse << "::cl";
+		case Skeleton::Type::Map:
+			KernelName_MTL = createMapKernelProgram_MTL(skeletonID, *FuncArgs[0], ResultDir);
+			break;
+
+		case Skeleton::Type::MapReduce:
+			KernelName_MTL = createMapReduceKernelProgram_MTL(skeletonID, *FuncArgs[0], *FuncArgs[1], ResultDir, KernelName_CL);
+			break;
+
+		case Skeleton::Type::Reduce1D:
+			KernelName_MTL = createReduce1DKernelProgram_MTL(skeletonID, *FuncArgs[0], ResultDir);
+			break;
+
+		case Skeleton::Type::Scan:
+			KernelName_MTL = createScanKernelProgram_MTL(skeletonID, *FuncArgs[0], ResultDir);
+			break;
+
+		case Skeleton::Type::MapPairs:
+			KernelName_MTL = createMapPairsKernelProgram_MTL(skeletonID, *FuncArgs[0], ResultDir);
+			break;
+
+		case Skeleton::Type::MapPool1D:
+			KernelName_MTL = createMapPool1DKernelProgram_MTL(skeletonID, *FuncArgs[0], ResultDir);
+			break;
+
+		case Skeleton::Type::MapOverlap1D:
+		case Skeleton::Type::MapOverlap2D:
+		case Skeleton::Type::MapPool2D:
+		case Skeleton::Type::MapOverlap3D:
+		case Skeleton::Type::MapPool3D:
+		case Skeleton::Type::MapOverlap4D:
+		case Skeleton::Type::MapPool4D:
+			KernelName_MTL = createMapOverlapKernelProgram_MTL(skeletonID, *FuncArgs[0], ResultDir);
+			break;
+
+		case Skeleton::Type::MapPairsReduce:
+			KernelName_MTL = createMapPairsReduceKernelProgram_MTL(skeletonID, *FuncArgs[0], *FuncArgs[1], ResultDir);
+			break;
+
+		case Skeleton::Type::Reduce2D:
+			KernelName_MTL = createReduce2DKernelProgram_MTL(skeletonID, *FuncArgs[0], *FuncArgs[1], ResultDir);
+			break;
+
+		default:
+			break;
 		}
-		else
-			SSTemplateArgs << ", CLWrapperClass_" << KernelName_CL;
+
+		if (!KernelName_MTL.empty())
+		{
+			if (GlobalRewriter.InsertText(loc, "#include \"" + KernelName_MTL + "_mtl_source.inl\"\n" + lineDirectiveForSourceLoc(loc) + "\n"))
+				SkePUAbort("Code gen target source loc not rewritable: instance" + InstanceName);
+			kernelSlotType = "MetalKernelSet_" + KernelName_MTL;
+		}
+	}
+
+	// a function template has one declaration of an instance for all its instantiations: with a backend that has kernels it names them through the selector, and
+	// an instantiation without one, as only some have a Metal kernel, has the member as void
+	if (site && (GenCL || GenMetal))
+	{
+		SSSelectorMembers << "using cl = " << kernelSlotType << ";\n";
+		SSTemplateArgs << ", typename " << selectorUse << "::cl";
 	}
 	else
-	{
-		SSTemplateArgs << ", void";
-	}
+		SSTemplateArgs << ", " << kernelSlotType;
 
 	if (site)
 	{

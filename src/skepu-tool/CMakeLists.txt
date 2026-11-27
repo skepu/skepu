@@ -7,6 +7,7 @@ add_clang_executable(skepu-tool
   code_gen.cpp
   code_gen_cl.cpp
   code_gen_cu.cpp
+  code_gen_mtl.cpp
   mapreduce_cl.cpp
   mapreduce_cu.cpp
   map_cl.cpp

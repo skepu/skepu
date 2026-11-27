@@ -47,6 +47,16 @@ namespace skepu
 			UpdateMode m_updateMode = skepu::UpdateMode::Normal;
 			T m_pad {};
             int m_overlap[4] = {1, 1, 1, 1};
+
+#ifdef SKEPU_METAL
+            // The constants of a Metal kernel: the edge mode and the overlap of each dimension (the kernel of one dimension has its overlap in the second place, see mapoverlap_1d_mtl.inl)
+            std::array<int, 5> metalKey(bool oneDimension = false) const
+            {
+                if (oneDimension)
+                    return {static_cast<int>(this->m_edge), 1, this->m_overlap[0], 1, 1};
+                return {static_cast<int>(this->m_edge), this->m_overlap[0], this->m_overlap[1], this->m_overlap[2], this->m_overlap[3]};
+            }
+#endif
             StrideList<4> m_strides{1, 1, 1, 1};
             bool m_mirror_mode = false;
 

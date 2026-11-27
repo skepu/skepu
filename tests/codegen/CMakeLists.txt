@@ -1,10 +1,38 @@
 
 # ------------------------------------------------
+#   The Metal backend
+# ------------------------------------------------
+
+skepu_add_test(metal_backend BACKENDS metal)
+skepu_add_test(metal_skeletons BACKENDS metal)
+skepu_add_test(metal_extended BACKENDS metal)
+skepu_add_test(metal_pairs BACKENDS metal)
+skepu_add_test(metal_overlap BACKENDS metal)
+
+# copy mode: the containers are copied to the device, as when Metal refuses their memory
+if(TARGET metal_backend_metal_test)
+	add_test(metal_backend_metal_copy metal_backend_metal_test)
+	set_tests_properties(metal_backend_metal_copy PROPERTIES ENVIRONMENT "SKEPU_METAL_COPY=1")
+endif()
+
+# containers that OpenCL and Metal calls use in turn
+skepu_gate(_gate_ok backend_crossing metal metal_device unified_memory opencl opencl_device)
+if(_gate_ok)
+	skepu_add_executable(backend_crossing_test Metal OpenCL SKEPUSRC backend_crossing.cpp)
+	target_link_libraries(backend_crossing_test PRIVATE catch2_main)
+	add_test(NAME backend_crossing COMMAND backend_crossing_test)
+	add_test(NAME backend_crossing_copy COMMAND backend_crossing_test)
+	set_tests_properties(backend_crossing_copy PROPERTIES ENVIRONMENT "SKEPU_METAL_COPY=1")
+endif()
+
+# ------------------------------------------------
 #   Built-in math functions
 # ------------------------------------------------
 
 # fundamental_types: fundamental_types, builtins (one program)
 skepu_add_test(fundamental_types EXCLUDE sequential DOUBLES)
+# Metal kernels have no printf
+skepu_add_test(printf_builtin EXCLUDE sequential metal)
 
 # ------------------------------------------------
 #   User functions named like OpenCL C builtins, or like the library functions that user functions may call
@@ -375,6 +403,9 @@ skepu_add_tool_error_test(tool_std_using std_using.cpp "cannot use std::")
 skepu_add_tool_error_test(tool_library_call_opencl library_call.cpp "lgamma, a library function" -opencl)
 skepu_add_tool_error_test(tool_library_call_cuda library_call.cpp "lgamma, a library function" -cuda)
 skepu_add_tool_error_test(tool_library_call_openmp library_call.cpp "" -openmp)
+
+skepu_add_tool_error_test(tool_printf_metal printf_metal.cpp "Metal backend does not support" -metal)
+skepu_add_tool_error_test(tool_printf_openmp printf_metal.cpp "" -openmp)
 
 # The times of the CUDA and OpenCL backends are measured by the device without waiting for it at the calls (see tracing_cuda.hpp, tracing_opencl.h)
 foreach(_backend cuda opencl)

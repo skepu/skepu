@@ -336,7 +336,7 @@ public:
 		this->m_fused = true;
 	}
 
-	// Builds the OpenCL kernels for the layers: their shapes and settings are constants in them (skepu::KernelSpecialization). It runs the
+	// Builds the GPU kernels for the layers: their shapes and settings are constants in them (skepu::KernelSpecialization). It runs the
 	// passes of inference and training on a batch of zeros, with updates that change no parameter, and changes no later result. Other
 	// backends: only the passes. Requires configure().
 	void compile(SKEPU_CALL_SITE_PARAM_ONLY)

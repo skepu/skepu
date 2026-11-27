@@ -31,6 +31,9 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<MapPairsFunc, ReduceFunc>::value);
 #endif
+#ifdef SKEPU_METAL
+				this->prepareMetal(any_uf_requires_double<MapPairsFunc, ReduceFunc>::value);
+#endif
 			}
 
 			static constexpr auto skeletonType = SkeletonType::MapPairsReduce;
@@ -142,10 +145,26 @@ namespace skepu
 					|| (this->m_mode == ReduceMode::ColWise && ((get<OI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...)))
 					SKEPU_ERROR("Non-matching output container size");
 
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->metalCapable(oi, vei, hei, ai, ci, Vsize, Hsize,
+					get<OI>(std::forward<CallArgs>(args)...)..., get<VEI>(std::forward<CallArgs>(args)...)..., get<HEI>(std::forward<CallArgs>(args)...)...,
+					get<AI>(std::forward<CallArgs>(args)...)..., get<CI>(std::forward<CallArgs>(args)...)...);
+#endif
 				this->selectBackend(Vsize + Hsize);
 
 				switch (this->m_selected_spec->activateBackend())
 				{
+				case Backend::Type::Metal:
+#ifdef SKEPU_METAL
+					this->MTL(Vsize, Hsize, oi, vei, hei, ai, ci,
+						get<OI> (std::forward<CallArgs>(args)...).begin()...,
+						get<VEI>(std::forward<CallArgs>(args)...).begin()...,
+						get<HEI>(std::forward<CallArgs>(args)...).begin()...,
+						get<AI> (std::forward<CallArgs>(args)...)...,
+						get<CI> (std::forward<CallArgs>(args)...)...
+					);
+					break;
+#endif
 				case Backend::Type::Hybrid:
 #ifdef SKEPU_HYBRID
 					this->Hybrid(Vsize, Hsize, oi, vei, hei, ai, ci,
@@ -202,6 +221,44 @@ namespace skepu
 				}
 			}
 
+
+#ifdef SKEPU_METAL
+
+			// a container becomes its iterator
+			template<typename T>
+			using MetalIterator = std::decay_t<decltype(std::declval<T &>().begin())>;
+
+			// Whether a call can run on Metal; records the reason if not
+			template<size_t... OI, size_t... VEI, size_t... HEI, size_t... AI, size_t... CI, typename... CallArgs>
+			bool metalCapable(pack_indices<OI...>, pack_indices<VEI...>, pack_indices<HEI...>, pack_indices<AI...>, pack_indices<CI...>, size_t Vsize, size_t Hsize, CallArgs&&... args)
+			{
+				constexpr bool containers = metal::all_of_type<metal::is_container_iterator, MetalIterator<std::remove_reference_t<decltype(get<OI>(std::forward<CallArgs>(args)...))>>...,
+						MetalIterator<std::remove_reference_t<decltype(get<VEI>(std::forward<CallArgs>(args)...))>>...,
+						MetalIterator<std::remove_reference_t<decltype(get<HEI>(std::forward<CallArgs>(args)...))>>...>::value
+					&& metal::all_of_type<metal::is_container, std::decay_t<decltype(get<AI>(std::forward<CallArgs>(args)...))>...>::value;
+
+				if constexpr (!metal::has_kernel<CLKernel>)
+					return this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!containers)
+					return this->metalNotCapable("its containers are not vectors and matrices");
+				else if constexpr (2 * outArity + Varity + Harity + 2 * anyArity + sizeof...(CI) + (MapPairsFunc::usesPRNG ? 1 : 0) + 1 > 31)
+					return this->metalNotCapable("too many arguments for a Metal kernel");
+				else
+				{
+					if (Vsize > 0xffffffffu || Hsize > 0xffffffffu)
+						return this->metalNotCapable("too many pairs in one direction for a Metal grid");
+					return this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>>();
+				}
+			}
+
+			// the type that the kernel accumulates for result I: the reduction's, or that of one of several results
+			template<size_t I>
+			using ReducedValue = std::conditional_t<outArity == 1, Ret, typename return_type_index<Temp, I>::type>;
+
+			template<size_t... OI, size_t... VEI, size_t... HEI, size_t... AI, size_t... CI, typename... CallArgs>
+			void MTL(size_t Vsize, size_t Hsize, pack_indices<OI...>, pack_indices<VEI...>, pack_indices<HEI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+
+#endif // SKEPU_METAL
 
 			template<size_t... OI, size_t... VEI, size_t... HEI, size_t... AI, size_t... CI, typename... CallArgs>
 			void CPU(size_t Vsize, size_t Hsize, pack_indices<OI...> oi, pack_indices<VEI...> vei, pack_indices<HEI...> hei, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
@@ -263,5 +320,6 @@ namespace skepu
 #include "impl/mappairsreduce/mappairsreduce_cl.inl"
 #include "impl/mappairsreduce/mappairsreduce_cu.inl"
 #include "impl/mappairsreduce/mappairsreduce_hy.inl"
+#include "impl/mappairsreduce/mappairsreduce_mtl.inl"
 
 #endif

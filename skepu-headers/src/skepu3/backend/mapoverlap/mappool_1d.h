@@ -38,6 +38,9 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<MapFunc>::value);
 #endif
+#ifdef SKEPU_METAL
+				this->prepareMetal(any_uf_requires_double<MapFunc>::value);
+#endif
 			}
 
 			void traceDefinition(tracing::Definition &definition) const override { definition.template describe<MapFunc>(); }
@@ -102,6 +105,28 @@ namespace skepu
 			void OMP(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
 #endif
 
+#ifdef SKEPU_METAL
+			// Whether a call can run on Metal; records the reason if not
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			bool metalCapable(pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+			{
+				constexpr bool containers = metal::all_of_type<metal::is_container, std::decay_t<decltype(get<OI>(std::forward<CallArgs>(args)...))>...,
+						std::decay_t<decltype(get<EI>(std::forward<CallArgs>(args)...))>..., std::decay_t<decltype(get<AI>(std::forward<CallArgs>(args)...))>...>::value;
+
+				if constexpr (!metal::has_kernel<CLKernel>)
+					return this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!containers)
+					return this->metalNotCapable("its containers are not vectors, matrices or tensors");
+				else if constexpr (outArity + 1 + 2 * anyArity + sizeof...(CI) + (MapFunc::usesPRNG ? 1 : 0) + 2 > 31)
+					return this->metalNotCapable("too many arguments for a Metal kernel");
+				else
+					return this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>>();
+			}
+
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			void MTL(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+#endif
+
 #ifdef SKEPU_OPENCL
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void CL(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
@@ -115,10 +140,24 @@ namespace skepu
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			void backendDispatch(size_t size, pack_indices<OI...> oi, pack_indices<EI...> ei, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
 			{
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->metalCapable(oi, ei, ai, ci,
+					get<OI>(std::forward<CallArgs>(args)...)..., get<EI>(std::forward<CallArgs>(args)...)..., get<AI>(std::forward<CallArgs>(args)...)..., get<CI>(std::forward<CallArgs>(args)...)...);
+#endif
 				this->selectBackend(size);
 
 				switch (this->m_selected_spec->activateBackend())
 				{
+				case Backend::Type::Metal:
+#ifdef SKEPU_METAL
+					this->MTL(size, oi, ei, ai, ci,
+						get<OI>(std::forward<CallArgs>(args)...).begin()...,
+						get<EI>(std::forward<CallArgs>(args)...).begin()...,
+						get<AI>(std::forward<CallArgs>(args)...)...,
+						get<CI>(std::forward<CallArgs>(args)...)...
+					);
+					break;
+#endif
 				case Backend::Type::Hybrid:
 					SKEPU_ERROR("MapPool1D is not implemented for Hybrid execution");
 				case Backend::Type::CUDA:
@@ -170,5 +209,6 @@ namespace skepu
 #include "skepu3/backend/impl/mapoverlap/mappool_1d/mappool_1d_omp.inl"
 #include "skepu3/backend/impl/mapoverlap/mappool_1d/mappool_1d_cl.inl"
 #include "skepu3/backend/impl/mapoverlap/mappool_1d/mappool_1d_cu.inl"
+#include "skepu3/backend/impl/mapoverlap/mappool_1d/mappool_1d_mtl.inl"
 
 #endif // MAPPOOL_1D_H

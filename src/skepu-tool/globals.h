@@ -33,6 +33,7 @@
 extern llvm::cl::opt<bool> GenCUDA;
 extern llvm::cl::opt<bool> GenOMP;
 extern llvm::cl::opt<bool> GenCL;
+extern llvm::cl::opt<bool> GenMetal;
 extern llvm::cl::opt<bool> GenMPI;
 extern llvm::cl::opt<bool> DoNotGenLineDirectives;
 

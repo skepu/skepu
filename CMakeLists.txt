@@ -18,6 +18,7 @@ include(CMakePackageConfigHelpers)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_LIST_DIR}/CMake)
 include(skepu-options)
+include(skepu-metal)
 include(SkePUHelpers)
 
 # The skepu-tool sources are shared with the LLVM tree by symbolic links. They are made here and not by the patches,
@@ -272,6 +273,11 @@ install(
 	DESTINATION include)
 install(FILES ${CMAKE_CURRENT_LIST_DIR}/skepu-headers/src/skepu
 	DESTINATION include)
+if(SKEPU_METAL)
+	install(TARGETS MetalRuntime
+		EXPORT SkePUTargets
+		DESTINATION lib)
+endif()
 install(TARGETS SkePU
 	EXPORT SkePUTargets
 	DESTINATION lib)

@@ -29,7 +29,7 @@ int main(int argc, char *argv[])
 	const size_t max_test = args.named<size_t>("test", 0, "use only the first N test samples (0: all)");
 	const Opt optimizer = args.flag("adam", "use Adam instead of SGD (with a smaller learning rate, e.g. 0.001)") ? Opt::Adam : Opt::SGD;
 	const bool fuse = args.flag("fuse", "fuse the kernels of neighbouring layers");
-	const bool compile = args.flag("compile", "build the OpenCL kernels for the layers before training");
+	const bool compile = args.flag("compile", "build the GPU kernels for the layers before training");
 	const size_t lag = args.named<size_t>("lag", 2, "report a training batch when this many later batches have been launched");
 	const std::string save_file = args.named<std::string>("save", "", "save the model to FILE, load it again and check its test accuracy");
 	args.backend().setAsGlobal();

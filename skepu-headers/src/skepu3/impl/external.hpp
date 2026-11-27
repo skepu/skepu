@@ -89,6 +89,21 @@ prepare_read(
 	SKEPU_EXPAND(std::get<CI>(cs).flush());
 }
 
+#ifdef SKEPU_METAL
+// The Metal device uses the host memory: its launches end before the host writes
+template<
+	size_t ... CI,
+	typename ... Containers>
+auto inline
+prepare_write(
+	pack_indices<CI...>,
+	std::tuple<Containers...> & cs) noexcept
+-> void
+{
+	SKEPU_EXPAND(std::get<CI>(cs).metalBinding().sync());
+}
+#endif
+
 template<
 	size_t ... CI,
 	typename ... Containers>
@@ -137,6 +152,9 @@ external(
 {
 	auto constexpr write_indices = typename make_pack_indices<sizeof...(ContW) +1, 1>::type{};
 	SKEPU_TRACE_START_EVENT(trace_handle);
+#ifdef SKEPU_METAL
+	prepare_write(write_indices, cw);
+#endif
 	op();
 	complete_write(write_indices, cw);
 	SKEPU_TRACE_EXTERNAL(trace_handle, "[external]", SKEPU_EXTERNAL_SOURCE_LOCATION_ARGS, tracing::get_all_addresses_tuple(cw), {});
@@ -155,6 +173,9 @@ external(
 
 	SKEPU_TRACE_START_EVENT(trace_handle);
 	prepare_read(read_indices, cr);
+#ifdef SKEPU_METAL
+	prepare_write(write_indices, cw);
+#endif
 	op();
 	complete_write(write_indices, cw);
 	SKEPU_TRACE_EXTERNAL(trace_handle, "[external]", SKEPU_EXTERNAL_SOURCE_LOCATION_ARGS,
@@ -206,6 +227,9 @@ external(
 	auto constexpr write_indices = typename make_pack_indices<sizeof...(ContW) +1, 1>::type{};
 
 	SKEPU_TRACE_START_EVENT(trace_handle);
+#ifdef SKEPU_METAL
+	prepare_write(write_indices, cw);
+#endif
 	op();
 	complete_write(write_indices, cw);
 	SKEPU_TRACE_EXTERNAL(trace_handle, label, SKEPU_EXTERNAL_SOURCE_LOCATION_ARGS, tracing::get_all_addresses_tuple(cw), {});
@@ -225,6 +249,9 @@ external(
 
 	SKEPU_TRACE_START_EVENT(trace_handle);
 	prepare_read(read_indices, cr);
+#ifdef SKEPU_METAL
+	prepare_write(write_indices, cw);
+#endif
 	op();
 	complete_write(write_indices, cw);
 	SKEPU_TRACE_EXTERNAL(trace_handle, label, SKEPU_EXTERNAL_SOURCE_LOCATION_ARGS,

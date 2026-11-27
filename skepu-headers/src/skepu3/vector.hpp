@@ -73,6 +73,12 @@ namespace skepu
 
 	template <typename T>
 	class StridedVectorIterator;
+}
+
+#include "backend/metal/metal.h"
+
+namespace skepu
+{
 
 
 	template <typename T>
@@ -363,6 +369,29 @@ namespace skepu
 		bool m_nonblocking_upload = false;
 		std::string *m_label = nullptr;
 		UniqueIdentifier::ID m_object_id;
+
+#ifdef SKEPU_METAL
+	public:
+		// The memory is that of the host: it gets what OpenCL has written first
+		backend::metal::Binding &metalBinding() const
+		{
+#ifdef SKEPU_OPENCL
+			this->updateHost_CL();
+#endif
+			return m_metal;
+		}
+#ifdef SKEPU_OPENCL
+		// Before OpenCL reads the memory or writes a copy of it: the launches are waited for, and after a write of theirs the copies are out of date
+		void syncMetalBeforeOpenCL() const
+		{
+			m_metal.sync();
+			if (m_metal.takeWritten())
+				this->invalidateDeviceData_CL();
+		}
+#endif
+	protected:
+		mutable backend::metal::Binding m_metal;
+#endif
 
 #ifdef SKEPU_OPENCL
 		mutable std::map<std::pair<const void *, std::pair<const T*, size_type>>, device_pointer_type_cl > m_deviceMemPointers_CL;

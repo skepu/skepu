@@ -50,6 +50,9 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<ScanFunc>::value);
 #endif
+#ifdef SKEPU_METAL
+				this->prepareMetal(any_uf_requires_double<ScanFunc>::value);
+#endif
 			}
 			
 			auto &setScanMode(ScanMode mode)
@@ -90,6 +93,11 @@ namespace skepu
 			
 			// Default initial value is a default-initialized value
 			T m_initial {};
+
+#ifdef SKEPU_METAL
+			// block scans and totals of the levels, in device memory that is not a container
+			metal::SharedBuffer m_metal_scratch;
+#endif
 			
 		public:
 			
@@ -116,10 +124,23 @@ namespace skepu
 				if (arg.size() < size)
 					SKEPU_ERROR("Map: Non-matching container sizes");
 				
+#ifdef SKEPU_METAL
+				if constexpr (!metal::has_kernel<CLKernel>)
+					this->m_metal_capable = this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!(metal::is_container_iterator<OutIterator>::value && metal::is_container_iterator<InIterator>::value))
+					this->m_metal_capable = this->metalNotCapable("its containers are not vectors, matrices or tensors");
+				else
+					this->m_metal_capable = this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>, 2>();
+#endif
 				this->selectBackend(size);
 				
 				switch (this->m_selected_spec->activateBackend())
 				{
+				case Backend::Type::Metal:
+#ifdef SKEPU_METAL
+					this->MTL(size, res, arg, this->m_mode, this->m_initial);
+					break;
+#endif
 				case Backend::Type::Hybrid:
 #ifdef SKEPU_HYBRID
 					this->Hybrid(size, res, arg, this->m_mode, this->m_initial);
@@ -149,6 +170,11 @@ namespace skepu
 			
 			template<typename OutIterator, typename InIterator>
 			void CPU(size_t size, OutIterator res, InIterator arg, ScanMode mode, T initial);
+
+#ifdef SKEPU_METAL
+			template<typename OutIterator, typename InIterator>
+			void MTL(size_t size, OutIterator res, InIterator arg, ScanMode mode, T initial);
+#endif
 			
 			
 #ifdef SKEPU_OPENMP
@@ -215,5 +241,6 @@ namespace skepu
 #include "impl/scan/scan_cl.inl"
 #include "impl/scan/scan_cu.inl"
 #include "impl/scan/scan_hy.inl"
+#include "impl/scan/scan_mtl.inl"
 
 #endif

@@ -129,7 +129,7 @@ TEST_CASE("specialized kernels give the results of generic ones")
 		skepu::KernelSpecialization specialization;
 		CHECK(run(12, 3) == expected);
 		built = skepu::KernelSpecialization::built();
-#if !defined(SKEPU_OPENCL)
+#if !defined(SKEPU_OPENCL) && !defined(SKEPU_METAL)
 		CHECK(built == 0);
 #elif !defined(SKEPU_HYBRID) // (hybrid execution may give a device nothing)
 		CHECK(built >= 12);  // a kernel or more of every skeleton
@@ -151,6 +151,52 @@ TEST_CASE("specialized kernels give the results of generic ones")
 	CHECK(run(12, 3) == expected);
 }
 
+TEST_CASE("values of the program are not built into a kernel")
+{
+	const size_t n = 12;
+	skepu::Vector<int> a(n * 8, 2), b(n * 8, 3), c(n * 8);
+	skepu::Matrix<int> m(n, n + 1, 4), out(n, n + 1);
+
+	// the pad of an overlap, the start values of reductions and of a scan, a uniform argument
+	auto calls = [&](int value)
+	{
+		std::vector<long> results;
+		overlap2.setOverlap(1, 1);
+		overlap2.setEdgeMode(skepu::Edge::Pad);
+		overlap2.setPad(value);
+		overlap2(out, m);
+		take(results, out);
+		mapreduce.setStartValue(value);
+		results.push_back(mapreduce(a, b));
+		reduce.setStartValue(value);
+		results.push_back(reduce(a));
+		scan.setStartValue(value);
+		scan.setScanMode(skepu::ScanMode::Exclusive);
+		scan(c, a);
+		take(results, c);
+		bumped(c, a, value);
+		take(results, c);
+		return results;
+	};
+
+	skepu::KernelSpecialization specialization;
+	calls(1);
+	const size_t built = skepu::KernelSpecialization::built();
+	const std::vector<long> results = calls(5);
+	CHECK(skepu::KernelSpecialization::built() == built);
+
+	setBackends(skepu::BackendSpec{skepu::Backend::Type::CPU});
+	bumped.setBackend(skepu::BackendSpec{skepu::Backend::Type::CPU});
+	CHECK(calls(5) == results);
+	resetBackends();
+	bumped.resetBackend();
+
+	mapreduce.setStartValue(0);
+	reduce.setStartValue(0);
+	scan.setStartValue(0);
+	scan.setScanMode(skepu::ScanMode::Inclusive);
+}
+
 // no host access between the calls: launches of several kernels of one instance are queued at the same time
 TEST_CASE("queued launches keep their kernels and arguments")
 {
@@ -162,7 +208,7 @@ TEST_CASE("queued launches keep their kernels and arguments")
 		bumped(a, a, 0);
 		bumped(b, b, 0);
 	}
-#if defined(SKEPU_OPENCL) && !defined(SKEPU_HYBRID)
+#if (defined(SKEPU_OPENCL) || defined(SKEPU_METAL)) && !defined(SKEPU_HYBRID)
 	CHECK(skepu::KernelSpecialization::built() >= before + 2); // more with several devices
 #endif
 	for (size_t i = 0; i < rounds; ++i)

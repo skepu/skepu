@@ -42,6 +42,9 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<ReduceFunc>::value);
 #endif
+#ifdef SKEPU_METAL
+				this->prepareMetal(any_uf_requires_double<ReduceFunc>::value);
+#endif
 			}
 
 			SKEPU_CHAIN_SKELETON_SETTERS(SkeletonBase)
@@ -112,6 +115,32 @@ namespace skepu
 
 			template<typename Iterator>
 			Scalar<T> CU(size_t size, T &res, Iterator arg);
+#endif
+
+#ifdef SKEPU_METAL
+
+			// the partial results of the second step of a 2D reduction
+			metal::SharedBuffer m_metal_partials;
+			metal::ResultBuffers m_metal_results;   // the partial results of the vector reductions
+			// the row results of a 2D reduction, in device memory that is not a container
+			metal::SharedBuffer m_metal_scratch;
+
+			template<typename Iterator>
+			Scalar<T> MTL(size_t size, T &res, Iterator arg);
+
+			// a threadgroup reduces each row or column of a matrix to an element of a vector
+			void MTLAxis(Vector<T> &res, Matrix<T> &arg);
+
+			// Whether a call can run on Metal; records the reason if not
+			template<int Functions>
+			bool metalMatrixCapable()
+			{
+				if constexpr (!metal::has_kernel<CLKernel>)
+					return this->metalNotCapable("no Metal kernel: unsupported user function");
+				else
+					return this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>, Functions>();
+			}
+
 #endif
 
 #ifdef SKEPU_OPENCL
@@ -227,7 +256,18 @@ namespace skepu
 				if (res.size() != (this->m_mode == ReduceMode::ColWise ? arg.total_cols() : arg.total_rows()))
 					SKEPU_ERROR("Reduce: Non-matching container sizes");
 
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->template metalMatrixCapable<2>();
+#endif
 				this->selectBackend(size);
+
+#ifdef SKEPU_METAL
+				if (this->m_selected_spec->type() == Backend::Type::Metal)
+				{
+					this->MTLAxis(res, arg);
+					return res;
+				}
+#endif
 
 				[[maybe_unused]] VectorIterator<T> it = res.begin();
 				Matrix<T> &arg_tr = (this->m_mode == ReduceMode::ColWise) ? arg.transpose(*this->m_selected_spec) : arg;
@@ -269,10 +309,22 @@ namespace skepu
 
 				T res = this->m_start;
 
+#ifdef SKEPU_METAL
+				if constexpr (!metal::has_kernel<CLKernel>)
+					this->m_metal_capable = this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!metal::is_vector_iterator<Iterator>::value)
+					this->m_metal_capable = this->metalNotCapable("its container is not a vector or matrix");
+				else
+					this->m_metal_capable = this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>>();
+#endif
 				this->selectBackend(size);
 
 				switch (this->m_selected_spec->activateBackend())
 				{
+				case Backend::Type::Metal:
+#ifdef SKEPU_METAL
+					return this->MTL(size, res, arg);
+#endif
 				case Backend::Type::Hybrid:
 #ifdef SKEPU_HYBRID
 					return this->Hybrid(size, res, arg);
@@ -370,6 +422,11 @@ namespace skepu
 		private:
 			T CPU(T &res, Matrix<T>& arg);
 
+#ifdef SKEPU_METAL
+			// rows or columns reduced to a vector with the first function, then to a scalar with the second, from the start value
+			T MTL2D(T &res, Matrix<T> &arg);
+#endif
+
 #ifdef SKEPU_OPENMP
 
 			T OMP(T &res, Matrix<T>& arg);
@@ -424,9 +481,17 @@ namespace skepu
 			{
 			//	assert(this->m_execPlan != NULL && this->m_execPlan->isCalibrated());
 
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->template metalMatrixCapable<3>();
+#endif
 				this->selectBackend(arg.size());
 
 				T res = this->m_start;
+
+#ifdef SKEPU_METAL
+				if (this->m_selected_spec->type() == Backend::Type::Metal)
+					return this->MTL2D(res, arg);
+#endif
 
 				Matrix<T> &arg_tr = (this->m_mode == ReduceMode::ColWise) ? arg.transpose(*this->m_selected_spec) : arg;
 
@@ -463,8 +528,10 @@ namespace skepu
 #include "impl/reduce/reduce_cpu.inl"
 #include "impl/reduce/reduce_omp.inl"
 #include "pending_result_cl.h"
+#include "pending_result_mtl.h"
 #include "impl/reduce/reduce_cl.inl"
 #include "impl/reduce/reduce_cu.inl"
 #include "impl/reduce/reduce_hy.inl"
+#include "impl/reduce/reduce_mtl.inl"
 
 #endif // REDUCE_H

@@ -154,6 +154,18 @@ macro(skepu_add_test_case_opencl_multi name)
 	endif()
 endmacro()
 
+macro(skepu_add_test_case_metal name)
+	skepu_gate(_gate_ok ${name}_metal metal metal_device unified_memory)
+	if(_gate_ok)
+		skepu_add_executable(${name}_metal_test Metal SKEPUSRC ${name}.cpp)
+		target_link_libraries(${name}_metal_test PRIVATE catch2_main)
+		target_include_directories(${name}_metal_test PRIVATE ${test_helpers_dir})
+		add_test(NAME ${name}_metal COMMAND ${name}_metal_test ${_test_args})
+		skepu_test_may_skip(${name}_metal)
+		skepu_test_strict(${name}_metal)
+	endif()
+endmacro()
+
 macro(skepu_add_test_case_cuda name)
 	skepu_gate(_gate_ok ${name}_cuda cuda)
 	if(_gate_ok)
@@ -209,9 +221,9 @@ endmacro()
 #                                                           SKEPU_STRICT_BACKEND=1, so a fallback is no pass)
 #     skepu_add_test(fallback BACKENDS opencl LENIENT)      without SKEPU_STRICT_BACKEND: the test is about the fallback
 #     skepu_add_test(select MIXED)                          without SKEPU_EXPECT_BACKEND: the test selects backends itself
-# Backends: sequential, cpu, openmp, opencl, cuda, hybrid_opencl, hybrid_cuda (default set, SKEPU_TEST_DEFAULT_BACKENDS), and opencl_multi (simulated
+# Backends: sequential, cpu, openmp, opencl, metal, cuda, hybrid_opencl, hybrid_cuda (default set, SKEPU_TEST_DEFAULT_BACKENDS), and opencl_multi (simulated
 # multiple devices; only with ALSO or BACKENDS). A backend the host lacks becomes a skipped placeholder. Comment why a backend is excluded.
-set(SKEPU_TEST_DEFAULT_BACKENDS sequential cpu openmp opencl cuda hybrid_opencl hybrid_cuda)
+set(SKEPU_TEST_DEFAULT_BACKENDS sequential cpu openmp opencl metal cuda hybrid_opencl hybrid_cuda)
 set(SKEPU_TEST_ALL_BACKENDS ${SKEPU_TEST_DEFAULT_BACKENDS} opencl_multi)
 
 function(skepu_add_test name)

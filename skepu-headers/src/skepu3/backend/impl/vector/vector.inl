@@ -319,6 +319,10 @@ namespace skepu
 		if (!enable)
 			return;
 	
+#ifdef SKEPU_METAL
+		m_metal.sync();
+#endif
+
 #ifdef SKEPU_OPENCL
 		updateHost_CL();
 #endif
@@ -363,6 +367,10 @@ namespace skepu
 		if (!enable)
 			return;
 	
+#ifdef SKEPU_METAL
+		m_metal.sync();
+#endif
+
 #ifdef SKEPU_OPENCL
 		invalidateDeviceData_CL();
 #endif
@@ -396,6 +404,10 @@ namespace skepu
 	template <typename T>
 	inline void Vector<T>::releaseDeviceAllocations()
 	{
+#ifdef SKEPU_METAL
+		m_metal.reset();
+#endif
+
 #ifdef SKEPU_OPENCL
 		releaseDeviceAllocations_CL();
 #endif
@@ -637,6 +649,10 @@ namespace skepu
 		std::swap(this->m_object_id, from.m_object_id);
 
 		// device allocations point into the moved host memory
+#ifdef SKEPU_METAL
+		this->m_metal.swap(from.m_metal);
+#endif
+
 #ifdef SKEPU_OPENCL
 		std::swap(this->m_deviceMemPointers_CL, from.m_deviceMemPointers_CL);
 		std::swap(this->m_deviceConstMemPointers_CL, from.m_deviceConstMemPointers_CL);
@@ -665,6 +681,13 @@ namespace skepu
 	template <typename T>
 	void Vector<T>::flush([[maybe_unused]] FlushMode mode) const
 	{
+#ifdef SKEPU_METAL
+		// the device uses the memory of the vector, so a flush waits for the device
+		this->m_metal.sync();
+		if (mode == FlushMode::Dealloc)
+			this->m_metal.reset();
+#endif
+
 #ifdef SKEPU_OPENCL
 		this->flush_CL(mode);
 #endif

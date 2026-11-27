@@ -41,7 +41,7 @@ describe('the rainbow spectrum', () => {
 
     it('does not change what the other spectra give', () => {
         const v = provider('viridis');
-        expect(v.backendColor('OpenMP')).toBe(v.spectrumColor(0.25));
+        expect(v.backendColor('OpenMP')).toBe(v.spectrumColor(1 / 5)); // the second of the six backends
     });
 });
 

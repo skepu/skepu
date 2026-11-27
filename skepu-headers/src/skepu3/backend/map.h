@@ -64,6 +64,9 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<MapFunc>::value);
 #endif
+#ifdef SKEPU_METAL
+				this->prepareMetal(any_uf_requires_double<MapFunc>::value);
+#endif
 			}
 
 			// Where the instance and its user functions are defined (for the tracer)
@@ -182,6 +185,35 @@ namespace skepu
 
 #endif // SKEPU_OPENCL
 
+#ifdef SKEPU_METAL
+
+			// a container becomes its iterator
+			template<typename T>
+			using MetalIterator = std::decay_t<decltype(std::declval<T &>().begin())>;
+
+			// Whether a call can run on Metal; records the reason if not
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			bool metalCapable(pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+			{
+				constexpr bool containers = metal::all_of_type<metal::is_container_iterator, MetalIterator<std::remove_reference_t<decltype(get<OI>(std::forward<CallArgs>(args)...))>>...,
+						MetalIterator<std::remove_reference_t<decltype(get<EI>(std::forward<CallArgs>(args)...))>>...>::value
+					&& metal::all_of_type<metal::is_container, std::decay_t<decltype(get<AI>(std::forward<CallArgs>(args)...))>...>::value;
+
+				if constexpr (!metal::has_kernel<CLKernel>)
+					return this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!containers)
+					return this->metalNotCapable("its containers are not vectors or matrices");
+				else if constexpr (outArity + arity + 2 * anyArity + sizeof...(CI) + (MapFunc::usesPRNG ? 1 : 0) + 2 > 31)
+					return this->metalNotCapable("too many arguments for a Metal kernel");
+				else
+					return this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>>();
+			}
+
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			void MTL(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+
+#endif // SKEPU_METAL
+
 #ifdef SKEPU_HYBRID
 
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
@@ -200,10 +232,24 @@ namespace skepu
 				if (((get<EI>(std::forward<CallArgs>(args)...).size() / abs(this->m_strides[EI]) < size) || ...))
 					SKEPU_ERROR("Non-matching input container sizes");
 
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->metalCapable(oi, ei, ai, ci,
+					get<OI>(std::forward<CallArgs>(args)...)..., get<EI>(std::forward<CallArgs>(args)...)..., get<AI>(std::forward<CallArgs>(args)...)..., get<CI>(std::forward<CallArgs>(args)...)...);
+#endif
 				this->selectBackend(size);
 
 				switch (this->m_selected_spec->activateBackend())
 				{
+				case Backend::Type::Metal:
+#ifdef SKEPU_METAL
+					this->MTL(size, oi, ei, ai, ci,
+						get<OI>(std::forward<CallArgs>(args)...).begin()...,
+						get<EI>(std::forward<CallArgs>(args)...).begin()...,
+						get<AI>(std::forward<CallArgs>(args)...)...,
+						get<CI>(std::forward<CallArgs>(args)...)...
+					);
+					break;
+#endif
 				case Backend::Type::Hybrid:
 #ifdef SKEPU_HYBRID
 					this->Hybrid(size, oi, ei, ai, ci,
@@ -267,5 +313,6 @@ namespace skepu
 #include "impl/map/map_cl.inl"
 #include "impl/map/map_cu.inl"
 #include "impl/map/map_hy.inl"
+#include "impl/map/map_mtl.inl"
 
 #endif // MAP_H

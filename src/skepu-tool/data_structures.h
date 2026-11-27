@@ -17,7 +17,7 @@
 
 enum class Backend
 {
-	CPU, OpenMP, CUDA, OpenCL,
+	CPU, OpenMP, CUDA, OpenCL, Metal,
 };
 
 enum class AccessMode
@@ -127,6 +127,15 @@ public:
 	const clang::Type *type;
 	std::string typeNameOpenCL;
 	bool requiresDoublePrecision;
+
+	// The types of the fields, element types for arrays, and the user types among them, which a kernel defines first. A kernel language other than OpenCL needs
+	// them to tell whether it can have the type.
+	std::vector<std::string> fieldTypeNames{};
+	std::vector<UserType *> nestedTypes{};
+	std::vector<std::string> metalFields{};   // field declarations, for a kernel that takes the data of the type without its member functions
+	bool hasOtherFields = false;     // a field that is not of a built-in type or of a user type: a pointer, a reference, a container, ...
+	bool hasMethodsWithBodies = false;
+	std::string qualifiedName() const;
 
 #ifdef SKEPU_LSP
 	clang::clangd::Range selectionRange;
@@ -285,6 +294,8 @@ public:
 
 	std::vector<clang::CXXOperatorCallExpr*> containerSubscripts{}, containerCalls{};
 	std::vector<clang::CXXOperatorCallExpr*> operatorOverloads{};
+	std::vector<clang::CXXOperatorCallExpr*> classOperators{}; // every overloaded operator that the body calls, without subscripts and calls
+	clang::SourceLocation printfCall{};                        // a call of printf in the body
 
 	bool fromTemplate = false;
 	bool indexed1D = false;

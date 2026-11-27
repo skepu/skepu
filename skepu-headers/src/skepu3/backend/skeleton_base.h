@@ -116,6 +116,10 @@ namespace skepu
 #elif defined(SKEPU_CUDA)
 				available = this->m_environment->m_devices_CU.size();
 #endif
+#ifdef SKEPU_METAL
+				if (this->m_selected_spec && this->m_selected_spec->type() == Backend::Type::Metal)
+					return 1;
+#endif
 				return this->m_selected_spec ? std::min(this->m_selected_spec->devices(), available) : available;
 			}
 
@@ -134,6 +138,22 @@ namespace skepu
 			//	this->m_selected_spec = (this->m_user_spec != nullptr)
 			//		? this->m_user_spec
 			//		: &this->m_execPlan->find(size);
+#ifdef SKEPU_METAL
+				// a call that the Metal backend cannot run is an error; double precision is handled as on OpenCL devices without it
+				std::string metal_reason;
+				if (this->m_selected_spec->type() == Backend::Type::Metal && !this->m_needs_double)
+				{
+					if (!metal::available())               metal_reason = "no Metal device with unified memory";
+					else if (!this->m_metal_error.empty()) metal_reason = this->m_metal_error;
+					else if (!this->m_metal_capable)       metal_reason = "unsupported skeleton, arguments or settings";
+				}
+				this->m_metal_capable = false; // per call: the skeleton sets it again
+				this->m_metal_error.clear();
+				if (!metal_reason.empty())
+					SKEPU_ERROR("The skeleton \"" << this->m_label << "\" cannot use the Metal backend: " << metal_reason);
+				if (this->m_selected_spec->type() == Backend::Type::Metal && this->m_needs_double)
+					this->m_selected_spec = this->doubleFallbackSpec(Backend::Type::Metal);
+#endif
 #ifdef SKEPU_OPENCL
 				// A skeleton needing double precision cannot run on OpenCL devices without it: it uses the OpenMP (or CPU) backend and says so once; with
 				// SKEPU_STRICT_BACKEND set (not 0) it is an error instead
@@ -154,7 +174,7 @@ namespace skepu
 				if (!this->m_unbuilt.empty())
 				{
 					const Backend::Type type = this->m_selected_spec->type();
-					if (type != Backend::Type::CPU && type != Backend::Type::OpenMP && type != Backend::Type::CUDA)
+					if (type != Backend::Type::CPU && type != Backend::Type::OpenMP && type != Backend::Type::CUDA && type != Backend::Type::Metal)
 						this->buildKernels();
 				}
 #endif
@@ -303,7 +323,7 @@ namespace skepu
 public: // friend the tracer?
 			const BackendSpec *m_selected_spec = nullptr;
 
-			// The skeleton needs double precision, which the OpenCL devices may not have (see selectBackend); and what it uses instead of the OpenCL backend, then
+			// The skeleton needs double precision, which a GPU may not have (see selectBackend); and what it uses instead of the GPU backend, then
 			bool m_needs_double = false;
 			bool m_double_fallback_logged = false;
 			BackendSpec m_double_fallback_spec;
@@ -312,9 +332,10 @@ public: // friend the tracer?
 
 			const BackendSpec *doubleFallbackSpec(Backend::Type type)
 			{
+				const char *api = type == Backend::Type::Metal ? "Metal" : "OpenCL";
 				const char *strict = std::getenv("SKEPU_STRICT_BACKEND");
 				if (strict && *strict && std::string(strict) != "0")
-					SKEPU_ERROR("The skeleton \"" << this->m_label << "\" has user functions with double precision, and no OpenCL device has it (SKEPU_STRICT_BACKEND is set: no other backend is used)");
+					SKEPU_ERROR("The skeleton \"" << this->m_label << "\" has user functions with double precision, and no " << api << " device has it (SKEPU_STRICT_BACKEND is set: no other backend is used)");
 
 				BackendSpec spec = *this->m_selected_spec;
 #ifdef SKEPU_OPENMP
@@ -327,7 +348,7 @@ public: // friend the tracer?
 				if (!this->m_double_fallback_logged)
 				{
 					this->m_double_fallback_logged = true;
-					std::cerr << "[SkePU] The skeleton \"" << this->m_label << "\" has user functions with double precision, which no OpenCL device has: it uses the "
+					std::cerr << "[SkePU] The skeleton \"" << this->m_label << "\" has user functions with double precision, which no " << api << " device has: it uses the "
 						<< fallback << " backend instead of the " << type << " backend (SKEPU_STRICT_BACKEND=1 makes it an error)\n";
 				}
 				return &this->m_double_fallback_spec;
@@ -346,6 +367,60 @@ public: // friend the tracer?
 				InstanceID &operator=(UniqueIdentifier::ID id) { this->value = id; return *this; }
 				operator UniqueIdentifier::ID() const { return this->value; }
 			};
+
+#ifdef SKEPU_METAL
+			// Whether the call being dispatched can run on Metal; the skeleton sets it before the backend is selected
+			bool m_metal_capable = false;
+			std::string m_metal_error; // why the call cannot use Metal, for the message
+			// the kernel is built when a call first needs it
+			void prepareMetal(bool needsDouble)
+			{
+				this->m_needs_double = needsDouble;
+			}
+
+			// records why the call cannot use Metal
+			bool metalNotCapable(const char *reason)
+			{
+				this->m_metal_error = reason;
+				return false;
+			}
+
+			// builds the kernel for the edge mode and overlaps of a MapOverlap call
+			template<typename Kernel>
+			bool metalKernelBuildsFor(const metal::OverlapKey &key)
+			{
+				if (!metal::pipeline<Kernel, 0>(key))
+				{
+					this->m_metal_error = "its Metal kernel could not be built (" + metal::pipelineError<Kernel, 0>(key) + ")";
+					return false;
+				}
+				return true;
+			}
+
+			// Builds `Functions` kernels from `First` when first asked; false if one fails
+			template<typename Kernel, int Functions = 1, int First = 0>
+			bool metalKernelBuilds()
+			{
+				if (!metal::pipeline<Kernel, First>())
+				{
+					this->m_metal_error = "its Metal kernel could not be built (" + metal::pipelineError<Kernel, First>() + ")";
+					return false;
+				}
+				if constexpr (Functions > 1)
+					if (!metal::pipeline<Kernel, First + 1>())
+					{
+						this->m_metal_error = "its Metal kernel could not be built (" + metal::pipelineError<Kernel, First + 1>() + ")";
+						return false;
+					}
+				if constexpr (Functions > 2)
+					if (!metal::pipeline<Kernel, First + 2>())
+					{
+						this->m_metal_error = "its Metal kernel could not be built (" + metal::pipelineError<Kernel, First + 2>() + ")";
+						return false;
+					}
+				return true;
+			}
+#endif
 
 			std::string m_label;
 			InstanceID m_object_id;

@@ -18,6 +18,7 @@
 #ifdef SKEPU_PRECOMPILED
 
 #include "backend/environment.h"
+#include "backend/metal/metal.h"
 #include "backend/device_mem_pointer_cu.h"
 
 #endif // SKEPU_PRECOMPILED
@@ -482,6 +483,29 @@ namespace skepu
 		mutable bool m_valid; /*! to keep track of whether the main copy is valid or not */
 
 		size_t m_index_origin = 0;
+
+#ifdef SKEPU_METAL
+	public:
+		// The memory is that of the host: it gets what OpenCL has written first
+		backend::metal::Binding &metalBinding() const
+		{
+#ifdef SKEPU_OPENCL
+			this->updateHost_CL();
+#endif
+			return m_metal;
+		}
+#ifdef SKEPU_OPENCL
+		// Before OpenCL reads the memory or writes a copy of it: the launches are waited for, and after a write of theirs the copies are out of date
+		void syncMetalBeforeOpenCL() const
+		{
+			m_metal.sync();
+			if (m_metal.takeWritten())
+				this->invalidateDeviceData_CL();
+		}
+#endif
+	private:
+		mutable backend::metal::Binding m_metal;
+#endif
 
 		// for col_iterator,
 		mutable Matrix<T> *m_transpose_matrix = nullptr;

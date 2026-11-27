@@ -107,7 +107,7 @@ export const COLOR_SPECTRUMS = {
 
 // The categories of Nodes > Color: Backend, Pattern. A backend has a fixed place on the spectrum, so it keeps its colour whatever else the trace has; the categories of Pattern
 // share the spectrum with the ones that the trace has.
-export const BACKEND_ORDER = ['CPU', 'OpenMP', 'OpenCL', 'CUDA', 'Hybrid'];
+export const BACKEND_ORDER = ['CPU', 'OpenMP', 'OpenCL', 'CUDA', 'Hybrid', 'Metal'];
 export { PATTERN_ORDER, OTHER_CATEGORIES, CATEGORY_ORDER, basePattern, callCategory };
 
 /** Linear interpolation between RGB colour stops at normalised position t ∈ [0,1]. */

@@ -384,6 +384,10 @@ inline void Matrix<T>::updateHost(bool enable) const
 	if (!enable)
 		return;
 	
+#ifdef SKEPU_METAL
+   m_metal.sync();
+#endif
+
 #ifdef SKEPU_OPENCL
    updateHost_CL();
 #endif
@@ -433,6 +437,10 @@ inline void Matrix<T>::invalidateDeviceData(bool enable) const
    /// normally invalidation occurs when contents are changed so good place to update this flag (?)
    m_dataChanged = true;
    
+#ifdef SKEPU_METAL
+   m_metal.sync();
+#endif
+
 #ifdef SKEPU_OPENCL
    invalidateDeviceData_CL();
 #endif
@@ -466,6 +474,10 @@ inline void Matrix<T>::updateHostAndInvalidateDevice() const
 template <typename T>
 inline void Matrix<T>::releaseDeviceAllocations()
 {
+#ifdef SKEPU_METAL
+   m_metal.reset();
+#endif
+
 #ifdef SKEPU_OPENCL
    releaseDeviceAllocations_CL();
 #endif
@@ -624,6 +636,9 @@ void Matrix<T>::swap(Matrix<T>& from)
   std::swap(this->m_nonblocking_upload, from.m_nonblocking_upload);
   std::swap(this->m_label, from.m_label);
   std::swap(this->m_object_id, from.m_object_id);
+#ifdef SKEPU_METAL
+  this->m_metal.swap(from.m_metal);
+#endif
 
   // a transpose follows the data and its trace id; it is recomputed before its next use
   std::swap(this->m_transpose_matrix, from.m_transpose_matrix);
@@ -661,6 +676,12 @@ void Matrix<T>::swap(Matrix<T>& from)
 template <typename T>
 void Matrix<T>::flush([[maybe_unused]] FlushMode mode) const
 {
+#ifdef SKEPU_METAL
+   this->m_metal.sync();
+   if (mode == FlushMode::Dealloc)
+      this->m_metal.reset();
+#endif
+
 #ifdef SKEPU_OPENCL
    this->flush_CL(mode);
 #endif

@@ -93,7 +93,7 @@ of source build folder. In the following code snippet, we will use
     	cmake -DCMAKE_BUILD_TYPE=Release ..
     	make
 
-The available backends (CUDA, OpenCL, OpenMP, and MPI) are detected by CMake.
+The available backends (CUDA, OpenCL, Metal, OpenMP, and MPI) are detected by CMake.
 Some notable build options:
 
 | Option name | Default value | Description |
@@ -105,6 +105,7 @@ Some notable build options:
 | `SKEPU_EXAMPLES_MPI` | `ON` if MPI is found | With examples: build the MPI examples. |
 | `SKEPU_EXAMPLES_TRACING` | `OFF` | With examples: build the parallel examples with tracing (see @sec-tracing). |
 | `SKEPU_EXAMPLES_TRACING_SNAPSHOTS` | `OFF` | With examples and tracing: the examples also take snapshots of containers, which can be large and slow the programs down (see @sec-tracing). |
+| `SKEPU_ENABLE_METAL` | `ON` on a Mac with Apple silicon | Build the Metal backend (see @sec-metal). |
 | `SKEPU_LSP` | `OFF` | Also build the SkePU language server (see @sec-lsp). |
 
 For more build options, run `cmake -LAH`.
@@ -204,7 +205,7 @@ The clang-based `skepu-tool` offers a CMake function to automatically configure
 the precompilation step. The syntax is as follows:
 
     skepu_add_executable(<name> [EXCLUDE_FROM_ALL]
-      [[[CUDA] [OpenCL] [OpenMP]] | [MPI]]
+      [[[CUDA] [OpenCL] [Metal] [OpenMP]] | [MPI]]
       SKEPUSRC ssrc1 [ssrc2 ...]
       [SRC src1 [src2 ...])
 
@@ -212,7 +213,9 @@ The function is a wrapper around `add_executable` that will generate
 precompilation targets for the SkePU sources listed as argument. Any
 include directories added via `target_include_directory` or
 `target_link_library` will propagate to the precompilation targets as
-well. The MPI backend option to `skepu_add_executable` implies OpenMP.
+well. The MPI backend option to `skepu_add_executable` implies OpenMP. The
+Metal option links the runtime of the Metal backend, `SkePU::MetalRuntime`
+(see @sec-metal).
 
 To be able to use the function, add `find_package(SkePU)` to the
 CMakeLists.txt file. If SkePU is not installed in a path that CMake is

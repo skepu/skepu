@@ -24,6 +24,9 @@ namespace skepu
 #ifdef SKEPU_CUDA
 		syncCUDAbeforeOpenCL(true); // the use may write: OpenCL says it only in the copy flag
 #endif
+#ifdef SKEPU_METAL
+		syncMetalBeforeOpenCL();
+#endif
 		std::pair<const void *, std::pair<const T*, size_type>> key(device->getKey(), std::pair<const T*, size_type>(start, numElements));
 		auto result = m_deviceMemPointers_CL.find(key);
 

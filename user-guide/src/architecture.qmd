@@ -1263,6 +1263,10 @@ dimensions of the `MapOverlap` instance.
     computed on other processes. They cannot be combined with a user
     function that uses random numbers.
 
+    With the update mode `Normal`, an output that is also an input is an
+    error on every backend. In place, a cyclic edge needs a grid size that
+    is even in that direction.
+
 ### MapPool {#sec-mappool}
 
 The `MapPool` skeleton was added to SkePU in 2025 in combination
@@ -1559,6 +1563,60 @@ skepu::restoreDefaultGlobalBackendSpec();
 
 skel.setBackend(other_spec); // now overrides global specification
 ```
+
+### The Metal backend {#sec-metal}
+
+On a Mac with Apple silicon, the Metal backend runs skeletons on the GPU. Select it as the others, with `skepu::BackendSpec{"metal"}` or
+`skepu::Backend::Type::Metal`. It is the default backend of a program built for it (`-metal` to `skepu-tool`, `Metal` to `skepu_add_executable`), and can
+be combined with OpenMP and OpenCL.
+
+The GPU uses the memory of the host: a kernel reads and writes the memory of the container itself, and nothing is uploaded or downloaded.
+
+- A call returns while the GPU may still be at work. The program waits when it reads or writes a container that the call used: `flush()`, `updateHost()`, a
+  copy of the container, an element access, or a call on a host backend. Access through a raw pointer does not wait and can race with the GPU.
+- The scalar of a `MapReduce`, or of a `Reduce` of all elements, is waited for when the program reads it. A `Reduce` of a matrix to a scalar with two
+  functions waits at the call.
+
+If Metal does not accept the memory of a container, or the environment variable `SKEPU_METAL_COPY` is set to anything but `0`, the backend copies the memory to
+the device and back, with the same results.
+
+The backend handles `Map`, `MapReduce`, `Reduce`, `Scan`, `MapPairs` and `MapPairsReduce` on `Vector`, `Matrix`, `Tensor3` and `Tensor4`, with user functions of
+arithmetic types (`float`, the integer types, `bool`; `long long` is a 64-bit `long`), `skepu::complex::complex<float>` and user-defined types:
+
+- any number of element-wise and uniform arguments, and multiple results (`skepu::multiple`);
+- strides of `Map` and `MapReduce`;
+- the index parameter, `skepu::Index1D` to `Index4D`;
+- containers of random access: `skepu::Vec`, `Mat`, `MatRow`, `MatCol`, `Ten3` and `Ten4`, and the slices of `Map` and `MapReduce`, also in a
+  `MapReduce` into containers;
+- random numbers (`skepu::Random`), with the same values as on the other backends;
+- structures of arithmetic types or of other such structures, as elements, uniform arguments, results and operands of a reduction or scan;
+- operators of such structures, defined in the class or as functions, that call only operators and library functions;
+- calls to other user functions, templated user functions and user constants.
+
+`MapOverlap` of one to four dimensions is handled with every edge mode, update mode and stride, and `MapPool` of one to four dimensions with every pool size
+and stride. The edge mode and the overlap are constants of the kernel, which is compiled at the first call that uses a combination. For a two-dimensional
+region of at least 9 x 9 elements with unit strides, each threadgroup first loads its part of the input into threadgroup memory, which is 10-35% faster for
+larger windows. The user function must then stay within the overlap. `SKEPU_METAL_TILE=0` turns this off, and `1` uses it for every two-dimensional region.
+
+A `Scan` runs in blocks, so its operator has to be associative, but not commutative. Its result can be its input container.
+
+User functions are compiled as Metal Shading Language, which has no C++ standard library, no inheritance, no `goto` and no `printf`; the precompiler reports a call of `printf`. A user function with
+`VARIANT_CPU` and other backend variants does not run on Metal.
+
+Any other call on the Metal backend is an error:
+
+- the skeleton, containers or settings are not listed above (sparse matrices), a user function has a `MapOverlap` region and element-wise arguments, a
+  user-defined type has other fields, or an operator that is called is a template, is defined outside its class, or calls a constructor or another function;
+- the Metal kernel could not be built at its first use; the message has the first line of the compiler's error.
+
+`skepu-tool --verbose` says why it made no Metal kernel for a user function.
+
+The exception is `double` in the signatures of an instance, which Apple GPUs do not support. As on an OpenCL device without it, the instance runs on the OpenMP
+backend, or on the CPU backend without OpenMP, and a message on `stderr` says so once. With the environment variable `SKEPU_STRICT_BACKEND` set to anything but
+`0`, this is an error too.
+
+The runtime of the backend, `skepu3/backend/metal/metal_api.m`, is Objective-C with a C interface, built by Apple's clang. The program itself can use another
+compiler and C++ library, for example GCC for OpenMP.
 
 ### Double precision on OpenCL devices
 

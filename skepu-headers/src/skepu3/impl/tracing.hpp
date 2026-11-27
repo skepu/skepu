@@ -1125,7 +1125,7 @@ namespace skepu
 					more[Schema::Keys::THREADS] = 1;
 				else if (type == Backend::Type::OpenMP || type == Backend::Type::Hybrid)
 					more[Schema::Keys::THREADS] = threads;
-				if (type == Backend::Type::OpenCL || type == Backend::Type::CUDA || type == Backend::Type::Hybrid)
+				if (type == Backend::Type::OpenCL || type == Backend::Type::CUDA || type == Backend::Type::Hybrid || type == Backend::Type::Metal)
 					more[Schema::Keys::DEVICES] = devices;
 			}
 			// what the host did during the call, if it ran it (SKEPU_TRACE_COUNTERS)

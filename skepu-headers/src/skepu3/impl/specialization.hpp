@@ -6,7 +6,7 @@
 namespace skepu
 {
 	/*!
-	 *  While one exists on a thread, the OpenCL kernels of its skeleton calls are built for the values of their configuration arguments: sizes,
+	 *  While one exists on a thread, the OpenCL and Metal kernels of its skeleton calls are built for the values of their configuration arguments: sizes,
 	 *  extents, overlaps, strides and modes. Pointers and values of the program are arguments as always. A build is kept: later calls with the
 	 *  same values use it, with or without a KernelSpecialization. No effect on other backends.
 	 */

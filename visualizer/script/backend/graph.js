@@ -15,6 +15,8 @@ const BACKEND_TO_MEMSPACE = {
     'OpenMP': 'CPU',
     'OpenCL': 'GPU (OpenCL)',
     'CUDA':   'GPU (CUDA)',
+    // Metal uses host memory: one memory space, no transfers
+    'Metal':  'CPU',
 };
 
 const ALL_MEMSPACES = [...new Set(Object.values(BACKEND_TO_MEMSPACE))];

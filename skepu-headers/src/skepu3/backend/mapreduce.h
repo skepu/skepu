@@ -36,6 +36,9 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<MapFunc, ReduceFunc>::value);
 #endif
+#ifdef SKEPU_METAL
+				this->prepareMetal(any_uf_requires_double<MapFunc, ReduceFunc>::value);
+#endif
 			}
 
 			static constexpr auto skeletonType = SkeletonType::MapReduce;
@@ -69,6 +72,13 @@ namespace skepu
 			using F = ConditionalIndexForwarder<MapFunc::indexed, MapFunc::usesPRNG, decltype(&MapFunc::CPU)>;
 			using Ret = typename MapFunc::Ret;
 			using RedType = typename ReduceFunc::Ret;
+
+#ifdef SKEPU_METAL
+			// the partial results of the groups, which the host reads
+			metal::ResultBuffers m_metal_results;
+			// the chunk results of a reduction over slices, a buffer for each result
+			std::array<metal::SharedBuffer, outArity> m_metal_chunks;
+#endif
 
 			Ret m_start{};
 			bool m_apply_start = true;
@@ -346,10 +356,18 @@ namespace skepu
 				const size_t extent = sliceExtent<outArity>(pack_indices<AI...>{}, std::forward<CallArgs>(args)...);
 				SKEPU_DEBUG_TEXT_LEVEL1("MapReduce into containers: " << total << " elements, " << extent << " slices each");
 
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->metalPartialCapable(oi, ai, ci, std::forward<CallArgs>(args)...);
+#endif
 				this->selectBackend(total * extent);
 
 				switch (this->m_selected_spec->activateBackend())
 				{
+#ifdef SKEPU_METAL
+				case Backend::Type::Metal:
+					this->PartialMTL(total, extent, dims, oi, ai, ci, std::forward<CallArgs>(args)...);
+					return first_out;
+#endif
 				case Backend::Type::Hybrid:
 				case Backend::Type::CUDA:
 					SKEPU_ERROR("MapReduce into containers over slices is not supported by the CUDA and Hybrid backends yet");
@@ -429,10 +447,22 @@ namespace skepu
 				if (((get<EI>(std::forward<CallArgs>(args)...).size() < size) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
+#ifdef SKEPU_METAL
+				this->m_metal_capable = this->metalCapable(oi, ei, ai, ci,
+					get<EI>(std::forward<CallArgs>(args)...)..., get<AI>(std::forward<CallArgs>(args)...)..., get<CI>(std::forward<CallArgs>(args)...)...);
+#endif
 				this->selectBackend(size);
 
 				switch (this->m_selected_spec->activateBackend())
 				{
+				case Backend::Type::Metal:
+#ifdef SKEPU_METAL
+					return this->MTL(size, oi, ei, ai, ci, res,
+						get<EI>(std::forward<CallArgs>(args)...).begin()...,
+						get<AI>(std::forward<CallArgs>(args)...)...,
+						get<CI>(std::forward<CallArgs>(args)...)...
+					);
+#endif
 				case Backend::Type::Hybrid:
 #ifdef SKEPU_HYBRID
 					if constexpr (sliceArity > 0)
@@ -479,6 +509,61 @@ namespace skepu
 				}
 			}
 
+
+#ifdef SKEPU_METAL
+
+			// a container becomes its iterator
+			template<typename T>
+			using MetalIterator = std::decay_t<decltype(std::declval<T &>().begin())>;
+
+			// Whether a call can run on Metal; records the reason if not
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			bool metalCapable(pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+			{
+				constexpr bool containers = metal::all_of_type<metal::is_container_iterator, MetalIterator<std::remove_reference_t<decltype(get<EI>(std::forward<CallArgs>(args)...))>>...>::value
+					&& metal::all_of_type<metal::is_container, std::decay_t<decltype(get<AI>(std::forward<CallArgs>(args)...))>...>::value;
+
+				if constexpr (!metal::has_kernel<CLKernel>)
+					return this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!containers)
+					return this->metalNotCapable("its containers are not vectors or matrices");
+				else if constexpr (outArity + arity + 2 * anyArity + sizeof...(CI) + (MapFunc::usesPRNG ? 1 : 0) + 2 > 31)
+					return this->metalNotCapable("too many arguments for a Metal kernel");
+				else
+					return this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>>();
+			}
+
+			// the type that the kernel accumulates for result I: the reduction's, or that of one of several results
+			template<size_t I>
+			using ReducedValue = std::conditional_t<outArity == 1, RedType, typename return_type_index<Ret, I>::type>;
+
+			template<size_t I, typename Partial>
+			static auto combinePartials_MTL(const Partial *partial, size_t groups, const Ret &startValue, bool apply);
+
+			// a reduction over slices into containers uses the second and third kernel: the chunks, then their combination
+			template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+			bool metalPartialCapable(pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args)
+			{
+				constexpr bool containers = metal::all_of_type<metal::is_container, std::decay_t<decltype(get<OI>(std::forward<CallArgs>(args)...))>...,
+						std::decay_t<decltype(get<AI + outArity>(std::forward<CallArgs>(args)...))>...>::value;
+
+				if constexpr (!metal::has_kernel<CLKernel>)
+					return this->metalNotCapable("no Metal kernel: unsupported user function");
+				else if constexpr (!containers)
+					return this->metalNotCapable("its containers are not vectors or matrices");
+				else if constexpr (outArity + 2 * anyArity + sizeof...(CI) + 2 > 31 || 3 * outArity + 3 > 31)
+					return this->metalNotCapable("too many arguments for a Metal kernel");
+				else
+					return this->template metalKernelBuilds<metal::kernel_of_t<CLKernel>, 2, 1>();
+			}
+
+			template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+			void PartialMTL(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+
+			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
+			scalar_wrapper_t<Ret> MTL(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, Ret &res, CallArgs&&... args);
+
+#endif // SKEPU_METAL
 
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			scalar_wrapper_t<Ret> CPU(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, Ret &res, CallArgs&&... args);
@@ -548,8 +633,10 @@ namespace skepu
 #include "impl/mapreduce/mapreduce_cpu.inl"
 #include "impl/mapreduce/mapreduce_omp.inl"
 #include "pending_result_cl.h"
+#include "pending_result_mtl.h"
 #include "impl/mapreduce/mapreduce_cl.inl"
 #include "impl/mapreduce/mapreduce_cu.inl"
 #include "impl/mapreduce/mapreduce_hy.inl"
+#include "impl/mapreduce/mapreduce_mtl.inl"
 
 #endif

@@ -105,6 +105,9 @@ public:
 	// Only ::name and abs of a floating-point value are rewritten; other library functions are an error for OpenCL and CUDA (empty replacement, see LibraryCallReferences).
 	void HandleLibraryCall(CallExpr *c, Expr *callee, const FunctionDecl *Func, const std::string &name)
 	{
+		if (name == "printf")
+			PrintfCall = c->getBeginLoc();
+
 		const bool known = kernelBuiltinFunctions().count(name) || UserDeclaredFunctionNames.count(name);
 		std::string plain = known ? name : "";
 		if (known && c->getNumArgs() == 1)
@@ -189,6 +192,8 @@ public:
 	bool VisitCXXOperatorCallExpr(CXXOperatorCallExpr *c)
 	{
 		auto ooc = c->getOperator();
+		if (ooc != OO_Subscript && ooc != OO_Call)
+			this->classOperators.push_back(c);
 		if (ooc == OO_Subscript)
 			this->containerSubscripts.push_back(c);
 		if (ooc== OO_Call /* further check the type? */)
@@ -302,6 +307,8 @@ public:
 
 	std::vector<CXXOperatorCallExpr*> containerSubscripts{}, containerCalls{};
 	std::vector<CXXOperatorCallExpr*> operatorOverloads{};
+	std::vector<CXXOperatorCallExpr*> classOperators{};
+	SourceLocation PrintfCall{};
 };
 
 
@@ -334,6 +341,13 @@ UserConstant::UserConstant(const VarDecl *v)
 	this->definition = Lexer::getSourceText(CharSourceRange::getTokenRange(SRInit), GlobalRewriter.getSourceMgr(), LangOptions(), 0);
 }
 
+
+std::string UserType::qualifiedName() const
+{
+	std::string name = this->type->getCanonicalTypeInternal().getAsString();
+	replaceTextInString(name, "struct ", "");
+	return name;
+}
 
 UserType::UserType(const CXXRecordDecl *t)
 : astDeclNode(t), name(t->getNameAsString()), requiresDoublePrecision(false)
@@ -379,6 +393,32 @@ UserType::UserType(const CXXRecordDecl *t)
 
 			if (typeName == "double")
 				this->requiresDoublePrecision = true;
+
+			// the type of the field, or of the elements of an array, which also gives the array sizes
+			QualType fieldType = f->getType().getCanonicalType();
+			std::string dimensions;
+			while (const clang::ConstantArrayType *array = dyn_cast<clang::ConstantArrayType>(fieldType.getTypePtr()))
+			{
+				dimensions += "[" + std::to_string(array->getSize().getZExtValue()) + "]";
+				fieldType = array->getElementType().getCanonicalType();
+			}
+			if (fieldType->isRecordType())
+			{
+				if (UserType *nested = HandleUserType(fieldType->getAsCXXRecordDecl()))
+				{
+					this->nestedTypes.push_back(nested);
+					this->metalFields.push_back(nested->typeNameOpenCL + " " + fieldName + dimensions + ";");
+				}
+				else
+					this->hasOtherFields = true;
+			}
+			else if (fieldType->isBuiltinType())
+			{
+				this->fieldTypeNames.push_back(fieldType.getUnqualifiedType().getAsString());
+				this->metalFields.push_back(fieldType.getUnqualifiedType().getAsString() + " " + fieldName + dimensions + ";");
+			}
+			else
+				this->hasOtherFields = true;
 		}
 	}
 	#ifndef SKEPU_LSP
@@ -1071,6 +1111,8 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 	this->containerCalls = UFVisitor.containerCalls;
 	
 	this->operatorOverloads = UFVisitor.operatorOverloads;
+	this->classOperators = UFVisitor.classOperators;
+	this->printfCall = UFVisitor.PrintfCall;
 	
 	SkePULog() << "| Traversal analysis summary for UF " << this->uniqueName << "\n";
 	SkePULog() << "| " << this->ReferencedUFs.size() << " unique referenced UFs\n";

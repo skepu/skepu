@@ -49,7 +49,7 @@ namespace skepu
 	{
 		enum class Type
 		{
-			Auto, CPU, OpenMP, OpenCL, CUDA, Hybrid
+			Auto, CPU, OpenMP, OpenCL, CUDA, Hybrid, Metal
 		};
 
 		enum class Scheduling
@@ -63,7 +63,7 @@ namespace skepu
 		{
 			static const std::vector<Backend::Type> types
 			{
-				Backend::Type::CPU, Backend::Type::OpenMP, Backend::Type::OpenCL, Backend::Type::CUDA, Backend::Type::Hybrid
+				Backend::Type::CPU, Backend::Type::OpenMP, Backend::Type::OpenCL, Backend::Type::CUDA, Backend::Type::Hybrid, Backend::Type::Metal
 			};
 
 			return types;
@@ -82,6 +82,9 @@ namespace skepu
 #endif
 #ifdef SKEPU_CUDA
 				Backend::Type::CUDA,
+#endif
+#ifdef SKEPU_METAL
+				Backend::Type::Metal,
 #endif
 #ifdef SKEPU_HYBRID
 				Backend::Type::Hybrid,
@@ -113,6 +116,7 @@ namespace skepu
 			else if (s == "opencl") return Type::OpenCL;
 			else if (s == "cuda") return Type::CUDA;
 			else if (s == "hybrid") return Type::Hybrid;
+			else if (s == "metal") return Type::Metal;
 			else if (s == "auto") return Type::Auto;
 			else SKEPU_ERROR("Invalid string for backend type conversion");
 		}
@@ -138,6 +142,7 @@ namespace skepu
 		case Backend::Type::OpenCL: o << "OpenCL"; break;
 		case Backend::Type::CUDA:   o << "CUDA"; break;
 		case Backend::Type::Hybrid:   o << "Hybrid"; break;
+		case Backend::Type::Metal:  o << "Metal"; break;
 		case Backend::Type::Auto:   o << "Auto"; break;
 		default: o << ("Invalid backend type");
 		}
@@ -173,8 +178,12 @@ namespace skepu
 			Backend::Type::CUDA
 #elif defined(SKEPU_SET_DEFAULT_BACKEND_HYBRID)
 			Backend::Type::Hybrid
+#elif defined(SKEPU_SET_DEFAULT_BACKEND_METAL)
+			Backend::Type::Metal
 
 // No default backend compiler option present, fall back to internal preference order
+#elif defined(SKEPU_METAL)
+			Backend::Type::Metal
 #elif defined(SKEPU_OPENCL)
 			Backend::Type::OpenCL
 #elif defined(SKEPU_CUDA)
@@ -352,7 +361,7 @@ namespace skepu
 			o << " - OpenMP Scheduling: " << b.m_openmp_scheduling_mode << "\n";
 			o << " - OpenMP Chunk Size: " << b.m_openmp_chunk_size << "\n";
 		}
-		if (b.m_backend == Backend::Type::OpenCL || b.m_backend == Backend::Type::CUDA || b.m_backend == Backend::Type::Hybrid)
+		if (b.m_backend == Backend::Type::OpenCL || b.m_backend == Backend::Type::CUDA || b.m_backend == Backend::Type::Hybrid || b.m_backend == Backend::Type::Metal)
 		{
 			o << " - GPU Devices: " << b.m_devices << "\n";
 			o << " - GPU Blocks:  " << b.m_blocks << "\n";

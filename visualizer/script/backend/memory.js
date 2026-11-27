@@ -96,7 +96,7 @@ export function deviceMemory(events, header = null) {
 /** Whether a label is that of a temporary of SkePU, which is not a container of the program. */
 export const isTemporary = label => /^\[?Internal\b/.test(label ?? '');
 
-const HOST_BACKENDS = new Set(['CPU', 'OpenMP', 'Hybrid']);
+const HOST_BACKENDS = new Set(['CPU', 'OpenMP', 'Hybrid', 'Metal']);
 
 /** The containers that the host writes in an event. A random access argument that a call writes is not known. */
 function writtenByHost(e) {
