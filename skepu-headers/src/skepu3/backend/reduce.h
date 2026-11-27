@@ -462,6 +462,7 @@ namespace skepu
 
 #include "impl/reduce/reduce_cpu.inl"
 #include "impl/reduce/reduce_omp.inl"
+#include "pending_result_cl.h"
 #include "impl/reduce/reduce_cl.inl"
 #include "impl/reduce/reduce_cu.inl"
 #include "impl/reduce/reduce_hy.inl"

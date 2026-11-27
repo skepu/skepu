@@ -1056,6 +1056,92 @@ std::string generateUserTypeCode_CL(UserType &type)
 	return "typedef " + def + " " + type.typeNameOpenCL + ";\n";
 }
 
+namespace
+{
+	// The end of the comment that starts at `at`, or `at` if none does
+	size_t skipComment_CL(std::string const &source, size_t at)
+	{
+		if (source.compare(at, 2, "//") == 0)
+			return std::min(source.find('\n', at), source.size());
+		if (source.compare(at, 2, "/*") == 0)
+		{
+			const size_t end = source.find("*/", at + 2);
+			return end == std::string::npos ? source.size() : end + 2;
+		}
+		return at;
+	}
+
+	// The assignments for the parameters of one kernel that hold its configuration: integers by value that are not values of the program
+	std::string specializationOf_CL(std::string const &kernel, std::vector<std::string> const &parameters, std::set<std::string> const &values)
+	{
+		static const std::set<std::string> integers {"size_t", "int", "long", "unsigned int", "unsigned long", "bool"};
+		std::string assignments;
+		for (size_t index = 0; index < parameters.size(); ++index)
+		{
+			std::istringstream words(parameters[index]);
+			std::vector<std::string> tokens;
+			for (std::string word; words >> word;)
+				tokens.push_back(word);
+			if (tokens.size() < 2 || parameters[index].find('*') != std::string::npos || tokens.front() == "__local")
+				continue;
+			const std::string name = tokens.back();
+			std::string type = tokens.front();
+			for (size_t i = 1; i + 1 < tokens.size(); ++i)
+				type += " " + tokens[i];
+			// element values of the library: the pad of an overlap, the start of a reduction or a scan
+			if (!integers.count(type) || values.count(name) || name == "skepu_pad" || name == "skepu_sum" || name == "init" || name.rfind("skepu_start", 0) == 0)
+				continue;
+			assignments += "\t" + name + " = SKEPU_ARG_" + std::to_string(index) + ";\n";
+		}
+		return assignments.empty() ? assignments : "\n#ifdef SKEPU_SPECIALIZE_" + kernel + "\n" + assignments + "#endif\n";
+	}
+}
+
+std::string specializableKernels_CL(std::string const &file, UserFunction const *func)
+{
+	std::set<std::string> values;
+	if (func)
+		for (UserFunction::Param const &param : func->anyScalarParams)
+			values.insert(param.name);
+
+	std::string result;
+	size_t copied = 0;
+	static const std::string keyword = "__kernel void ";
+	for (size_t at = file.find(keyword); at != std::string::npos; at = file.find(keyword, at + 1))
+	{
+		const size_t open = file.find('(', at);
+		if (open == std::string::npos)
+			break;
+		std::string kernel = file.substr(at + keyword.size(), open - at - keyword.size());
+		kernel.erase(kernel.find_last_not_of(" \t\n") + 1);
+
+		std::vector<std::string> parameters(1);
+		size_t depth = 1, i = open + 1;
+		for (; i < file.size() && depth > 0; ++i)
+		{
+			const size_t after = skipComment_CL(file, i);
+			if (after != i)
+			{
+				i = after - 1;
+				parameters.back() += ' ';
+				continue;
+			}
+			const char c = file[i];
+			depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+			if (c == ',' && depth == 1)
+				parameters.emplace_back();
+			else if (depth > 0)
+				parameters.back() += c;
+		}
+		const size_t body = file.find('{', i);
+		if (body == std::string::npos)
+			break;
+		result += file.substr(copied, body + 1 - copied) + specializationOf_CL(kernel, parameters, values);
+		copied = body + 1;
+	}
+	return result + file.substr(copied);
+}
+
 std::string generateUserFunctionCode_CL(UserFunction &Func)
 {
 	std::set<UserFunction*> emitted;

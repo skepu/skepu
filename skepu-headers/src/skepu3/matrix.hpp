@@ -464,6 +464,7 @@ namespace skepu
 		size_type m_rows, m_cols;
 		mutable bool m_dataChanged;
 		mutable bool m_noValidDeviceCopy;
+		bool m_nonblocking_upload = false;
 		bool m_deallocEnabled = true;
 		std::string m_label = "";
 		UniqueIdentifier::ID m_object_id;
@@ -523,6 +524,9 @@ namespace skepu
 		const_iterator end(size_t row) const;
 
 		void flush(FlushMode mode = FlushMode::Default) const;
+
+		// See Vector::setNonblockingUpload
+		void setNonblockingUpload(bool enable) { this->m_nonblocking_upload = enable; }
 
 		// Element access
 #ifdef SKEPU_PRECOMPILED
@@ -720,6 +724,7 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 		void updateHost_CL() const;
 		void invalidateDeviceData_CL() const;
+		bool uploadBlocks_CL() const;
 		void releaseDeviceAllocations_CL() const;
 #endif
 

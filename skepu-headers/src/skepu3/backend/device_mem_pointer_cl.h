@@ -10,6 +10,10 @@
 #include "environment.h"
 #include "device_cl.h"
 
+#ifdef SKEPU_TRACING
+#include <functional>
+#endif
+
 namespace skepu
 {
 	namespace backend
@@ -38,14 +42,18 @@ namespace skepu
 				return *this;
 			}*/
 
-			void copyHostToDevice(size_t numElements = std::numeric_limits<size_t>::max(), bool copyLast=false) const;
+			// A copy that does not block reads the host data later, until waitForUpload returns
+			void copyHostToDevice(size_t numElements = std::numeric_limits<size_t>::max(), bool copyLast=false, bool blocking=true) const;
+			void waitForUpload() const;
 			void copyDeviceToHost(size_t numElements = std::numeric_limits<size_t>::max(), bool copyLast=false) const;
+			cl_event copyDeviceToHostLater(T *destination, size_t numElements) const;
 			void copyDeviceToDevice(cl_mem copyToPointer, size_t numElements, size_t dstOffset = 0, size_t srcOffset = 0) const;
 
 			cl_mem getDeviceDataPointer() const;
 
 			bool hasNewerData() const { return m_deviceDataHasChanged; }
 			void changeDeviceData(bool condition = true);
+			void markInvalid();
 
 			// marks first initialization, useful when want to separate actual OpenCL allocation and memory copy (HTD) such as when using mulit-GPU OpenCL.
 			mutable bool m_initialized = false;
@@ -80,12 +88,14 @@ namespace skepu
 			Device_CL* m_device;
 
 			mutable bool m_deviceDataHasChanged = false;
+			mutable cl_event m_upload = nullptr;   // of a copy that did not block, until it is waited for
 
 #ifdef SKEPU_TRACING
 		public:
 			UniqueIdentifier::ID m_container_id;
 		private:
 			mutable tracing::DeviceBuffer m_trace;
+			mutable std::function<void()> m_uploadWaited;   // records the wait for m_upload
 #endif
 		};
 
@@ -185,6 +195,7 @@ namespace skepu
 		DeviceMemPointer_CL<T>::~DeviceMemPointer_CL()
 		{
 			SKEPU_DEBUG_TEXT_LEVEL1("Dealloc OpenCL, label: " << this->m_label << ", ptr: " << m_deviceDataPointer << ", size: " << (this->m_numElements * sizeof(T)) << " B (" << this->m_numElements << " elements)");
+			waitForUpload();   // the host data may be freed next
 			clReleaseMemObject(m_deviceDataPointer);
 #ifdef SKEPU_TRACING
 			m_trace.released(m_label);
@@ -279,10 +290,12 @@ template <typename T>
 		 *
 		 *  \param numElements Number of elements to copy, default value -1 = all elements.
 		 *  \param copyLast Boolean flag specifying whether should copy last updated copy only (default: false).
+		 *  \param blocking Whether the host data has been read when the function returns (default: true).
 		 */
 		template <typename T>
-		void DeviceMemPointer_CL<T>::copyHostToDevice(size_t numElements, bool copyLast) const
+		void DeviceMemPointer_CL<T>::copyHostToDevice(size_t numElements, bool copyLast, bool blocking) const
 		{
+			waitForUpload();
 			cl_int err;
 			size_t sizeVec;
 			if (numElements == std::numeric_limits<size_t>::max())
@@ -298,18 +311,32 @@ template <typename T>
 #endif
 			SKEPU_TRACE_COPY_BEGIN_CL(m_device)
             SKEPU_TRACE_START_EVENT(trace_handle);
-			[[maybe_unused]] cl_event copied = nullptr;
+			cl_event copied = nullptr;
+			cl_event *event = blocking ? SKEPU_TRACE_COPY_EVENT_CL(copied) : &copied;
             
 			if (copyLast)
-				err = clEnqueueWriteBuffer(m_device->getQueue(), m_deviceDataPointer, CL_TRUE, 0, sizeVec, m_hostDataPointer, 0, NULL, SKEPU_TRACE_COPY_EVENT_CL(copied));
+				err = clEnqueueWriteBuffer(m_device->getQueue(), m_deviceDataPointer, blocking, 0, sizeVec, m_hostDataPointer, 0, NULL, event);
 			else
-				err = clEnqueueWriteBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_TRUE, 0, sizeVec, m_effectiveHostDataPointer, 0, NULL, SKEPU_TRACE_COPY_EVENT_CL(copied));
+				err = clEnqueueWriteBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, blocking, 0, sizeVec, m_effectiveHostDataPointer, 0, NULL, event);
 			SKEPU_CL_CHECK_ERROR(err, "Error copying data to OpenCL device, size: " << sizeVec);
+			if (!blocking)
+			{
+				m_upload = copied;
+				err = clFlush(m_device->getQueue());
+				SKEPU_CL_CHECK_ERROR(err, "Error flushing the queue of an OpenCL device");
+#ifdef SKEPU_TRACING
+				clRetainEvent(copied);   // for the timer of the transfer
+				m_uploadWaited = tracing::deferredWait(m_device, "upload", this->m_container_id, this->m_label);
+#endif
+			}
 
 			SKEPU_DEBUG_TEXT_LEVEL1("HOST_TO_DEVICE OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << (sizeVec/sizeof(T)) << " elements)");
 			
 			SKEPU_TRACE_COPY_END_CL(trace_handle, m_device, copied)
-			SKEPU_TRACE_SYNC_CL(m_device, Upload, this->m_container_id, this->m_label)
+			if (blocking)
+			{
+				SKEPU_TRACE_SYNC_CL(m_device, Upload, this->m_container_id, this->m_label)
+			}
 			SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, (sizeVec/sizeof(T)), "host-to-device", "OpenCL", &m_trace);
 #ifdef SKEPU_TRACING
 			m_trace.becomes(tracing::BufferState::Valid, m_label);
@@ -328,6 +355,27 @@ template <typename T>
 		}
 
 
+		//! Waits until a copy to the device that did not block has read the host data.
+		template <typename T>
+		void DeviceMemPointer_CL<T>::waitForUpload() const
+		{
+			if (!m_upload)
+				return;
+#ifdef SKEPU_TRACING
+			cl_int status = CL_COMPLETE;
+			clGetEventInfo(m_upload, CL_EVENT_COMMAND_EXECUTION_STATUS, sizeof(status), &status, nullptr);
+#endif
+			const cl_int err = clWaitForEvents(1, &m_upload);
+			SKEPU_CL_CHECK_ERROR(err, "Error waiting for a copy to an OpenCL device");
+			clReleaseEvent(m_upload);
+			m_upload = nullptr;
+#ifdef SKEPU_TRACING
+			if (status > CL_COMPLETE)
+				m_uploadWaited();
+#endif
+		}
+
+
 		/*!
 		 *  Copies data from device memory to host memory. Only copies if data on device has been marked as changed.
 		 *
@@ -337,6 +385,7 @@ template <typename T>
 		template <typename T>
 		void DeviceMemPointer_CL<T>::copyDeviceToHost(size_t numElements, bool copyLast) const
 		{
+			waitForUpload();   // the host is about to use the data
 			if (m_deviceDataHasChanged)
 			{
 				cl_int err;
@@ -380,6 +429,38 @@ template <typename T>
 			}
 		}
 
+		/*!
+		 *  Copies the first elements to memory of the caller without waiting, and sends the queued work to the device.
+		 *
+		 *  \return The event of the copy, which the caller releases.
+		 */
+		template <typename T>
+		cl_event DeviceMemPointer_CL<T>::copyDeviceToHostLater(T *destination, size_t numElements) const
+		{
+			const size_t sizeVec = numElements * sizeof(T);
+			SKEPU_TRACE_COPY_BEGIN_CL(m_device)
+			SKEPU_TRACE_START_EVENT(trace_handle);
+			cl_event copied = nullptr;
+
+			cl_int err = clEnqueueReadBuffer(m_device->getQueue(), m_effectiveDeviceDataPointer, CL_FALSE, 0, sizeVec, destination, 0, NULL, &copied);
+			SKEPU_CL_CHECK_ERROR(err, "Error copying data from OpenCL device, size: " << sizeVec);
+			err = clFlush(m_device->getQueue());
+			SKEPU_CL_CHECK_ERROR(err, "Error flushing the queue of an OpenCL device");
+
+			SKEPU_DEBUG_TEXT_LEVEL1("DEVICE_TO_HOST without waiting OpenCL, label: " << this->m_label << ", size " << sizeVec << " B (" << numElements << " elements)");
+
+#ifdef SKEPU_TRACING
+			clRetainEvent(copied);   // for the timer of the transfer
+#endif
+			SKEPU_TRACE_COPY_END_CL(trace_handle, m_device, copied)
+			SKEPU_TRACE_TRANSFER(trace_handle, this->m_container_id, this->m_label, __LINE__, numElements, "device-to-host", "OpenCL", &m_trace);
+#ifdef SKEPU_TRACING
+			m_trace.becomes(tracing::BufferState::Valid, m_label);
+#endif
+			m_deviceDataHasChanged = false;
+			return copied;
+		}
+
 		/// \return OpenCL memory object representing data on the device.
 		template <typename T>
 		cl_mem DeviceMemPointer_CL<T>::getDeviceDataPointer() const
@@ -402,6 +483,19 @@ template <typename T>
 				m_trace.becomes(tracing::BufferState::Modified, m_label);
 #endif
 			}
+		}
+
+		//! Discards the device data: the next read copies from the host.
+		template <typename T>
+		void DeviceMemPointer_CL<T>::markInvalid()
+		{
+			if (m_initialized)
+				SKEPU_DEBUG_TEXT_LEVEL1("INVALIDATE_DEVICE_DATA OpenCL, label: " << this->m_label);
+			m_initialized = false;
+			m_deviceDataHasChanged = false;   // else a flush would overwrite the host data
+#ifdef SKEPU_TRACING
+			m_trace.becomes(tracing::BufferState::Invalid, m_label);
+#endif
 		}
 
 		// Whether an allocation of a container is out of date because another allocation of the same container, which overlaps it (a slice on

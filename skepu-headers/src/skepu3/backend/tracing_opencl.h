@@ -10,6 +10,7 @@
 #ifdef SKEPU_OPENCL
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -208,10 +209,12 @@ namespace skepu
 		{
 			std::mutex mutex;
 			std::set<cl_command_queue> queues;
+			std::map<cl_command_queue, size_t> kernels;   // launched so far
 			// not destroyed: buffers are released after the statics
 			static BusyQueues &get() { static BusyQueues &busy = *new BusyQueues; return busy; }
 
-			void launched(cl_command_queue queue) { std::lock_guard<std::mutex> lock(this->mutex); this->queues.insert(queue); }
+			void launched(cl_command_queue queue) { std::lock_guard<std::mutex> lock(this->mutex); this->queues.insert(queue); ++this->kernels[queue]; }
+			size_t count(cl_command_queue queue) { std::lock_guard<std::mutex> lock(this->mutex); return this->kernels[queue]; }
 			// whether it had kernels
 			bool waited(cl_command_queue queue) { std::lock_guard<std::mutex> lock(this->mutex); return this->queues.erase(queue) > 0; }
 		};
@@ -239,6 +242,22 @@ namespace skepu
 				: id == UniqueIdentifier::null() || label.empty() || label.rfind("Internal", 0) == 0 || label.rfind("[Internal", 0) == 0;
 			tracer().synchronization("OpenCL", index, finish ? "finish" : cause == WaitCause::Upload ? "upload" : "download",
 				finish || id == UniqueIdentifier::null() ? std::vector<UniqueIdentifier::ID>{} : std::vector<UniqueIdentifier::ID>{id}, label, internal, timestamp_now());
+		}
+
+		// For a command that the host may wait for later: a copy that does not block, or a result that is read after its call. The function that is
+		// returned records the wait, if the device has had no kernels in between.
+		inline std::function<void()> deferredWait(backend::Device_CL *device, std::string const &cause, UniqueIdentifier::ID id, std::string const &label)
+		{
+			const size_t before = BusyQueues::get().count(device->getQueue());
+			return [device, cause, id, label, before]
+			{
+				BusyQueues &busy = BusyQueues::get();
+				if (busy.count(device->getQueue()) != before || !busy.waited(device->getQueue()))
+					return;
+				auto const &devices = backend::Environment<int>::getInstance()->m_devices_CL;
+				const int index = (int)(std::find(devices.begin(), devices.end(), device) - devices.begin());
+				tracer().synchronization("OpenCL", index, cause, {id}, label, false, timestamp_now());
+			};
 		}
 
 		inline void referenceClock(backend::Device_CL *device) { OpenClDeviceTimer::reference(device); }

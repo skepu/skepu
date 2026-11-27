@@ -132,6 +132,16 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 skepu_add_test(nested_includes)
 
 # ------------------------------------------------
+#   Kernels built for their configuration arguments
+# ------------------------------------------------
+skepu_add_test(specialization MIXED)
+
+# ------------------------------------------------
+#   Scalar results that are read after their call
+# ------------------------------------------------
+skepu_add_test(pending_results MIXED)
+
+# ------------------------------------------------
 #   Lambda expressions in skeleton instances
 # ------------------------------------------------
 

@@ -31,6 +31,9 @@ float add(float a, float b) { return a + b; }
 
 auto heavy_map = skepu::Map<1>(heavy);
 auto light_map = skepu::Map<1>(light);
+static const bool build_before = skepu::setBuildAtFirstLaunch(true);
+auto deferred_map = skepu::Map<1>(light);
+static const bool build_restored = skepu::setBuildAtFirstLaunch(build_before);
 auto blur = skepu::MapOverlap(smooth);
 auto sum = skepu::Reduce(add);
 auto sum2d = skepu::Reduce(add, add);
@@ -267,8 +270,13 @@ TEST_CASE("a synchronization is traced where the host waited for kernels, and on
 	light_map(out, in);
 	skepu::synchronize(); // a wait without data
 	light_map(out, in);
-	sum(out);             // the wait for the result
-	sum2d(m);             // waits within the call, and one for the result
+	const float read_at_once = sum(out);   // the wait for the result
+	sum2d(m);                              // waits within the call, and one for the result
+	auto read_later = sum(out);
+	light_map(out, in);
+	CHECK((float)read_later == read_at_once);   // kernels since the call: no event
+	auto never_read = sum(out);
+	skepu::synchronize();
 
 	const nlohmann::json events = events_since(first);
 	std::vector<nlohmann::json> waits;
@@ -279,14 +287,23 @@ TEST_CASE("a synchronization is traced where the host waited for kernels, and on
 			waits.push_back(events[i]);
 			if (events[i]["cause"] == "result")
 			{
-				REQUIRE(i > 0);
-				REQUIRE(events[i - 1]["type"] == "skeleton_call");
-				CHECK(events[i]["object_ids"] == events[i - 1]["outputs"]);
-				CHECK(events[i]["time"] >= events[i - 1]["start"]);
+				size_t call = i;
+				while (call > 0 && events[call]["type"] != "skeleton_call")
+					--call;
+				REQUIRE(events[call]["type"] == "skeleton_call");
+				CHECK(events[i]["object_ids"] == events[call]["outputs"]);
+				CHECK(events[i]["time"] >= events[call]["start"]);
 				after_calls.push_back(i);
 			}
 		}
-	REQUIRE(waits.size() == 4);
+	REQUIRE(waits.size() == 5);
+	CHECK(waits[4]["cause"] == "finish");
+	// the value of a result that the program does not read is in the trace
+	bool recorded = false;
+	for (auto const &e : events)
+		if (e["type"] == "scalar_value" && e["object_id"] == never_read.m_ids[0])
+			recorded = e["value"] == read_at_once;
+	CHECK(recorded);
 	CHECK(waits[0]["cause"] == "download");
 	CHECK(waits[0]["object_ids"] == nlohmann::json::array({out.getObjectID()}));
 	CHECK(waits[1]["cause"] == "finish");
@@ -300,6 +317,50 @@ TEST_CASE("a synchronization is traced where the host waited for kernels, and on
 		if (e["type"] == "synchronization" && e.value("internal", false))
 			within = true;
 	CHECK(within);
+}
+
+TEST_CASE("an instance can build its kernels at its first call")
+{
+	skepu::Vector<float> in(1 << 10, "deferred_in", 0.5f), out(1 << 10, "deferred_out");
+	deferred_map.setBackend(skepu::BackendSpec{kBackend});
+	const size_t first = events_since(0).size();
+
+	deferred_map(out, in);
+	deferred_map(out, in);
+
+	const nlohmann::json events = events_since(first);
+	int instance = -1;
+	for (auto const &e : events)
+		if (e["type"] == "skeleton_call")
+			instance = e["object_id"];
+	size_t builds = 0;
+	for (auto const &e : events_since(0))
+		builds += e["type"] == "kernel_compile" && e.value("object_id", 0) == instance;
+	size_t at_call = 0;
+	for (auto const &e : events)
+		at_call += e["type"] == "kernel_compile" && e.value("object_id", 0) == instance;
+	CHECK(builds >= 1);          // one for each device
+	CHECK(at_call == builds);    // none before the call
+}
+
+TEST_CASE("an upload that does not block has no synchronization at the copy")
+{
+	skepu::Vector<float> in(1 << 16, "unblocked_in", 0.5f), out(1 << 16, "unblocked_out");
+	in.setNonblockingUpload(true);
+	light_map.setBackend(skepu::BackendSpec{kBackend});
+	skepu::synchronize();
+	const size_t first = events_since(0).size();
+
+	light_map(out, in);
+	light_map(out, in);
+
+	bool copied = false;
+	for (auto const &e : events_since(first))
+	{
+		copied = copied || (e["type"] == "transfer" && e["label"] == "unblocked_in");
+		CHECK(!(e["type"] == "synchronization" && e["cause"] == "upload"));
+	}
+	CHECK(copied);
 }
 #endif
 

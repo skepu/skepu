@@ -243,13 +243,7 @@ namespace skepu
 			
 			// Copy back result
 			outMemP.changeDeviceData();
-			{
-				SKEPU_TRACE_RESULT_WAIT
-				outMemP.copyDeviceToHost(1);
-			}
-			
-			res = ReduceFunc::CPU(res, partialRes);
-			auto scalar_res = Scalar<T>(res);
+			auto scalar_res = pendingScalar_CL(outMemP, device, [start = res](T value) { return ReduceFunc::CPU(start, value); });
 			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
 			SKEPU_TRACE_CALL(trace_handle, "Reduce 1D-Full", this, {size}, tracing::scalar_labels(scalar_res), {arg.getParent().getObjectID()}, {}, {});
 			return scalar_res;

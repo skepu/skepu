@@ -72,25 +72,45 @@ namespace skepu
 			// Copy back result
 			SKEPU_EXPAND(std::get<AI-arity>(anyMemP)->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 			SKEPU_EXPAND(std::get<OI>(outMemP)->changeDeviceData());
-			{
-				SKEPU_TRACE_RESULT_WAIT
-				SKEPU_EXPAND(std::get<OI>(outMemP)->copyDeviceToHost(1));
-			}
-			SKEPU_EXPAND(delete std::get<OI>(outMemP));
 
-		//	return ReduceFunc::CPU(res, startValue);
-			if (this->m_apply_start)
-				SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(startValue)));
-			
-			auto result = scalar_wrapper_t<typename MapFunc::Ret>(res);
-			SKEPU_TRACE_DEVICE_END_CL(trace_handle);
-			SKEPU_TRACE_CALL(trace_handle, "MapReduce", this, {size}, tracing::scalar_output_labels(result),
-				{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
-				{get<AI>(std::forward<CallArgs>(args)...).getObjectID()...},
-				tracing::scalar_labels(get<CI>(std::forward<CallArgs>(args)...)...),
-				this->template randomID<MapFunc::randomCount>()
-			);
-			return result;
+			auto trace_call = [&]([[maybe_unused]] auto &result)
+			{
+				SKEPU_TRACE_DEVICE_END_CL(trace_handle);
+				SKEPU_TRACE_CALL(trace_handle, "MapReduce", this, {size}, tracing::scalar_output_labels(result),
+					{get<EI>(std::forward<CallArgs>(args)...).getParent().getObjectID()...},
+					{get<AI>(std::forward<CallArgs>(args)...).getObjectID()...},
+					tracing::scalar_labels(get<CI>(std::forward<CallArgs>(args)...)...),
+					this->template randomID<MapFunc::randomCount>()
+				);
+			};
+
+			// a single value is waited for when the program reads it
+			if constexpr (std::is_same_v<scalar_wrapper_t<typename MapFunc::Ret>, Scalar<Ret>>)
+			{
+				auto result = pendingScalar_CL(*std::get<0>(outMemP), device, [startValue, apply = this->m_apply_start](Ret value)
+				{
+					return apply ? ReduceFunc::CPU(value, startValue) : value;
+				});
+				SKEPU_EXPAND(delete std::get<OI>(outMemP));
+				trace_call(result);
+				return result;
+			}
+			else
+			{
+				{
+					SKEPU_TRACE_RESULT_WAIT
+					SKEPU_EXPAND(std::get<OI>(outMemP)->copyDeviceToHost(1));
+				}
+				SKEPU_EXPAND(delete std::get<OI>(outMemP));
+
+			//	return ReduceFunc::CPU(res, startValue);
+				if (this->m_apply_start)
+					SKEPU_EXPAND(get_or_return<OI>(res) = ReduceFunc::CPU(get_or_return<OI>(res), get_or_return<OI>(startValue)));
+
+				auto result = scalar_wrapper_t<typename MapFunc::Ret>(res);
+				trace_call(result);
+				return result;
+			}
 		}
 		
 		

@@ -81,8 +81,8 @@ public:
 		size_t skepu_n, size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, size_t skepu_elem_base, int skepu_in_place
 	)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_elem_base, skepu_in_place);
-		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernels(skepu_deviceID), 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_elem_base, skepu_in_place);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapPairs kernel");
 	}
 };
@@ -129,7 +129,7 @@ std::string createMapPairsKernelProgram_CL(SkeletonInstance &instance, UserFunct
 	const std::string kernelName = SSKernelName.str();
 	
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor,
+	FSOutFile << specializableKernels_CL(templateString(Constructor,
 	{
 		{"{{OPENCL_KERNEL}}",           sourceStream.str()},
 		{"{{KERNEL_NAME}}",             kernelName},
@@ -147,7 +147,7 @@ std::string createMapPairsKernelProgram_CL(SkeletonInstance &instance, UserFunct
 		{"{{OUTPUT_ASSIGN}}",           multiOutputAssign},
 		{"{{SINGLE_OUTPUT_ASSIGN}}",    singleOutputAssign},
 		{"{{IN_PLACE_SUPPORTED}}",      inPlaceSupported ? "true" : "false"}
-	});
+	}), &mapPairsFunc);
 	
 	return kernelName;
 }

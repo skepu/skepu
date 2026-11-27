@@ -74,8 +74,8 @@ public:
 		size_t skepu_n, size_t skepu_base, int skepu_pool_size, int skepu_pool_step
 	)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} {{SIZE_ARGS}} skepu_n, skepu_base, skepu_pool_size, skepu_pool_step);
-		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernels(skepu_deviceID), 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, event);
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} {{SIZE_ARGS}} skepu_n, skepu_base, skepu_pool_size, skepu_pool_step);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, event);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapPool kernel");
 	}
 };
@@ -108,7 +108,7 @@ std::string createMapPool1DKernelProgram_CL(SkeletonInstance &instance, UserFunc
 	const std::string kernelName = instance + "_" + transformToCXXIdentifier(ResultName) + "_MapPool1DKernel_" + poolFunc.uniqueName;
 
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor,
+	FSOutFile << specializableKernels_CL(templateString(Constructor,
 	{
 		{"{{OPENCL_KERNEL}}",          sourceStream.str()},
 		{"{{KERNEL_NAME}}",            kernelName},
@@ -130,7 +130,7 @@ std::string createMapPool1DKernelProgram_CL(SkeletonInstance &instance, UserFunc
 		{"{{MULTI_TYPE}}",             poolFunc.multiReturnTypeNameGPU()},
 		{"{{USE_MULTIRETURN}}",        (poolFunc.multipleReturnTypes.size() > 0) ? "1" : "0"},
 		{"{{OUTPUT_ASSIGN}}",          multiOutputAssign}
-	});
+	}), &poolFunc);
 
 	return kernelName;
 }

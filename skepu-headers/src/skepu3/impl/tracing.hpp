@@ -760,6 +760,18 @@ namespace skepu
 #endif
 		}
 
+		template<typename F>
+		inline void Tracer::pending_scalar_value([[maybe_unused]] TraceID id, [[maybe_unused]] F value)
+		{
+#ifdef SKEPU_TRACING
+			if constexpr (std::is_arithmetic<decltype(value())>::value)
+				this->record(CaptureKind::Region, Type::SCALAR_VALUE,
+					Key::OBJECT_ID = id,
+					lazy(Key::VALUE, [value] { return scalar_value_json(value()); }),
+					Key::TIME = timestamp_now());
+#endif
+		}
+
 		inline void Tracer::copy(
 			[[maybe_unused]] EventHandle &h,
 			[[maybe_unused]] TraceID source_id,

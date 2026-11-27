@@ -218,6 +218,7 @@ void EnvironmentDestroyer<T>::SetEnvironment (Environment<T>* s)
 
 
 #include "tracing_opencl.h"
+#include "specialization_cl.h"
 
 #ifdef SKEPU_PRECOMPILED
 #include "impl/environment.inl"

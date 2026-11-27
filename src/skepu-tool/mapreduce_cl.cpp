@@ -205,7 +205,7 @@ static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &
 	)
 	{
 		cl_kernel skepu_kernel = kernels(skepu_deviceID, KERNEL_PARTIAL);
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, )~~~"
+		skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, )~~~"
 		+ each([&](size_t k) { return id("skepu_partials_", k) + "->getDeviceDataPointer()"; }, ", ")
 		+ R"~~~(, {{KERNEL_ARGS_PARTIAL}} {{SIZE_ARGS}} skepu_total, skepu_extent, skepu_chunks, skepu_base);
 		size_t skepu_global[2] = {skepu_globalO, skepu_globalC};
@@ -222,7 +222,7 @@ static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &
 	)
 	{
 		cl_kernel skepu_kernel = kernels(skepu_deviceID, KERNEL_COMBINE);
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, )~~~"
+		skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, )~~~"
 		+ each([&](size_t k) { return id("skepu_partials_", k) + "->getDeviceDataPointer()"; }, ", ") + ", "
 		+ each([&](size_t k) { return id("skepu_out_", k) + "->getDeviceDataPointer()"; }, ", ")
 		+ ", skepu_total, skepu_chunks, (int)skepu_use_start"
@@ -308,7 +308,7 @@ public:
 	)
 	{
 		cl_kernel skepu_kernel = kernels(skepu_deviceID, KERNEL_MAPREDUCE);
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, {{KERNEL_ARGS}} {{SIZE_ARGS}} {{STRIDE_ARGS}} skepu_n, skepu_base);
+		skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernel, {{KERNEL_ARGS}} {{SIZE_ARGS}} {{STRIDE_ARGS}} skepu_n, skepu_base);
 		{{LOCAL_ARGS}}
 		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapReduce kernel");
@@ -323,7 +323,7 @@ public:
 	)
 	{
 		cl_kernel skepu_kernel = kernels(skepu_deviceID, KERNEL_REDUCE);
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernel,
+		skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernel,
 		//	skepu_input->getDeviceDataPointer(), skepu_output->getDeviceDataPointer(),
 			{{KERNEL_ARGS_REDUCE_ONLY}} skepu_n);
 		{{LOCAL_ARGS_REDUCE_ONLY}}
@@ -539,7 +539,7 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 	SSStrideCount << mapFunc.elwiseParams.size();
 	
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor,
+	FSOutFile << specializableKernels_CL(templateString(Constructor,
 	{
 		{"{{OPENCL_KERNEL}}",          sourceStream.str()},
 		{"{{PARTIAL_KERNEL_CREATE}}",  partial ? PartialKernelCreate : ""},
@@ -581,7 +581,7 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 		{"{{KERNEL_ARG_COUNT_REDUCE_ONLY}}",       SSKernelArgCountRO.str()},
 		{"{{LOCAL_ARGS}}",             localArguments_CL(mapFunc, SSKernelArgCount.str())},
 		{"{{LOCAL_ARGS_REDUCE_ONLY}}", localArguments_CL(mapFunc, SSKernelArgCountRO.str())}
-	});
+	}), &mapFunc);
 
 	return kernelName;
 }

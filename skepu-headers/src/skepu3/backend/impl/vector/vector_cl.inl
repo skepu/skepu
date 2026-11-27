@@ -1,5 +1,8 @@
 #ifdef SKEPU_OPENCL
 
+#include <algorithm>
+#include <vector>
+
 namespace skepu
 {
 	/*!
@@ -21,13 +24,12 @@ namespace skepu
 #ifdef SKEPU_CUDA
 		syncCUDAbeforeOpenCL(true); // the use may write: OpenCL says it only in the copy flag
 #endif
-		T* root = &m_data[0];
-		std::pair<const void *, const T*> key(device->getKey(), root);
+		std::pair<const void *, std::pair<const T*, size_type>> key(device->getKey(), std::pair<const T*, size_type>(start, numElements));
 		auto result = m_deviceMemPointers_CL.find(key);
 
 		if (result == m_deviceMemPointers_CL.end()) //insert new, alloc mem and copy
 		{
-			auto temp = new backend::DeviceMemPointer_CL<T>{start, numElements, device, this->getLabel(), SKEPU_BUFFER_OWNER(start - root)};
+			auto temp = new backend::DeviceMemPointer_CL<T>{start, numElements, device, this->getLabel(), SKEPU_BUFFER_OWNER(start - &m_data[0])};
 #ifdef SKEPU_TRACING
 			temp->m_container_id = this->getObjectID();
 #endif
@@ -36,27 +38,7 @@ namespace skepu
 				// Make sure uptodate
 				updateHost_CL();
 				// Copy
-				temp->copyHostToDevice();
-			}
-			result = m_deviceMemPointers_CL.insert(m_deviceMemPointers_CL.begin(), std::make_pair(key,temp));
-		}
-		else if (result->second->m_effectiveHostDataPointer != start || result->second->m_numElements != numElements)
-		{
-			// A different part of the vector is requested: the existing allocation may hold the only up-to-date
-			// copy of the data (written by a skeleton), so bring it back to the host before releasing it.
-			updateHost_CL();
-			m_deviceMemPointers_CL.erase(result->first);
-			delete result->second;
-			auto temp = new backend::DeviceMemPointer_CL<T>{start, numElements, device, this->getLabel(), SKEPU_BUFFER_OWNER(start - root)};
-#ifdef SKEPU_TRACING
-			temp->m_container_id = this->getObjectID();
-#endif
-			if (copy)
-			{
-				// Make sure uptodate
-				updateHost_CL();
-				// Copy
-				temp->copyHostToDevice();
+				temp->copyHostToDevice(std::numeric_limits<size_t>::max(), false, this->uploadBlocks_CL());
 			}
 			result = m_deviceMemPointers_CL.insert(m_deviceMemPointers_CL.begin(), std::make_pair(key,temp));
 		}
@@ -70,7 +52,7 @@ namespace skepu
 			// Make sure uptodate
 			updateHost_CL(); // FIXT IT: Only check for this copy and not for all copies.
 			// Copy
-			result->second->copyHostToDevice();	 // internally it will set "result->second->m_initialized = true; "
+			result->second->copyHostToDevice(std::numeric_limits<size_t>::max(), false, this->uploadBlocks_CL());	 // internally it will set "result->second->m_initialized = true; "
 		}
 		return result->second;
 	}
@@ -88,8 +70,8 @@ namespace skepu
 	{
 		if(!multi)
 		{
-			typename std::map<std::pair< const void *, std::pair< T*, size_type > >, device_pointer_type_cl >::iterator result;
-			std::pair< const void *, std::pair< T*, size_type > > key(device->getKey(), std::pair< T*, size_type >(&m_data[0], size()));
+			typename std::map<std::pair< const void *, std::pair< const T*, size_type > >, device_pointer_type_cl >::iterator result;
+			std::pair< const void *, std::pair< const T*, size_type > > key(device->getKey(), std::pair< const T*, size_type >(&m_data[0], size()));
 			result = m_deviceMemPointers_CL.find(key);
 			return !(result == m_deviceMemPointers_CL.end());
 		}
@@ -120,33 +102,47 @@ namespace skepu
 	template <typename T>
 	inline void Vector<T>::updateHost_CL() const
 	{
+		// in the order of the writes: where allocations overlap, the last one wins
+		std::vector<device_pointer_type_cl> allocations;
 		for (auto &memptr : this->m_deviceMemPointers_CL)
+			allocations.push_back(memptr.second);
+		std::stable_sort(allocations.begin(), allocations.end(), [](auto *a, auto *b) { return a->m_changeSerial < b->m_changeSerial; });
+		for (auto *allocation : allocations)
 		{
 #ifdef SKEPU_TRACING
-			memptr.second->m_label = this->getLabel();
-			memptr.second->m_container_id = this->getObjectID();
+			allocation->m_label = this->getLabel();
+			allocation->m_container_id = this->getObjectID();
 #endif
-			memptr.second->copyDeviceToHost();
+			allocation->copyDeviceToHost();
 		}
 	}
 
 
+	// several devices have queues of their own, which do not order their copies of the same host data
+	template <typename T>
+	inline bool Vector<T>::uploadBlocks_CL() const
+	{
+		return !this->m_nonblocking_upload || backend::Environment<int>::getInstance()->m_devices_CL.size() > 1;
+	}
+
 	/*!
 	 *  \brief Invalidates the device data.
 	 *
-	 *  Invalidates the device data by releasing all allocations. This way the vector is updated
-	 *  and then data must be copied back to devices if used again.
+	 *  The allocations are kept.
 	 */
 	template <typename T>
 	inline void Vector<T>::invalidateDeviceData_CL() const
 	{
-		// deallocs all device mem for vector for now
-		if (!this->m_deviceMemPointers_CL.empty() || !this->m_deviceConstMemPointers_CL.empty())
+		SKEPU_DEBUG_TEXT_LEVEL3("Invalidate device data OpenCL (" << this->size() << " elements)");
+		for (auto &memptr : this->m_deviceMemPointers_CL)
 		{
-			SKEPU_DEBUG_TEXT_LEVEL3("Invalidate device data OpenCL (" << this->size() << " elements)");
-			releaseDeviceAllocations_CL();
+#ifdef SKEPU_TRACING
+			memptr.second->m_label = this->getLabel();
+#endif
+			memptr.second->markInvalid();
 		}
-		// Could maybe be made better by only setting a flag that data is not valid
+		for (auto &memptr : this->m_deviceConstMemPointers_CL)
+			memptr.second->markInvalid();
 	}
 
 
@@ -163,7 +159,6 @@ namespace skepu
 
 		m_deviceMemPointers_CL.clear();
 
-		// the copies of the const overload are not changed by OpenCL, but the data they hold is old after a write of another backend or of the host
 		for (auto &memptr : this->m_deviceConstMemPointers_CL)
 			delete memptr.second;
 
@@ -198,10 +193,10 @@ namespace skepu
 		if (m_deviceMemPointers_CL.empty() && m_deviceConstMemPointers_CL.empty())
 			return; // OpenCL has no copy
 		SKEPU_DEBUG_TEXT_LEVEL1("BACKEND SWITCH OpenCL -> CUDA, label: " << this->getLabel() << ": the vector goes through the host memory"
-			<< (mayWrite ? ", the OpenCL copies are released" : ""));
+			<< (mayWrite ? ", the OpenCL copies are invalidated" : ""));
 		updateHost_CL();
 		if (mayWrite)
-			releaseDeviceAllocations_CL();
+			invalidateDeviceData_CL();
 	}
 #endif
 }

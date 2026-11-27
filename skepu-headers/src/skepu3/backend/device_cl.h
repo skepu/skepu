@@ -332,6 +332,8 @@ namespace skepu
 } // end namespace skepu
 
 #ifdef SKEPU_TRACING
+#include <functional>
+
 namespace skepu
 {
 	namespace tracing
@@ -340,6 +342,7 @@ namespace skepu
 		inline void referenceClock(backend::Device_CL *device);
 		inline std::shared_ptr<DeviceTimer> commandTimer(backend::Device_CL *device, cl_event event);
 		inline void hostWaited(backend::Device_CL *device, WaitCause cause, UniqueIdentifier::ID id, std::string const &label);
+		inline std::function<void()> deferredWait(backend::Device_CL *device, std::string const &cause, UniqueIdentifier::ID id, std::string const &label);
 	}
 }
 #endif

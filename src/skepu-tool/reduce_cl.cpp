@@ -91,9 +91,9 @@ public:
 
 	static void reduce(size_t deviceID, size_t localSize, size_t globalSize, cl_mem input, cl_mem output, size_t n, size_t sharedMemSize)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(kernels(deviceID), input, output, n);
-		clSetKernelArg(kernels(deviceID), 3, sharedMemSize, NULL);
-		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernels(deviceID), 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(kernels(deviceID), input, output, n);
+		clSetKernelArg(skepu_kernel, 3, sharedMemSize, NULL);
+		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), skepu_kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
 	}
 };
@@ -119,14 +119,14 @@ std::string createReduce1DKernelProgram_CL(SkeletonInstance &instance, UserFunct
 	sourceStream << KernelPredefinedTypes_CL << generateUserFunctionCode_CL(reduceFunc) << ReduceKernelTemplate_CL;
 
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor1D,
+	FSOutFile << specializableKernels_CL(templateString(Constructor1D,
 	{
 		{"{{OPENCL_KERNEL}}",        sourceStream.str()},
 		{"{{KERNEL_CLASS}}",         "CLWrapperClass_" + kernelName},
 		{"{{REDUCE_RESULT_TYPE}}",   reduceFunc.returnTypeNameOpenCL()},
 		{"{{KERNEL_NAME}}",          kernelName},
 		{"{{FUNCTION_NAME_REDUCE}}", reduceFunc.uniqueName}
-	});
+	}));
 	return kernelName;
 }
 
@@ -187,7 +187,7 @@ public:
 	static void reduceRowWise(size_t deviceID, size_t localSize, size_t globalSize, cl_mem input, cl_mem output, size_t n, size_t sharedMemSize)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_ROWWISE);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
 		clSetKernelArg(kernel, 3, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
@@ -196,7 +196,7 @@ public:
 	static void reduceColWise(size_t deviceID, size_t localSize, size_t globalSize, cl_mem input, cl_mem output, size_t n, size_t sharedMemSize)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_COLWISE);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, input, output, n);
 		clSetKernelArg(kernel, 3, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Map kernel");
@@ -259,6 +259,6 @@ std::string createReduce2DKernelProgram_CL(SkeletonInstance &instance, UserFunct
 	replaceTextInString(finalSource, "{{KERNEL_CLASS}}", className);
 
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << finalSource;
+	FSOutFile << specializableKernels_CL(finalSource);
 	return kernelName;
 }

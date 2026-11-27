@@ -23,6 +23,7 @@ inline std::string printCLError(int err);
 }
 
 #include "device_cl.h"
+#include "skepu3/impl/specialization.hpp"
 
 
 namespace skepu
@@ -225,10 +226,37 @@ namespace skepu
 					SKEPU_CL_CHECK_ERROR(errors[e], "Error in OpenCL kernel argument nr " << e);
 			}
 			
-			template<typename... Args>
-			inline void setKernelArgs(cl_kernel kernel, Args&&... args)
+			// The value of a kernel argument as skepu::KernelSpecialization needs it
+			struct KernelArgValue
 			{
+				bool integral, is_signed;
+				unsigned long long bits;
+			};
+
+			template<typename T>
+			inline KernelArgValue kernelArgValue(T const &value)
+			{
+				using V = std::decay_t<T>;
+				if constexpr (std::is_integral_v<V> || std::is_enum_v<V>)
+					return {true, std::is_signed_v<V>, static_cast<unsigned long long>(value)};
+				else
+					return {false, false, 0};
+			}
+
+			inline cl_kernel selectKernel(cl_kernel kernel, KernelArgValue const *values, size_t count); // specialization_cl.h
+
+			//! Sets the first arguments of a kernel, and returns the kernel that has them: the given one, or one specialized for them. The other
+			//! arguments and the launch are for the returned kernel.
+			template<typename... Args>
+			[[nodiscard]] inline cl_kernel setKernelArgs(cl_kernel kernel, Args&&... args)
+			{
+				if (KernelSpecialization::active() || KernelSpecialization::built() > 0)
+				{
+					const KernelArgValue values[] = {kernelArgValue(args)...};
+					kernel = selectKernel(kernel, values, sizeof...(Args));
+				}
 				setKernelArgsHelper(kernel, typename make_pack_indices<sizeof...(Args), 0>::type(), std::forward<Args>(args)...);
+				return kernel;
 			}
 			
 			template<typename T>

@@ -547,6 +547,7 @@ namespace skepu
 
 #include "impl/mapreduce/mapreduce_cpu.inl"
 #include "impl/mapreduce/mapreduce_omp.inl"
+#include "pending_result_cl.h"
 #include "impl/mapreduce/mapreduce_cl.inl"
 #include "impl/mapreduce/mapreduce_cu.inl"
 #include "impl/mapreduce/mapreduce_hy.inl"

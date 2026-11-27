@@ -229,7 +229,7 @@ namespace skepu
 		clSetKernelArg(kernel, 4, sharedMemSize, NULL);
 		*/
 		
-		backend::cl_helpers::setKernelArgs(kernel, out_p, in_p, this->m_cols, this->m_rows);
+		kernel = backend::cl_helpers::setKernelArgs(kernel, out_p, in_p, this->m_cols, this->m_rows);
 		clSetKernelArg(kernel, 4, sharedMemSize, NULL);
 		
 		// Launches the kernel (asynchronous)

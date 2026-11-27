@@ -5,6 +5,8 @@
 #ifndef SKELETON_BASE_H
 #define SKELETON_BASE_H
 
+#include <mutex>
+#include <vector>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -145,6 +147,14 @@ namespace skepu
 				if (this->m_selected_spec->type() != Backend::Type::Auto && this->m_selected_spec->type() != Backend::Type::SKEPU_EXPECT_BACKEND)
 					SKEPU_ERROR("The skeleton \"" << this->m_label << "\" runs on the " << this->m_selected_spec->type() << " backend, and the program is built for " << Backend::Type::SKEPU_EXPECT_BACKEND);
 #endif
+#ifdef SKEPU_OPENCL
+				if (!this->m_unbuilt.empty())
+				{
+					const Backend::Type type = this->m_selected_spec->type();
+					if (type != Backend::Type::CPU && type != Backend::Type::OpenMP && type != Backend::Type::CUDA)
+						this->buildKernels();
+				}
+#endif
 				return *this->m_selected_spec;
 			}
 
@@ -157,12 +167,26 @@ namespace skepu
 				this->m_needs_double = needsDouble;
 				if (!needsDouble || this->m_environment->numDoubleDevices_CL() > 0)
 				{
-					// with tracing, the builds are events of this instance
-					tracing::CompileScope compile_scope(this->getObjectIDForTrace(), this->getLabel());
-					CLKernel::initialize();
+					this->m_unbuilt.push_back(&CLKernel::initialize);
+					if (!impl::buildAtFirstLaunch())
+						this->buildKernels();
 				}
 #endif
 			}
+
+#ifdef SKEPU_OPENCL
+			void buildKernels()
+			{
+				// instances can share a kernel class
+				static std::mutex mutex;
+				std::lock_guard<std::mutex> lock(mutex);
+				// with tracing, the builds are events of this instance
+				tracing::CompileScope compile_scope(this->getObjectIDForTrace(), this->getLabel());
+				for (void (*build)() : this->m_unbuilt)
+					build();
+				this->m_unbuilt.clear();
+			}
+#endif
 
 			SkeletonBase(std::string label): m_label{label}
 			{
@@ -280,6 +304,8 @@ public: // friend the tracer?
 			bool m_needs_double = false;
 			bool m_double_fallback_logged = false;
 			BackendSpec m_double_fallback_spec;
+
+			std::vector<void (*)()> m_unbuilt;   // the builds of kernels that have not been made
 
 			const BackendSpec *doubleFallbackSpec(Backend::Type type)
 			{

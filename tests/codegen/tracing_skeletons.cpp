@@ -413,6 +413,13 @@ TEST_CASE("the trace of device memory")
 	map_device(out, in);
 	skepu::external(skepu::read(out), [&] { CHECK(out(0) == 2.0f); });
 	skepu::external([&] { in(0) = 3.0f; out(0) = 4.0f; }, skepu::write(in, out));
+	map_device(out, in);
+	skepu::external(skepu::read(out), [&] { CHECK(out(0) == 4.0f); CHECK(out(1) == 2.0f); });
+	// a host write over data that only the device has
+	map_device(out, in);
+	skepu::external([&] { out(0) = 5.0f; }, skepu::write(out));
+	skepu::external(skepu::read(out), [&] { CHECK(out(0) == 5.0f); });
+
 	// calls with temporary buffers
 	skepu::Vector<float> terms(n, "temp_terms", 1.0f), sums(n, "temp_sums");
 	skepu::Matrix<float> table(n, 4, "temp_table", 1.0f);
@@ -491,8 +498,8 @@ TEST_CASE("the trace of device memory")
 	}
 	if (backend == "OpenCL")
 	{
-		// the write of the host releases the copies
-		CHECK(history["device_in"] == "allocated host-to-device valid released ");
-		CHECK(history["device_out"] == "allocated modified device-to-host valid released ");
+		// the writes of the host invalidate the buffers, which are used again
+		CHECK(history["device_in"] == "allocated host-to-device valid invalid host-to-device valid ");
+		CHECK(history["device_out"] == "allocated modified device-to-host valid invalid modified device-to-host valid modified invalid ");
 	}
 }

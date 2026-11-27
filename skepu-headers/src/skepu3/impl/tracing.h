@@ -182,6 +182,8 @@ namespace skepu
 #define SKEPU_TRACE_COPY(...) skepu::tracing::tracer().copy(__VA_ARGS__)
 #define SKEPU_TRACE_SCALAR_IO(...) skepu::tracing::tracer().scalar_io(__VA_ARGS__)
 #define SKEPU_TRACE_SCALAR_VALUE(...) skepu::tracing::tracer().scalar_value(__VA_ARGS__)
+// the value is the result of a function that is called when the trace is written
+#define SKEPU_TRACE_SCALAR_PENDING(...) skepu::tracing::tracer().pending_scalar_value(__VA_ARGS__)
 // a snapshot writes the contents of a container to a file each time: it is taken only if SKEPU_TRACING_SNAPSHOTS is defined too
 #ifdef SKEPU_TRACING_SNAPSHOTS
 #define SKEPU_TRACE_SNAPSHOT(...) skepu::tracing::tracer().data_snapshot(__VA_ARGS__)
@@ -216,6 +218,7 @@ namespace skepu
 #define SKEPU_TRACE_COPY(...)
 #define SKEPU_TRACE_SCALAR_IO(...)
 #define SKEPU_TRACE_SCALAR_VALUE(...)
+#define SKEPU_TRACE_SCALAR_PENDING(...)
 #define SKEPU_TRACE_SNAPSHOT(...)
 #define SKEPU_TRACE_VIRTUAL_DATASET(...)
 #define SKEPU_TRACE_FLUSH()
@@ -688,6 +691,8 @@ namespace skepu
 			// for a type of arithmetic (nothing for the others). A scalar that is made from another one has the same id, and then the later value wins.
 			template<typename T>
 			void scalar_value(TraceID id, T value);
+			template<typename F>
+			void pending_scalar_value(TraceID id, F value);
 
 			void call(
 				EventHandle &h,

@@ -632,6 +632,7 @@ namespace skepu
 		std::swap(this->m_deallocEnabled, from.m_deallocEnabled);
 		std::swap(this->m_valid, from.m_valid);
 		std::swap(this->m_noValidDeviceCopy, from.m_noValidDeviceCopy);
+		std::swap(this->m_nonblocking_upload, from.m_nonblocking_upload);
 		std::swap(this->m_label, from.m_label);
 		std::swap(this->m_object_id, from.m_object_id);
 

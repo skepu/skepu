@@ -4,6 +4,8 @@
 #include "skepu3/impl/basic_types.hpp"
 
 #include "tracing.h"
+#include "specialization.hpp"
+#include "kernel_build.hpp"
 
 namespace skepu
 {

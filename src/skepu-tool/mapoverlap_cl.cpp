@@ -522,7 +522,7 @@ public:
 	)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_VECTOR);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
 			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, skepu_index_origin, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 9, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
@@ -540,7 +540,7 @@ public:
 	)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_MATRIX_ROW);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
 			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, blocksPerRow, rowWidth, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 10, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
@@ -560,7 +560,7 @@ public:
 	)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_MATRIX_COL);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
 			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, out_offset, out_numelements, skepu_poly, skepu_pad, blocksPerCol, rowWidth, colWidth, skepu_index_origin, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 12, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
@@ -580,7 +580,7 @@ public:
 	)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_MATRIX_COL_MULTI);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, {{KERNEL_ARGS}}
 			skepu_wrap ? skepu_wrap->getDeviceDataPointer() : static_cast<cl_mem>(nullptr), skepu_n, skepu_overlap, in_offset, out_numelements, skepu_poly, deviceType, skepu_pad, blocksPerCol, rowWidth, colWidth, skepu_index_origin, skepu_parity);
 		clSetKernelArg(kernel, {{KERNEL_ARG_COUNT}} + 13, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
@@ -622,7 +622,7 @@ std::string createMapOverlap1DKernelProgram_CL(SkeletonInstance &instance, UserF
 	SSKernelArgCount << (mapOverlapFunc.numKernelArgsCL());
 	
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor1D,
+	FSOutFile << specializableKernels_CL(templateString(Constructor1D,
 	{
 		{"{{OPENCL_KERNEL}}",            sourceStream.str()},
 		{"{{MAPOVERLAP_INPUT_TYPE}}",    overlapParam.resolvedTypeName},
@@ -647,7 +647,7 @@ std::string createMapOverlap1DKernelProgram_CL(SkeletonInstance &instance, UserF
 		{"{{MULTI_TYPE}}",               mapOverlapFunc.multiReturnTypeNameGPU()},
 		{"{{USE_MULTIRETURN}}",          (mapOverlapFunc.multipleReturnTypes.size() > 0) ? "1" : "0"},
 		{"{{OUTPUT_ASSIGN}}",            multiOutputAssign}
-	});
+	}), &mapOverlapFunc);
 
 	return kernelName;
 }
@@ -835,14 +835,14 @@ public:
 		size_t sharedMemSize
 	)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(kernels(deviceID), {{KERNEL_ARGS}}
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(kernels(deviceID), {{KERNEL_ARGS}}
 			out_rows, out_cols, skepu_overlap_y, skepu_overlap_x, skepu_stride_y, skepu_stride_x,
 			in_rows, in_cols, sharedRows, sharedCols,
 			skepu_is_pool, skepu_edge, skepu_pad, skepu_index_origin, skepu_parity,
 			skepu_row0, skepu_total_out_rows);
-		clSetKernelArg(kernels(deviceID), {{KERNEL_ARG_COUNT}} + 17, sharedMemSize, NULL);
+		clSetKernelArg(skepu_kernel, {{KERNEL_ARG_COUNT}} + 17, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(),
-			kernels(deviceID), 2, NULL, globalSize, localSize, 0, NULL, NULL);
+			skepu_kernel, 2, NULL, globalSize, localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching MapOverlap 2D kernel");
 	}
 };
@@ -910,7 +910,7 @@ std::string createMapOverlap2DKernelProgram_CL(SkeletonInstance &instance, UserF
 	SSKernelArgCount << (mapOverlapFunc.numKernelArgsCL());
 	
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor2D,
+	FSOutFile << specializableKernels_CL(templateString(Constructor2D,
 	{
 		{"{{OPENCL_KERNEL}}",            sourceStream.str()},
 		{"{{MAPOVERLAP_INPUT_TYPE}}",    overlapParam.resolvedTypeName},
@@ -937,7 +937,7 @@ std::string createMapOverlap2DKernelProgram_CL(SkeletonInstance &instance, UserF
 		{"{{MULTI_TYPE}}",               mapOverlapFunc.multiReturnTypeNameGPU()},
 		{"{{USE_MULTIRETURN}}",          (mapOverlapFunc.multipleReturnTypes.size() > 0) ? "1" : "0"},
 		{"{{OUTPUT_ASSIGN}}",            multiOutputAssign}
-	});
+	}), &mapOverlapFunc);
 
 	return kernelName;
 }
@@ -1150,7 +1150,7 @@ public:
 		size_t skepu_sharedMemSize
 	)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(kernels(skepu_deviceID), {{KERNEL_ARGS}}
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(kernels(skepu_deviceID), {{KERNEL_ARGS}}
 			skepu_out_i, skepu_out_j, skepu_out_k,
 			skepu_overlap_i, skepu_overlap_j, skepu_overlap_k,
             skepu_stride_i, skepu_stride_j, skepu_stride_k,
@@ -1159,9 +1159,9 @@ public:
 			skepu_is_pool, skepu_edge, skepu_pad, skepu_index_origin, skepu_parity,
 			skepu_row0, skepu_total_out_i
 		);
-		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 22, skepu_sharedMemSize, NULL);
+		clSetKernelArg(skepu_kernel, {{KERNEL_ARG_COUNT}} + 22, skepu_sharedMemSize, NULL);
 		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
-			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, NULL);
+			skepu_kernel, 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 3D kernel");
 	}
 };
@@ -1235,7 +1235,7 @@ std::string createMapOverlap3DKernelProgram_CL(SkeletonInstance &instance, UserF
 	SSKernelArgCount << (mapOverlapFunc.numKernelArgsCL());
 	
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor3D,
+	FSOutFile << specializableKernels_CL(templateString(Constructor3D,
 	{
 		{"{{OPENCL_KERNEL}}",            sourceStream.str()},
 		{"{{MAPOVERLAP_INPUT_TYPE}}",    overlapParam.resolvedTypeName},
@@ -1262,7 +1262,7 @@ std::string createMapOverlap3DKernelProgram_CL(SkeletonInstance &instance, UserF
 		{"{{MULTI_TYPE}}",               mapOverlapFunc.multiReturnTypeNameGPU()},
 		{"{{USE_MULTIRETURN}}",          (mapOverlapFunc.multipleReturnTypes.size() > 0) ? "1" : "0"},
 		{"{{OUTPUT_ASSIGN}}",            multiOutputAssign}
-	});
+	}), &mapOverlapFunc);
 
 	return kernelName;
 }
@@ -1516,7 +1516,7 @@ public:
 		size_t skepu_sharedMemSize
 	)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(kernels(skepu_deviceID), {{KERNEL_ARGS}}
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(kernels(skepu_deviceID), {{KERNEL_ARGS}}
 			skepu_out_i, skepu_out_j, skepu_out_k, skepu_out_l,
 			skepu_overlap_i, skepu_overlap_j, skepu_overlap_k, skepu_overlap_l,
             skepu_stride_i, skepu_stride_j, skepu_stride_k, skepu_stride_l,
@@ -1526,9 +1526,9 @@ public:
 			skepu_is_pool, skepu_edge, skepu_pad, skepu_index_origin, skepu_parity,
 			skepu_row0, skepu_total_out_i
 		);
-		clSetKernelArg(kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 29, skepu_sharedMemSize, NULL);
+		clSetKernelArg(skepu_kernel, {{KERNEL_ARG_COUNT}} + 29, skepu_sharedMemSize, NULL);
 		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(),
-			kernels(skepu_deviceID), 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, event);
+			skepu_kernel, 3, NULL, skepu_globalSize, skepu_localSize, 0, NULL, event);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapOverlap 4D kernel");
 	}
 };
@@ -1618,7 +1618,7 @@ std::string createMapOverlap4DKernelProgram_CL(SkeletonInstance &instance, UserF
 	SSKernelArgCount << (mapOverlapFunc.numKernelArgsCL());
 	
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor4D,
+	FSOutFile << specializableKernels_CL(templateString(Constructor4D,
 	{
 		{"{{OPENCL_KERNEL}}",            sourceStream.str()},
 		{"{{MAPOVERLAP_INPUT_TYPE}}",    overlapParam.resolvedTypeName},
@@ -1645,7 +1645,7 @@ std::string createMapOverlap4DKernelProgram_CL(SkeletonInstance &instance, UserF
 		{"{{MULTI_TYPE}}",               mapOverlapFunc.multiReturnTypeNameGPU()},
 		{"{{USE_MULTIRETURN}}",          (mapOverlapFunc.multipleReturnTypes.size() > 0) ? "1" : "0"},
 		{"{{OUTPUT_ASSIGN}}",            multiOutputAssign}
-	});
+	}), &mapOverlapFunc);
 
 	return kernelName;
 }

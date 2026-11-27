@@ -20,6 +20,9 @@ std::string generateOpenCLRegion(size_t dim, UserFunction::RegionParam const& pa
 std::string generateOpenCLRandom(bool doublePrecision = false, bool statesInKernel = false);
 
 std::string generateOpenCLMultipleReturn(UserFunction &UF);
+
+//! A generated kernel file with the overrides of skepu::KernelSpecialization in its kernels. The uniform arguments of `func` are values of the program.
+std::string specializableKernels_CL(std::string const &file, UserFunction const *func = nullptr);
 // A function that is called from several places (or by two of the user functions of a
 // skeleton) must be emitted once; "emitted" collects the ones that already were.
 std::string generateUserFunctionCode_CL(UserFunction &Func, std::set<UserFunction*> &emitted);

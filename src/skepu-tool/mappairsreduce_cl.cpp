@@ -139,9 +139,9 @@ public:
 		size_t skepu_sharedMemSize
 	)
 	{
-		skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_transposed, skepu_row_origin);
-		clSetKernelArg(skepu_kernels(skepu_deviceID), {{KERNEL_ARG_COUNT}} + 6, skepu_sharedMemSize, NULL);
-		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernels(skepu_deviceID), 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_transposed, skepu_row_origin);
+		clSetKernelArg(skepu_kernel, {{KERNEL_ARG_COUNT}} + 6, skepu_sharedMemSize, NULL);
+		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapPairsReduce kernel");
 	}
 	
@@ -207,7 +207,7 @@ std::string createMapPairsReduceKernelProgram_CL(SkeletonInstance &instance, Use
 	SSKernelArgCount << mapPairsFunc.numKernelArgsCL();
 	
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor,
+	FSOutFile << specializableKernels_CL(templateString(Constructor,
 	{
 		{"{{OPENCL_KERNEL}}",           sourceStream.str()},
 		{"{{KERNEL_NAME}}",             kernelName},
@@ -232,7 +232,7 @@ std::string createMapPairsReduceKernelProgram_CL(SkeletonInstance &instance, Use
 		{"{{REDUCE_RESULT_TYPE}}",      reduceFunc.returnTypeNameOpenCL()},
 		{"{{REDUCE_RESULT_CPU}}",       reduceFunc.resolvedReturnTypeName},
 		{"{{FUNCTION_NAME_REDUCE}}",    reduceFunc.uniqueName},
-	});
+	}), &mapPairsFunc);
 	
 	return kernelName;
 }

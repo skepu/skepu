@@ -329,6 +329,10 @@ namespace skepu
 
 		void flush(FlushMode mode = FlushMode::Default) const;
 
+		// Copies of the data to a device do not block. The program writes the data only after flush(), which waits for them. For one
+		// OpenCL device; else without effect.
+		void setNonblockingUpload(bool enable) { this->m_nonblocking_upload = enable; }
+
 		// Does not care about device data, use with care
 		T& operator()(const size_type index) { return m_data[index]; }
 		const T& operator()(const size_type index) const { return m_data[index]; }
@@ -356,12 +360,13 @@ namespace skepu
 		size_t m_index_origin = 0;
 		bool m_deallocEnabled = true;
 		mutable bool m_noValidDeviceCopy;
+		bool m_nonblocking_upload = false;
 		std::string *m_label = nullptr;
 		UniqueIdentifier::ID m_object_id;
 
 #ifdef SKEPU_OPENCL
-		mutable std::map<std::pair<const void *, const T* >, device_pointer_type_cl > m_deviceMemPointers_CL;
-		mutable std::map<std::pair<const void *, const T* >, device_const_pointer_type_cl > m_deviceConstMemPointers_CL;
+		mutable std::map<std::pair<const void *, std::pair<const T*, size_type>>, device_pointer_type_cl > m_deviceMemPointers_CL;
+		mutable std::map<std::pair<const void *, std::pair<const T*, size_type>>, device_const_pointer_type_cl > m_deviceConstMemPointers_CL;
 #endif
 
 #ifdef SKEPU_CUDA
@@ -377,6 +382,7 @@ namespace skepu
 #ifdef SKEPU_OPENCL
 		void updateHost_CL() const;
 		void invalidateDeviceData_CL() const;
+		bool uploadBlocks_CL() const;
 		void releaseDeviceAllocations_CL() const;
 #endif
 

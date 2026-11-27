@@ -179,7 +179,7 @@ inline int abs_stride(stride_type s)
 template<typename R>
 R scalar_value(const Scalar<R> &s)
 {
-	return s.m_value;
+	return s.value();
 }
 
 template<typename R>

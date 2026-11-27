@@ -194,7 +194,7 @@ public:
 	)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_SCAN);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, skepu_input->getDeviceDataPointer(), skepu_output->getDeviceDataPointer(), blockSums->getDeviceDataPointer(), skepu_n, skepu_numElements);
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, skepu_input->getDeviceDataPointer(), skepu_output->getDeviceDataPointer(), blockSums->getDeviceDataPointer(), skepu_n, skepu_numElements);
 		clSetKernelArg(kernel, 5, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Scan kernel");
@@ -211,7 +211,7 @@ public:
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_SCAN_UPDATE);
 		cl_mem retCL = (ret != nullptr) ? ret->getDeviceDataPointer() : NULL;
-		skepu::backend::cl_helpers::setKernelArgs(kernel, data->getDeviceDataPointer(), sums->getDeviceDataPointer(), isInclusive, init, skepu_n, retCL);
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, data->getDeviceDataPointer(), sums->getDeviceDataPointer(), isInclusive, init, skepu_n, retCL);
 		clSetKernelArg(kernel, 6, sharedMemSize, NULL);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Scan update kernel");
@@ -225,7 +225,7 @@ public:
 	)
 	{
 		cl_kernel kernel = kernels(deviceID, KERNEL_SCAN_ADD);
-		skepu::backend::cl_helpers::setKernelArgs(kernel, data->getDeviceDataPointer(), skepu_sum, skepu_n);
+		kernel = skepu::backend::cl_helpers::setKernelArgs(kernel, data->getDeviceDataPointer(), skepu_sum, skepu_n);
 		cl_int err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(deviceID)->getQueue(), kernel, 1, NULL, &globalSize, &localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(err, "Error launching Scan add kernel");
 	}
@@ -252,7 +252,7 @@ std::string createScanKernelProgram_CL(SkeletonInstance &instance, UserFunction 
 
 	const std::string kernelName = instance + "_" + transformToCXXIdentifier(ResultName) + "_ScanKernel_" + scanFunc.uniqueName;
 	std::ofstream FSOutFile {dir + "/" + kernelName + "_cl_source.inl"};
-	FSOutFile << templateString(Constructor,
+	FSOutFile << specializableKernels_CL(templateString(Constructor,
 	{
 		{"{{OPENCL_KERNEL}}", sourceStream.str()},
 		{"{{KERNEL_CLASS}}",  "CLWrapperClass_" + kernelName},
@@ -260,6 +260,6 @@ std::string createScanKernelProgram_CL(SkeletonInstance &instance, UserFunction 
 		{"{{SCAN_TYPE_OPENCL}}",    scanFunc.returnTypeNameOpenCL()},
 		{"{{KERNEL_NAME}}",         kernelName},
 		{"{{FUNCTION_NAME_SCAN}}",  scanFunc.uniqueName}
-	});
+	}));
 	return kernelName;
 }

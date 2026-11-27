@@ -44,7 +44,7 @@ namespace skepu
 				// Make sure uptodate
 				updateHost_CL();
 				// Copy
-				temp->copyHostToDevice();
+				temp->copyHostToDevice(std::numeric_limits<size_t>::max(), false, this->uploadBlocks_CL());
 			}
 			result = m_deviceMemPointers_CL.insert(m_deviceMemPointers_CL.begin(), std::make_pair(key,temp));
 		}
@@ -57,7 +57,7 @@ namespace skepu
 			// Make sure uptodate
 			updateHost_CL(); // FIX IT: Only check for this copy and not for all copies.
 			// Copy
-			result->second->copyHostToDevice();	 // internally it will set "result->second->m_initialized = true; "
+			result->second->copyHostToDevice(std::numeric_limits<size_t>::max(), false, this->uploadBlocks_CL());	 // internally it will set "result->second->m_initialized = true; "
 		}
 		return result->second;
 	}
@@ -132,21 +132,32 @@ template <typename T>
 				}
 	}
 
+	// several devices have queues of their own, which do not order their copies of the same host data
+	template <typename T>
+	inline bool Matrix<T>::uploadBlocks_CL() const
+	{
+		return !this->m_nonblocking_upload || backend::Environment<int>::getInstance()->m_devices_CL.size() > 1;
+	}
+
 	/*!
 	*  \brief Invalidates the device data.
 	*
-	*  Invalidates the device data by releasing all allocations. This way the matrix is updated
-	*  and then data must be copied back to devices if used again.
+	*  The allocations are kept.
  */
 template <typename T>
 	inline void Matrix<T>::invalidateDeviceData_CL() const
 	{
 		SKEPU_DEBUG_TEXT_LEVEL3("Matrix invalidating device data OpenCL\n")
 
-   //deallocs all device mem for matrix for now
-			if (!this->m_deviceMemPointers_CL.empty() || !this->m_deviceConstMemPointers_CL.empty())
-				releaseDeviceAllocations_CL();
-   //Could maybe be made better by only setting a flag that data is not valid
+		for (auto &memptr : this->m_deviceMemPointers_CL)
+		{
+#ifdef SKEPU_TRACING
+			memptr.second->m_label = this->getLabel();
+#endif
+			memptr.second->markInvalid();
+		}
+		for (auto &memptr : this->m_deviceConstMemPointers_CL)
+			memptr.second->markInvalid();
 	}
 
 	/*!
@@ -199,10 +210,10 @@ template <typename T>
 		if (m_deviceMemPointers_CL.empty() && m_deviceConstMemPointers_CL.empty())
 			return; // OpenCL has no copy
 		SKEPU_DEBUG_TEXT_LEVEL1("BACKEND SWITCH OpenCL -> CUDA, label: " << this->getLabel() << ": the matrix goes through the host memory"
-			<< (mayWrite ? ", the OpenCL copies are released" : ""));
+			<< (mayWrite ? ", the OpenCL copies are invalidated" : ""));
 		updateHost_CL();
 		if (mayWrite)
-			releaseDeviceAllocations_CL();
+			invalidateDeviceData_CL();
 	}
 #endif
 }

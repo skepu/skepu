@@ -204,14 +204,13 @@ out; such a buffer can be allocated again with its number.
 
 | state | the buffer |
 |---|---|
-| `invalid` | does not hold the data. Every buffer starts so (there is no event); a CUDA buffer returns to it when the host or another buffer is written |
+| `invalid` | does not hold the data. Every buffer starts so (there is no event); a buffer returns to it when the host or a host backend writes its container, a CUDA buffer also when another buffer is written |
 | `valid` | holds the current data of its part: after a transfer to or from it |
 | `modified` | was written by a kernel since: it is newer than the host |
 
-The host copy of a part of a container is out of date while a buffer that covers it is `modified`. OpenCL releases the buffers of a
-container that the host or a host backend writes, instead of marking them `invalid`. A buffer that is released while `modified` had data
-that nothing reads: it is overwritten, or the container is gone. The changes that a call makes are before its `skeleton_call`, which is
-recorded when it ends.
+The host copy of a part of a container is out of date while a buffer that covers it is `modified`. A buffer that is released or becomes
+`invalid` while `modified` had data that nothing reads: it is overwritten, or the container is gone. The changes that a call makes are
+before its `skeleton_call`, which is recorded when it ends.
 
 The header section `devices` has the devices that have buffers: `[{backend, index, name, memory}]`, with `memory` in bytes.
 
@@ -225,9 +224,9 @@ last one. OpenCL only; the queues are in order, so every blocking copy waits.
 
 | `cause` | the wait | `object_ids` | recorded |
 |---|---|---|---|
-| `result` | for the result of a call, in host memory | the outputs of the call | after the `skeleton_call` |
+| `result` | for the result of a call, in host memory | the outputs of the call | after the `skeleton_call`; a single scalar result where the program first reads it, and only if the device has had no kernels since the call |
 | `download` | a copy to the host | the container | after the `transfer` |
-| `upload` | a copy to a device | the container | before the `transfer` |
+| `upload` | a copy to a device | the container | before the `transfer`; a copy that does not block: where the host waits for it, and only if the device has had no kernels since |
 | `finish` | `clFinish`: `skepu::synchronize()`, or within a skeleton | none | |
 
 `internal` (true) marks a wait within a skeleton, or for a temporary of SkePU.
@@ -236,10 +235,11 @@ last one. OpenCL only; the queues are in order, so every blocking copy waits.
 
 `kernel_compile` (`object_id` of the skeleton instance, `label` its name, `qualifier` which of its kernels if it has several, `backend`: `OpenCL`,
 `device`, `options`, `source_bytes`, `ok`, `error` (the build log, if the build failed), `start`, `end`): the build of an OpenCL kernel for a device.
-An instance builds its kernels when it is made, once for each device, and only the first instance of a kernel does (the others use it). The
+An instance builds its kernels when it is made, or at its first call (`skepu::setBuildAtFirstLaunch`), once for each device, and only the first instance of a kernel does (the others use it). The
 `object_id` is the one of the instance's calls (`skeleton_call`). A kernel of the library (the transpose of a matrix) has no instance: no `object_id`,
 and its name in `label`. The interval is from the creation of the program to the creation of the kernel object (on some platforms the program is
 compiled there, not in `clBuildProgram`), up to the next build of the instance. A failed build is recorded before the program stops.
+A kernel that `skepu::KernelSpecialization` builds has no `object_id`; its `label` is `specialized` and the kernel's name, and its `options` hold the constants.
 
 SkeVU shows a build as a node (Trace > Include Kernel Builds) with a *setup* edge to the first call of its instance, a row of the timeline, and a bar in it.
 A setup edge is not a flow of data: the call needs the kernel.

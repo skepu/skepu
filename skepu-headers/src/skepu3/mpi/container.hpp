@@ -85,6 +85,8 @@ namespace skepu
 
 				// Bring the host data up to date (on every process)
 				void flush(FlushMode = FlushMode::Default) const { this->ensure_mirror(); }
+				// the copies of the tiles to a device block
+				void setNonblockingUpload(bool) {}
 
 				// -------------------- The distribution (for the skeletons) --------------------
 

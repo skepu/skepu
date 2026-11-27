@@ -20,6 +20,11 @@ int step_matrix(skepu::Index2D index, int own, const skepu::Mat<int> all)
 	return own + (index.row == 0 ? 0 : all(index.row - 1, index.col));
 }
 
+int add_ends(int own, const skepu::Vec<int> all) { return own + all(0) + all(all.size - 1); }
+int shifted(int x, int by) { return x + by; }
+
+auto ends_skeleton = skepu::Map<1>(add_ends);
+auto shift_skeleton = skepu::Map<1>(shifted);
 auto vector_skeleton = skepu::Map<1>(step_vector);
 auto matrix_skeleton = skepu::Map<1>(step_matrix);
 
@@ -80,3 +85,47 @@ TEST_CASE("device coherence: a matrix written in slices and read as a whole")
 			}
 	}
 }
+
+TEST_CASE("device coherence: a part and the whole of a vector in one call")
+{
+	const size_t n = 100, first = 10, last = 60;
+	skepu::Vector<int> in(n), out(n, 0);
+	skepu::external([&] { for (size_t i = 0; i < n; ++i) in(i) = (int)i; }, skepu::write(in));
+
+	ends_skeleton(out.begin() + first, out.begin() + last, in.begin() + first, in);
+
+	out.flush();
+	for (size_t i = 0; i < n; ++i)
+	{
+		INFO("i " << i);
+		REQUIRE(out(i) == (i >= first && i < last ? (int)(i + n - 1) : 0));
+	}
+}
+
+TEST_CASE("device coherence: overlapping parts of a vector keep the values written last")
+{
+	const size_t n = 100, first = 10, last = 60;
+	skepu::Vector<int> zero(n, 0), data(n, 0), copy(n, 0);
+
+	// the part, then the whole
+	shift_skeleton(data.begin() + first, data.begin() + last, zero.begin() + first, 2);
+	shift_skeleton(data, zero, 3);
+	data.flush();
+	for (size_t i = 0; i < n; ++i)
+		REQUIRE(data(i) == 3);
+
+	// the part over a whole that a device has, which then reads the whole
+	shift_skeleton(data, zero, 4);
+	shift_skeleton(data.begin() + first, data.begin() + last, zero.begin() + first, 5);
+	shift_skeleton(copy, data, 0);
+	copy.flush();
+	data.flush();
+	for (size_t i = 0; i < n; ++i)
+	{
+		INFO("i " << i);
+		const int expected = i >= first && i < last ? 5 : 4;
+		REQUIRE(copy(i) == expected);
+		REQUIRE(data(i) == expected);
+	}
+}
+
