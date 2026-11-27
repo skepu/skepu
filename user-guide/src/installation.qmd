@@ -101,7 +101,7 @@ Some notable build options:
 | `SKEPU_ENABLE_TESTING` | `OFF` (Release), `ON` (Debug) | Enables the test suite. |
 | `SKEPU_BUILD_EXAMPLES` | `OFF` | Enables building the SkePU examples. |
 | `SKEPU_EXAMPLES_SEQ` | `ON` | With examples: build the sequential examples. |
-| `SKEPU_EXAMPLES_PAR` | `ON` if CUDA, OpenCL or OpenMP is found | With examples: build the parallel examples. |
+| `SKEPU_EXAMPLES_PAR` | `ON` if CUDA, OpenCL, Metal or OpenMP is found | With examples: build the parallel examples. |
 | `SKEPU_EXAMPLES_MPI` | `ON` if MPI is found | With examples: build the MPI examples. |
 | `SKEPU_EXAMPLES_TRACING` | `OFF` | With examples: build the parallel examples with tracing (see @sec-tracing). |
 | `SKEPU_EXAMPLES_TRACING_SNAPSHOTS` | `OFF` | With examples and tracing: the examples also take snapshots of containers, which can be large and slow the programs down (see @sec-tracing). |
@@ -120,7 +120,7 @@ The source-to-source translator tool `skepu-tool` accepts as arguments:
 
 - output file name: `<filename>` (without file extension),
 
-- any combination of backends to be generated: `-cuda -opencl -openmp`.
+- any combination of backends to be generated: `-cuda -opencl -metal -openmp`.
 
 A complete list of supported flags, and further instructions, can be
 found by running `skepu-tool -help` on the clang based `skepu-tool`.
@@ -173,6 +173,10 @@ on macOS they derive the system include paths (the SDK, not Clang's headers) fro
 or Command Line Tools (`xcrun`), on other systems they can be given
 explicitly (`SKEPU_TOOL_USER_FLAGS` in `make/local.mk` for the examples; `make/local.mk.template` is the one to copy).
 
+With the Makefiles (`make/skepu.mk`), `-metal` in `BACKENDS` builds the Metal backend, on a Mac with Apple silicon and not together with CUDA, and
+makes it the default backend of the examples (`RUN_BACKEND`). `METAL_CC` (`xcrun clang`), `METAL_CFLAGS` and `METAL_LDFLAGS`, which `make/local.mk` can set,
+build the runtime `bin/metal_api.o` and link it into the programs.
+
 #### Debugging
 
 Standard debuggers can be used with SkePU. Per default, SkePU does not
@@ -188,7 +192,7 @@ mostly related to GPU management.)
 
 To use the MPI backend, precompile the source with the flag `-mpi`,
 combined with the flags of the backends to use on each node (`-openmp`,
-`-opencl`), compile the result with an MPI compiler, and run it with
+`-opencl`, `-metal`), compile the result with an MPI compiler, and run it with
 `mpirun`. The source does not change: a program written for one node
 gives the same result on any number of processes. See
 `skepu-headers/src/skepu3/mpi/README.md` for the design.

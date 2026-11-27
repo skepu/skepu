@@ -1116,6 +1116,7 @@ bool transformSkeletonInvocation(const Skeleton &skeleton, std::string InstanceN
 	if (GenMetal)
 	{
 		std::string KernelName_MTL;
+		OpenCLKernelOfMetalKernel = KernelName_CL;
 		switch (skeleton.type)
 		{
 		case Skeleton::Type::Map:

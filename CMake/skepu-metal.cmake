@@ -25,6 +25,7 @@ if(SKEPU_METAL AND NOT TARGET MetalRuntime)
 		${CMAKE_CURRENT_LIST_DIR}/../skepu-headers/src/skepu3/backend/metal/metal_api.m)
 	set_target_properties(MetalRuntime PROPERTIES OBJC_STANDARD 11)
 	target_compile_options(MetalRuntime PRIVATE -fobjc-arc)
-	target_link_libraries(MetalRuntime PUBLIC ${SKEPU_METAL_FRAMEWORK} ${SKEPU_FOUNDATION_FRAMEWORK})
+	# by name: the target is exported, and the path of a framework is that of the SDK of this machine
+	target_link_libraries(MetalRuntime PUBLIC "-framework Metal" "-framework Foundation")
 	add_library(SkePU::MetalRuntime ALIAS MetalRuntime)
 endif()

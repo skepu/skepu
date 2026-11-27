@@ -24,6 +24,8 @@ using namespace clang;
 //   last             skepu_info: the number of the first element, the number of elements, the sizes of the result
 // A reduction also has the memory of a threadgroup at [[threadgroup(0)]].
 
+std::string OpenCLKernelOfMetalKernel;
+
 namespace
 {
 	// the element type of a buffer: without qualifiers, reference and the keyword of a class type
@@ -1452,7 +1454,7 @@ namespace skepu {
 			<< "};\n\n"
 			<< "struct MetalKernelSet_" << name;
 		if (GenCL)
-			out << " : public CLWrapperClass_" << name;
+			out << " : public CLWrapperClass_" << (OpenCLKernelOfMetalKernel.empty() ? name : OpenCLKernelOfMetalKernel);
 		out << "\n{\n\tusing Metal = MetalKernel_" << name << ";\n};\n";
 	}
 

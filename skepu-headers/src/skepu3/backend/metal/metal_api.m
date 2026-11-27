@@ -62,9 +62,11 @@ skepu_mtl_pipeline *skepu_mtl_make_pipeline(const char *source, const char *entr
 			NSError *library_error = nil;
 			// the default, fast math, assumes no NaNs or infinities
 			MTLCompileOptions *options = [MTLCompileOptions new];
+#if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
 			if (@available(macOS 15.0, *))
 				options.mathMode = MTLMathModeSafe;
 			else
+#endif
 			{
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"

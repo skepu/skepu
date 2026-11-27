@@ -264,7 +264,7 @@ public:
 	skepu::BackendSpec backend()
 	{
 		if (m_backend_made) return m_backend;
-		declare(Entry::OptionalPositional, "backend", typeid(skepu::BackendSpec), "", "cpu | openmp | opencl | cuda | hybrid, or --backend NAME (-b NAME); the default of the build if left out", "");
+		declare(Entry::OptionalPositional, "backend", typeid(skepu::BackendSpec), "", "cpu | openmp | opencl | metal | cuda | hybrid, or --backend NAME (-b NAME); the default of the build if left out", "");
 		skepu::BackendSpec spec;
 		if (!m_help)
 		{
@@ -275,8 +275,8 @@ public:
 			{
 				std::string lower = name;
 				for (auto &c : lower) c = (char)std::tolower((unsigned char)c);
-				if (lower != "cpu" && lower != "openmp" && lower != "opencl" && lower != "cuda" && lower != "hybrid" && lower != "auto")
-					fail("the backend must be cpu, openmp, opencl, cuda or hybrid, not '" + name + "'");
+				if (lower != "cpu" && lower != "openmp" && lower != "opencl" && lower != "metal" && lower != "cuda" && lower != "hybrid" && lower != "auto")
+					fail("the backend must be cpu, openmp, opencl, metal, cuda or hybrid, not '" + name + "'");
 				spec = skepu::BackendSpec{lower};
 			}
 		}

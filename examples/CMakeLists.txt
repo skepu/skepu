@@ -1,6 +1,6 @@
 project(skepu-examples LANGUAGES CXX)
 
-# Programs and flags: examples/programs.txt, also read by programs.mk. The flags give _skepu_examples_cpu_only (no OpenCL, CUDA or MPI) and
+# Programs and flags: examples/programs.txt, also read by programs.mk. The flags give _skepu_examples_cpu_only (no OpenCL, CUDA, Metal or MPI) and
 # _skepu_examples_mpi, used by CMake/example-options.cmake.
 set(_programs_table ${CMAKE_CURRENT_LIST_DIR}/programs.txt)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_programs_table})
@@ -140,6 +140,9 @@ if(SKEPU_EXAMPLES_PAR)
 			endif()
 			if(SKEPU_EXAMPLE_${ucname}_OPENCL)
 				list(APPEND ${example}_par_backends OpenCL)
+			endif()
+			if(SKEPU_EXAMPLE_${ucname}_METAL)
+				list(APPEND ${example}_par_backends Metal)
 			endif()
 			if(SKEPU_EXAMPLE_${ucname}_OPENMP)
 				list(APPEND ${example}_par_backends OpenMP)

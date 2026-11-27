@@ -7,7 +7,9 @@
 
 // The Metal kernels of a skeleton instance. A function writes <name>_mtl_source.inl to dir and returns the name, or an empty string if the instance gets no
 // Metal kernel, and its calls on Metal are errors.
+// The OpenCL kernel of the instance, from whose wrapper class the Metal kernel set is derived; empty without OpenCL. The two names differ for some
 // skeletons.
+extern std::string OpenCLKernelOfMetalKernel;
 
 std::string createMapKernelProgram_MTL(SkeletonInstance &instance, UserFunction &mapFunc, std::string dir);
 std::string createMapReduceKernelProgram_MTL(SkeletonInstance &instance, UserFunction &mapFunc, UserFunction &reduceFunc, std::string dir, std::string clKernelName);

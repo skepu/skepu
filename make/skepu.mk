@@ -19,7 +19,7 @@
 #
 # Settings: local.mk next to this file (copy make/local.mk.template), or the command line (make BACKENDS="-openmp"). Precedence, lowest first: the
 # defaults here, the including Makefile, local.mk, the command line. A program is built again when a setting that its build commands use changes (bin/.settings).
-#   BACKENDS            backends to build: -openmp -opencl -cuda (default); -mpi: see MPI
+#   BACKENDS            backends to build: -openmp -opencl -cuda (default); -metal (Apple silicon): see Metal; -mpi: see MPI
 #   CXX                 compiler (g++; nvcc if CUDA is a backend)
 #   SEQ_CXX             compiler for sequential builds and compile_commands.json (g++)
 #   OPT, SKEPU_OPTIONS  optimization level (-O3); compiler options (-std=c++17 -g $(OPT))
@@ -36,12 +36,19 @@
 #   CPU_ONLY_PROGS      programs built for the CPU backends only
 #   CUDA_HOME           CUDA installation (/usr/local/cuda), the source of the OpenCL headers
 #   OPENCL_FLAGS        OpenCL libraries and headers (detected on a Mac)
+#   METAL_CC, METAL_CFLAGS, METAL_LDFLAGS
+#                       compiler of the Metal runtime (xcrun clang), its options (-O2 -fobjc-arc), and the frameworks that programs link (see Metal)
 #   EM_CXX, EM_FLAGS, WASM_FLAGS, WASM_BACKENDS, WASM_DIR
 #                       Emscripten compiler and options, extra definitions (tracing to a file in the module's virtual file system), precompiler
 #                       backends (none), output directory (wasm)
 #   PRECOMPILER_OPTIONS, SKEPU_TOOL_USER_FLAGS, SKEPU_DEBUG_LEVEL
 #                       precompiler options, headers for the precompiler (detected on a Mac), SkePU debug level
 #   DBGR                prefix that runs the precompiler in a debugger (lldb --)
+#
+# Metal (-metal in BACKENDS, Apple silicon): the runtime, skepu3/backend/metal/metal_api.m, is compiled by METAL_CC to OUT_DIR/metal_api.o and linked into the
+# programs with METAL_LDFLAGS. METAL_CC is Apple's clang whatever CXX is. With both Metal and OpenCL, Metal is the default backend of the programs. RUN_ENV can
+# set SKEPU_METAL_COPY=1 to copy the memory of containers instead of sharing it, SKEPU_METAL_TILE=0|1 for the tiled kernels of MapOverlap, and
+# SKEPU_STRICT_BACKEND=1 to make the fallback for double precision an error. Not with CUDA.
 #
 # MPI (SPMD: one process per rank):
 #     make MPI=1 run-mpi/dotproduct   build in bin-mpi/ and run on MPI_RANKS processes; MPI=1 is -mpi in BACKENDS and removes -cuda
@@ -86,6 +93,11 @@ OPENCL_FLAGS ?= -framework OpenCL
 endif
 endif
 OPENCL_FLAGS ?= -lOpenCL $(if $(wildcard $(CUDA_HOME)/include),-I $(CUDA_HOME)/include) $(if $(wildcard $(CUDA_HOME)/lib64),-L $(CUDA_HOME)/lib64)
+
+# Apple's clang through xcrun: another clang in the PATH, such as Homebrew's, lacks the SDK
+METAL_CC      ?= xcrun clang
+METAL_CFLAGS  ?= -O2 -fobjc-arc
+METAL_LDFLAGS ?= -framework Metal -framework Foundation
 
 # ------------------------------------------------------------------- #
 # MPI mode: separate output directories (bin-mpi, run-mpi, trace-mpi) keep MPI and normal builds apart.
@@ -155,6 +167,16 @@ endif
 ifneq (,$(findstring opencl,$(BACKENDS)))
 BACKEND_FLAGS += -DCL_TARGET_OPENCL_VERSION=210 -Wno-deprecated-declarations $(OPENCL_FLAGS)
 endif
+METAL_MODE := $(filter -metal,$(BACKENDS))
+ifdef METAL_MODE
+ifneq ($(shell uname -s),Darwin)
+$(error The Metal backend needs a Mac: remove -metal from BACKENDS)
+endif
+ifneq (,$(findstring cuda,$(BACKENDS)))
+$(error The Metal backend cannot be built together with CUDA: remove -cuda or -metal from BACKENDS)
+endif
+METAL_OBJ = $(OUT_DIR)/metal_api.o
+endif
 # Tracing: the build fixes the trace file name (trace/trace_<program>.json, relative to the run directory)
 ifeq ($(TRACE),1)
 BACKEND_FLAGS += -DSKEPU_TRACING
@@ -173,7 +195,9 @@ SEQ_FLAGS    = $(SKEPU_OPTIONS) -I $(SKEPU_INCLUDE) -I . $(USER_INCLUDES) -Wno-a
 
 srcs = $(or $(sources.$(1)),$(1).cpp)
 
-program_backends = $(if $(filter $(1),$(CPU_ONLY_PROGS)),$(filter-out -opencl -cuda -mpi,$(BACKENDS)),$(BACKENDS))
+program_backends = $(if $(filter $(1),$(CPU_ONLY_PROGS)),$(filter-out -opencl -cuda -mpi -metal,$(BACKENDS)),$(BACKENDS))
+program_metal_obj = $(if $(filter $(1),$(CPU_ONLY_PROGS)),,$(METAL_OBJ))
+program_metal_libs = $(if $(METAL_OBJ),$(if $(filter $(1),$(CPU_ONLY_PROGS)),,$(METAL_OBJ) $(METAL_LDFLAGS)))
 program_filetype = $(if $(filter $(1),$(CPU_ONLY_PROGS)),cpp,$(FILETYPE))
 
 TESTS     = $(addprefix $(SEQ_DIR)/,$(PROGS))
@@ -218,9 +242,12 @@ $(BUILD_STAMP): FORCE | $(OUT_DIR)
 $(OUT_DIR)/%_precompiled.$(FILETYPE): %.cpp $(PAR_DEPS) | $(OUT_DIR)
 	$(DBGR) $(SKEPU_TOOL) $(BACKENDS) -name $*_precompiled $< -dir $(OUT_DIR) $(SKEPU_FLAGS)
 
-$(OUT_DIR)/%: $$(call srcs,$$*) $(COMMON_PRECOMPILED) $(COMMON_SOURCES) $(PAR_DEPS) | $(OUT_DIR) $(if $(filter 1,$(TRACE)),$(RUN_CWD)/$(TRACE_DIR))
+$(OUT_DIR)/%: $$(call srcs,$$*) $(COMMON_PRECOMPILED) $(COMMON_SOURCES) $$(call program_metal_obj,$$*) $(PAR_DEPS) | $(OUT_DIR) $(if $(filter 1,$(TRACE)),$(RUN_CWD)/$(TRACE_DIR))
 	set -e; $(foreach s,$(call srcs,$*),$(DBGR) $(SKEPU_TOOL) $(call program_backends,$*) -name $(basename $(notdir $(s)))_precompiled $(s) -dir $(OUT_DIR) $(SKEPU_FLAGS);) true
-	$(DBGR) $(CXX) $(foreach s,$(call srcs,$*),$(OUT_DIR)/$(basename $(notdir $(s)))_precompiled.$(call program_filetype,$*)) $(COMMON_PRECOMPILED) $(COMMON_SOURCES) $(TARGET_FLAGS) $(call trace_defs,$*) -o $@
+	$(DBGR) $(CXX) $(foreach s,$(call srcs,$*),$(OUT_DIR)/$(basename $(notdir $(s)))_precompiled.$(call program_filetype,$*)) $(COMMON_PRECOMPILED) $(COMMON_SOURCES) $(call program_metal_libs,$*) $(TARGET_FLAGS) $(call trace_defs,$*) -o $@
+
+$(OUT_DIR)/metal_api.o: $(SKEPU_INCLUDE)/skepu3/backend/metal/metal_api.m $(SKEPU_INCLUDE)/skepu3/backend/metal/metal_api.h | $(OUT_DIR)
+	$(METAL_CC) $(METAL_CFLAGS) -c $< -o $@
 
 $(SEQ_DIR)/%: $$(call srcs,$$*) $(COMMON_SKEPU_SOURCES) $(COMMON_SOURCES) $(SEQ_DEPS) | $(SEQ_DIR)
 	$(DBGR) $(SEQ_CXX) $(SEQ_FLAGS) $(COMMON_SKEPU_SOURCES) $(COMMON_SOURCES) $(call srcs,$*) -o $@
@@ -271,7 +298,7 @@ compile_commands.json: $(MAKEFILE_LIST)
 	@echo "$@ written for $(words $(COMPILE_SOURCES)) sources"
 
 clean-skepu:
-	-$(RM) $(foreach d,$(OUT_BASE) $(OUT_BASE)-mpi,$(d)/*_precompiled.cpp $(d)/*_precompiled.cu $(d)/*_cl_source.inl $(addprefix $(d)/,$(PROGS)))
+	-$(RM) $(foreach d,$(OUT_BASE) $(OUT_BASE)-mpi,$(d)/*_precompiled.cpp $(d)/*_precompiled.cu $(d)/*_cl_source.inl $(d)/*_mtl_source.inl $(d)/metal_api.o $(addprefix $(d)/,$(PROGS)))
 	-$(RM) -r $(OUT_BASE)/*.dSYM $(OUT_BASE)-mpi/*.dSYM
 	-$(RM) $(TESTS)
 	-rmdir $(OUT_BASE) $(OUT_BASE)-mpi $(SEQ_DIR) 2>/dev/null; true

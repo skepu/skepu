@@ -24,6 +24,6 @@ MPI_PROGS := $(call table_flagged,mpi)
 endif
 
 # Arguments of make run/<program>; RUN_BACKEND is the backend they use
-RUN_BACKEND = OpenCL
+RUN_BACKEND = $(if $(filter -metal,$(BACKENDS)),Metal,OpenCL)
 SIZE_BACKEND = 2048
 $(foreach program,$(table_names),$(eval lookup.$(program) = $(call table_args,$(program))))

@@ -128,7 +128,8 @@ macro(skepu_configure)
 	endif()
 
 	if(_skepu_metal)
-		if(NOT SKEPU_METAL)
+		# defined in a build of SkePU, and in an installation with the backend
+		if(NOT TARGET SkePU::MetalRuntime)
 			message(FATAL_ERROR "[SKEPU] The Metal backend is not available")
 		endif()
 		list(APPEND _skepu_backends "-metal")
