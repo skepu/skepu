@@ -40,9 +40,9 @@ const BETA_COLUMNS = [['View', 'Edges'], ['Nodes'], ['General', 'Actions']];
 const BETA_WIDE = 'Mouse and trackpad';
 
 /** The groups in the columns of the beta dialog, and the one that spans them below: { columns, wide }. A group without a place ends the last column. */
-export function arrangeShortcuts(groups) {
-  const columns = BETA_COLUMNS.map(names => names.map(name => groups.find(g => g.group === name)).filter(Boolean));
-  const placed = new Set(BETA_COLUMNS.flat().concat(BETA_WIDE));
+export function arrangeShortcuts(groups, names = BETA_COLUMNS) {
+  const columns = names.map(column => column.map(name => groups.find(g => g.group === name)).filter(Boolean));
+  const placed = new Set(names.flat().concat(BETA_WIDE));
   columns[columns.length - 1].push(...groups.filter(g => !placed.has(g.group)));
   return { columns, wide: groups.find(g => g.group === BETA_WIDE) };
 }
@@ -71,12 +71,13 @@ export function collectShortcuts(root, editor) {
     if (only && only.dataset.only !== variant) return;
     items.push({ group: text(title), keys: key.textContent.trim(), label: text(button) });
   });
-  return groupShortcuts(items.concat(extraShortcuts(variant, document.documentElement.dataset.profile)));
+  return groupShortcuts(items.concat(_page.extras ?? extraShortcuts(variant, document.documentElement.dataset.profile)));
 }
 
 // ── The dialog ────────────────────────────────────────────────────────────────
 
 let _previousFocus = null;
+let _page = {};   // { extras, columns } of a page other than the viewer: its keys without a menu item, and the groups of its columns
 
 /** A group of the dialog; with `rows`, each key and its label are wrapped in a row. */
 function sectionOf(g, rows) {
@@ -110,7 +111,7 @@ function build(modal) {
     collectShortcuts().forEach(function(g) { body.appendChild(sectionOf(g, false)); });
     return;
   }
-  const arranged = arrangeShortcuts(collectShortcuts());
+  const arranged = arrangeShortcuts(collectShortcuts(), _page.columns);
   arranged.columns.forEach(function(groups) {
     const column = body.appendChild(document.createElement('div'));
     groups.forEach(function(g) { column.appendChild(sectionOf(g, true)); });
@@ -148,8 +149,9 @@ export function toggleShortcuts() {
   if (shortcutsOpen()) hideShortcuts(); else showShortcuts();
 }
 
-/** Closing: the backdrop, Esc, and the button. (Call once, when the page is made.) */
-export function installShortcuts() {
+/** Closing: the backdrop, Esc, and the button. (Call once, when the page is made.) `page`: see _page. */
+export function installShortcuts(page = {}) {
+  _page = page;
   const m = modalEl();
   if (!m) return;
   m.addEventListener('click', function(event) { if (event.target === m) hideShortcuts(); });

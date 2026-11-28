@@ -1,0 +1,726 @@
+{
+    "data": [
+        {
+            "label": "a",
+            "line": 0,
+            "object_id": 1000,
+            "time": 209642,
+            "type": "allocation"
+        },
+        {
+            "label": "b",
+            "line": 0,
+            "object_id": 1003,
+            "time": 209647,
+            "type": "allocation"
+        },
+        {
+            "label": "Vector #1006",
+            "line": 0,
+            "object_id": 1006,
+            "time": 209649,
+            "type": "allocation"
+        },
+        {
+            "bytes_received": 2664,
+            "bytes_sent": 2672,
+            "comm_seq": 1,
+            "end": 209661,
+            "object_ids": [
+                1000
+            ],
+            "operation": "allgather",
+            "phase": "before",
+            "ranks": 3,
+            "reason": "host access: the container is gathered",
+            "seq": 1,
+            "start": 209652,
+            "type": "communication"
+        },
+        {
+            "bytes_received": 2664,
+            "bytes_sent": 2672,
+            "comm_seq": 2,
+            "end": 209673,
+            "object_ids": [
+                1003
+            ],
+            "operation": "allgather",
+            "phase": "before",
+            "ranks": 3,
+            "reason": "host access: the container is gathered",
+            "seq": 1,
+            "start": 209667,
+            "type": "communication"
+        },
+        {
+            "bytes_received": 0,
+            "bytes_sent": 2664,
+            "comm_seq": 3,
+            "end": 209690,
+            "object_ids": [
+                1000
+            ],
+            "operation": "scatter",
+            "phase": "after",
+            "ranks": 3,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 1,
+            "start": 209686,
+            "type": "communication"
+        },
+        {
+            "bytes_received": 0,
+            "bytes_sent": 2664,
+            "comm_seq": 4,
+            "end": 209695,
+            "object_ids": [
+                1003
+            ],
+            "operation": "scatter",
+            "phase": "after",
+            "ranks": 3,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 1,
+            "start": 209694,
+            "type": "communication"
+        },
+        {
+            "elwise_inputs": [],
+            "end": 209698,
+            "file": "",
+            "label": "[external]",
+            "line": 0,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 5328,
+                    "bytes_sent": 10672,
+                    "collectives": 4,
+                    "time_us": 20
+                },
+                "local_elements": 0,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 10206839627986143913,
+                "work_end": 209683,
+                "work_start": 209677
+            },
+            "outputs": [
+                1000,
+                1003
+            ],
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 1,
+            "start": 209651,
+            "type": "external"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1000
+            ],
+            "end": 209715,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "inc",
+            "line": 34,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 9038494445940955674,
+                "work_end": 209711,
+                "work_start": 209710
+            },
+            "object_id": 1010,
+            "outputs": [
+                1006
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 2,
+            "start": 209710,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1006
+            ],
+            "end": 209722,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "scale",
+            "line": 35,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 5781327102219513689,
+                "work_end": 209720,
+                "work_start": 209719
+            },
+            "object_id": 1011,
+            "outputs": [
+                1000
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 3,
+            "start": 209719,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1000,
+                1003
+            ],
+            "end": 209728,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "idx",
+            "line": 36,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 7252148037196396567,
+                "work_end": 209726,
+                "work_start": 209725
+            },
+            "object_id": 1012,
+            "outputs": [
+                1006
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 4,
+            "start": 209725,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1000
+            ],
+            "end": 209733,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "inc",
+            "line": 34,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 9038494445940955674,
+                "work_end": 209731,
+                "work_start": 209730
+            },
+            "object_id": 1010,
+            "outputs": [
+                1006
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 5,
+            "start": 209730,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1006
+            ],
+            "end": 209738,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "scale",
+            "line": 35,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 5781327102219513689,
+                "work_end": 209736,
+                "work_start": 209735
+            },
+            "object_id": 1011,
+            "outputs": [
+                1000
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 6,
+            "start": 209735,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1000,
+                1003
+            ],
+            "end": 209742,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "idx",
+            "line": 36,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 7252148037196396567,
+                "work_end": 209740,
+                "work_start": 209739
+            },
+            "object_id": 1012,
+            "outputs": [
+                1006
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 7,
+            "start": 209739,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1000
+            ],
+            "end": 209749,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "inc",
+            "line": 34,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 9038494445940955674,
+                "work_end": 209747,
+                "work_start": 209746
+            },
+            "object_id": 1010,
+            "outputs": [
+                1006
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 8,
+            "start": 209746,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1006
+            ],
+            "end": 209754,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "scale",
+            "line": 35,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 5781327102219513689,
+                "work_end": 209752,
+                "work_start": 209751
+            },
+            "object_id": 1011,
+            "outputs": [
+                1000
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 9,
+            "start": 209751,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                1000
+            ],
+            "elwise_inputs": [
+                1000,
+                1003
+            ],
+            "end": 209759,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "idx",
+            "line": 36,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 0,
+                    "collectives": 0,
+                    "time_us": 0
+                },
+                "local_elements": 334,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 7252148037196396567,
+                "work_end": 209757,
+                "work_start": 209756
+            },
+            "object_id": 1012,
+            "outputs": [
+                1006
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 10,
+            "start": 209756,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "bytes_received": 2664,
+            "bytes_sent": 2672,
+            "comm_seq": 5,
+            "end": 209800,
+            "object_ids": [
+                1006
+            ],
+            "operation": "allgather",
+            "ranks": 3,
+            "reason": "host access: the container is gathered",
+            "seq": 0,
+            "start": 209781,
+            "type": "communication"
+        },
+        {
+            "bytes_received": 0,
+            "bytes_sent": 2664,
+            "comm_seq": 6,
+            "end": 209816,
+            "object_ids": [
+                1006
+            ],
+            "operation": "scatter",
+            "phase": "after",
+            "ranks": 3,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 11,
+            "start": 209815,
+            "type": "communication"
+        },
+        {
+            "elwise_inputs": [],
+            "end": 209820,
+            "file": "",
+            "label": "[external]",
+            "line": 0,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 2664,
+                    "collectives": 1,
+                    "time_us": 1
+                },
+                "local_elements": 0,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 10206839627986143913,
+                "work_end": 209815,
+                "work_start": 209815
+            },
+            "outputs": [
+                1006
+            ],
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 11,
+            "start": 209815,
+            "type": "external"
+        },
+        {
+            "label": "m",
+            "line": 0,
+            "object_id": 1032,
+            "time": 209830,
+            "type": "allocation"
+        },
+        {
+            "bytes_received": 1280,
+            "bytes_sent": 1280,
+            "comm_seq": 7,
+            "end": 209833,
+            "object_ids": [
+                1032
+            ],
+            "operation": "allgather",
+            "phase": "before",
+            "ranks": 3,
+            "reason": "host access: the container is gathered",
+            "seq": 12,
+            "start": 209832,
+            "type": "communication"
+        },
+        {
+            "bytes_received": 0,
+            "bytes_sent": 1280,
+            "comm_seq": 8,
+            "end": 209840,
+            "object_ids": [
+                1032
+            ],
+            "operation": "scatter",
+            "phase": "after",
+            "ranks": 3,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 12,
+            "start": 209839,
+            "type": "communication"
+        },
+        {
+            "elwise_inputs": [],
+            "end": 209843,
+            "file": "",
+            "label": "[external]",
+            "line": 0,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 1280,
+                    "bytes_sent": 2560,
+                    "collectives": 2,
+                    "time_us": 2
+                },
+                "local_elements": 0,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 10206839627986143913,
+                "work_end": 209839,
+                "work_start": 209837
+            },
+            "outputs": [
+                1032
+            ],
+            "proxy_inputs": [],
+            "scalar_inputs": [],
+            "seq": 12,
+            "start": 209832,
+            "type": "external"
+        },
+        {
+            "label": "few",
+            "line": 0,
+            "object_id": 1036,
+            "time": 209851,
+            "type": "allocation"
+        },
+        {
+            "bytes_received": 0,
+            "bytes_sent": 8,
+            "comm_seq": 9,
+            "end": 209857,
+            "object_ids": [
+                1036
+            ],
+            "operation": "alltoallv",
+            "phase": "after",
+            "ranks": 3,
+            "reason": "layout: the results go back to their owners",
+            "seq": 13,
+            "start": 209855,
+            "type": "communication"
+        },
+        {
+            "backend": "CPU",
+            "elements": [
+                5
+            ],
+            "elwise_inputs": [],
+            "end": 209863,
+            "file": "tests/mpi/trace_map.cpp",
+            "label": "rows",
+            "line": 47,
+            "mpi": {
+                "comm": {
+                    "bytes_received": 0,
+                    "bytes_sent": 8,
+                    "collectives": 1,
+                    "time_us": 2
+                },
+                "local_elements": 4,
+                "rank": 0,
+                "ranks": 3,
+                "signature": 16464190924649791433,
+                "work_end": 209854,
+                "work_start": 209853
+            },
+            "object_id": 1039,
+            "outputs": [
+                1036
+            ],
+            "pattern": "Map",
+            "proxy_inputs": [
+                1032
+            ],
+            "scalar_inputs": [],
+            "seq": 13,
+            "start": 209852,
+            "threads": 1,
+            "type": "skeleton_call"
+        },
+        {
+            "bytes_received": 12,
+            "bytes_sent": 16,
+            "comm_seq": 10,
+            "end": 209869,
+            "object_ids": [
+                1036
+            ],
+            "operation": "allgather",
+            "ranks": 3,
+            "reason": "host access: the container is gathered",
+            "seq": 0,
+            "start": 209866,
+            "type": "communication"
+        },
+        {
+            "label": "few",
+            "line": 0,
+            "object_id": 1036,
+            "time": 209874,
+            "type": "deallocation"
+        },
+        {
+            "label": "m",
+            "line": 0,
+            "object_id": 1032,
+            "time": 209875,
+            "type": "deallocation"
+        },
+        {
+            "label": "Vector #1006",
+            "line": 0,
+            "object_id": 1006,
+            "time": 209877,
+            "type": "deallocation"
+        },
+        {
+            "label": "b",
+            "line": 0,
+            "object_id": 1003,
+            "time": 209878,
+            "type": "deallocation"
+        },
+        {
+            "label": "a",
+            "line": 0,
+            "object_id": 1000,
+            "time": 209879,
+            "type": "deallocation"
+        }
+    ],
+    "header": {
+        "clock": {
+            "end": {
+                "local_us": 209899,
+                "offset_us": 0.0,
+                "uncertainty_us": 0.0
+            },
+            "method": "ping-pong",
+            "start": {
+                "local_us": 209234,
+                "offset_us": 0.0,
+                "uncertainty_us": 0.0
+            }
+        },
+        "mpi": {
+            "detail_rank": 0,
+            "host": "localhost",
+            "pid": 95817,
+            "rank": 0,
+            "ranks": 3,
+            "role": "full"
+        }
+    }
+}

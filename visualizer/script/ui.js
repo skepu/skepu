@@ -1,6 +1,6 @@
 // ui.js — Source pane, alerts, setting-changed debounce, legend, and page init.
 // Entry-point module: imports from all other modules and wires up window exports.
-import { cycleTab, isAway, callUp } from './source_pins.js';
+import { cycleTab, isAway } from './source_pins.js';
 import { descendantsOf, drawnCollapsed } from './nesting.js';
 import { State, SETTING_CHANGED_DEBOUNCE_MS,
          INFO_PANE_MIN_H, AUTO_RENDER_THRESHOLD,
@@ -8,6 +8,8 @@ import { State, SETTING_CHANGED_DEBOUNCE_MS,
 import { saveSettings, loadSettings, applyStoredLayout, toggleSetting } from './settings.js';
 import { navigateHeatmap } from './heatmap.js';
 import { installMenus, enableMenuItem, menuClose } from './menu.js';
+import { initPaneFill, filledPane, fillPane, restorePane } from './pane_fill.js';
+import { enablePaneAnimation, openSourcePane, closeSourcePane, toggleSourcePane, attachSourceGutter, applyMenubar, toggleMenubar, initMenubar, toggleTab, toggleWindow } from './frame.js';
 import { attachResizer } from './resizer.js';
 import { setPaneOpen, PANE_SLIDE_MS } from './panes.js';
 import { reveal } from './reveal.js';
@@ -109,23 +111,6 @@ export function toggleTreemap() {
 export function toggleTreemapTab() { toggleTab('treemap'); }
 export function toggleGuideTab() { toggleTab('guide'); }
 
-/** Docks a window as a tab of the source browser, opening both, or lets it float at its default place. */
-function toggleTab(name) {
-  const dock = State.settings.get(name + '-float') !== 'tab';
-  State.settings.set(name + '-float', dock ? 'tab' : '');
-  if (dock) State.settings.set(name + '-open', true);
-  saveSettings();
-  if (dock) callUp(name);
-}
-
-/** Shows or closes a floating window; one that is away with the source browser is called up. */
-function toggleWindow(name) {
-  const key = name + '-open', away = isAway(name);
-  State.settings.set(key, away || !State.settings.get(key));
-  saveSettings();
-  if (away) callUp(name);
-}
-
 export function recenterGraph() {
   if (State.settings.get('graph-mode') === 'none') return;
   if (State.treemapView && State.treemapView.active) State.treemapView.resetView();
@@ -158,28 +143,10 @@ function releaseView(name) {
   setTimeout(function() { html.classList.remove(entering); }, 600);
 }
 
-/** Panes slide only when the user opens or closes them, not for the first trace (early.js sets the class; this removes it). */
-export function enablePaneAnimation() {
-  document.documentElement.classList.remove('no-pane-anim');
-}
+export { enablePaneAnimation, openSourcePane, closeSourcePane, toggleSourcePane, applyMenubar, toggleMenubar };
 
 /** The page of an editor (VS Code): the source is in the editor's own files, so the right pane is only the info pane. */
 export const inEditor = () => document.documentElement.classList.contains('editor');
-
-// `animate` (true only): the pane slides; restored panes and defaults are set at once.
-export function openSourcePane(animate) {
-  State.settings.set('source-open', true);
-  setPaneOpen(document.getElementById('right_pane'),  true, 'width', animate === true);
-  setPaneOpen(document.getElementById('split-gutter'), true, 'width', animate === true);
-  saveSettings();
-}
-
-export function closeSourcePane(animate) {
-  State.settings.set('source-open', false);
-  setPaneOpen(document.getElementById('right_pane'),  false, 'width', animate === true);
-  setPaneOpen(document.getElementById('split-gutter'), false, 'width', animate === true);
-  saveSettings();
-}
 
 /** Whether the info panel opens when a node is selected (View > Info Panel). Off closes it. */
 export function setInfoEnabled(on) {
@@ -190,11 +157,6 @@ export function setInfoEnabled(on) {
 }
 
 export function toggleInfoPanel() { setInfoEnabled(!State.settings.get('info-enabled')); }
-
-export function toggleSourcePane() {
-  enablePaneAnimation();
-  if (State.settings.get('source-open')) closeSourcePane(true); else openSourcePane(true);
-}
 
 // To close popup window
 export function closePopup()
@@ -303,44 +265,6 @@ export function setWheelZoom(on) {
 export function setScrollPan()  { setWheelZoom(false); }
 export function setScrollZoom() { setWheelZoom(true); }
 
-const MENUBAR_SLIVER_PX = 4;
-
-/**
- * Folds the menu bar up to a sliver, or back (`animate`: slide, as for a user's click). The unfold button shows while it is a sliver. The slide is a
- * Web Animation: it does not depend on a style flush between two inline values, which a CSS transition does.
- */
-export function applyMenubar(collapsed, animate) {
-  var bar = document.getElementById('menubar'), unfold = document.getElementById('menubar-unfold');
-  if (!bar) return;
-  if (bar._slide) { bar._slide.cancel(); bar._slide = null; }
-  bar.classList.remove('menubar-sliding');
-  if (unfold) unfold.hidden = !collapsed;
-  if (collapsed === bar.classList.contains('menubar-collapsed')) return;
-  menuClose();
-  // the beta page folds the bar sideways into its fold button; the other pages fold it up to a sliver
-  var wide = document.documentElement.dataset.profile === 'beta', prop = wide ? 'maxWidth' : 'maxHeight';
-  var size = function() { return wide ? bar.offsetWidth : bar.offsetHeight; };
-  var shut = wide ? bar.querySelector('.menu-fold-btn').offsetWidth + 2 : MENUBAR_SLIVER_PX;
-  var from = size();
-  bar.classList.toggle('menubar-collapsed', collapsed);
-  var slide = animate && bar.animate && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  if (!slide) return;
-  var to = collapsed ? shut : size();   // the open size is measured with the bar open
-  from = collapsed ? from : shut;
-  bar.classList.add('menubar-sliding');
-  var animation = bar._slide = bar.animate([{ [prop]: from + 'px' }, { [prop]: to + 'px' }], { duration: PANE_SLIDE_MS, easing: 'ease' });
-  var end = function() { if (bar._slide === animation) { bar._slide = null; bar.classList.remove('menubar-sliding'); window.dispatchEvent(new Event('resize')); } };
-  animation.onfinish = end;
-  animation.oncancel = end;
-  setTimeout(function() { if (bar._slide === animation) { animation.cancel(); end(); } }, PANE_SLIDE_MS + 100);   // frames can be withheld (an unfocused webview): the end state does not wait for them
-}
-
-export function toggleMenubar() {
-  State.settings.set('menubar-collapsed', !State.settings.get('menubar-collapsed'));
-  applyMenubar(State.settings.get('menubar-collapsed'), true);
-  saveSettings();
-}
-
 export function toggleLegend()
 {
   enablePaneAnimation();
@@ -395,33 +319,12 @@ export function load()
     setTimeout(releaseAll, 8000);   // a first render that never settles
   }
 
-  // ── The gutter between the graph and the right pane (script/resizer.js, as in the designer) ─────────
-  var gutter  = document.getElementById('split-gutter');
-  var rightEl = document.getElementById('right_pane');
-  if (gutter && rightEl) attachResizer(gutter, {
-    axis: 'x', min: 120,
-    max:     function() {
-      var room = rightEl.parentElement ? rightEl.parentElement.clientWidth : window.innerWidth;
-      var barMin = document.documentElement.dataset.profile === 'beta' ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-min')) + 40 : 0;   // the bar and the gaps around it
-      return room - Math.max(200, barMin);
-    },
-    size:    function() { return rightEl.offsetWidth; },
-    setSize: function(px) { rightEl.style.flex = '0 0 ' + px + 'px'; },
-    onEnd:   saveSettings,
-    // dragged to the edge: it closes from the size it has, and has its old one again when it opens
-    onHide:  document.documentElement.dataset.profile === 'beta' ? function(before) {
-      enablePaneAnimation();
-      closeSourcePane(true);
-      setTimeout(function() { rightEl.style.flex = '0 0 ' + before + 'px'; State.settings.set('right-pane-width', before); saveSettings(); }, PANE_SLIDE_MS + 100);
-    } : undefined,
-  });
-
-  // the buttons on a handle tab (index-beta.html) are in the bar that drags
-  document.querySelectorAll('.edge-hide').forEach(function(b) { b.addEventListener('pointerdown', function(e) { e.stopPropagation(); }); });
+  attachSourceGutter();
 
   applyStoredLayout();
   initLegendFloat();
   initCornerToggle();
+  initPaneFill();
   initInfoFloat();
   initPlaybackFloat();
   initTreemapFloat();
@@ -432,8 +335,7 @@ export function load()
   initGanttPinchZoom();
   // Apply legend visibility now that #legend is in the DOM (_legendOpen was set by loadSettings).
   setPaneOpen(document.getElementById('legend'), State.settings.get('legend-open'), 'height', false);
-  applyMenubar(State.settings.get('menubar-collapsed'), false);
-  document.getElementById('menubar').addEventListener('click', function(e) { if (e.target === e.currentTarget && e.currentTarget.classList.contains('menubar-collapsed')) toggleMenubar(); });   // the sliver
+  initMenubar();
   syncSpectrumMenuIcons();   // paint the legend gradient bar with the restored spectrum
   if (inEditor()) State.settings.set('source-open', false);   // opens with the first selection: openInfoPane
   if (!State.settings.get('source-open')) closeSourcePane();
@@ -467,12 +369,13 @@ export function load()
   var ganttPane = document.getElementById('gantt-pane');
   var ganttBar  = document.getElementById('gantt-resizer');
   if (ganttPane && ganttBar) {
+    var heightBefore = 0;   // as chosen when a drag began; 0: fitted to the trace
     attachResizer(ganttBar, {
       axis: 'y', min: State.timelineView.minPaneHeight,
       max:     function() { return State.timelineView.maxPaneHeight; },
       size:    function() { return ganttPane.offsetHeight; },
       setSize: function(px) { State.timelineView.setPaneHeight(px); },
-      onStart: function() { ganttPane.classList.add('resizing'); },
+      onStart: function() { heightBefore = State.timelineView.chosenHeight; ganttPane.classList.add('resizing'); },
       onEnd:   function() {
         ganttPane.classList.remove('resizing');
         State.settings.set('gantt-height', State.timelineView.chosenHeight);
@@ -484,8 +387,17 @@ export function load()
         saveSettings();
         setTimeout(function() { State.timelineView.setPaneHeight(before); State.settings.set('gantt-height', State.timelineView.chosenHeight); saveSettings(); }, PANE_SLIDE_MS + 100);
       } : undefined,
+      onFill:    ganttBar.querySelector('.edge-fill') ? function() {
+        State.timelineView.setPaneHeight(heightBefore);
+        State.settings.set('gantt-height', heightBefore);
+        saveSettings();
+        fillPane('timeline');
+      } : undefined,
+      isFilled:  function() { return filledPane() === 'timeline'; },
+      onRestore: restorePane,
     });
     ganttBar.addEventListener('dblclick', function() {
+      if (filledPane()) return;
       State.timelineView.setPaneHeight(0);
       State.settings.set('gantt-height', 0);
       saveSettings();
@@ -538,7 +450,7 @@ export function load()
       else if (navigateHeatmap(1)) event.preventDefault();
       else if (State.simEngine && State.simEngine.stepFromSelection(+1)) event.preventDefault();
     }
-    else if (event.key === "x" || event.key === "Escape") {
+    else if (event.key === "x" || event.key === "Escape" && !event.defaultPrevented) {
       closePopup();
     }
   });

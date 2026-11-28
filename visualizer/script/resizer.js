@@ -15,6 +15,9 @@
  * @param {function} [options.onEnd]    a drag ends, or a key moved the bar
  * @param {function} [options.onHide]   (sizeBefore) the pane was dragged to the window edge (HIDE_EDGE_PX) while shrinking: close it;
  *                                      `sizeBefore`: its size when the drag began
+ * @param {function} [options.onFill]   the pane was dragged to the opposite edge and has its size from before the drag again: let it fill the window
+ * @param {function} [options.isFilled] () => whether it does; a drag away from that edge, or the shrinking key, then calls `onRestore`
+ * @param {function} [options.onRestore]
  */
 /** How near the edge of the window a drag must be to mean closing the pane. */
 export const HIDE_EDGE_PX = 12;
@@ -38,17 +41,33 @@ export function attachResizer(bar, options) {
   bar.tabIndex = 0;
   bar.style.touchAction = 'none';
 
+  var filled = function() { return !!options.isFilled && options.isFilled(); };
+
   bar.addEventListener('pointerdown', function(event) {
     event.preventDefault();
     var start = horizontal ? event.clientX : event.clientY, startSize = options.size();
+    var restSize = startSize;   // the one it has when not filling the window
     bar.setPointerCapture(event.pointerId);
     document.body.style.cursor = horizontal ? 'col-resize' : 'ns-resize';
     if (options.onStart) options.onStart();
     function move(e) {
       var pos = horizontal ? e.clientX : e.clientY;
-      if (options.onHide && atHideEdge(pos, horizontal ? window.innerWidth : window.innerHeight, direction)) {
+      var length = horizontal ? window.innerWidth : window.innerHeight;
+      var atFarEdge = !!options.onFill && atHideEdge(pos, length, -direction);
+      if (filled()) {
+        if (atFarEdge) return;
+        options.onRestore();
+        restSize = options.size();
+      } else if (atFarEdge) {
+        options.setSize(startSize);
+        void bar.offsetHeight;        // applied while the styles of a drag hold, so that the pane does not slide there
         up();
-        options.onHide(startSize);   // it slides away from the size it has now
+        options.onFill();
+        return;
+      }
+      if (options.onHide && atHideEdge(pos, length, direction)) {
+        up();
+        options.onHide(restSize);   // it slides away from the size it has now
         return;
       }
       options.setSize(clamp(startSize + direction * (pos - start)));
@@ -70,6 +89,7 @@ export function attachResizer(bar, options) {
     if (event.key !== grow && event.key !== shrink) return;
     event.preventDefault();
     var more = (event.key === grow) === (direction < 0);       // does the key make the pane larger
+    if (filled()) { if (!more) options.onRestore(); return; }
     options.setSize(clamp(options.size() + (more ? step : -step)));
     if (options.onEnd) options.onEnd();
   });

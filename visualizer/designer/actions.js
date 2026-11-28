@@ -2,8 +2,10 @@
 
 import { PATTERNS, hasScalar, CONTAINER_KINDS, defaultSkeleton, defaultContainer, defaultPrng, defaultSize, duplicateNodes, inferOutput, joinObjects, randomTail, dimsOf } from './model.js';
 import { enableMenuItem } from '../script/menu.js';
+import { shortcutsOpen } from '../script/shortcuts.js';
+import { filledPane } from '../script/pane_fill.js';
 import { $, S, changed, descendantOf, effective, find, history, hooks, kindOf, nextId, normalize, say, setChecked, store } from './state.js';
-import { storePositions } from './graphview.js';
+import { behindCover, storePositions } from './graphview.js';
 import { LAYOUT_NODE_SEP, LAYOUT_RANK_SEP } from '../script/layout_options.js';
 import { startLayout, layoutWorkerUrls } from '../script/layout.js';
 
@@ -231,6 +233,8 @@ export function updateMenu() {
     enable('#delete', selected.length > 0);
     enable('#undo', history.canUndo());
     enable('#redo', history.canRedo());
+    $('#tool-undo').disabled = !history.canUndo();
+    $('#tool-redo').disabled = !history.canRedo();
     enable('#arrange', nodes > 0);
 }
 
@@ -241,7 +245,7 @@ const shapeOf = () => JSON.stringify([S.cy.nodes().map(n => [n.id(), n.data('par
  * Lays out the graph with the layout of SkeVU (script/layout.js). Positions become design positions. They decide the call order, which decides the
  * data, transfers and regions: if that changes the graph, it is laid out again.
  */
-export async function arrange() {
+export async function arrange({ record = true } = {}) {
     for (let round = 0; round < 4; round++) {
         storePositions();
         const shape = shapeOf();
@@ -251,10 +255,10 @@ export async function arrange() {
         let positions;
         try { positions = await layout.promise; } catch (err) { console.error(err); return say('Layout failed.'); }
         for (const [id, at] of Object.entries(positions)) if (S.cy.$id(id).length && !S.cy.$id(id).isParent()) S.design.positions[id] = at;
-        changed({ structure: true, record: round === 0 });          // one undo step
+        changed({ structure: true, record: record && round === 0 });          // one undo step
         if (shapeOf() === shape) break;
     }
-    S.cy.fit(undefined, 40);
+    S.fitter.fit();
 }
 
 export function selectById(id, from = 'graph') {
@@ -264,10 +268,11 @@ export function selectById(id, from = 'graph') {
     S.selectionFrom = 'graph';
 }
 
+/** The tooltip of each mode button; `type`: what a click adds. */
 export const MODES = {
-    explore: { label: 'Explore', help: 'Select and move nodes. A: add, C: connect.' },
-    connect: { label: 'Connect', help: 'Select a source, then a target. Esc: Explore.' },
-    add:     { label: 'Add', help: 'Click the canvas or a region to add the checked type. Esc: Explore.' },
+    explore: () => 'Explore: select and move nodes (Esc)',
+    add:     type => `Add ${type}: click the canvas or a region (A)`,
+    connect: () => 'Connect: select a source, then a target (C)',
 };
 
 /** The editor mode: 'explore' (select, move), 'connect' (clicks join nodes) or 'add' (a click adds a node of `type`). */
@@ -280,10 +285,10 @@ export function setMode(mode, type) {
     $('#cy').classList.toggle('adding', !!S.adding);
     setChecked($('#connect'), !!S.connecting);
     for (const b of document.querySelectorAll('#add-menu [data-add]')) setChecked(b, b.dataset.add === S.adding);
-    const badge = $('#mode-badge');
-    badge.textContent = MODES[mode].label;
-    badge.className = `mode-${mode}`;
-    badge.title = (S.adding ? `${MODES[mode].help} (${S.adding})` : MODES[mode].help) + ' Click: next mode.';
+    for (const b of document.querySelectorAll('#modes [data-mode]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+        b.title = MODES[b.dataset.mode](S.adding ?? S.lastAdd);
+    }
     updateMenu();
 }
 
@@ -295,7 +300,6 @@ function goTo(text) {
     const had = new Set([...S.design.containers, ...S.design.skeletons, ...S.design.loops].map(n => n.id));
     S.design = normalize(JSON.parse(text));
     S.lastGood = null;
-    $('#design-name').value = S.design.name;
     changed({ structure: true, inspector: true, record: false });
     const back = [...S.design.containers, ...S.design.skeletons, ...S.design.loops].map(n => n.id).filter(id => !had.has(id));
     if (back.length) { S.cy.elements().unselect(); back.forEach(id => S.cy.$id(id).select()); }
@@ -305,11 +309,11 @@ export const undo = () => goTo(history.undo());
 export const redo = () => goTo(history.redo());
 
 export function replace(next) {
+    S.cy.elements().unselect();                          // the ids of another design are other nodes
     S.design = next;
     S.lastGood = null;
-    $('#design-name').value = S.design.name;
     changed({ structure: true, inspector: true });
-    S.cy.fit(undefined, 40);
+    S.fitter.fit();
 }
 
 export function initActions() {
@@ -336,15 +340,21 @@ export function initActions() {
     $('#duplicate').onclick = duplicate;
     $('#ungroup').onclick = ungroup;
     $('#connect').onclick = () => setMode(S.connecting ? 'explore' : 'connect');
-    $('#mode-badge').onclick = () => setMode(S.adding ? 'connect' : S.connecting ? 'explore' : 'add');          // Explore → Add → Connect → Explore
+    // the button of the current mode goes back to Explore
+    for (const b of document.querySelectorAll('#modes [data-mode]'))
+        b.onclick = () => setMode(b.getAttribute('aria-pressed') === 'true' ? 'explore' : b.dataset.mode);
     $('#delete').onclick = deleteSelected;
-    $('#arrange').onclick = arrange;
-    $('#fit').onclick = () => S.cy.fit(undefined, 40);
+    $('#arrange').onclick = () => behindCover(() => arrange());
+    $('#fit').onclick = () => S.fitter.fit();
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);
     $('#undo .menu-key').textContent = mac ? '⌘Z' : 'Ctrl+Z';
     $('#redo .menu-key').textContent = mac ? '⇧⌘Z' : 'Ctrl+Y';
     $('#undo').onclick = undo;
     $('#redo').onclick = redo;
+    $('#tool-undo').onclick = undo;
+    $('#tool-redo').onclick = redo;
+    $('#tool-undo').title = `Undo (${$('#undo .menu-key').textContent})`;
+    $('#tool-redo').title = `Redo (${$('#redo .menu-key').textContent})`;
     document.addEventListener('keydown', e => {
         const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
         if ((e.metaKey || e.ctrlKey) && !e.altKey && !typing) {                  // text fields keep the browser's undo
@@ -353,7 +363,7 @@ export function initActions() {
             else if (key === 'y' && !e.metaKey) { e.preventDefault(); redo(); }
             return;
         }
-        if (typing || e.metaKey || e.ctrlKey) return;
+        if (typing || e.metaKey || e.ctrlKey || shortcutsOpen() || e.defaultPrevented || filledPane()) return;   // no edits of a hidden graph
         if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (!$('#delete').disabled) deleteSelected(); }
         else if (e.key === 'Escape') setMode('explore');
         else if (e.key === 'c') setMode(S.connecting ? 'explore' : 'connect');

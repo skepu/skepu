@@ -1,14 +1,14 @@
-// menus.js — the designer's menus: Design (new, examples, open, save), Add, View, Generate and Code.
+// menus.js — the designer's menus: Design (new, examples, open, save), Add and View.
 import { PATTERNS, emptyDesign, sampleDesign, allSkeletonsDesign, poolingDesign } from './model.js';
-import { randomDesign } from './random.js';
 import { writeAppearance, showDarkMode, buildThemeMenu, buildSpectrumMenu, showSpectrumMenu, showChoiceMenu, markChoice, HLJS_THEME_DEFAULT_LIGHT, HLJS_THEME_DEFAULT_DARK } from '../script/appearance.js';
 import { hideTooltip } from '../script/tooltip.js';
-import { $, CODE, S, changed, codeOptions, download, el, hooks, kindOf, normalize, say, setChecked, store, stored } from './state.js';
+import { $, S, download, el, find, hooks, kindOf, normalize, say, setChecked, store, stored } from './state.js';
 import { darkNow, provider, renderLegend, settings, stylesheet } from './graphview.js';
-import { renderCode } from './codeview.js';
 import { text } from './inspector.js';
-import { addNode, arrange, replace, selectById, setMode } from './actions.js';
+import { addNode, replace, selectById, setMode } from './actions.js';
 import { showContextMenu } from '../script/context_menu.js';
+import { State } from '../script/state.js';
+import { guideItems, guideMenu } from './help.js';
 
 export function addMenu() {
     // the checked type is what a canvas click adds (add mode)
@@ -23,38 +23,6 @@ export function addMenu() {
     menu.append(el('hr', { className: 'menu-sep' }), item('External', 'External', PATTERNS.External.doc), item('IO', 'I/O', PATTERNS.IO.doc),
                 el('hr', { className: 'menu-sep' }), item('Region', 'Region', 'Group of calls (trace region)'));
     for (const b of document.querySelectorAll('#add-menu [data-add]')) b.onclick = () => setMode(S.adding === b.dataset.add ? 'explore' : 'add', b.dataset.add);
-}
-
-// ── Generate ─────────────────────────────────────────────────────────────────
-
-export const GENERATE = 'skevu-designer-generate';
-
-export const generating = { size: 'medium', arity: 'small', shape: 'balanced', seed: '', ...stored(GENERATE, {}) };
-
-export function generateDesign() {
-    if (S.design.containers.length + S.design.skeletons.length + S.design.loops.length && !confirm('Replace the design with a random one?')) return;
-    const made = randomDesign(generating);
-    replace(made.design);
-    arrange();                                              // generated positions are rough
-    say(`Generated: ${generating.size}, arity ${generating.arity}, ${generating.shape}, seed ${made.seed}`);
-}
-
-export function codeMenu() {
-    const marks = () => { for (const b of document.querySelectorAll('[data-code]')) setChecked(b, codeOptions[b.dataset.code] === b.dataset.value); };
-    for (const b of document.querySelectorAll('[data-code]')) b.onclick = () => { codeOptions[b.dataset.code] = b.dataset.value; store(CODE, codeOptions); marks(); renderCode(); hooks.renderInspector(true); };
-    marks();
-}
-
-export function generateMenu() {
-    const marks = () => { for (const b of document.querySelectorAll('[data-gen]')) setChecked(b, generating[b.dataset.gen] === b.dataset.value); };
-    for (const b of document.querySelectorAll('[data-gen]')) b.onclick = () => { generating[b.dataset.gen] = b.dataset.value; store(GENERATE, generating); marks(); };
-    const seed = $('#gen-seed');
-    seed.value = generating.seed ?? '';
-    seed.oninput = () => { generating.seed = seed.value; store(GENERATE, generating); };
-    seed.onclick = e => e.stopPropagation();                // a click in the text field keeps the menu open
-    seed.onkeydown = e => { if (e.key === 'Enter') { document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); generateDesign(); } e.stopPropagation(); };
-    marks();
-    $('#generate').onclick = generateDesign;
 }
 
 /**
@@ -83,19 +51,13 @@ export function contextMenus() {
             showContextMenu(mouse.clientX, mouse.clientY, items);
         } else if (t.isNode() && kindOf(t.id())) {
             if (!t.selected()) selectById(t.id());
-            showContextMenu(mouse.clientX, mouse.clientY, SELECTION.map(editItem));
-        }
+            showContextMenu(mouse.clientX, mouse.clientY, [...SELECTION.map(editItem), ...guideItems(t.data(), find(t.id()))]);
+        } else if (t.isNode()) guideMenu(mouse, t.data());           // a transfer or a scalar
     });
 }
 
 export function initMenus() {
     addMenu();
-    const name = $('#design-name');
-    name.value = S.design.name;
-    name.onchange = e => { S.design.name = e.target.value || 'design'; changed(); };
-    name.onclick = e => e.stopPropagation();                // a click in the text entry does not close the menu
-    name.onkeydown = e => { if (e.key === 'Enter') { name.blur(); document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); } e.stopPropagation(); };
-
     $('#new').onclick = () => { if (confirm('Start an empty design?')) replace(emptyDesign()); };
     $('#sample').onclick = () => { if (confirm('Replace the design with the Smoothing example?')) replace(sampleDesign()); };
     $('#pooling').onclick = () => { if (confirm('Replace the design with the Pooling and reductions example?')) replace(poolingDesign()); };
@@ -114,10 +76,6 @@ export function initMenus() {
         b.onclick = () => { settings.set('node-color-call', b.dataset.color); store('skevu-designer-color', b.dataset.color); colors(); S.cy.style().update(); renderLegend(); };
     });
     colors();
-    const legendOn = stored('skevu-designer-legend', true);
-    const showLegend = on => { $('#legend').hidden = !on; setChecked($('#menu-legend'), on); store('skevu-designer-legend', on); S.cy.resize(); };
-    $('#menu-legend').onclick = () => showLegend($('#legend').hidden);
-    showLegend(legendOn);
     const labels = stored('skevu-designer-edge-labels', false);
     const showEdgeLabels = on => { settings.set('edge-labels', on); setChecked($('#menu-edge-labels'), on); store('skevu-designer-edge-labels', on); S.cy.style(stylesheet()); };
     showEdgeLabels(labels);
@@ -134,6 +92,7 @@ export function initMenus() {
         writeAppearance({ darkMode: on });
         S.source.setTheme(on ? HLJS_THEME_DEFAULT_DARK : HLJS_THEME_DEFAULT_LIGHT);
         setChecked($('#menu-dark'), on);
+        State.settings.set('dark-mode', on);
         S.cy.style().update();
         renderLegend();
     };
@@ -151,7 +110,5 @@ export function initMenus() {
     hooks.spectrumMenu = (x, y) => showSpectrumMenu(x, y, provider.colorSpectrum, pickSpectrum);          // click on the color bar
     markChoice('.spectrum-radio', 'spectrum', provider.colorSpectrum);
 
-    generateMenu();
-    codeMenu();
     contextMenus();
 }

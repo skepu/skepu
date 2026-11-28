@@ -1,0 +1,402 @@
+{
+    "data": [
+        {
+            "bytes_received": 2668,
+            "bytes_sent": 2664,
+            "comm_seq": 1,
+            "end": 4605,
+            "operation": "allgather",
+            "phase": "before",
+            "rank": 2,
+            "reason": "host access: the container is gathered",
+            "seq": 1,
+            "start": 4575,
+            "type": "rank_communication"
+        },
+        {
+            "bytes_received": 2668,
+            "bytes_sent": 2664,
+            "comm_seq": 2,
+            "end": 4617,
+            "operation": "allgather",
+            "phase": "before",
+            "rank": 2,
+            "reason": "host access: the container is gathered",
+            "seq": 1,
+            "start": 4612,
+            "type": "rank_communication"
+        },
+        {
+            "bytes_received": 1332,
+            "bytes_sent": 0,
+            "comm_seq": 3,
+            "end": 4634,
+            "operation": "scatter",
+            "phase": "after",
+            "rank": 2,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 1,
+            "start": 4630,
+            "type": "rank_communication"
+        },
+        {
+            "bytes_received": 1332,
+            "bytes_sent": 0,
+            "comm_seq": 4,
+            "end": 4639,
+            "operation": "scatter",
+            "phase": "after",
+            "rank": 2,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 1,
+            "start": 4638,
+            "type": "rank_communication"
+        },
+        {
+            "comm": {
+                "bytes_received": 8000,
+                "bytes_sent": 5328,
+                "collectives": 4,
+                "time_us": 40
+            },
+            "end": 4642,
+            "local_elements": 0,
+            "pattern": "external",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 1,
+            "signature": 10206839627986143913,
+            "start": 4574,
+            "type": "rank_call",
+            "work_end": 0,
+            "work_start": 0
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4655,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 2,
+            "signature": 9038494445940955674,
+            "start": 4652,
+            "type": "rank_call",
+            "work_end": 4654,
+            "work_start": 4652
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4664,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 3,
+            "signature": 5781327102219513689,
+            "start": 4662,
+            "type": "rank_call",
+            "work_end": 4663,
+            "work_start": 4662
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4672,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 4,
+            "signature": 7252148037196396567,
+            "start": 4671,
+            "type": "rank_call",
+            "work_end": 4672,
+            "work_start": 4671
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4680,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 5,
+            "signature": 9038494445940955674,
+            "start": 4679,
+            "type": "rank_call",
+            "work_end": 4680,
+            "work_start": 4679
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4686,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 6,
+            "signature": 5781327102219513689,
+            "start": 4686,
+            "type": "rank_call",
+            "work_end": 4686,
+            "work_start": 4686
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4693,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 7,
+            "signature": 7252148037196396567,
+            "start": 4692,
+            "type": "rank_call",
+            "work_end": 4692,
+            "work_start": 4692
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4698,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 8,
+            "signature": 9038494445940955674,
+            "start": 4698,
+            "type": "rank_call",
+            "work_end": 4698,
+            "work_start": 4698
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4704,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 9,
+            "signature": 5781327102219513689,
+            "start": 4704,
+            "type": "rank_call",
+            "work_end": 4704,
+            "work_start": 4704
+        },
+        {
+            "comm": {
+                "bytes_received": 0,
+                "bytes_sent": 0,
+                "collectives": 0,
+                "time_us": 0
+            },
+            "end": 4710,
+            "local_elements": 333,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 10,
+            "signature": 7252148037196396567,
+            "start": 4709,
+            "type": "rank_call",
+            "work_end": 4710,
+            "work_start": 4709
+        },
+        {
+            "bytes_received": 2668,
+            "bytes_sent": 2664,
+            "comm_seq": 5,
+            "end": 4744,
+            "operation": "allgather",
+            "rank": 2,
+            "reason": "host access: the container is gathered",
+            "seq": 0,
+            "start": 4732,
+            "type": "rank_communication"
+        },
+        {
+            "bytes_received": 1332,
+            "bytes_sent": 0,
+            "comm_seq": 6,
+            "end": 4760,
+            "operation": "scatter",
+            "phase": "after",
+            "rank": 2,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 11,
+            "start": 4759,
+            "type": "rank_communication"
+        },
+        {
+            "comm": {
+                "bytes_received": 1332,
+                "bytes_sent": 0,
+                "collectives": 1,
+                "time_us": 1
+            },
+            "end": 4763,
+            "local_elements": 0,
+            "pattern": "external",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 11,
+            "signature": 10206839627986143913,
+            "start": 4751,
+            "type": "rank_call",
+            "work_end": 0,
+            "work_start": 0
+        },
+        {
+            "bytes_received": 1280,
+            "bytes_sent": 1280,
+            "comm_seq": 7,
+            "end": 4777,
+            "operation": "allgather",
+            "phase": "before",
+            "rank": 2,
+            "reason": "host access: the container is gathered",
+            "seq": 12,
+            "start": 4772,
+            "type": "rank_communication"
+        },
+        {
+            "bytes_received": 640,
+            "bytes_sent": 0,
+            "comm_seq": 8,
+            "end": 4784,
+            "operation": "scatter",
+            "phase": "after",
+            "rank": 2,
+            "reason": "skepu::external: the container is given to its owners",
+            "seq": 12,
+            "start": 4783,
+            "type": "rank_communication"
+        },
+        {
+            "comm": {
+                "bytes_received": 1920,
+                "bytes_sent": 1280,
+                "collectives": 2,
+                "time_us": 6
+            },
+            "end": 4787,
+            "local_elements": 0,
+            "pattern": "external",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 12,
+            "signature": 10206839627986143913,
+            "start": 4772,
+            "type": "rank_call",
+            "work_end": 0,
+            "work_start": 0
+        },
+        {
+            "bytes_received": 4,
+            "bytes_sent": 0,
+            "comm_seq": 9,
+            "end": 4797,
+            "operation": "alltoallv",
+            "phase": "after",
+            "rank": 2,
+            "reason": "layout: the results go back to their owners",
+            "seq": 13,
+            "start": 4795,
+            "type": "rank_communication"
+        },
+        {
+            "comm": {
+                "bytes_received": 4,
+                "bytes_sent": 0,
+                "collectives": 1,
+                "time_us": 2
+            },
+            "end": 4801,
+            "local_elements": 0,
+            "pattern": "Map",
+            "rank": 2,
+            "ranks": 3,
+            "seq": 13,
+            "signature": 16464190924649791433,
+            "start": 4793,
+            "type": "rank_call",
+            "work_end": 0,
+            "work_start": 0
+        },
+        {
+            "bytes_received": 16,
+            "bytes_sent": 8,
+            "comm_seq": 10,
+            "end": 4813,
+            "operation": "allgather",
+            "rank": 2,
+            "reason": "host access: the container is gathered",
+            "seq": 0,
+            "start": 4808,
+            "type": "rank_communication"
+        }
+    ],
+    "header": {
+        "clock": {
+            "end": {
+                "local_us": 4843,
+                "offset_us": 205056.0,
+                "uncertainty_us": 0.0
+            },
+            "method": "ping-pong",
+            "start": {
+                "local_us": 4178,
+                "offset_us": 205056.0,
+                "uncertainty_us": 0.0
+            }
+        },
+        "mpi": {
+            "detail_rank": 0,
+            "host": "localhost",
+            "pid": 95819,
+            "rank": 2,
+            "ranks": 3,
+            "role": "lean"
+        }
+    }
+}

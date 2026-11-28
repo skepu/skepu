@@ -10,7 +10,7 @@ import { mergeMpiTraces, alignedTime, stats, isMpiHeader } from '../../script/ba
 import { parseTrace } from '../../script/backend/trace.js';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/mpi/trace_map_3');
-const NAMES = ['skepu_trace.json', 'skepu_trace.rank1.json', 'skepu_trace.rank2.json'];
+const NAMES = ['trace_map_mpi.json', 'trace_map_mpi.rank1.json', 'trace_map_mpi.rank2.json'];
 const texts = NAMES.map(name => ({ name, text: readFileSync(join(DIR, name), 'utf-8') }));
 const withEdit = (i, edit) => texts.map((f, k) => {
     if (k !== i) return f;

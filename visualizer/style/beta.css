@@ -11,7 +11,7 @@ html[data-profile="beta"] {
   --panel-bg: #fff;             /* the floating views */
   --panel-border: #ddd;
   --bar-border: #aaa;           /* the menu bar */
-  --tab-border: #bbb;           /* the handle tabs and the corner button */
+  --tab-border: #bbb;           /* the corner button */
   --divider: #e4e4e4;
   --hover-bg: #ddd;
   --item-hover: #ddeeff;   /* the item of a drop-down menu under the pointer */
@@ -164,6 +164,7 @@ html[data-profile="beta"] #menubar.menubar-collapsed:not(.menubar-sliding) > :no
 html[data-profile="beta"] #menubar.menubar-collapsed:not(.menubar-sliding) > .menu-fold-btn { visibility: visible; }
 html[data-profile="beta"] #menubar.menubar-collapsed:hover { background-color: var(--item-hover); }
 html[data-profile="beta"] .menu-fold-btn { flex: 0 0 auto; }
+html[data-profile="beta"] .menu-fold-title { display: flex; align-items: center; }
 html[data-profile="beta"] .fold-closed,
 html[data-profile="beta"] #menubar.menubar-collapsed .fold-open { display: none; }
 html[data-profile="beta"] #menubar.menubar-collapsed .fold-closed { display: inline; }
@@ -232,8 +233,8 @@ html[data-profile="beta"] .edge-tab {
   display: flex;
   align-items: center;
   box-sizing: border-box;
+  overflow: hidden;   /* the hover background of a button keeps to the rounded corners */
   background: var(--panel-bg);
-  border: 1px solid var(--tab-border);
   color: var(--text);
   box-shadow: var(--float-shadow);
   opacity: 0;
@@ -260,7 +261,7 @@ html[data-profile="beta"] #split-gutter .edge-grip {
 }
 html[data-profile="beta"] #gantt-resizer:hover .edge-grip,
 html[data-profile="beta"] #split-gutter:hover .edge-grip { --grip-color: var(--grip-hover); }
-html[data-profile="beta"] .edge-hide {
+html[data-profile="beta"] :is(.edge-hide, .edge-fill) {
   flex: 0 0 auto;
   margin: 0;
   padding: 0;
@@ -271,19 +272,23 @@ html[data-profile="beta"] .edge-hide {
   cursor: pointer;
   opacity: 0.7;
 }
-html[data-profile="beta"] .edge-hide:hover { opacity: 1; background: rgba(128, 128, 128, 0.25); }
+html[data-profile="beta"] :is(.edge-hide, .edge-fill):hover { opacity: 1; background: rgba(128, 128, 128, 0.25); }
+html[data-profile="beta"] :is(.edge-hide, .edge-fill) { display: flex; align-items: center; justify-content: center; }
+html[data-profile="beta"] :is(.edge-hide, .edge-fill) svg { flex: none; }
+html[data-profile="beta"] :is(.edge-hide, .edge-fill):focus-visible { outline-offset: -2px; }
+html[data-profile="beta"] .edge-fill[aria-pressed="true"] svg { rotate: 180deg; }   /* back */
 
 /* Timeline: on the top edge, standing up from it */
 html[data-profile="beta"] #gantt-resizer .edge-tab {
   left: 50%;
   bottom: 0;
   transform: translateX(-50%);
-  width: 72px;
+  width: 102px;
   height: 18px;
-  border-bottom: none;
   border-radius: var(--float-radius) var(--float-radius) 0 0;
+  clip-path: inset(-8px -8px 0 -8px);   /* no shadow onto the pane that it is a part of */
 }
-html[data-profile="beta"] #gantt-resizer .edge-hide { width: 22px; align-self: stretch; }
+html[data-profile="beta"] #gantt-resizer :is(.edge-hide, .edge-fill) { width: 30px; align-self: stretch; }
 
 /* Source browser: on the left edge, standing out from it */
 html[data-profile="beta"] #split-gutter .edge-tab {
@@ -292,11 +297,11 @@ html[data-profile="beta"] #split-gutter .edge-tab {
   transform: translateY(-50%);
   flex-direction: column;
   width: 18px;
-  height: 72px;
-  border-right: none;
+  height: 102px;
   border-radius: var(--float-radius) 0 0 var(--float-radius);
+  clip-path: inset(-8px 0 -8px -8px);
 }
-html[data-profile="beta"] #split-gutter .edge-hide { height: 22px; align-self: stretch; }
+html[data-profile="beta"] #split-gutter :is(.edge-hide, .edge-fill) { height: 30px; align-self: stretch; }
 html[data-profile="beta"] #split-gutter { position: relative; z-index: 9; }   /* its tab is over the floating views (6, 7) */
 
 /* The page background, opaque: the layout overlay inherits it and must hide the graph behind it */
@@ -505,14 +510,13 @@ html[data-profile="beta"].corner-timeline #gantt-resizer[hidden] ~ #gantt-reopen
 }
 /* A closed view's tab: only a larger arrow, centred on the view's edge, not the window's */
 html[data-profile="beta"] :is(#gantt-reopen, #source-reopen) .edge-grip { display: none; }
-html[data-profile="beta"] :is(#gantt-reopen, #source-reopen) .edge-hide { flex: 1 1 auto; align-self: stretch; font-size: 13px; }   /* the whole tab is the button */
+html[data-profile="beta"] :is(#gantt-reopen, #source-reopen) .edge-hide { flex: 1 1 auto; align-self: stretch; }   /* the whole tab is the button */
 html[data-profile="beta"] #gantt-reopen .edge-tab {
   left: 50%;
   bottom: calc(-1 * var(--float-gap));   /* against the window edge */
   transform: translateX(-50%);
   width: 56px;
   height: 20px;
-  border-bottom: none;
   border-radius: var(--float-radius) var(--float-radius) 0 0;
 }
 html[data-profile="beta"] #right_pane.pane-closed ~ #source-reopen {
@@ -533,7 +537,6 @@ html[data-profile="beta"] #source-reopen .edge-tab {
   flex-direction: column;
   width: 20px;
   height: 56px;
-  border-right: none;
   border-radius: var(--float-radius) 0 0 var(--float-radius);
 }
 
@@ -674,11 +677,11 @@ html[data-profile="beta"] #cpp_tab_strip.pinned-active .cpp-tab.active { backgro
 html.dark-mode[data-profile="beta"] #cpp_tab_strip.pinned-active .cpp-tab.active { background: #2a2838; color: #c0bcd0; }
 html[data-profile="beta"] #cpp_tab_strip.pointed .cpp-tab.active::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 0.6em; border-radius: 50%; background: var(--highlight); }
 /* The view of a tab lies over the code, and comes in with the browser at the first load */
-html[data-profile="beta"] :is(#treemap-box, #guide-box).in-tab { box-shadow: none; border-radius: 0 0 var(--float-radius) var(--float-radius); background: var(--panel-bg); }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).in-tab :is(#treemap-resize, #guide-resize) { display: none; }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).in-tab.pin-hidden { visibility: hidden; pointer-events: none; }
-html[data-profile="beta"]:is(.curtain-held, .enter-curtain) :is(#treemap-box, #guide-box).in-tab { translate: none; animation: none; }
-html[data-profile="beta"].hold-source :is(#treemap-box, #guide-box).in-tab { opacity: 0.001; }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box).in-tab { box-shadow: none; border-radius: 0 0 var(--float-radius) var(--float-radius); background: var(--panel-bg); }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box).in-tab :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { display: none; }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box).in-tab.pin-hidden { visibility: hidden; pointer-events: none; }
+html[data-profile="beta"]:is(.curtain-held, .enter-curtain) :is(#treemap-box, #guide-box, #summary-box).in-tab { translate: none; animation: none; }
+html[data-profile="beta"].hold-source :is(#treemap-box, #guide-box, #summary-box).in-tab { opacity: 0.001; }
 
 /* The tabs and their step buttons take the menus' highlight colour */
 html[data-profile="beta"] .cpp-tab:not(.active):hover,
@@ -806,7 +809,7 @@ html[data-profile="beta"] #sim-ticks { z-index: 2; }
 html[data-profile="beta"] .sim-tick { top: -4px; bottom: -4px; background: var(--text); opacity: 0.65; transform: translateX(-50%); }
 
 /* Floating windows (float_window.js): Time-Spent Diagram and user guide */
-html[data-profile="beta"] :is(#treemap-box, #guide-box) {
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #generator-box, #summary-box) {
   position: absolute;
   display: none;
   z-index: 6;
@@ -817,8 +820,8 @@ html[data-profile="beta"] :is(#treemap-box, #guide-box) {
   border-radius: var(--float-radius);
   box-shadow: var(--float-shadow);
 }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).float-open { display: flex; }
-html[data-profile="beta"] :is(#treemap-head, #guide-head) {
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #generator-box, #summary-box).float-open { display: flex; }
+html[data-profile="beta"] :is(#treemap-head, #guide-head, #generator-head, #summary-head) {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -826,11 +829,11 @@ html[data-profile="beta"] :is(#treemap-head, #guide-head) {
   user-select: none;
   touch-action: none;
 }
-html[data-profile="beta"] :is(#treemap-heading, #guide-heading) { flex: 1 1 auto; margin: 0; padding: 0.45em 0.8em; font-size: 0.75em; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.75; }
+html[data-profile="beta"] :is(#treemap-heading, #guide-heading, #generator-heading, #summary-heading) { flex: 1 1 auto; margin: 0; padding: 0.45em 0.8em; font-size: 0.75em; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.75; }
 html[data-profile="beta"] #treemap-heading .when-memory,
 html[data-profile="beta"] #treemap-box:has(#memory-overlay:not([hidden])) #treemap-heading .when-time { display: none; }
 html[data-profile="beta"] #treemap-box:has(#memory-overlay:not([hidden])) #treemap-heading .when-memory { display: inline; }
-html[data-profile="beta"] :is(#treemap-close, #guide-close) {
+html[data-profile="beta"] :is(#treemap-close, #guide-close, #generator-close, #summary-close) {
   flex: 0 0 auto;
   margin: 0 0.4em;
   padding: 0 0.3em;
@@ -840,24 +843,112 @@ html[data-profile="beta"] :is(#treemap-close, #guide-close) {
   font: 12px/1.4 sans-serif;
   cursor: pointer;
 }
-html[data-profile="beta"] :is(#treemap-close, #guide-close):hover { color: var(--close-hover); }
+html[data-profile="beta"] :is(#treemap-close, #guide-close, #generator-close, #summary-close):hover { color: var(--close-hover); }
 html[data-profile="beta"] #treemap-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-radius: 0 0 var(--float-radius) var(--float-radius); overflow: hidden; }
 html[data-profile="beta"] #treemap-hier { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 html[data-profile="beta"] #memory-overlay { background: var(--panel-bg); z-index: 3; }
-html[data-profile="beta"] :is(#treemap-resize, #guide-resize) { width: 16px; height: 16px; z-index: 5; pointer-events: auto; }
-html[data-profile="beta"] :is(#treemap-resize, #guide-resize)::after {
+html[data-profile="beta"] :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { width: 16px; height: 16px; z-index: 5; pointer-events: auto; }
+html[data-profile="beta"] :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize)::after {
   content: '';
   position: absolute;
   inset: 3px;
   background: linear-gradient(135deg, transparent 0 45%, var(--line) 45% 55%, transparent 55% 70%, var(--line) 70% 80%, transparent 80%);
 }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-br :is(#treemap-resize, #guide-resize) { right: 1px; bottom: 1px; cursor: nwse-resize; }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-tl :is(#treemap-resize, #guide-resize) { left: 1px; top: 1px; cursor: nwse-resize; transform: rotate(180deg); }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-bl :is(#treemap-resize, #guide-resize) { left: 1px; bottom: 1px; cursor: nesw-resize; transform: scaleX(-1); }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).grip-tr :is(#treemap-resize, #guide-resize) { right: 1px; top: 1px; cursor: nesw-resize; transform: scaleY(-1); }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).held-wide :is(#treemap-resize, #guide-resize) { cursor: ns-resize; }
-html[data-profile="beta"] :is(#treemap-box, #guide-box).held-high :is(#treemap-resize, #guide-resize) { cursor: ew-resize; }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box, #generator-box).grip-br :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { right: 1px; bottom: 1px; cursor: nwse-resize; }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box, #generator-box).grip-tl :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { left: 1px; top: 1px; cursor: nwse-resize; transform: rotate(180deg); }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box, #generator-box).grip-bl :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { left: 1px; bottom: 1px; cursor: nesw-resize; transform: scaleX(-1); }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box, #generator-box).grip-tr :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { right: 1px; top: 1px; cursor: nesw-resize; transform: scaleY(-1); }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box, #generator-box).held-wide :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { cursor: ns-resize; }
+html[data-profile="beta"] :is(#treemap-box, #guide-box, #summary-box, #generator-box).held-high :is(#treemap-resize, #guide-resize, #summary-resize, #generator-resize) { cursor: ew-resize; }
 
+
+/* A floating window that fills the page (float_window.js): over the other views, under the menu bar, which its heading makes room for */
+html[data-profile="beta"] .float-open.filled {
+  left: var(--float-gap) !important;
+  top: var(--float-gap) !important;
+  right: var(--float-gap);
+  bottom: var(--float-gap);
+  width: auto !important;
+  height: auto !important;
+  z-index: 20 !important;
+  border-radius: var(--float-radius);
+  background: var(--panel-bg) !important;   /* nothing behind it shows through */
+  box-shadow: var(--float-shadow);
+}
+html[data-profile="beta"] .float-open.filled > [id$="-head"] { box-sizing: border-box; min-height: var(--bar-height); padding-left: var(--bar-width, 0px); border-bottom: 1px solid var(--divider); cursor: default; }
+html[data-profile="beta"] .float-open.filled > [id$="-resize"] { display: none; }
+
+/* A pane that fills the window (pane_fill.js): under the menu bar's row, or beside the bar; over the floating views, under the handle tabs (9) */
+html[data-profile="beta"]:is(.pane-fill-source, .pane-fill-timeline) :is(#visualization > *, #legend-box, #playback-box, #corner-toggle, #gantt-reopen, #source-reopen),
+html[data-profile="beta"].pane-fill-source :is(#gantt-pane, #gantt-resizer, #info_window:not(.in-pane), #generator-box, :is(#treemap-box, #guide-box, #summary-box):not(.in-tab)),
+html[data-profile="beta"].pane-fill-timeline :is(#right_pane, #split-gutter, #info_window, #treemap-box, #guide-box) {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+html[data-profile="beta"]:is(.pane-fill-source, .pane-fill-timeline) :is(#right_pane, #split-gutter, #gantt-pane, #gantt-resizer) { transition: none !important; }
+/* the tab that restores stays in sight */
+html[data-profile="beta"].pane-fill-source #split-gutter .edge-tab,
+html[data-profile="beta"].pane-fill-timeline #gantt-resizer .edge-tab { opacity: 1; }
+html[data-profile="beta"]:is(.pane-fill-source, .pane-fill-timeline) :is(#split-gutter, #gantt-resizer) .edge-hide { display: none; }
+
+html[data-profile="beta"].pane-fill-source #right_pane {
+  position: absolute;
+  inset: var(--float-gap);
+  z-index: 8;
+  margin: 0;
+}
+html[data-profile="beta"].pane-fill-source :is(#treemap-box, #guide-box, #summary-box).in-tab,
+html[data-profile="beta"].pane-fill-source #info_window.in-pane { z-index: 8; }   /* after the browser in the page: over it */
+html[data-profile="beta"].pane-fill-source #cpp_tab_strip { min-height: var(--bar-height); padding-left: var(--bar-width, 0px); }
+html[data-profile="beta"].pane-fill-source #cpp_tab_strip::before { content: ''; border-left: 1px solid var(--head-line); }   /* between the menu bar and the first tab */
+html[data-profile="beta"].pane-fill-source #split-gutter {
+  position: absolute;
+  left: 0;
+  top: var(--float-gap);
+  bottom: var(--float-gap);
+  width: var(--float-gap);
+  margin: 0;
+}
+html[data-profile="beta"].pane-fill-source #split-gutter .edge-tab {
+  left: 0;
+  right: auto;
+  width: 18px;
+  height: 72px;
+  border-radius: 0 var(--float-radius) var(--float-radius) 0;
+  clip-path: none;   /* it lies over the browser */
+}
+
+html[data-profile="beta"].pane-fill-timeline #gantt-pane {
+  position: absolute;
+  left: var(--float-gap);
+  right: var(--float-gap);
+  top: calc(2 * var(--float-gap) + var(--bar-height));
+  bottom: var(--float-gap);
+  width: auto;
+  height: auto;
+  z-index: 8;
+}
+html[data-profile="beta"].pane-fill-timeline #gantt-resizer {
+  position: absolute;
+  left: var(--float-gap);
+  right: var(--float-gap);
+  top: calc(var(--float-gap) + var(--bar-height));
+  bottom: auto;
+  height: var(--float-gap);
+  margin: 0;
+}
+/* in the middle, or beside a menu bar that reaches there */
+html[data-profile="beta"].pane-fill-timeline #gantt-resizer .edge-tab { left: max(50%, calc(var(--bar-width, 0px) + 46px)); width: 72px; }
+
+/* In the heading of a view or browser that fills the window, the menu bar is a part of that heading, with its bottom line */
+html[data-profile="beta"].pane-fill-source { --head-line: #ccc; }   /* the tab strip's */
+html[data-profile="beta"]:is(.dark-mode, :has(.float-open.filled)) { --head-line: var(--divider); }
+html[data-profile="beta"]:is(.pane-fill-source, :has(.float-open.filled)) :is(#menu-row > nav#menubar, #bar-group) {
+  border-radius: var(--float-radius) 0 0 0;   /* the corner it shares with the panel */
+  box-shadow: inset 0 -1px var(--head-line);   /* a line that takes no height */
+}
+html[data-profile="beta"]:is(.pane-fill-source, :has(.float-open.filled)) #bar-group > nav#menubar { border-bottom-left-radius: 0; }
 
 /* The window with the text and the tint of a note (note_view.js): dragged by its heading, sized at its lower right corner; over the other floating views */
 html[data-profile="beta"] #note-box {

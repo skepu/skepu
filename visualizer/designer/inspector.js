@@ -4,6 +4,7 @@ import { $, S, changed, codeOptions, effective, el, find, hooks, kindOf, say } f
 import { activeLanguage } from './codeview.js';
 import { isLambda, isAnonymous } from './codegen.js';
 import { add } from './actions.js';
+import { State } from '../script/state.js';
 
 // ── The properties of what is selected ───────────────────────────────────────
 
@@ -50,14 +51,11 @@ export function renderInspector(force = false) {
     const key = sel.length === 1 ? sel.id() : sel.length ? 'many' : 'none';
     if (!force && key === S.inspected) return;
     S.inspected = key;
-    // the pane opens for a single selection and collapses otherwise
-    $('#info_window').style.flex = sel.length === 1 ? `0 0 ${S.infoHeight ?? Math.round(innerHeight * 0.4)}px` : '0 0 0';
+    // the panel is open for a single selection
+    $('#info_window').classList.toggle('info-open', sel.length === 1 && State.settings.get('info-enabled'));
     pane.replaceChildren();
     $('#info-heading').textContent = 'Properties';
-    if (sel.length !== 1) {
-        pane.append(el('div', { className: 'info-empty', textContent: sel.length ? 'Multiple selection.' : 'No selection.' }));
-        return;
-    }
+    if (sel.length !== 1) return;
     const id = sel.id();
     if (sel.isEdge()) { $('#info-heading').textContent = 'Edge'; return inspectEdge(pane, S.design.edges.find(e => e.id === id)); }
     switch (kindOf(id)) {

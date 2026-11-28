@@ -9,6 +9,7 @@ export function freeArea(container) {
 }
 
 function menuBar(container) {
-  const b = document.getElementById('menubar')?.getBoundingClientRect(), c = container.getBoundingClientRect();
+  // on the designer the tools are beside the bar, on one surface with it
+  const b = (document.getElementById('bar-group') ?? document.getElementById('menubar'))?.getBoundingClientRect(), c = container.getBoundingClientRect();
   return b?.width > 0 && b.height > 0 ? { x1: b.left - c.left, y1: b.top - c.top, x2: b.right - c.left, y2: b.bottom - c.top } : null;
 }

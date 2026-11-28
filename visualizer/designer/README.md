@@ -5,13 +5,16 @@ The reverse of tracing: draw a graph of containers and skeletons, and get the pr
 
 ## Editor
 
-Graph, legend and code view are those of SkeVU (`script/graph_style.js`, `LegendView`, `SourceCodeView`), and so are the menus, resizers,
-pan and zoom, and appearance settings. Selecting in the graph scrolls the code, and the other way round. The properties of the selected
-node or edge are in the pane below the code.
+Graph, legend and code view are those of SkeVU (`script/graph_style.js`, `LegendView`, `SourceCodeView`), and so are the menus, floating
+views, pan and zoom, and appearance settings; the layout is stored apart. Selecting in the graph scrolls the code, and the other way round.
+The properties of the selected node or edge are in a panel at the foot of the source browser, which can be dragged elsewhere.
+The source browser fills the window as in SkeVU, by the arrow on its handle or a drag to the left edge; the editing keys are off meanwhile.
 
-* **Modes** (badge in the menu bar; click for the next): Explore (select, move), Add (the checked type is what a click on the canvas adds;
+* **Modes** (glyph buttons beside the menu bar; the current one goes back to Explore): Explore (select, move), Add (the checked type is what a click on the canvas adds;
   `A`), Connect (`C`: data to a skeleton input, a skeleton to data, a skeleton to a skeleton, or data to data for updates of one object).
   `Esc` returns to Explore.
+* **Help** (the ? menu): the keyboard shortcuts and, where it is built (`make guide`), the user guide; a node's context menu links to
+  its section. View › Wrap Lines wraps the code.
 * **Regions** group calls (`SKEPU_TRACE_SCOPE`): Add › Region, Connect to a call, or Edit › Group Nodes (`G`). A region that repeats
   its calls is a loop (`L`, or the Loop property).
 * **Undo/redo** (`⌘Z`, `⇧⌘Z`; `history.js`): a step is the design before a change; the last 100 are kept.
@@ -26,7 +29,8 @@ node or edge are in the pane below the code.
 * **Other nodes**: External (host code, with a body per language), Random Stream (`skepu::PRNG`), I/O (prints a connected container or a
   reduction result; `skepu::io::cout` / `print`).
 * **Transfers** between host and device calls are drawn as in SkeVU; they are derived from the design (`model.js`: `transfers`).
-* **Generate** (Design › Generate) makes a random design: size, arity, shape and seed (same settings and seed give the same design).
+* **Generator** (the die beside the menu bar) makes random designs: size, arity, shape and seed (same settings and seed give the same design).
+  The seed shows the one used; locked, it is used again.
 
 ## Code
 
@@ -35,8 +39,9 @@ node or edge are in the pane below the code.
   see its lines, click a line to select its node.
 * `trace.js`: the third code tab is the trace that the program could have (`TRACE_FORMAT.md`), made from a model of SkePU, not by
   running it. Order, ids, labels, sizes and transfers follow the design; the times are made up. Long loops are cut.
-* Code menu: User Functions (free-standing or lambdas), Container Placement and Skeleton Placement (grouped or before first use),
-  Whitespace (balanced, readable, compact). The command line tools take the same options (`--lambdas`, `--first-use`,
+* Code style (the button after the code tabs): functions (named or anonymous: lambdas), skeleton instances, container and skeleton
+  placement (grouped or at first use), spacing (compact to readable). A click on the shown program tab renames the design. The command
+  line tools take the same options (`--lambdas`, `--first-use`,
   `--skeletons-first-use`, `--whitespace=...`).
 
 ## Command line

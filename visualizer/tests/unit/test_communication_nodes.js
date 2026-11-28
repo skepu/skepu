@@ -15,7 +15,7 @@ import { testSettings } from '../helpers.js';
 import { TraceDataProvider, NORM_MISSING } from '../../script/TraceDataProvider.js';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/mpi/trace_map_3');
-const merged = mergeMpiTraces(['skepu_trace.json', 'skepu_trace.rank1.json', 'skepu_trace.rank2.json']
+const merged = mergeMpiTraces(['trace_map_mpi.json', 'trace_map_mpi.rank1.json', 'trace_map_mpi.rank2.json']
     .map(name => ({ name, text: readFileSync(join(DIR, name), 'utf-8') })));
 
 const nodesOf = (g, type) => g.getAllNodes().filter(n => n.type === type);

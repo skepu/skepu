@@ -122,6 +122,23 @@ export function animateFit(cy, eles, padding, done) {
 /** The floating views of index-beta.html that lie over the graph; the graph is fitted to what they leave free. */
 export const FLOATING_IDS = ['menubar', 'right_pane', 'gantt-pane', 'legend'];
 const FLOAT_GAP_PX = 10;
+const COVERING_IDS = ['right_pane', 'gantt-pane', 'legend', 'legend-box', 'info_window', 'playback-box', 'treemap-box', 'guide-box', 'generator-box', 'summary-box'];
+
+let held = null;   // id → bounds
+
+function liveBounds(id) {
+  var e = document.getElementById(id);
+  var b = e && e.getBoundingClientRect();
+  return b && b.width > 0 && b.height > 0 ? b : null;
+}
+
+/**
+ * While a pane fills the window and hides the graph (pane_fill.js), the views under it count as where they were, so that neither the fit nor the
+ * docked views move.
+ */
+export function holdViews(on) {
+  held = on ? new Map(COVERING_IDS.map(function(id) { return [id, liveBounds(id)]; })) : null;
+}
 
 /**
  * The part of the graph element that no floating view covers, in element px ({ x1, y1, x2, y2 }); null where the views do not float over the
@@ -132,11 +149,7 @@ export function freeRect(el, withLegend, shape) {
   if (!el || typeof document === 'undefined' || document.documentElement.dataset.profile !== 'beta') return null;
   var box = el.getBoundingClientRect();
   var rect = { x1: 0, y1: 0, x2: box.width, y2: box.height };
-  function bounds(id) {
-    var e = document.getElementById(id);
-    var b = e && e.getBoundingClientRect();
-    return b && b.width > 0 && b.height > 0 ? b : null;
-  }
+  function bounds(id) { return held && held.has(id) ? held.get(id) : liveBounds(id); }
   var menu = bounds('menubar'), right = bounds('right_pane'), gantt = bounds('gantt-pane'), legend = bounds('legend');
   if (right) rect.x2 = Math.min(rect.x2, right.left - box.left - FLOAT_GAP_PX);
   if (gantt) rect.y2 = Math.min(rect.y2, gantt.top - box.top - FLOAT_GAP_PX);
@@ -147,8 +160,9 @@ export function freeRect(el, withLegend, shape) {
     // the legend in its own place takes what a view docked at the bottom left does
     if (legend && !document.getElementById('legend-box')?.classList.contains('floating')) cut(legend, 'corner:bl');
     // the legend and the other views docked in a corner or on an edge; one that floats freely may cover the graph
-    for (var id of ['legend-box', 'info_window', 'playback-box', 'treemap-box', 'guide-box']) {
-      var view = bounds(id), dock = view && document.getElementById(id).dataset.dock;
+    for (var id of ['legend-box', 'info_window', 'playback-box', 'treemap-box', 'guide-box', 'generator-box', 'summary-box']) {
+      // nor does one that fills the page for the moment
+      var view = bounds(id), dock = view && !document.getElementById(id).classList.contains('filled') && document.getElementById(id).dataset.dock;
       if (dock) cut(view, dock);
     }
     // the menu bar takes what a view docked at the top left does; last, as the views beside it may have taken the top already

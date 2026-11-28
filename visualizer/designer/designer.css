@@ -1,25 +1,21 @@
-/* The designer: what it adds to the stylesheet of SkeVU (style/main.css has the layout, the menus, the code panes, the legend). */
+/* The designer: what it adds to the stylesheets of SkeVU (style/main.css, style/beta.css for the floating views). */
 
-/* the menu bar */
-#menubar .spacer { flex: 1; }
-/* what the editor says (an error, a result): for a few seconds; the statistics are in the ⓘ menu, as in SkeVU */
-#menubar #message { align-self: center; padding: 0 0.6em; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#menubar #message:empty { display: none; }
-html.dark-mode #menubar #message { color: #9890b0; }
+/* what the editor says (an error, a result), for a few seconds: slides out from under the menu bar */
+html[data-profile="beta"][data-page] #alert-bar { background-color: var(--menu-bg); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-profile="beta"] #alert-bar:has(#message:not(:empty)) { translate: 0 0; visibility: visible; transition: translate 0.25s ease; }
 .menu-check, .menu-radio { display: flex; align-items: center; width: 100%; }
 #cy.connecting, #cy.connecting:hover { cursor: crosshair; }
 #cy.adding, #cy.adding:hover { cursor: copy; }
 
-/* inputs, as plain as the rest of SkeVU */
-#menubar input, #info input, #info select, #info textarea, #info button {
-    font: inherit; color: inherit; background: transparent; border: 1px solid #bbb; border-radius: 3px; padding: 0.15em 0.4em;
+/* inputs, as on the floating views */
+#info input, #info select, #info textarea, #info button {
+    font: inherit; color: inherit; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: calc(var(--float-radius) - 2px); padding: 0.15em 0.4em;
 }
 #info button { cursor: pointer; }
-#info button:hover:not(:disabled) { border-color: var(--highlight); }
+#info button:hover:not(:disabled) { background: var(--item-hover); }
 #info button:disabled { opacity: 0.45; cursor: default; }
-html.dark-mode #menubar input, html.dark-mode #info input, html.dark-mode #info select, html.dark-mode #info textarea, html.dark-mode #info button { border-color: #4a4660; }
 html.dark-mode #info select option { background: #1e1c26; }
-#info input:focus-visible, #info select:focus-visible, #info textarea:focus-visible, #info button:focus-visible, #menubar input:focus-visible {
+#info input:focus-visible, #info select:focus-visible, #info textarea:focus-visible, #info button:focus-visible {
     outline: 2px solid var(--highlight); outline-offset: 1px;
 }
 #info input[type="text"], #info input[type="number"], #info select { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -30,10 +26,9 @@ html.dark-mode #info select option { background: #1e1c26; }
 #info .info-row { align-items: center; }
 #info .info-key { min-width: 8em; flex: 0 0 8em; }
 #info .info-value { display: flex; gap: 0.4em; align-items: center; }
-.info-section { margin: 0.9em 0 0.2em; padding: 0 0.8em; font-size: 0.78em; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #999; }
+.info-section { margin: 0.9em 0.8em 0.2em; padding-bottom: 0.3em; border-bottom: 1px solid var(--divider); font-size: 0.75em; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.6; }
 .info-note { margin: 0.2em 0.8em 0.4em; color: #777; font-size: 0.92em; }
 html.dark-mode .info-note { color: #8a84a0; }
-.info-empty { padding: 1em 0.8em; color: #888; }
 #info .info-text { padding: 0.2em 0.8em; }
 #info textarea.body { width: calc(100% - 1.6em); margin: 0.2em 0.8em; min-height: 6em; font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; resize: vertical; box-sizing: border-box; }
 #info table.uniforms { border-collapse: collapse; width: calc(100% - 1.6em); margin: 0.2em 0.8em; }
@@ -41,8 +36,8 @@ html.dark-mode .info-note { color: #8a84a0; }
 #info .info-buttons { padding: 0.2em 0.8em; }
 
 /* the problems, between the tabs and the code */
-#problems { flex: 0 0 auto; font-family: sans-serif; font-size: 0.8em; border-bottom: 1px solid #ccc; background: #fff6e0; }
-html.dark-mode #problems { background: #3a2e14; border-bottom-color: #3a3848; }
+#problems { flex: 0 0 auto; font-family: sans-serif; font-size: 0.8em; border-bottom: 1px solid var(--divider); background: #fff6e0; }
+html.dark-mode #problems { background: #3a2e14; }
 #problems[hidden] { display: none; }
 #problems summary { padding: 0.35em 0.8em; cursor: pointer; font-weight: 600; }
 #problems.has-errors { background: #fde8e4; }
@@ -53,21 +48,74 @@ html.dark-mode #problems.has-errors { background: #43201c; }
 .problem:hover { background: rgba(0, 0, 0, 0.06); }
 html.dark-mode .problem:hover { background: rgba(255, 255, 255, 0.08); }
 
-#legend[hidden] { display: none; }
-
 /* the lines of the program that belong to the selected node are the ones of `.line-selected` (main.css); the lines of other nodes can be clicked */
 #cpp_tab_panes .hljs-ln-code { cursor: pointer; }
 
-/* the mode of the editor: a badge in the menu bar */
-#mode-badge { align-self: center; margin: 0 0.4em 0 0.3em; padding: 0.05em 0.7em; border: 0; border-radius: 1em; font: inherit; font-weight: 700; font-size: 0.95em; letter-spacing: 0.04em; color: #fff; cursor: pointer; }
-/* a stable width: as wide as the longest name of a mode (an invisible line of it, with no height) */
-#mode-badge { text-align: center; }
-#mode-badge::after { content: 'Connect'; display: block; height: 0; overflow: hidden; visibility: hidden; }
-#mode-badge:hover { filter: brightness(1.12); }
-#mode-badge:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
-#mode-badge.mode-explore { background: #8a8a96; }
-#mode-badge.mode-connect { background: #d9730d; }
-#mode-badge.mode-add { background: #2e9d57; }
-html.dark-mode #mode-badge.mode-explore { background: #5e5a70; }
-html.dark-mode #mode-badge.mode-connect { background: #c45f00; }
-html.dark-mode #mode-badge.mode-add { background: #25804a; }
+/* The menu bar and the tools on one surface. The surface is the group's: the tools stay when the bar is folded. */
+#bar-group {
+    order: 1;
+    position: relative; z-index: 99;   /* the messages slide out from under it */
+    display: flex; min-width: 0; max-width: 100%;
+    border-radius: var(--float-radius); box-shadow: var(--float-shadow); background: var(--menu-bg);
+}
+html[data-profile="beta"] #bar-group > nav#menubar { border-radius: var(--float-radius) 0 0 var(--float-radius); box-shadow: none; background: none; }
+html[data-profile="beta"] #bar-group > nav#menubar.menubar-collapsed:hover { background: var(--item-hover); }
+#tools { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; padding-right: 4px; color: var(--text); }
+.tool-group { display: flex; align-items: center; gap: 3px; }
+.tool-group::before { content: ''; width: 1px; height: 19px; margin-right: 2px; background: var(--divider); }
+
+/* glyph buttons and choices; the chosen one is inverted on a backdrop of the highlight colour */
+:is(#tools, .seg, .seed) button {
+    display: flex; align-items: center; justify-content: center; min-width: 23px; height: 23px; padding: 0; border: none;
+    border-radius: calc(var(--float-radius) - 2px); background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.seg button[data-shape] { width: 30px; }
+:is(#tools, .seg, .seed) button:hover:not(:disabled) { background: var(--item-hover); }
+:is(#modes, #tools .tool-group, .seg) button[aria-pressed="true"] { background: var(--highlight); color: var(--panel-bg); }
+:is(#tools, .seg, .seed, #generator-box) button:disabled { opacity: 0.35; cursor: default; }
+:is(#tools, .seg, .seed, #generator-body) button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 1px; }
+
+/* a labelled option of the generator and the code drawer */
+.option { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
+.option > span { opacity: 0.7; }
+.seg { display: flex; gap: 2px; }
+.slider { display: flex; align-items: center; gap: 6px; }
+.slider input { width: 84px; margin: 0; accent-color: var(--highlight); cursor: pointer; }
+
+#generator-box { font-family: sans-serif; font-size: 0.8em; }
+#generator-head { border-bottom: 1px solid var(--divider); }
+#generator-body { padding: 4px 12px 10px; }
+.seed { display: flex; align-items: center; gap: 4px; }
+#gen-seed { width: 9em; font: inherit; color: inherit; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: calc(var(--float-radius) - 2px); padding: 0.2em 0.4em; }
+#gen-lock[aria-pressed="true"] { background: var(--item-hover); }
+#gen-lock[aria-pressed="true"] .unlocked, #gen-lock[aria-pressed="false"] .locked { display: none; }
+#generate { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 28px; margin-top: 8px; font: inherit; color: inherit; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: calc(var(--float-radius) - 2px); cursor: pointer; }
+#generate:hover:not(:disabled) { background: var(--item-hover); }
+
+/* the code style, above the code: captions over controls of one width, in two columns where there is room */
+/* at the right end of the strip: a divider before it, and the pane's edge after it */
+html[data-profile="beta"] #code-style { margin-left: auto; border-right: none; border-left: 1px solid #ccc; }
+html.dark-mode[data-profile="beta"] #code-style { border-left-color: #3a3848; }
+html[data-profile="beta"] #code-style[aria-pressed="true"] { border-top-color: var(--highlight); border-bottom-color: transparent; background: var(--panel-bg); }
+#code-drawer { flex: 0 0 auto; container-type: inline-size; padding: 10px 12px 12px; border-bottom: 1px solid var(--divider); background: var(--panel-bg); color: var(--text); font: 12px sans-serif; }
+#code-options { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px 16px; }
+@container (max-width: 400px) {
+    #code-options { grid-template-rows: none; grid-auto-flow: row; }
+    #code-options .slider-option { order: 1; }
+}
+#code-options .option { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; }
+#code-options .option > span { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+#code-options :is(.seg, .slider) { box-sizing: border-box; height: 28px; padding: 2px; border: 1px solid var(--panel-border); border-radius: var(--float-radius); }
+#code-options .seg button { flex: 1 1 0; height: 22px; white-space: nowrap; }
+#code-options .slider { gap: 8px; padding: 2px 8px; }
+#code-options .slider input { flex: 1 1 auto; width: auto; min-width: 0; }
+#cpp_tab_strip { position: relative; }
+#design-name { position: absolute; top: 0; z-index: 2; box-sizing: border-box; padding: 0 0.8em; font: 0.8em monospace; color: var(--text); background: var(--panel-bg); border: 2px solid var(--highlight); }
+/* the shown program tab: a click renames the design */
+#cpp_tab_strip:not(.pinned-active) #cpp_tab_bar .cpp-tab.active:not(:last-child)::after {
+    content: ''; display: inline-block; width: 11px; height: 11px; margin-left: 0.5em; opacity: 0.5; background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M11 2.5l2.5 2.5L5.5 13l-3 .5.5-3z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html[data-profile="beta"] #menu-row > #bar-status { z-index: 98; }
+/* room for the bar and the tools */
+html[data-profile="beta"] #left_pane { min-width: calc(var(--bar-min, 0px) + var(--tools-width, 0px)); }

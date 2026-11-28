@@ -1,6 +1,6 @@
 // editor.js — the designer page: a graph editor for a design (model.js) beside its program (codegen.js).
 // The graph uses the style of SkeVU (script/graph_style.js), the code the source view of SkeVU (script/SourceCodeView.js); the legend, menus, hover and
-// resizers are SkeVU's. The design is the only state (state.js); everything else is derived from it on change. Modules:
+// floating views are those of index-beta.html. The design is the only state (state.js); everything else is derived from it on change. Modules:
 //   state.js      the design, derived data, helpers, `changed`
 //   graphview.js  graph nodes, edges, style, legend, hover, selection
 //   codeview.js   programs and trace in the source view
@@ -8,45 +8,96 @@
 //   inspector.js  properties of the selection
 //   actions.js    editing actions, modes, keys
 //   menus.js      the designer's own menus
+//   generator_panel.js, code_drawer.js    random designs and code style
+//   help.js       shortcuts and user guide
 
-import { S, $, stored, store, LAYOUT, changed, history } from './state.js';
+import { S, $, LAYOUT, changed, history, setChecked } from './state.js';
 import { initGraph } from './graphview.js';
 import { initCode } from './codeview.js';
 import { initActions, setMode } from './actions.js';
 import { initMenus } from './menus.js';
+import { initGeneratorPanel } from './generator_panel.js';
+import { initCodeDrawer } from './code_drawer.js';
 import './status.js';                 // register their `hooks`
-import './inspector.js';
-import { installMenus } from '../script/menu.js';
-import { attachResizer } from '../script/resizer.js';
+import { renderInspector } from './inspector.js';
+import { installMenus, menuClose } from '../script/menu.js';
+import { State } from '../script/state.js';
+import { useSettingsKey, loadSettings, saveSettings, applyStoredLayout } from '../script/settings.js';
+import { enablePaneAnimation, openSourcePane, closeSourcePane, toggleSourcePane, attachSourceGutter, initMenubar, toggleMenubar } from '../script/frame.js';
+import { shortcutsOpen } from '../script/shortcuts.js';
+import { initHelp } from './help.js';
+import { setPaneOpen } from '../script/panes.js';
+import { initLegendFloat } from '../script/legend_float.js';
+import { initInfoFloat } from '../script/info_float.js';
+import { initHandleReveal } from '../script/handle_reveal.js';
+import { initPaneFill } from '../script/pane_fill.js';
+import { initTabScroll } from '../script/tab_scroll.js';
 
-/** The resizers between the graph and the right pane, and between the code and the properties. */
-function splitters() {
-    const right = $('#right_pane'), info = $('#info_window');
-    const layout = stored(LAYOUT, {});
-    const remember = () => { layout.width = right.offsetWidth; layout.info = S.infoHeight = info.offsetHeight; store(LAYOUT, layout); };
-    attachResizer($('#split-gutter'), {
-        axis: 'x', min: 300, max: () => innerWidth - 300,
-        size: () => right.offsetWidth, setSize: px => { right.style.flex = `0 0 ${px}px`; }, onEnd: remember,
+/** The floating views of index-beta.html, with a stored layout of the designer's own. */
+function initViews() {
+    useSettingsKey(LAYOUT);
+    // the defaults here; a legend as wide as the window would push the fitted graph beside it
+    State.settings.update({ 'info-float': 'pane', 'info-size': '420,360', 'legend-width': 480 });
+    loadSettings();
+    State.settings.set('dark-mode', document.documentElement.classList.contains('dark-mode'));   // the guide's window follows it
+    window.openSourcePane = openSourcePane;                                                       // for a view docked as a source tab
+    attachSourceGutter();
+    applyStoredLayout();
+    initLegendFloat();
+    initInfoFloat();
+    initPaneFill();
+    initHandleReveal();
+    initTabScroll();
+    initMenubar();
+    setPaneOpen($('#legend'), State.settings.get('legend-open'), 'height', false);
+    if (!State.settings.get('source-open')) closeSourcePane();
+
+    const toggleLegend = () => { enablePaneAnimation(); State.settings.toggle('legend-open'); setPaneOpen($('#legend'), State.settings.get('legend-open'), 'height', true); saveSettings(); };
+    const toggleDark = () => $('#menu-dark').click();
+    const showProperties = on => { State.settings.set('info-enabled', on); saveSettings(); renderInspector(true); };
+    const toggleProperties = () => showProperties(!State.settings.get('info-enabled'));
+    window.setInfoEnabled = showProperties;                                            // the ✕ of the panel (info_float.js)
+    $('#menu-source').onclick = toggleSourcePane;
+    $('#menu-properties').onclick = toggleProperties;
+    $('#menu-legend').onclick = toggleLegend;
+    $('.menu-fold-title').onclick = toggleMenubar;
+    for (const button of document.querySelectorAll('.edge-hide')) button.onclick = toggleSourcePane;
+    const marks = () => { for (const [id, key] of [['#menu-source', 'source-open'], ['#menu-properties', 'info-enabled'], ['#menu-legend', 'legend-open']]) setChecked($(id), State.settings.get(key)); };
+    State.settings.onChange(marks);
+    marks();
+
+    const keys = { s: toggleSourcePane, o: toggleProperties, h: toggleMenubar, m: toggleDark };
+    document.addEventListener('keydown', e => {
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.altKey || e.ctrlKey || e.metaKey || shortcutsOpen() || !keys[e.key]) return;
+        menuClose();
+        keys[e.key]();
     });
-    attachResizer($('#info-resizer'), {
-        axis: 'y', min: 60, max: () => right.offsetHeight - 120,
-        size: () => info.offsetHeight, setSize: px => { info.style.flex = `0 0 ${px}px`; },
-        onStart: () => info.classList.add('resizing'), onEnd: () => { info.classList.remove('resizing'); remember(); },
-    });
-    right.style.flex = `0 0 ${Math.round(Math.max(300, Math.min(layout.width ?? 560, innerWidth - 300)))}px`;
-    S.infoHeight = Math.round(Math.max(60, layout.info ?? innerHeight * 0.4));          // the pane opens to this height with a selection (inspector.js)
+}
+
+/** View › Wrap Lines, after the source view is made. */
+function initWrapping() {
+    const apply = () => { S.source.setWrapLines(State.settings.get('wrap-lines')); setChecked($('#menu-wrap'), State.settings.get('wrap-lines')); };
+    $('#menu-wrap').onclick = () => { State.settings.toggle('wrap-lines'); saveSettings(); };
+    State.settings.onChange(keys => { if (keys.includes('wrap-lines')) apply(); });
+    apply();
 }
 
 function start() {
     installMenus();
+    initViews();
     initGraph();
     initCode();
     initActions();
     initMenus();
-    splitters();
+    initGeneratorPanel();
+    initCodeDrawer();
+    initWrapping();
+    initHelp();
+    document.documentElement.style.setProperty('--tools-width', `${$('#tools').offsetWidth}px`);
     setMode('explore');
     changed({ structure: true });
     history.reset(JSON.stringify(S.design));              // the initial design is not an undo step
+    requestAnimationFrame(() => { enablePaneAnimation(); S.fitter.fit(); });
 }
 
 start();

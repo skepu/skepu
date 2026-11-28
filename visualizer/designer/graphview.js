@@ -5,11 +5,12 @@ import { anonymousLabel, isAnonymous } from './codegen.js';
 import { TraceDataProvider } from '../script/TraceDataProvider.js';
 import { appSettings } from '../script/settings_model.js';
 import { buildGraphStyle } from '../script/graph_style.js';
-import { PAN_ZOOM_OPTIONS, bindPanZoom, ZOOM_FIT_PAD, roomAround, animateFit } from '../script/panzoom.js';
+import { PAN_ZOOM_OPTIONS, bindPanZoom, ZOOM_FIT_PAD, FitKeeper, roomAround, animateFit } from '../script/panzoom.js';
 import { readAppearance } from '../script/appearance.js';
 import { LegendView } from '../script/LegendView.js';
 import { showTooltip, hideTooltip, positionTooltip, nodeTooltipText, edgeTooltipText } from '../script/tooltip.js';
 import { highlightSelection, bindHover } from '../script/graph_interaction.js';
+import { GraphCover } from '../script/graph_cover.js';
 import { $, BACKEND_NAME, S, changed, codeOptions, effective, find, hooks, kindOf, shownTransfers, stored } from './state.js';
 import { markLines } from './codeview.js';
 import { renderInspector } from './inspector.js';
@@ -199,7 +200,32 @@ export function focusGraph() {
     animateFit(S.cy, eles, eles.length === 1 && eles[0].data('type') !== 'region' ? roomAround(S.cy) : ZOOM_FIT_PAD);
 }
 
+// ── Changes that need a layout ────────────────────────────────────────────────
+
+let cover = null, covering = 0;
+
+/** Resolves once the graph is drawn; a hidden page draws no frames, so not for long. */
+const drawn = () => new Promise(done => {
+    const end = () => { clearTimeout(timer); done(); };
+    const timer = setTimeout(end, 200);
+    S.cy.one('render', end);
+    S.cy.forceRender();
+});
+
+/** Runs `change` behind a picture of the graph as it is; what it made is seen once it is fitted and drawn. */
+export async function behindCover(change) {
+    if (!covering++) cover.show($('#cy'));
+    try {
+        await change();
+        await new Promise(done => S.fitter.whenSettled(done));      // the legend and the views beside it may have changed size
+        await drawn();
+    } finally {
+        if (!--covering) cover.hide();
+    }
+}
+
 export function initGraph() {
+    cover = new GraphCover($('#visualization'));
     S.cy = window.cytoscape({ container: $('#cy'), elements: [], style: stylesheet(), ...PAN_ZOOM_OPTIONS, boxSelectionEnabled: true });
     bindPanZoom(S.cy, $('#cy'));                              // wheel pans, pinch zooms
     S.legend = new LegendView($('#legend'), view, { labels: { container_update: 'Data' }, hoverGraph: () => S.cy, clearHighlight: () => S.cy.elements().unselect(),
@@ -207,7 +233,9 @@ export function initGraph() {
     S.legend.settings = settings;
     layoutPositions();
     S.cy.add(elements());
-    S.cy.fit(undefined, 40);
+    S.fitter = new FitKeeper($('#cy'), 40);                      // clear of the floating views, and refitted when they change
+    S.fitter.attach(S.cy);
+    S.fitter.fit();
 
     S.cy.on('select unselect', () => {
         highlightSelection(S.cy, S.cy.nodes(':selected'), S.cy.edges(':selected'));
@@ -231,9 +259,6 @@ export function initGraph() {
     });
     $('#cy').addEventListener('contextmenu', e => e.preventDefault());                // the context menus are the designer's (menus.js)
     S.cy.on('dragfree', 'node', () => { storePositions(); changed({ merge: 'move' }); });          // one undo step per drag
-    // fit once the page is laid out
-    requestAnimationFrame(() => { S.cy.resize(); S.cy.fit(undefined, 40); });
-    new ResizeObserver(() => S.cy.resize()).observe($('#cy'));
 }
 
 hooks.rebuild = rebuild;

@@ -78,6 +78,9 @@ export const SETTING_DEFS = {
   'info-float':       { kind: 'layout', default: '' },   // where the info panel floats (info_float.js): "corner:br", "edge:top", "x,y"; empty: the bottom right corner
   'info-size':        { kind: 'layout', default: '' },   // "w,h" in px of the floating info panel; empty: the default
   'dock-order':       { kind: 'layout', default: '' },   // the docked views of the beta page by priority, the first keeps its place (dock_manager.js)
+  'generator-open':   { kind: 'layout', default: false },   // the designer's generator window (generator_panel.js)
+  'generator-float':  { kind: 'layout', default: '' },
+  'generator-size':   { kind: 'layout', default: '' },
   'treemap-open':     { kind: 'layout', default: false },   // the floating Treemap is shown (treemap_float.js)
   'treemap-float':    { kind: 'layout', default: '' },   // where it floats: "corner:br", "edge:top", "x,y"; empty: the bottom left of the free area
   'treemap-size':     { kind: 'layout', default: '' },   // "w,h" in px; empty: the default

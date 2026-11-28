@@ -50,6 +50,7 @@ import { definitionPlace } from './badges.js';
 import { LAYOUT_NODE_SEP, LAYOUT_RANK_SEP } from './layout_options.js';
 import { startLayout } from './layout.js';
 import { freeSpot, freeSpotInside } from './note_place.js';
+import { GraphCover } from './graph_cover.js';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -126,14 +127,8 @@ export class GraphView {
     // what the layout fits the graph to is the size of this element then: the legend and the timeline that come after change it
     this._fit = new FitKeeper(this._cyEl, LAYOUT_FIT_PAD);
 
-    this._overlayEl = document.createElement('div');
-    this._overlayEl.className = 'gv-overlay';   // its opaque background is in the style sheets
-    this._overlayEl.style.cssText =
-      'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;' +
-      'z-index:10;opacity:0;';
-
     container.appendChild(this._cyEl);
-    container.appendChild(this._overlayEl);
+    this._cover = new GraphCover(container);
 
     // ── Wire provider events ─────────────────────────────────────────────────
     // Use a closure variable to carry the render-sequence value from 'fetchstart'
@@ -702,10 +697,6 @@ export class GraphView {
             // first seen only then (a fit after the overlay fades would show as a jump).
             self._fit.whenSettled(function() {
               if (mySeq !== self._renderSeq) return;
-              // Remove the snapshot canvas before fading the overlay so the
-              // new Cytoscape canvas is already visible when the fade begins.
-              var snap = self._overlayEl.querySelector('.gv-snap');
-              if (snap) snap.remove();
               self._hideOverlay();
               // The graph is fitted to its final size and in view (ui.js: panes slide from here on).
               self._provider._emit('rendersettled', stats);
@@ -1060,38 +1051,11 @@ export class GraphView {
   // ── Overlay (loading transition) ─────────────────────────────────────────────
 
   _showOverlay() {
-    // Capture the current Cytoscape canvas layers into a static snapshot image
-    // so the user sees the old graph while the new one is being built and laid out.
-    // If there is no previous graph (first render) we just show the blank overlay.
-    if (this._cy) {
-      var first = this._cyEl.querySelector('canvas');
-      if (first && first.width > 0 && first.height > 0) {
-        // Remove any leftover snapshot from a previous render cycle.
-        var prev = this._overlayEl.querySelector('.gv-snap');
-        if (prev) prev.remove();
-
-        var snap = document.createElement('canvas');
-        snap.className = 'gv-snap';
-        snap.width  = first.width;
-        snap.height = first.height;
-        snap.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
-        var ctx = snap.getContext('2d');
-        this._cyEl.querySelectorAll('canvas').forEach(function(c) {
-          try { ctx.drawImage(c, 0, 0); } catch (e) {}
-        });
-        this._overlayEl.appendChild(snap);
-      }
-    }
-    this._overlayEl.style.opacity      = '1';
-    this._overlayEl.style.pointerEvents = 'all';
+    this._cover.show(this._cy ? this._cyEl : null);   // the first render has no previous graph
   }
 
   _hideOverlay() {
-    // The snapshot canvas is removed by the caller (inside cy.once('render'))
-    // before this is called, so the new Cytoscape canvas is already visible
-    // underneath when the overlay fades out — no flash.
-    this._overlayEl.style.opacity      = '0';
-    this._overlayEl.style.pointerEvents = 'none';
+    this._cover.hide();
   }
 }
 

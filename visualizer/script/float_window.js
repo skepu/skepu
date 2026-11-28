@@ -8,6 +8,7 @@ import { freeArea } from './float_area.js';
 import { registerDock, layoutDocks, dockLast, beginDockSizing, endDockSizing, fitDockSize } from './dock_manager.js';
 import { MIN_W, MIN_H, parseSize, sizeIn, gripCorner } from './info_place.js';
 import { dockPin, showPin, pinnedView, onPinChange, onCall, keepPin } from './source_pins.js';
+import { shortcutsOpen } from './shortcuts.js';
 
 const DRAG_PX = 5;
 const DOCK_IN = 60, DOCK_OUT = 90;
@@ -19,9 +20,15 @@ const isDocked = place => !!(place.corner || place.edge || place.side);
 /**
  * `name`: the page has the elements `name`-box, -head, -resize and -close, and the settings `name`-open, -float and -size. options.size: the default
  * { w, h }; options.home(free, w, h): the default place; options.shows(): whether an open window can be shown; options.onShow(open): after it is shown
- * or hidden. Returns { refresh() }, which shows or hides it again.
+ * or hidden; options.fit (a value or a function): as wide as the default size and as high as its content, not resized; options.height(): the height
+ * of its content or null, which a window that is not fitted then has, as far as there is room (the width is the user's); options.minHeight: the least
+ * height that docking shortens it to. Returns { refresh(), refit() }: refresh shows or hides it again, at its default place if the user has not
+ * placed it; refit places it again after its content has changed height.
+ *
+ * With an element `name`-fill the window can fill the page (class `filled`) until the button or Esc restores it, or it closes; unfill() restores it
+ * and returns whether it filled the page.
  */
-export function initFloatingWindow(name, { size: defaultSize, home, shows = () => true, onShow = () => {} }) {
+export function initFloatingWindow(name, { size: defaultSize, home, shows = () => true, onShow = () => {}, fit: fitted = false, height = () => null, minHeight = MIN_H }) {
   const el = document.getElementById(name + '-box');
   const head = document.getElementById(name + '-head');
   const grip = document.getElementById(name + '-resize');
@@ -41,12 +48,50 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
 
   const away = place => !!place.tab && !browserShown();
   const wanted = () => !!State.settings.get(openKey) && shows();
+  const isFit = () => typeof fitted === 'function' ? fitted() : fitted;
+
+  /** The size at `place` in the free area `area`. */
+  function sizeAt(place, area) {
+    if (!isFit()) {
+      const s = sizeIn(place, size.h ? size : defaultSize, area, page()), own = height();   // a size stored while the window was fitted has no height
+      return own ? { w: s.w, h: Math.min(own, isDocked(place) ? area.y2 - area.y1 : page().h) } : s;
+    }
+    el.style.width = defaultSize.w + 'px';
+    el.style.height = 'auto';
+    return { w: defaultSize.w, h: el.offsetHeight };
+  }
+
+  // ── Filling the page: the heading is level with the menu bar, which lies over its left end ──
+  const filler = document.getElementById(name + '-fill');
+  const bar = () => document.getElementById('bar-group') ?? document.getElementById('menubar');
+  const clearBar = () => el.style.setProperty('--bar-width', `${bar()?.offsetWidth ?? 0}px`);
+  function fill(on) {
+    if (!filler) return;
+    if (on) clearBar();
+    el.classList.toggle('filled', on);
+    filler.setAttribute('aria-pressed', String(on));
+    filler.title = on ? 'Restore' : 'Fill the window';
+  }
+  if (filler) {
+    filler.addEventListener('click', () => fill(!el.classList.contains('filled')));
+    // one press does one thing: the shortcuts dialog is closed first, and what is in the window stays open
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || e.defaultPrevented || shortcutsOpen() || !el.classList.contains('filled')) return;
+      e.preventDefault();
+      fill(false);
+    });
+    // the bar folds and unfolds, and its menus come and go
+    if (typeof ResizeObserver !== 'undefined' && bar()) new ResizeObserver(() => { if (el.classList.contains('filled')) clearBar(); }).observe(bar());
+  }
 
   function place(raw) {
     if (away(raw)) { current = raw; show(); return; }
     const tab = !!raw.tab, area = free();
-    let { w, h } = sizeIn(raw, size, area, page());
+    let { w, h } = sizeAt(raw, area);
     if (raw.fresh) raw = { vertical: false, ...home(area, w, h) };
+    // as high as its content, it lies on a side, where docking shortens it; a corner would move it sideways and an edge stretch it
+    const sideways = !isFit() && height() ? (raw.corner ? (raw.corner[1] === 'l' ? 'left' : 'right') : /^(left|right)$/.test(raw.edge) ? raw.edge : null) : null;
+    if (sideways) raw = { side: sideways, at: raw.corner?.[0] === 'b' ? 1 : 0, vertical: false };
     let pos;
     if (tab) {
       const c = container.getBoundingClientRect(), r = code.getBoundingClientRect();
@@ -58,15 +103,13 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
     el.classList.toggle('in-tab', tab);
     dockPin(name, tab && el.classList.contains('float-open'));
     syncShown();
-    el.style.width = w + 'px';
-    el.style.height = h + 'px';
-    el.style.left = pos.x + 'px';
-    el.style.top = pos.y + 'px';
+    // a docked view gets its rectangle from layoutDocks below: the preferred one can be larger, and what is scrolled in the view would move back
+    if (tab || !isDocked(raw)) Object.assign(el.style, { width: w + 'px', height: h + 'px', left: pos.x + 'px', top: pos.y + 'px' });
     el.dataset.dock = raw.corner ? 'corner:' + raw.corner : raw.edge ? 'edge:' + raw.edge : raw.side ? 'side:' + raw.side : '';   // panzoom.js: the graph keeps clear of a docked one
     const corner = gripCorner(raw);
     for (const c of ['tl', 'tr', 'bl', 'br']) el.classList.toggle('grip-' + c, c === corner);
     el.classList.toggle('held-wide', raw.edge === 'top' || raw.edge === 'bottom');
-    el.classList.toggle('held-high', raw.edge === 'left' || raw.edge === 'right');
+    el.classList.toggle('held-high', raw.edge === 'left' || raw.edge === 'right' || (!isFit() && !!height()));   // only the width is sized
     layoutDocks();
   }
   function syncShown() { el.classList.toggle('pin-hidden', el.classList.contains('in-tab') && pinnedView() !== name); }
@@ -75,7 +118,7 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
   onCall(called => { if (called === name) refit(); });   // before what called it goes on
   // in the layout of the docked views while it is open and docked
   registerDock(name, {
-    item: area => el.classList.contains('float-open') && isDocked(current) ? { dock: current, ...sizeIn(current, size, area), minW: MIN_W, minH: MIN_H, shrink: true } : null,
+    item: area => el.classList.contains('float-open') && isDocked(current) ? { dock: current, ...sizeAt(current, area), minW: MIN_W, minH: minHeight, shrink: !isFit() } : null,
     apply: rect => Object.assign(el.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' }),
   });
 
@@ -91,6 +134,7 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
   function show() {
     const open = wanted() && !away(current);
     el.classList.toggle('float-open', open);
+    if (!open) fill(false);
     if (open) place(current); else { dockPin(name, false); layoutDocks(); }   // sized before its content is drawn
     onShow(open);
     if (typeof window.syncExternalMenuIcons === 'function') window.syncExternalMenuIcons();
@@ -106,7 +150,7 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
     document.addEventListener('pointercancel', end);
   }
   head.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || (e.target.closest && e.target.closest('button, a'))) return;
+    if (e.button !== 0 || el.classList.contains('filled') || (e.target.closest && e.target.closest('button, a'))) return;
     const b = el.getBoundingClientRect();
     start(e, { x: e.clientX - b.left, y: e.clientY - b.top });
   });
@@ -157,7 +201,7 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
     save();
   }
   head.addEventListener('dblclick', e => {
-    if (e.target.closest && e.target.closest('button, a')) return;
+    if (el.classList.contains('filled') || (e.target.closest && e.target.closest('button, a'))) return;
     size = defaultSize;
     place({ fresh: true, vertical: false });
     save();
@@ -243,5 +287,5 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
     refit();   // it may be hidden in the new place, or shown again
   });
   show();
-  return { refresh: show };
+  return { refresh: () => { if (!State.settings.get(placeKey)) current = { fresh: true, vertical: false }; show(); }, refit, unfill: () => { const was = el.classList.contains('filled'); fill(false); return was; } };
 }

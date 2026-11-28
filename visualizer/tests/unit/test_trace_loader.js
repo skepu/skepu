@@ -79,8 +79,8 @@ describe('the worker loads { header, data }', () => {
     const fixture = name => readFileSync(join(ROOT, 'tests/fixtures/mpi/trace_map_3', name), 'utf-8');
 
     it('the trace of rank 0 of an MPI program', async () => {
-        const text = fixture('skepu_trace.json');
-        const loaded = await call('load', { traceJson: text, traceFilename: 'skepu_trace.json' });
+        const text = fixture('trace_map_mpi.json');
+        const loaded = await call('load', { traceJson: text, traceFilename: 'trace_map_mpi.json' });
         expect(loaded.eventCount).toBe(JSON.parse(text).data.length);
         expect(loaded.header.mpi).toMatchObject({ rank: 0, ranks: 3, role: 'full' });
         expect(loaded.traceLineRanges).toHaveLength(loaded.eventCount);
@@ -92,7 +92,7 @@ describe('the worker loads { header, data }', () => {
     });
 
     it('the files of the other ranks are there for the trace pane, with the lines of what the main trace has', async () => {
-        const names = ['skepu_trace.json', 'skepu_trace.rank1.json', 'skepu_trace.rank2.json'];
+        const names = ['trace_map_mpi.json', 'trace_map_mpi.rank1.json', 'trace_map_mpi.rank2.json'];
         const loaded = await call('load', { traceFiles: names.map(name => ({ name, text: fixture(name) })) });
         expect(loaded.rankTraces.map(t => t.rank)).toEqual([1, 2]);
         const main = JSON.parse(fixture(names[0])).data;

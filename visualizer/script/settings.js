@@ -9,6 +9,9 @@ import { isHierarchyMode } from './treemap_model.js';
 
 var STORAGE_KEY = SETTINGS_KEY;
 
+/** For a page that keeps its layout apart from the viewer's; call before loadSettings. */
+export function useSettingsKey(key) { STORAGE_KEY = key; }
+
 /**
  * The source pane's width, or the width it is sliding to: its inline flex-basis (a gutter drag, the stored width). offsetWidth is the width now, which
  * is wrong while the pane slides open (0 at the start).

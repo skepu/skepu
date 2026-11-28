@@ -76,7 +76,7 @@
 
           <!-- Folds the menu bar into this button -->
           <div class="menu menu-fold-btn">
-            <button class="menu-title menu-fold-title" data-click="toggleMenubar" title="Hide the menu bar (H)" aria-label="Hide the menu bar"><span class="fold-open">◂</span><span class="fold-closed">▸</span></button>
+            <button class="menu-title menu-fold-title" data-click="toggleMenubar" title="Hide the menu bar (H)" aria-label="Hide the menu bar"><svg class="fold-open" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.500 4.500"/></svg><svg class="fold-closed" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.500"/></svg></button>
           </div>
 
 
@@ -448,18 +448,18 @@
           <span id="legend-width-line" class="edge-line" title="Drag to set the width; double-click for automatic width"></span>
         </div>
         <div id="gantt-resizer" hidden title="Drag to resize; double-click for automatic height">
-          <span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleGanttPane" title="Hide the timeline" aria-label="Hide the timeline">▾</button></span>
+          <span class="edge-tab"><button class="edge-fill" data-pane="timeline"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.500 10 8 5.500l4.500 4.500"/></svg></button><span class="edge-grip"></span><button class="edge-hide" data-click="toggleGanttPane" title="Hide the timeline" aria-label="Hide the timeline"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.500 6 8 10.500 12.500 6"/></svg></button></span>
         </div>
         <div id="gantt-pane">
           <div id="gantt-zoom"></div>
           <div id="gantt-svg-container" class="tl-container"></div>
         </div>
         <!-- While the timeline is closed: the tab on the bottom edge that shows it -->
-        <div id="gantt-reopen"><span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleGanttPane" title="Show the timeline" aria-label="Show the timeline">▴</button></span></div>
+        <div id="gantt-reopen"><span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleGanttPane" title="Show the timeline" aria-label="Show the timeline"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.500 10 8 5.500l4.500 4.500"/></svg></button></span></div>
       </div>
 
       <div id="split-gutter" title="Drag to resize">
-        <span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleSourcePane" title="Hide the source browser" aria-label="Hide the source browser">▸</button></span>
+        <span class="edge-tab"><button class="edge-fill" data-pane="source"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.500 4.500"/></svg></button><span class="edge-grip"></span><button class="edge-hide" data-click="toggleSourcePane" title="Hide the source browser" aria-label="Hide the source browser"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.500"/></svg></button></span>
       </div>
 
       <div id="right_pane">
@@ -484,11 +484,11 @@
       </div>
 
       <!-- While the source browser is closed: the tab on the right edge that shows it -->
-      <div id="source-reopen"><span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleSourcePane" title="Show the source browser" aria-label="Show the source browser">◂</button></span></div>
+      <div id="source-reopen"><span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" data-click="toggleSourcePane" title="Show the source browser" aria-label="Show the source browser"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.500 4.500"/></svg></button></span></div>
 
       <!-- Floating Treemap (script/treemap_float.js); the memory diagram covers its body -->
       <div id="treemap-box">
-        <div id="treemap-head"><h3 id="treemap-heading"><span class="when-time">Time-Spent Diagram</span><span class="when-memory">Memory-Usage Diagram</span></h3><button id="treemap-close" title="Close" aria-label="Close">✕</button></div>
+        <div id="treemap-head"><h3 id="treemap-heading"><span class="when-time">Time-Spent Diagram</span><span class="when-memory">Memory-Usage Diagram</span></h3><button type="button" id="treemap-fill" class="guide-button" title="Fill the window" aria-label="Fill the window" aria-pressed="false">⤢</button><button id="treemap-close" title="Close" aria-label="Close">✕</button></div>
         <div id="treemap-body">
           <div id="treemap-hier"></div>
           <div id="memory-overlay" hidden></div>
@@ -498,7 +498,7 @@
 
       <!-- Floating user guide (script/guide_view.js) -->
       <div id="guide-box">
-        <div id="guide-head"><h3 id="guide-heading">User Guide</h3><button id="guide-invert" class="guide-button" title="Invert the colors" aria-label="Invert the colors" aria-pressed="false">◐</button><button id="guide-smaller" class="guide-button" title="Smaller text" aria-label="Smaller text">A−</button><button id="guide-larger" class="guide-button" title="Larger text" aria-label="Larger text">A+</button><a id="guide-full" target="_blank" rel="noopener" title="Open the full guide in a new tab" aria-label="Open the full guide in a new tab" hidden>↗</a><button id="guide-close" title="Close" aria-label="Close">✕</button></div>
+        <div id="guide-head"><h3 id="guide-heading">User Guide</h3><button id="guide-invert" class="guide-button" title="Invert the colors" aria-label="Invert the colors" aria-pressed="false">◐</button><button id="guide-smaller" class="guide-button" title="Smaller text" aria-label="Smaller text">A−</button><button id="guide-larger" class="guide-button" title="Larger text" aria-label="Larger text">A+</button><a id="guide-full" target="_blank" rel="noopener" title="Open the full guide in a new tab" aria-label="Open the full guide in a new tab" hidden>↗</a><button type="button" id="guide-fill" class="guide-button" title="Fill the window" aria-label="Fill the window" aria-pressed="false">⤢</button><button id="guide-close" title="Close" aria-label="Close">✕</button></div>
         <div id="guide-body"><iframe id="guide-frame" title="SkePU User Guide"></iframe></div>
         <span id="guide-resize" class="edge-line" title="Drag to resize"></span>
       </div>

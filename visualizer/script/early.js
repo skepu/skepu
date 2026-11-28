@@ -11,7 +11,7 @@
         || sessionStorage.getItem('skevu-upload-kept') === '1') {
       document.documentElement.classList.add('no-splash');
       // the beta page has no splash: the graph is under a curtain, and the legend, timeline and source browser wait off-screen, until they are drawn (ui.js)
-      if (document.documentElement.dataset && document.documentElement.dataset.profile === 'beta')
+      if (document.documentElement.dataset && document.documentElement.dataset.profile === 'beta' && !document.documentElement.dataset.page)
         ['curtain-held', 'hold-timeline', 'hold-source'].forEach(function(c) { document.documentElement.classList.add(c); });
     }
   } catch (e) { /* no storage: the splash */ }

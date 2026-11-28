@@ -3,6 +3,7 @@
 import { State } from './state.js';
 import { saveSettings } from './settings.js';
 import { initFloatingWindow } from './float_window.js';
+import { restorePane, uncover } from './pane_fill.js';
 import { callUp } from './source_pins.js';
 import { menuClose } from './menu.js';
 import { guidePage, setGuideOpener } from './guide_links.js';
@@ -41,6 +42,7 @@ export function initGuideView() {
     if (!loaded) frame.src = url;
     State.settings.set('guide-open', true);
     saveSettings();
+    uncover('guide');
     callUp('guide');
     if (!loaded) return;
     const inside = frame.contentWindow;
@@ -70,6 +72,8 @@ export function initGuideView() {
     return true;
   }
   frame.addEventListener('load', () => {
+    // Esc in the page restores a filled window or pane, as it does outside
+    frame.contentDocument?.addEventListener('keydown', e => { if (e.key === 'Escape' && !view?.unfill()) restorePane(); });
     // the text has moved: the section that the page was opened at is gone to again
     const at = restyle() && frame.contentWindow.location;
     if (at && at.hash) at.replace(at.href);

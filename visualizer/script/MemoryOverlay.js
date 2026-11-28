@@ -133,7 +133,7 @@ export class MemoryOverlay {
     el.append(this._key);
     float.append(this._ghost, this._total, close);
     this.tree.trailer = () => [float];
-    window.addEventListener('keydown', e => { if (e.key === 'Escape' && this.isOpen) { e.preventDefault(); this.close(); } });
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && this.isOpen) { e.preventDefault(); this.close(); } });
     provider.on('data', () => { if (this.isOpen) this._refresh(); });   // the settings changed what the data are: the same time, with them
   }
 

@@ -7,6 +7,7 @@
 import { State } from './state.js';
 import { SETTINGS_KEY, PROFILE_SUFFIX } from './appearance.js';
 import { hideShortcuts } from './shortcuts.js';
+import { restorePane } from './pane_fill.js';
 import { visibleSteps, stepIndex, spotRect, placePopover, placeInCorner } from './tour_core.js';
 import { closeGanttPane, openGanttPane, openSourcePane, closeSourcePane, toggleLegend, applyMenubar, setProgressBar } from './ui.js';
 
@@ -310,6 +311,7 @@ export function endTour(finished) {
 /** Starts the tour (with an example if there is no trace, in a browser). Returns whether it started. */
 export async function startTour() {
   if (_active) return false;
+  restorePane();   // the tour points at views that a filling pane hides
   hideShortcuts();
   hideOffer();
   if (!State._traceLoaded) {

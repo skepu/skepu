@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-profile="beta" data-page="designer">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SkeVU Designer</title>
 
-    <!-- Dark mode before first paint (shared settings: script/appearance.js) -->
+    <!-- Dark mode before first paint, remembered as in index-beta.html (script/appearance.js) -->
     <script src="./script/early.js"></script>
     <link id="hljs-theme" rel="stylesheet" href="./static/highlight/styles/default.css">
 
-    <!-- SkeVU stylesheet, then the designer's -->
+    <!-- SkeVU stylesheets, then the designer's -->
     <link rel="stylesheet" href="./style/main.css"/>
     <link rel="stylesheet" href="./style/source.css"/>
+    <link rel="stylesheet" href="./style/beta.css"/>
     <link rel="stylesheet" href="./designer/designer.css"/>
 
     <!-- Libraries -->
@@ -28,178 +29,256 @@
 <body>
 <div class="outer_container">
     <div id="left_pane">
-        <nav id="menubar">
-            <div class="menu"><a class="menu-anfang" href="index.html" title="SkeVU trace visualizer">
-                <img src="./SkeVU logo.png" alt="SkeVU" class="logo logo-small">
-                <img src="./SkeVU logo-white.png" alt="SkeVU" class="logo logo-small logo-dark">
-            </a></div>
+        <div id="menu-row">
+        <div id="bar-status">
+            <div id="alert-bar"><span id="message" role="status"></span></div>
+        </div>
+        <!-- The menu bar and the tools: one surface, so that the tools stay when the bar is folded -->
+        <div id="bar-group">
+            <nav id="menubar">
+                <!-- Folds the menu bar into this button -->
+                <div class="menu menu-fold-btn">
+                  <button class="menu-title menu-fold-title" title="Hide the menu bar (H)" aria-label="Hide the menu bar"><svg class="fold-open" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.500 4.500"/></svg><svg class="fold-closed" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.500"/></svg></button>
+                </div>
 
-            <div class="menu">
-                <button class="menu-title">Design</button>
-                <div class="dropdown">
-                    <button class="menu-action" id="new">New</button>
-                    <button class="menu-action" id="generate" title="Random design">Generate</button>
-                    <div class="submenu">
-                        <button class="submenu-title">Examples<span class="menu-arrow">▶</span></button>
-                        <div class="dropdown">
-                            <button class="menu-action" id="sample">Smoothing</button>
-                            <button class="menu-action" id="all-skeletons">All skeletons</button>
-                            <button class="menu-action" id="pooling">Pooling and reductions</button>
+                <div class="menu"><a class="menu-anfang" href="index-beta.html" title="SkeVU trace visualizer">
+                    <img src="./SkeVU logo.png" alt="SkeVU" class="logo logo-small">
+                    <img src="./SkeVU logo-white.png" alt="SkeVU" class="logo logo-small logo-dark">
+                </a></div>
+
+                <div class="menu">
+                    <button class="menu-title">Design</button>
+                    <div class="dropdown">
+                        <button class="menu-action" id="new">New</button>
+                        <div class="submenu">
+                            <button class="submenu-title">Examples<span class="menu-arrow">▶</span></button>
+                            <div class="dropdown">
+                                <button class="menu-action" id="sample">Smoothing</button>
+                                <button class="menu-action" id="all-skeletons">All skeletons</button>
+                                <button class="menu-action" id="pooling">Pooling and reductions</button>
+                            </div>
                         </div>
+                        <hr class="menu-sep">
+                        <button class="menu-action" id="load">Open…</button>
+                        <button class="menu-action" id="save">Save as JSON</button>
+                        <hr class="menu-sep">
+                        <button class="menu-action" id="copy-code">Copy Tab</button>
+                        <button class="menu-action" id="download-code">Download Tab</button>
                     </div>
-                    <hr class="menu-sep">
-                    <button class="menu-action" id="load">Open…</button>
-                    <button class="menu-action" id="save">Save as JSON</button>
-                    <hr class="menu-sep">
-                    <button class="menu-action" id="copy-code">Copy Tab</button>
-                    <button class="menu-action" id="download-code">Download Tab</button>
                 </div>
-            </div>
 
-            <div class="menu">
-                <button class="menu-title">View</button>
-                <div class="dropdown">
-                    <button class="menu-action" id="arrange">Arrange</button>
-                    <button class="menu-action" id="fit">Reset View</button>
-                    <hr class="menu-sep">
-                    <button class="menu-radio" data-color="pattern"><span class="menu-icon"></span>Color by Skeleton</button>
-                    <button class="menu-radio" data-color="backend"><span class="menu-icon"></span>Color by Backend</button>
-                    <hr class="menu-sep">
-                    <button class="menu-check" id="menu-legend"><span class="menu-icon"></span>Legend</button>
-                    <button class="menu-check" id="menu-edge-labels"><span class="menu-icon"></span>Labels</button>
-                    <button class="menu-check" id="menu-paths"><span class="menu-icon"></span>Code Paths</button>
-                    <hr class="menu-sep">
-                    <div class="submenu">
-                        <button class="submenu-title menu-action">Color Spectrum<span class="menu-arrow">▶</span></button>
-                        <div class="dropdown dropdown-spectrum" id="spectrum-menu"></div>
+                <div class="menu">
+                    <button class="menu-title">View</button>
+                    <div class="dropdown">
+                        <button class="menu-action" id="arrange">Arrange</button>
+                        <button class="menu-action" id="fit">Reset View</button>
+                        <hr class="menu-sep">
+                        <button class="menu-radio" data-color="pattern"><span class="menu-icon"></span>Color by Skeleton</button>
+                        <button class="menu-radio" data-color="backend"><span class="menu-icon"></span>Color by Backend</button>
+                        <hr class="menu-sep">
+                        <button class="menu-check" id="menu-source"><span class="menu-icon"></span>Source Browser<span class="menu-key">S</span></button>
+                        <button class="menu-check" id="menu-properties"><span class="menu-icon"></span>Properties<span class="menu-key">O</span></button>
+                        <button class="menu-check" id="menu-wrap"><span class="menu-icon"></span>Wrap Lines</button>
+                        <div class="submenu" id="menu-guide" hidden>
+                            <button class="submenu-title menu-check" id="menu-check-guide"><span class="menu-icon"></span>User Guide<span class="menu-arrow">▶</span></button>
+                            <div class="dropdown">
+                                <button class="menu-check" id="menu-check-guide-tab"><span class="menu-icon"></span>As Source Browser Tab</button>
+                            </div>
+                        </div>
+                        <button class="menu-check" id="menu-legend"><span class="menu-icon"></span>Legend</button>
+                        <button class="menu-check" id="menu-edge-labels"><span class="menu-icon"></span>Labels</button>
+                        <button class="menu-check" id="menu-paths"><span class="menu-icon"></span>Code Paths</button>
+                        <hr class="menu-sep">
+                        <div class="submenu">
+                            <button class="submenu-title menu-action">Color Spectrum<span class="menu-arrow">▶</span></button>
+                            <div class="dropdown dropdown-spectrum" id="spectrum-menu"></div>
+                        </div>
+                        <div class="submenu">
+                            <button class="submenu-title menu-action">Source Code Theme<span class="menu-arrow">▶</span></button>
+                            <div class="dropdown" id="hljs-theme-menu"></div>
+                        </div>
+                        <button class="menu-check" id="menu-dark"><span class="menu-icon"></span>Dark Mode<span class="menu-key">M</span></button>
                     </div>
-                    <div class="submenu">
-                        <button class="submenu-title menu-action">Source Code Theme<span class="menu-arrow">▶</span></button>
-                        <div class="dropdown" id="hljs-theme-menu"></div>
+                </div>
+
+
+                <div class="menu">
+                    <button class="menu-title">Add</button>
+                    <div class="dropdown" id="add-menu">
+                        <button class="menu-radio" data-add="Vector"><span class="menu-icon"></span>Vector</button>
+                        <button class="menu-radio" data-add="Matrix"><span class="menu-icon"></span>Matrix</button>
+                        <button class="menu-radio" data-add="Tensor3" title="skepu::Tensor3"><span class="menu-icon"></span>Tensor (3D)</button>
+                        <button class="menu-radio" data-add="Tensor4" title="skepu::Tensor4"><span class="menu-icon"></span>Tensor (4D)</button>
+                        <button class="menu-radio" data-add="PRNG"><span class="menu-icon"></span>Random Stream</button>
+                        <hr class="menu-sep">
+                        <!-- skeleton, External and Region items: created by the script -->
                     </div>
-                    <button class="menu-check" id="menu-dark"><span class="menu-icon"></span>Dark Mode</button>
                 </div>
-            </div>
+
+                <div class="menu">
+                    <button class="menu-title">Edit</button>
+                    <div class="dropdown">
+                        <button class="menu-action" id="undo">Undo<span class="menu-key"></span></button>
+                        <button class="menu-action" id="redo">Redo<span class="menu-key"></span></button>
+                        <hr class="menu-sep">
+                        <button class="menu-check" id="connect"><span class="menu-icon"></span>Connect<span class="menu-key">C</span></button>
+                        <button class="menu-action" id="duplicate">Duplicate<span class="menu-key">D</span></button>
+                        <button class="menu-action" id="group-nodes">Group Nodes<span class="menu-key">G</span></button>
+                        <button class="menu-action" id="group-loop">Loop Around<span class="menu-key">L</span></button>
+                        <button class="menu-action" id="ungroup">Ungroup</button>
+                        <button class="menu-action" id="delete">Delete<span class="menu-key">Del</span></button>
+                    </div>
+                </div>
 
 
-            <div class="menu">
-                <button class="menu-title">Add</button>
-                <div class="dropdown" id="add-menu">
-                    <button class="menu-radio" data-add="Vector"><span class="menu-icon"></span>Vector</button>
-                    <button class="menu-radio" data-add="Matrix"><span class="menu-icon"></span>Matrix</button>
-                    <button class="menu-radio" data-add="Tensor3" title="skepu::Tensor3"><span class="menu-icon"></span>Tensor (3D)</button>
-                    <button class="menu-radio" data-add="Tensor4" title="skepu::Tensor4"><span class="menu-icon"></span>Tensor (4D)</button>
-                    <button class="menu-radio" data-add="PRNG"><span class="menu-icon"></span>Random Stream</button>
-                    <hr class="menu-sep">
-                    <!-- skeleton, External and Region items: created by the script -->
-                </div>
-            </div>
 
-            <div class="menu">
-                <button class="menu-title">Edit</button>
-                <div class="dropdown">
-                    <button class="menu-action" id="undo">Undo<span class="menu-key"></span></button>
-                    <button class="menu-action" id="redo">Redo<span class="menu-key"></span></button>
-                    <hr class="menu-sep">
-                    <button class="menu-check" id="connect"><span class="menu-icon"></span>Connect<span class="menu-key">C</span></button>
-                    <button class="menu-action" id="duplicate">Duplicate<span class="menu-key">D</span></button>
-                    <button class="menu-action" id="group-nodes">Group Nodes<span class="menu-key">G</span></button>
-                    <button class="menu-action" id="group-loop">Loop Around<span class="menu-key">L</span></button>
-                    <button class="menu-action" id="ungroup">Ungroup</button>
-                    <button class="menu-action" id="delete">Delete<span class="menu-key">Del</span></button>
+                <div class="menu menu-help-btn">
+                    <button class="menu-title menu-help-title" title="Help" aria-label="Help"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M6.1 6.3a1.95 1.95 0 1 1 2.75 1.8c-.55.27-.85.65-.85 1.25v.25"/><circle cx="8" cy="11.6" r=".9" fill="currentColor" stroke="none"/></svg></button>
+                    <div class="dropdown">
+                        <button class="menu-action" id="help-shortcuts">Keyboard Shortcuts<span class="menu-key">?</span></button>
+                        <button class="menu-action" id="menu-help-guide" hidden>User Guide</button>
+                    </div>
+                </div>
+                <div class="menu menu-info-btn">
+                    <button class="menu-title menu-info-title" title="Design statistics" aria-label="Design statistics"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.4v4"/><circle cx="8" cy="4.8" r=".9" fill="currentColor" stroke="none"/></svg></button>
+                    <div class="dropdown dropdown-info">
+                        <h2>Design statistics</h2>
+                        <dl>
+                            <div><dt>Data</dt><dd><span id="stat-data">—</span></dd></div>
+                            <div><dt>Random streams</dt><dd><span id="stat-streams">—</span></dd></div>
+                            <div><dt>Skeletons</dt><dd><span id="stat-skeletons">—</span></dd></div>
+                            <div><dt>Externals</dt><dd><span id="stat-externals">—</span></dd></div>
+                            <div><dt>Loops</dt><dd><span id="stat-loops">—</span></dd></div>
+                            <div><dt>Regions</dt><dd><span id="stat-regions">—</span></dd></div>
+                            <div><dt>Edges</dt><dd><span id="stat-edges">—</span></dd></div>
+                        </dl>
+                        <h3>Checks</h3>
+                        <dl>
+                            <div><dt>Problems</dt><dd><span id="stat-problems">—</span></dd></div>
+                            <div><dt>Warnings</dt><dd><span id="stat-warnings">—</span></dd></div>
+                            <div><dt>Trace events</dt><dd><span id="stat-events">—</span></dd></div>
+                        </dl>
+                        <div class="menu-sep"></div>
+                        <a href="https://skepu.github.io" target="_blank">SkePU website<span aria-hidden="true">↗</span></a>
+                    </div>
+                </div>
+                <input id="load-file" type="file" accept=".json,application/json" hidden>
+            </nav>
+            <div id="tools">
+                <div class="tool-group" role="group" aria-label="History">
+                    <button type="button" id="tool-undo" aria-label="Undo"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 3.2 2.8 6.2l3 3M3 6.2h6.4a3.6 3.6 0 0 1 0 7.2H6.4"/></svg></button>
+                    <button type="button" id="tool-redo" aria-label="Redo"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 3.2l3 3-3 3M13 6.2H6.6a3.6 3.6 0 0 0 0 7.2h3"/></svg></button>
+                </div>
+                <div id="modes" class="tool-group" role="group" aria-label="Mode">
+                    <button type="button" data-mode="explore" aria-label="Explore" aria-pressed="true"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 2.4 13.2 7.2 8.9 8.9 7.2 13.2z"/></svg></button>
+                    <button type="button" data-mode="add" aria-label="Add" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 5.1v5.8M5.1 8h5.8"/></svg></button>
+                    <button type="button" data-mode="connect" aria-label="Connect" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="3.9" cy="12.1" r="2.3"/><circle cx="12.1" cy="3.9" r="2.3"/><path d="M5.6 10.4 10.4 5.6"/></svg></button>
+                </div>
+                <div class="tool-group">
+                    <button type="button" id="tool-generator" title="Generator" aria-label="Generator" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.6"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="10.6" cy="10.6" r="1" fill="currentColor" stroke="none"/></svg></button>
                 </div>
             </div>
-
-            <div class="menu">
-                <button class="menu-title">Generate</button>
-                <div class="dropdown" id="generate-menu">
-                    <div class="menu-heading">Size</div>
-                    <button class="menu-radio" data-gen="size" data-value="small"><span class="menu-icon"></span>Small</button>
-                    <button class="menu-radio" data-gen="size" data-value="medium"><span class="menu-icon"></span>Medium</button>
-                    <button class="menu-radio" data-gen="size" data-value="large"><span class="menu-icon"></span>Large</button>
-                    <hr class="menu-sep">
-                    <div class="menu-heading">Arity</div>
-                    <button class="menu-radio" data-gen="arity" data-value="small"><span class="menu-icon"></span>Small</button>
-                    <button class="menu-radio" data-gen="arity" data-value="large"><span class="menu-icon"></span>Large</button>
-                    <hr class="menu-sep">
-                    <div class="menu-heading">Shape</div>
-                    <button class="menu-radio" data-gen="shape" data-value="deep"><span class="menu-icon"></span>Deep</button>
-                    <button class="menu-radio" data-gen="shape" data-value="balanced"><span class="menu-icon"></span>Balanced</button>
-                    <button class="menu-radio" data-gen="shape" data-value="wide"><span class="menu-icon"></span>Wide</button>
-                    <hr class="menu-sep">
-                    <label class="menu-field">Seed <input id="gen-seed" type="text" size="10" placeholder="random each time" spellcheck="false" aria-label="Seed"></label>
-                </div>
-            </div>
-
-            <div class="menu">
-                <button class="menu-title">Code</button>
-                <div class="dropdown">
-                    <label class="menu-field">File name <input id="design-name" type="text" size="14" title="Design and program file name" aria-label="File name" spellcheck="false"></label>
-                    <hr class="menu-sep">
-                    <div class="menu-heading">User Functions</div>
-                    <button class="menu-radio" data-code="userFunctions" data-value="functions" title="Named functions before main"><span class="menu-icon"></span>Named Functions</button>
-                    <button class="menu-radio" data-code="userFunctions" data-value="lambdas" title="Lambda in the skeleton declaration (Python: single-line bodies)"><span class="menu-icon"></span>Lambdas</button>
-                    <hr class="menu-sep">
-                    <div class="menu-heading">Skeleton Instancing</div>
-                    <button class="menu-radio" data-code="skeletonInstancing" data-value="named" title="Declared before the calls"><span class="menu-icon"></span>Named</button>
-                    <button class="menu-radio" data-code="skeletonInstancing" data-value="anonymous" title="Created at each call (C++)"><span class="menu-icon"></span>Anonymous</button>
-                    <hr class="menu-sep">
-                    <div class="menu-heading">Container Placement</div>
-                    <button class="menu-radio" data-code="containerPlacement" data-value="grouped" title="Containers together, before the skeletons"><span class="menu-icon"></span>Grouped</button>
-                    <button class="menu-radio" data-code="containerPlacement" data-value="first-use" title="Each container before its first call (outside loops)"><span class="menu-icon"></span>Before First Use</button>
-                    <hr class="menu-sep">
-                    <div class="menu-heading">Skeleton Placement</div>
-                    <button class="menu-radio" data-code="skeletonPlacement" data-value="grouped" title="Skeletons together, before the calls"><span class="menu-icon"></span>Grouped</button>
-                    <button class="menu-radio" data-code="skeletonPlacement" data-value="first-use" title="Each skeleton before its call (outside loops)"><span class="menu-icon"></span>Before First Use</button>
-                    <hr class="menu-sep">
-                    <div class="menu-heading">Whitespace</div>
-                    <button class="menu-radio" data-code="whitespace" data-value="readable" title="Blank line between fragments of different nodes"><span class="menu-icon"></span>Readable</button>
-                    <button class="menu-radio" data-code="whitespace" data-value="balanced"><span class="menu-icon"></span>Balanced</button>
-                    <button class="menu-radio" data-code="whitespace" data-value="compact" title="No generated comments"><span class="menu-icon"></span>Compact</button>
-                </div>
-            </div>
-
-            <span class="spacer"></span>
-            <span id="message" role="status"></span>
-            <button id="mode-badge" class="mode-explore" type="button" aria-label="Mode: click for the next mode">Explore</button>
-            <div class="menu menu-info-btn">
-                <button class="menu-title menu-info-title" title="Design statistics">ⓘ</button>
-                <div class="dropdown dropdown-info">
-                    <p><strong>Data:</strong> <span id="stat-data">—</span></p>
-                    <p><strong>Random streams:</strong> <span id="stat-streams">—</span></p>
-                    <p><strong>Skeletons:</strong> <span id="stat-skeletons">—</span></p>
-                    <p><strong>Externals:</strong> <span id="stat-externals">—</span></p>
-                    <p><strong>Loops:</strong> <span id="stat-loops">—</span></p>
-                    <p><strong>Regions:</strong> <span id="stat-regions">—</span></p>
-                    <p><strong>Edges:</strong> <span id="stat-edges">—</span></p>
-                    <p><strong>Problems:</strong> <span id="stat-problems">—</span></p>
-                    <p><strong>Warnings:</strong> <span id="stat-warnings">—</span></p>
-                    <p><strong>Trace events:</strong> <span id="stat-events">—</span></p>
-                    <hr class="menu-sep">
-                    <p><a href="https://skepu.github.io" target="_blank">SkePU website</a></p>
-                </div>
-            </div>
-            <input id="load-file" type="file" accept=".json,application/json" hidden>
-        </nav>
+        </div>
+        </div>
 
         <div id="visualization">
             <div id="cy"></div>
         </div>
-        <div id="legend"></div>
+        <div id="legend-box">
+            <div id="legend"></div>
+            <span id="legend-width-line" class="edge-line" title="Drag to set the width; double-click for automatic width"></span>
+        </div>
     </div>
 
-    <div id="split-gutter" ></div>
+    <div id="split-gutter" title="Drag to resize">
+        <span class="edge-tab"><button class="edge-fill" data-pane="source"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.500 4.500"/></svg></button><span class="edge-grip"></span><button class="edge-hide" title="Hide the source browser" aria-label="Hide the source browser"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.500"/></svg></button></span>
+    </div>
 
     <div id="right_pane">
         <div id="cpp_container">
-            <div id="cpp_tab_bar"></div>
+            <div id="cpp_tab_strip">
+                <div id="cpp_pins" role="tablist">
+                    <button id="pin-guide" class="cpp-pin" data-pin="guide" role="tab" title="User Guide" aria-label="User Guide" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M8 4.2C6.5 3 4 2.6 1.8 3v9.6c2.2-.4 4.7 0 6.2 1.2 1.5-1.2 4-1.6 6.2-1.2V3c-2.2-.4-4.7 0-6.2 1.2zv9.6"/></svg></button>
+                </div>
+                <button id="cpp-tabs-prev" class="cpp-tabs-step" title="Earlier tabs" aria-label="Earlier tabs">‹</button>
+                <div id="cpp_tab_bar"></div>
+                <button id="cpp-tabs-next" class="cpp-tabs-step" title="Later tabs" aria-label="Later tabs">›</button>
+                <button type="button" id="code-style" class="cpp-pin" title="Code style" aria-label="Code style" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 4.8h6M12.2 4.8h1.6M2.2 11.2h1.6M7.8 11.2h6"/><circle cx="10.2" cy="4.8" r="1.8"/><circle cx="5.8" cy="11.2" r="1.8"/></svg></button>
+            </div>
+            <div id="code-drawer" class="pane-closed">
+                <div id="code-options">
+                        <div class="option"><span>Functions</span><div class="seg" role="group" aria-label="Functions">
+                            <button type="button" data-code="userFunctions" data-value="functions" title="Named functions before main" aria-pressed="false">Named</button>
+                            <button type="button" data-code="userFunctions" data-value="lambdas" title="Lambda in the skeleton declaration (Python: single-line bodies)" aria-pressed="false">Anonymous</button>
+                        </div></div>
+                        <div class="option"><span>Instances</span><div class="seg" role="group" aria-label="Instances">
+                            <button type="button" data-code="skeletonInstancing" data-value="named" title="Declared before the calls" aria-pressed="false">Named</button>
+                            <button type="button" data-code="skeletonInstancing" data-value="anonymous" title="Created at each call (C++)" aria-pressed="false">Anonymous</button>
+                        </div></div>
+                        <div class="option slider-option"><span>Spacing</span><div class="slider"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.500h12M3 8h12M3 10.500h12M3 13h12"/></svg><input type="range" id="code-spacing" min="0" max="2" step="1" aria-label="Spacing"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.500h12M3 9h12M3 14.500h12"/></svg></div></div>
+                        <div class="option"><span>Containers</span><div class="seg" role="group" aria-label="Containers">
+                            <button type="button" data-code="containerPlacement" data-value="grouped" title="Containers together, before the skeletons" aria-pressed="false">Grouped</button>
+                            <button type="button" data-code="containerPlacement" data-value="first-use" title="Each container before its first call (outside loops)" aria-pressed="false">At first use</button>
+                        </div></div>
+                        <div class="option"><span>Skeletons</span><div class="seg" role="group" aria-label="Skeletons">
+                            <button type="button" data-code="skeletonPlacement" data-value="grouped" title="Skeletons together, before the calls" aria-pressed="false">Grouped</button>
+                            <button type="button" data-code="skeletonPlacement" data-value="first-use" title="Each skeleton before its call (outside loops)" aria-pressed="false">At first use</button>
+                        </div></div>
+                </div>
+            </div>
             <details id="problems" hidden><summary></summary><div id="problem-list"></div></details>
             <div id="cpp_tab_panes"></div>
         </div>
-        <div id="info_window">
+    </div>
+
+    <!-- While the source browser is closed: the tab on the right edge that shows it -->
+    <div id="source-reopen"><span class="edge-tab"><span class="edge-grip"></span><button class="edge-hide" title="Show the source browser" aria-label="Show the source browser"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.500 4.500"/></svg></button></span></div>
+
+    <!-- Floating user guide (script/guide_view.js) -->
+    <div id="guide-box">
+      <div id="guide-head"><h3 id="guide-heading">User Guide</h3><button id="guide-invert" class="guide-button" title="Invert the colors" aria-label="Invert the colors" aria-pressed="false">◐</button><button id="guide-smaller" class="guide-button" title="Smaller text" aria-label="Smaller text">A−</button><button id="guide-larger" class="guide-button" title="Larger text" aria-label="Larger text">A+</button><a id="guide-full" target="_blank" rel="noopener" title="Open the full guide in a new tab" aria-label="Open the full guide in a new tab" hidden>↗</a><button type="button" id="guide-fill" class="guide-button" title="Fill the window" aria-label="Fill the window" aria-pressed="false">⤢</button><button id="guide-close" title="Close" aria-label="Close">✕</button></div>
+      <div id="guide-body"><iframe id="guide-frame" title="SkePU User Guide"></iframe></div>
+      <span id="guide-resize" class="edge-line" title="Drag to resize"></span>
+    </div>
+
+    <!-- The keyboard shortcuts (the dialog is made from the menus when it opens: script/shortcuts.js) -->
+    <div id="shortcuts-modal" class="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+      <div class="shortcuts-card">
+        <div class="shortcuts-head">
+          <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+          <button class="shortcuts-close" aria-label="Close">✕</button>
+        </div>
+        <div class="shortcuts-body"></div>
+      </div>
+    </div>
+
+    <!-- Random designs (designer/generator_panel.js); a floating window as the viewer's (script/float_window.js) -->
+    <div id="generator-box">
+        <div id="generator-head"><h3 id="generator-heading">Generator</h3><button id="generator-close" title="Close" aria-label="Close">✕</button></div>
+        <div id="generator-body">
+            <div class="option"><span>Size</span><div class="slider"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v8"/><circle cx="9" cy="4" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="14" r="2" fill="currentColor" stroke="none"/></svg><input type="range" id="gen-size" min="0" max="2" step="1" aria-label="Size"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 4 8.5 9 14l5-5.500ZM4 8.5h10M4 8.500 3 15M14 8.500 15 15"/><circle cx="9" cy="3" r="1.6" fill="currentColor" stroke="none"/><circle cx="4" cy="8.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="14" cy="8.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="14" r="1.6" fill="currentColor" stroke="none"/><circle cx="3" cy="15" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="8.5" r="1.6" fill="currentColor" stroke="none"/></svg></div></div>
+            <div class="option"><span>Arity</span><div class="slider"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l3 7M13 4l-3 7"/><circle cx="9" cy="13.5" r="2.5"/></svg><input type="range" id="gen-arity" min="0" max="1" step="1" aria-label="Arity"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l5.500 7.500M6.5 3l1.800 8M11.500 3l-1.8 8M16 4l-5.500 7.500"/><circle cx="9" cy="13.5" r="2.5"/></svg></div></div>
+            <div class="option"><span>Shape</span><div class="seg" role="group" aria-label="Shape">
+                <button type="button" data-shape="deep" title="Deep" aria-label="Deep" aria-pressed="false"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v12"/><circle cx="9" cy="3" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="2" fill="currentColor" stroke="none"/></svg></button>
+                <button type="button" data-shape="balanced" title="Balanced" aria-label="Balanced" aria-pressed="false"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 4.500 9 9 15l4.500-6Z"/><circle cx="9" cy="3" r="2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="9" r="2" fill="currentColor" stroke="none"/><circle cx="13.5" cy="9" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="2" fill="currentColor" stroke="none"/></svg></button>
+                <button type="button" data-shape="wide" title="Wide" aria-label="Wide" aria-pressed="false"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 2.500 13M9 4v9M9 4l6.500 9"/><circle cx="9" cy="4" r="2" fill="currentColor" stroke="none"/><circle cx="2.5" cy="13" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="13" r="2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="13" r="2" fill="currentColor" stroke="none"/></svg></button>
+            </div></div>
+            <div class="option"><span>Seed</span><div class="seed">
+                <input id="gen-seed" type="text" size="9" placeholder="random" spellcheck="false" aria-label="Seed">
+                <button type="button" id="gen-lock" title="Keep the seed" aria-label="Keep the seed" aria-pressed="false"><svg class="unlocked" viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.2"/><path d="M5.4 7V5a2.6 2.6 0 0 1 5-1"/></svg><svg class="locked" viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.2"/><path d="M5.4 7V5a2.6 2.6 0 0 1 5.2 0v2"/></svg></button>
+            </div></div>
+            <button type="button" id="generate"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.6"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="10.6" cy="10.6" r="1" fill="currentColor" stroke="none"/></svg>Generate</button>
+        </div>
+        <span id="generator-resize" hidden></span>
+    </div>
+
+    <!-- The properties of the selection (script/info_float.js) -->
+    <div id="info_window">
+        <div id="info-card">
             <div id="info-resizer"></div>
-            <h3 id="info-heading">Properties</h3>
+            <div id="info-head"><h3 id="info-heading">Properties</h3><button id="info-close" title="Hide the properties (O)" aria-label="Hide the properties">✕</button></div>
             <div id="info-content"><div id="info"></div></div>
+            <span id="info-resize" class="edge-line" title="Drag to resize"></span>
         </div>
     </div>
 </div>

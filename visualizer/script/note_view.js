@@ -1,29 +1,8 @@
-// note_view.js — notes on the beta page: the Notes menu and the floating editor, which opens by a note, clear of the info panel.
+// note_view.js — notes on the beta page: the Notes menu and the editor (note_window.js), whose changes the worker makes and the store keeps.
 'use strict';
 
-import { NOTE_TINTS, noteFirstLine } from './graph_style.js';
-import { enableMenuItem } from './menu.js';
+import { createNoteWindow, noteEntry, noteListItem, noNotes, offer } from './note_window.js';
 import { noteStore } from './session_store.js';
-import { windowSpot } from './note_place.js';
-
-const SLIDE_MS = 250;   // the info panel has slid in
-
-const title = name => name[0].toUpperCase() + name.slice(1);
-
-/** Gives `el` the look of a tint: the style sheet picks the colors of the theme. */
-function tinted(el, name) {
-  const { fill, stroke } = NOTE_TINTS[name];
-  el.classList.add('note-tint');
-  el.title = title(name);
-  [fill[0], stroke[0], fill[1], stroke[1]].forEach((color, i) => el.style.setProperty(['--fill', '--stroke', '--fill-dark', '--stroke-dark'][i], color));
-  return el;
-}
-
-/** Disables a menu item that would do nothing, and says why. */
-function offer(item, on, why) {
-  enableMenuItem(item, on);
-  item.title = on ? '' : why;
-}
 
 function download(fileName, content) {
   const url = URL.createObjectURL(new Blob([content], { type: fileName.endsWith('.md') ? 'text/markdown' : 'application/json' }));
@@ -38,12 +17,10 @@ function download(fileName, content) {
  * close(), entry(note) }, or null without the window and menu.
  */
 export function initNotes({ view, call, notes, onChange, onAdd, onEdit, onPick, onError }) {
-  const box = document.getElementById('note-box'), head = document.getElementById('note-head');
-  const heading = document.getElementById('note-heading'), text = document.getElementById('note-text');
-  const tints = document.getElementById('note-tints');
-  if (!box || !head || !heading || !text || !tints || !document.getElementById('menu-notes')) return null;
-  let shown = null;    // the id of the note in the window
-  let target = null;   // () => the box of what it was opened by, in the page, while it is where it was opened
+  const menu = document.getElementById('menu-notes'), list = document.getElementById('menu-note-list');
+  if (!menu) return null;
+  const editor = createNoteWindow({ onChange: change, onDelete: remove });
+  if (!editor) return null;
 
   let pending = 0;   // changes that the worker has not answered
   /** A call that changes the notes: the change is kept. */
@@ -58,72 +35,16 @@ export function initNotes({ view, call, notes, onChange, onAdd, onEdit, onPick, 
     e.returnValue = '';
   });
 
-  const swatches = Object.keys(NOTE_TINTS).map(name => {
-    const swatch = tinted(document.createElement('button'), name);
-    swatch.setAttribute('aria-label', title(name));
-    swatch.dataset.tint = name;
-    swatch.addEventListener('click', () => { change({ tint: name }); mark(name); });
-    return swatch;
-  });
-  tints.replaceChildren(...swatches);
-  tints.addEventListener('pointerdown', e => e.preventDefault());   // the text keeps the focus
-
-  const mark = tint => swatches.forEach(s => s.setAttribute('aria-pressed', String(s.dataset.tint === tint)));
-
-  /** `changes`: { text } or { tint } of the note in the window. */
-  function change(changes) {
-    view.setNote(shown, changes);
-    onEdit(shown, changes);
-    edit({ action: 'set', noteId: shown, ...changes }).then(({ found }) => { if (!found) close(); }).catch(onError);
-  }
-
-  /** Moves the window to (x, y), inside the page. */
-  function moveTo(x, y) {
-    box.style.left = Math.max(0, Math.min(x, window.innerWidth - box.offsetWidth)) + 'px';
-    box.style.top = Math.max(0, Math.min(y, window.innerHeight - box.offsetHeight)) + 'px';
-  }
-
-  function close() {
-    shown = target = null;
-    box.hidden = true;
-  }
-
-  const info = document.getElementById('info_window');
-  let clearOf = [];   // ids of views that the open window does not cover either
-  const covered = () => [...(info?.classList.contains('info-open') ? [info.firstElementChild] : []), ...clearOf.map(id => document.getElementById(id))].map(e => e.getBoundingClientRect());
-
-  /** Moves the window beside what `by()` is the box of, clear of the info panel. */
-  function placeBy(by) {
-    const { x, y } = windowSpot(by(), { w: box.offsetWidth, h: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, covered());
-    moveTo(x, y);
-  }
-
-  // the panel opens after the window, which then gets out of its way, unless it has been dragged
-  if (info) {
-    let wasOpen = false;
-    new MutationObserver(() => {
-      const isOpen = info.classList.contains('info-open');
-      if (isOpen && !wasOpen) setTimeout(() => { if (target) placeBy(target); }, SLIDE_MS);
-      wasOpen = isOpen;
-    }).observe(info, { attributes: true, attributeFilter: ['class'] });
-  }
-
-  /** Opens the window of a note beside what `by()` is the box of, and clear of the views `keep`. */
-  function openBy(note, by, keep = []) {
-    clearOf = keep;
-    shown = note.id;
-    heading.textContent = note.of ? 'Note: ' + note.of : 'Note';
-    text.value = note.text;
-    mark(note.tint);
-    box.hidden = false;
-    target = by;
-    placeBy(by);
-    text.focus();
+  /** `changes`: { text } or { tint } of the note `id`. */
+  function change(id, changes) {
+    view.setNote(id, changes);
+    onEdit(id, changes);
+    edit({ action: 'set', noteId: id, ...changes }).then(({ found }) => { if (!found) editor.close(); }).catch(onError);
   }
 
   /** Opens the window beside the node of a note in the graph. */
   function open(ele) {
-    openBy({ id: ele.data('note_id'), of: ele.data('of'), text: ele.data('text'), tint: ele.data('tint') }, () => {
+    editor.open({ id: ele.data('note_id'), of: ele.data('of'), text: ele.data('text'), tint: ele.data('tint') }, () => {
       const at = ele.renderedBoundingBox(), graph = ele.cy().container().getBoundingClientRect();
       return { left: graph.left + at.x1, top: graph.top + at.y1, right: graph.left + at.x2, bottom: graph.top + at.y2 };
     });
@@ -134,7 +55,7 @@ export function initNotes({ view, call, notes, onChange, onAdd, onEdit, onPick, 
     const note = notes().find(n => n.id === id);
     if (!note) return;
     onPick(note, source, iterIdx);
-    openBy(note, () => rect, source === 'gantt' ? ['gantt-pane'] : []);   // the bars around the icon stay in sight
+    editor.open(note, () => rect, source === 'gantt' ? ['gantt-pane'] : []);   // the bars around the icon stay in sight
   }
 
   /** Makes a note of a node, or of the program (`nodeId` null), which the graph puts at `at` if it has no other place. Resolves with its id. */
@@ -174,63 +95,27 @@ export function initNotes({ view, call, notes, onChange, onAdd, onEdit, onPick, 
     edit({ action: 'remove', noteId: id }).then(() => {
       view.removeNote(id);
       onEdit(id, null);
-      if (shown === id) close();
+      if (editor.shown === id) editor.close();
       onChange();
     }).catch(onError);
   }
 
-  text.addEventListener('input', () => change({ text: text.value }));
-  document.getElementById('note-close')?.addEventListener('click', close);
-  document.getElementById('note-delete')?.addEventListener('click', () => remove(shown));
-  box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
-  // a press outside closes it, except in the info panel; captured, as views stop the event
-  document.addEventListener('pointerdown', e => { if (!box.hidden && !box.contains(e.target) && !info?.contains(e.target)) close(); }, true);
-  window.addEventListener('blur', () => { if (document.activeElement?.tagName === 'IFRAME') close(); });   // a press in a frame (the user guide)
-
-  // dragged by the heading
-  let grab = null;
-  head.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || e.target.closest('button')) return;
-    e.preventDefault();
-    target = null;
-    const b = box.getBoundingClientRect();
-    grab = { x: e.clientX - b.left, y: e.clientY - b.top };
-    head.setPointerCapture(e.pointerId);
-  });
-  head.addEventListener('pointermove', e => { if (grab) moveTo(e.clientX - grab.x, e.clientY - grab.y); });
-  const release = () => { grab = null; };
-  head.addEventListener('pointerup', release);
-  head.addEventListener('pointercancel', release);
-  window.addEventListener('resize', () => { if (!box.hidden) moveTo(box.offsetLeft, box.offsetTop); });
-
   // ── The Notes menu ──
 
-  const menu = document.getElementById('menu-notes'), list = document.getElementById('menu-note-list');
   const [addItem, removeItem, traceItem, markdownItem] = ['add', 'remove', 'save-trace', 'save-markdown'].map(name => document.getElementById('menu-note-' + name));
 
-  /** The entry of a note in a list: its tint and first line; a note that the graph does not show cannot be picked. */
-  function entry({ id, text: noteText, tint }) {
-    const item = Object.assign(document.createElement('button'), { className: 'note-entry' });
-    const line = noteFirstLine(noteText);
-    item.append(tinted(document.createElement('span'), tint),
-      Object.assign(document.createElement('span'), { className: line ? 'note-entry-text' : 'note-entry-text empty', textContent: line || 'Empty note' }));
-    offer(item, !!view.noteElement(id), 'Not in the graph');
-    item.addEventListener('click', () => view.revealNote(id, open));
-    return item;
-  }
+  /** The entry of a note in the info panel; one that the graph does not show cannot be picked. */
+  const entry = note => shownOnly(noteEntry(note, () => view.revealNote(note.id, open)), note.id);
 
-  /** The item of the menu's list, which also names the node. */
-  function listItem(note) {
-    const item = entry(note);
-    item.classList.add('menu-action');
-    item.append(Object.assign(document.createElement('span'), { className: 'note-entry-of', textContent: note.of }));
+  function shownOnly(item, id) {
+    offer(item, !!view.noteElement(id), 'Not in the graph');
     return item;
   }
 
   function fillList() {
     call({ action: 'list' }).then(({ notes, fileDiffers }) => {
-      const none = Object.assign(document.createElement('button'), { className: 'menu-action', textContent: 'No notes', disabled: true });
-      list.replaceChildren(...(notes.length ? notes.map(listItem) : [none]));
+      const items = notes.map(note => shownOnly(noteListItem(note, () => view.revealNote(note.id, open)), note.id));
+      list.replaceChildren(...(items.length ? items : [noNotes()]));
       offer(traceItem, fileDiffers, 'No notes');
       offer(markdownItem, notes.length > 0, 'No notes');
     }).catch(onError);
@@ -247,5 +132,5 @@ export function initNotes({ view, call, notes, onChange, onAdd, onEdit, onPick, 
   for (const [item, action] of [[traceItem, 'saveTrace'], [markdownItem, 'saveMarkdown']])
     item.addEventListener('click', () => call({ action }).then(({ fileName, content }) => download(fileName, content)).catch(onError));
 
-  return { add, addAt, items, open, pick, remove, close, entry };
+  return { add, addAt, items, open, pick, remove, close: editor.close, entry };
 }

@@ -119,6 +119,9 @@ Each view except the menu bar is shown and hidden in the [View menu](#sec-view-m
 and a tab on the window's edge shows it again. Handles appear when the pointer is near. A double-click on the timeline's edge restores its automatic height.
 The button where the two meet chooses which of them reaches the bottom right corner of the window.
 
+The other arrow on the handle, or a drag to the opposite edge, makes one of the two fill the window under the menu bar. The graph, the floating views and
+the other of the two are hidden until the handle's arrow, a drag back or `Esc` restores them.
+
 **Floating views.** The legend, the playback control, the Time-Spent Diagram, the User Guide and the info panel can be moved:
 
 | View | Move | Resize |
