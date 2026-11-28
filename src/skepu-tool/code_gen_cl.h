@@ -64,8 +64,7 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
 	bool &first,
-	bool sliceByIndex = false,
-	bool sliceByBase = false
+	SliceChoice slices = SliceChoice::LocalNumber
 );
 
 void handleRandomParam_CL(

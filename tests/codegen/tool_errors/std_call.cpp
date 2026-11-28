@@ -1,4 +1,4 @@
-// A standard library function in a user function: fine for the CPU backends, but OpenCL C does not have it, and skepu-tool says so.
+// skepu-tool must refuse this: a user function that uses std::.
 #include <algorithm>
 #include <skepu>
 

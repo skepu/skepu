@@ -38,6 +38,8 @@ namespace skepu
 			using ElwiseArgs = typename MapPairsFunc::ElwiseArgs;
 			using ContainerArgs = typename MapPairsFunc::ContainerArgs;
 			using UniformArgs = typename MapPairsFunc::UniformArgs;
+			// with several results a value for each, which the reduction takes on its own
+			using Start = std::conditional_t<is_multiple<typename MapPairsFunc::Ret>::value, typename MapPairsFunc::Ret, typename ReduceFunc::Ret>;
 			static constexpr bool prefers_matrix = MapPairsFunc::prefersMatrix;
 
 		private:
@@ -62,22 +64,21 @@ namespace skepu
 			using Temp = typename MapPairsFunc::Ret;
 			using Ret = typename ReduceFunc::Ret;
 
-			Ret m_start{};
+			Start m_start{};
 			ReduceMode m_mode = ReduceMode::RowWise;
 			bool m_apply_start = true;
 			size_t m_row_origin = 0;
 
 
 		public:
-			auto &setStartValue(Ret val)
+			auto &setStartValue(Start val)
 			{
 				this->m_start = val;
 				return *this;
 			}
 
 			// With false, each result is the reduction of the mapped elements alone: the start value is not an operand. (A
-			// process of a distributed reduction that is not the one that has the start value.) Not used by the OpenCL
-			// backend, which does not have a start value.
+			// process of a distributed reduction that is not the one that has the start value.)
 			auto &setApplyStartValue(bool apply)
 			{
 				this->m_apply_start = apply;

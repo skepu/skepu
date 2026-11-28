@@ -88,18 +88,18 @@ namespace skepu
 	template<typename T>
 	using is_data_argument = std::disjunction<is_skepu_container<remove_cvref_t<T>>, is_iterator_argument<T>>;
 
-	// The element type of a data argument converts to To: only a container has its element type known in the call
-	template<typename Arg, typename To, typename = void>
-	struct data_converts_to: std::true_type {};
+	// Whether the elements of a data argument, a container or an iterator of one, are of type T. A GPU kernel reads and writes them as T, without conversion.
+	// True for other arguments, which CallCheck reports on their own.
+	template<typename Arg, typename T, typename = void>
+	struct has_element_type: std::true_type {};
 
-	template<typename Arg, typename To>
-	struct data_converts_to<Arg, To, std::enable_if_t<is_skepu_container<remove_cvref_t<Arg>>::value>>: std::is_convertible<typename remove_cvref_t<Arg>::value_type, To> {};
+	template<typename Arg, typename T>
+	struct has_element_type<Arg, T, std::enable_if_t<is_skepu_container<remove_cvref_t<Arg>>::value>>:
+		std::is_same<typename remove_cvref_t<Arg>::value_type, T> {};
 
-	template<typename From, typename Arg, typename = void>
-	struct converts_to_data: std::true_type {};
-
-	template<typename From, typename Arg>
-	struct converts_to_data<From, Arg, std::enable_if_t<is_skepu_container<remove_cvref_t<Arg>>::value>>: std::is_convertible<From, typename remove_cvref_t<Arg>::value_type> {};
+	template<typename Arg, typename T>
+	struct has_element_type<Arg, T, std::enable_if_t<!is_skepu_container<remove_cvref_t<Arg>>::value && is_iterator_argument<Arg>::value>>:
+		std::is_same<typename remove_cvref_t<decltype(std::declval<remove_cvref_t<Arg> &>().getParent())>::value_type, T> {};
 
 	template<typename T, typename Ret>
 	struct is_skepu_iterator: bool_constant<
@@ -161,12 +161,6 @@ namespace skepu
 	struct proxy_tag<Slice3D<T>> {
 		using type = ProxyTag::Slice3D;
 	};
-
-	template<typename Tag>
-	struct is_slice_tag: std::false_type {};
-	template<> struct is_slice_tag<ProxyTag::Slice1D>: std::true_type {};
-	template<> struct is_slice_tag<ProxyTag::Slice2D>: std::true_type {};
-	template<> struct is_slice_tag<ProxyTag::Slice3D>: std::true_type {};
 
 	// The number of slice tags in a tuple of proxy tags
 	template<typename Tags>

@@ -88,6 +88,8 @@ namespace skepu
 			template<typename OutIterator, typename In>
 			OutIterator operator()(OutIterator res, OutIterator res_end, In&& arg)
 			{
+				static_assert(has_element_type<OutIterator, T>::value && has_element_type<In, T>::value,
+					"Scan: the element type of a container differs from the type of the scan function");
 				this->apply(res_end - res, res, arg.begin());
 				return res;
 			}
@@ -96,6 +98,7 @@ namespace skepu
 			Container<T> &operator()(Container<T>& res, In&& arg)
 			{
 				static_assert(is_data_argument<In>::value, "Scan: the second argument of the call is not a container");
+				static_assert(has_element_type<In, T>::value, "Scan: the element type of a container differs from the type of the scan function");
 				this->apply(res.size(), res.begin(), arg.begin());
 				return res;
 			}

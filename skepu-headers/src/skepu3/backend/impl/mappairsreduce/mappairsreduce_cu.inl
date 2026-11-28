@@ -77,7 +77,9 @@ namespace skepu
 					get<CI>(std::forward<CallArgs>(args)...)...,
 					Vsize, Hsize,
 					baseIndex,
-					(this->m_mode == ReduceMode::ColWise)
+					(this->m_mode == ReduceMode::ColWise),
+					get_or_return<OI>(this->m_start)...,
+					this->m_apply_start
 				);
 				
 				// Make sure the data is marked as changed by the device

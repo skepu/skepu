@@ -400,8 +400,6 @@ namespace builtins_part
 //#define SKEPU_ENABLE_EXCEPTIONS
 
 
-using namespace std;
-
 auto skepu_exp      = skepu::Map<1>([](float f) -> float { return exp(f); });
 auto skepu_exp2     = skepu::Map<1>([](float f) -> float { return exp2(f); });
 auto skepu_sqrt     = skepu::Map<1>([](float f) -> float { return sqrt(f); });
@@ -429,7 +427,8 @@ auto skepu_round    = skepu::Map<1>([](float f) -> float { return round(f); });
 auto skepu_ceil     = skepu::Map<1>([](float f) -> float { return ceil(f); });
 auto skepu_floor    = skepu::Map<1>([](float f) -> float { return floor(f); });
 auto skepu_erf      = skepu::Map<1>([](float f) -> float { return erf(f); });
-auto skepu_printf   = skepu::Map<1>([](float f, float val) -> float { printf("Hello, world!"); return val; });
+// names that the host takes from std
+auto skepu_unqualified = skepu::Map<1>([](float f) -> float { return abs(f - 5.5f) + max(f, 2.f) + min(f, 3.f) + (isnan(f) || isinf(f) ? 100.f : 0.f); });
 
 
 TEST_CASE("builtins: Test built-in math functions")
@@ -663,43 +662,37 @@ TEST_CASE("builtins: Test built-in math functions")
 	});
 	
 	
-	REQUIRE_NOTHROW(skepu_printf(res, in, 0));
+	REQUIRE_NOTHROW(skepu_unqualified(res, in));
 	skepu::external(skepu::read(res, in), [&]
 	{
 		for(size_t i = 0; i < N; ++i)
-			is_similar(res(i), 0.0f);
+		{
+			const float f = in(i);
+			is_similar(res(i), std::fabs(f - 5.5f) + std::max(f, 2.f) + std::min(f, 3.f));
+		}
 	});
 }
 
 
-// The same functions called with a std:: qualifier (OpenCL C has them under their plain names; std::abs of a float is fabs)
-auto skepu_std_math = skepu::Map<2>([](float f, float f2) -> float
-{
-	return std::sin(f) + std::sqrt(f) + std::pow(f, 2.f) + std::fabs(f - f2) + std::abs(f - f2) + std::max(f, f2) + std::min<float>(f, f2) + ::floor(f);
-});
+// A math function called with the global qualifier, which OpenCL C does not have
+auto skepu_global_math = skepu::Map<1>([](float f) -> float { return ::floor(f); });
 
-TEST_CASE("builtins: Test math functions called with std::")
+TEST_CASE("builtins: Test math functions called with ::")
 {
 	size_t constexpr N{1000};
 
-	skepu::Vector<float> in(N), in2(N), res(N);
+	skepu::Vector<float> in(N), res(N);
 	skepu::external([&]
 	{
 		for(size_t i = 0; i < N; ++i)
-		{
 			in(i) = (float)i / 100.0f;
-			in2(i) = 3.f;
-		}
-	}, skepu::write(in, in2));
+	}, skepu::write(in));
 
-	REQUIRE_NOTHROW(skepu_std_math(res, in, in2));
-	skepu::external(skepu::read(res, in, in2), [&]
+	REQUIRE_NOTHROW(skepu_global_math(res, in));
+	skepu::external(skepu::read(res, in), [&]
 	{
 		for(size_t i = 0; i < N; ++i)
-		{
-			const float f = in(i), f2 = in2(i);
-			is_similar(res(i), std::sin(f) + std::sqrt(f) + std::pow(f, 2.f) + std::fabs(f - f2) + std::abs(f - f2) + std::max(f, f2) + std::min(f, f2) + std::floor(f));
-		}
+			is_similar(res(i), std::floor(in(i)));
 	});
 }
 }

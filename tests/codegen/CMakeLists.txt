@@ -358,10 +358,20 @@ skepu_add_tool_error_test(tool_userconstant_not_constexpr userconstant_not_const
 skepu_add_tool_error_test(tool_userconstant_no_initializer userconstant_no_initializer.cpp "must be declared constexpr")
 skepu_add_tool_error_test(tool_userconstant_valid userconstant_valid.cpp "")
 
-# Kernels have no library functions, only the math builtins (see kernel_builtins.h)
-skepu_add_tool_error_test(tool_std_call_opencl std_call.cpp "calls std::stable_sort" -opencl)
-skepu_add_tool_error_test(tool_std_call_cuda std_call.cpp "calls std::stable_sort" -cuda)
-skepu_add_tool_error_test(tool_std_call_cpu std_call.cpp "")
+# A skeleton instance is a variable at namespace scope or in a function; in a template that is not a function template at namespace scope, it has one set of
+# user functions
+skepu_add_tool_error_test(tool_instance_static_member instance_static_member.cpp "is a static data member")
+skepu_add_tool_error_test(tool_instance_static_member_template instance_static_member_template.cpp "is a static data member" -openmp)
+skepu_add_tool_error_test(tool_instance_template_member_types instance_template_member_types.cpp "different user functions in different instantiations")
+skepu_add_tool_error_test(tool_instance_template_member_function instance_template_member_function.cpp "different user functions in different instantiations")
+
+# User functions have no std::, and kernels no library functions but the math builtins (see kernel_builtins.h)
+skepu_add_tool_error_test(tool_std_call_opencl std_call.cpp "cannot use std::" -opencl)
+skepu_add_tool_error_test(tool_std_call_cuda std_call.cpp "cannot use std::" -cuda)
+skepu_add_tool_error_test(tool_std_call_cpu std_call.cpp "cannot use std::")
+skepu_add_tool_error_test(tool_std_type std_type.cpp "cannot use std::")
+skepu_add_tool_error_test(tool_std_using std_using.cpp "cannot use std::")
+
 skepu_add_tool_error_test(tool_library_call_opencl library_call.cpp "lgamma, a library function" -opencl)
 skepu_add_tool_error_test(tool_library_call_cuda library_call.cpp "lgamma, a library function" -cuda)
 skepu_add_tool_error_test(tool_library_call_openmp library_call.cpp "" -openmp)

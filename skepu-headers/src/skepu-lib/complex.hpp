@@ -221,7 +221,7 @@ T abs1(T x)
 template<typename T>
 T abs1(complex<T> x)
 {
-  return std::abs(real(x)) + std::abs(imag(x));
+  return fabs(real(x)) + fabs(imag(x));
 }
 
 

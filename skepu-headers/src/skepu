@@ -22,7 +22,17 @@
 # endif
 #endif
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <memory>
+
+// math functions that user functions call without std::
+using std::abs;
+using std::isinf;
+using std::isnan;
+using std::max;
+using std::min;
 
 // MPI backend (SKEPU_MPI): the node-level library below is compiled under the namespace name skepu_node, and the
 // MPI backend (skepu3/mpi, at the end of this file) is the namespace skepu, which has everything of the node-level

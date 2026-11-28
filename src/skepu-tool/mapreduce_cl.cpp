@@ -132,8 +132,9 @@ static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &
 		}
 	else
 	{
-		clTypes.push_back(reduceFunc.returnTypeNameOpenCL());
-		cpuTypes.push_back(reduceFunc.resolvedReturnTypeName);
+		// accumulated in the type of the output, as on the CPU
+		clTypes.push_back(mapFunc.returnTypeNameOpenCL());
+		cpuTypes.push_back(mapFunc.resolvedReturnTypeName);
 	}
 	const size_t n = clTypes.size();
 	auto each = [&](const std::function<std::string(size_t)> &text, const std::string &separator = "")
@@ -181,7 +182,8 @@ static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &
 		+ each([&](size_t k) { return "\t__global " + clTypes[k] + " *" + id("skepu_partials_", k) + ",\n"; })
 		+ each([&](size_t k) { return "\t__global " + clTypes[k] + " *" + id("skepu_out_", k) + ",\n"; })
 		+ "\tsize_t skepu_total,\n\tsize_t skepu_chunks,\n\tint skepu_use_start"
-		+ each([&](size_t k) { return ",\n\t" + clTypes[k] + " " + id("skepu_start_", k); })
+		// OpenCL C takes no bool argument
+		+ each([&](size_t k) { return ",\n\t" + (clTypes[k] == "bool" ? std::string("uchar") : clTypes[k]) + " " + id("skepu_start_", k); })
 		+ R"~~~(
 )
 {
@@ -217,7 +219,7 @@ static PartialSources_CL partialSources_CL(UserFunction &mapFunc, UserFunction &
 	(
 		size_t skepu_deviceID, size_t skepu_total,
 		)~~~" + devicePointers("skepu_partials_") + "\n\t\t" + devicePointers("skepu_out_") + "\n\t\tsize_t skepu_chunks, bool skepu_use_start"
-		+ each([&](size_t k) { return ", " + cpuTypes[k] + " " + id("skepu_start_", k); })
+		+ each([&](size_t k) { return ", " + (clTypes[k] == "bool" ? std::string("cl_uchar") : cpuTypes[k]) + " " + id("skepu_start_", k); })
 		+ R"~~~(
 	)
 	{
@@ -472,10 +474,7 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 	handleRandomParam_CL(mapFunc, sourceStream, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
 	
 	// A function with slice arguments and an index reduces into containers: the work items go over the elements of the output and the chunks of the slices
-	bool hasSlices = false;
-	for (UserFunction::RandomAccessParam& param : mapFunc.anyContainerParams)
-		hasSlices |= param.containerType == ContainerType::Slice1D || param.containerType == ContainerType::Slice2D || param.containerType == ContainerType::Slice3D;
-	const bool partial = hasSlices && indexInfo.hasIndex;
+	const bool partial = mapFunc.reducesIntoContainers();
 	if (partial)
 	{
 		for (UserFunction::RandomAccessParam& param : mapFunc.anyContainerParams)
@@ -497,7 +496,7 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 		first = false;
 	}
 	
-	auto argsInfo = handleRandomAccessAndUniforms_CL(mapFunc, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, false, true);
+	auto argsInfo = handleRandomAccessAndUniforms_CL(mapFunc, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, SliceChoice::Number);
 	handleUserTypesConstantsAndPrecision_CL({&mapFunc, &reduceFunc}, sourceStream);
 	
 	proxyCodeGenHelper_CL(argsInfo.containerProxyTypes, sourceStream);

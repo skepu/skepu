@@ -150,6 +150,35 @@ std::map<std::string, std::pair<int, std::string>> proxyInfo = {
 	{"Pool3D",   {4, "skepu_pool_access_3d_"}},
 	{"Pool4D",   {5, "skepu_pool_access_4d_"}},
 };
+
+SliceSelection selectSlice(UserFunction &func, UserFunction::RandomAccessParam const &param, SliceChoice choice, const std::string &number,
+	const std::function<std::string(const std::string &)> &field)
+{
+	const std::string position = "skepu_slice_" + param.name;
+	std::string declaration;
+	if (choice == SliceChoice::Element)
+	{
+		const int dim = func.indexed1D ? 1 : func.indexed2D ? 2 : func.indexed3D ? 3 : func.indexed4D ? 4 : 0;
+		static const char *components[4][4] = {{"i"}, {"row", "col"}, {"i", "j", "k"}, {"i", "j", "k", "l"}};
+		declaration = "size_t " + position + " = " + (dim == 0 ? number + " / " + field("div") : "0") + ";\n";
+		for (int c = 0; c < std::min(dim, 3); ++c)
+		{
+			const std::string component = std::string("skepu_index.") + components[dim - 1][c];
+			declaration += "if (" + field("nl") + " > " + std::to_string(c) + ") " + position + " = "
+				+ (c == 0 ? component : position + " * " + field("e" + std::to_string(c)) + " + " + component) + ";\n";
+		}
+	}
+	else
+		declaration = "size_t " + position + " = " + number + ";\n";
+
+	std::string elements = field("d0");
+	for (int d = 1; d < sliceRank(param.containerType); ++d)
+		elements += " * " + field("d" + std::to_string(d));
+	// the data of a partial reduction starts at the first slice it counts
+	const std::string first = choice == SliceChoice::LocalNumber ? position : "(" + position + " - " + field("org") + ")";
+	return SliceSelection{declaration, first + " * (" + elements + ")"};
+}
+
 std::string replaceReferencesToOtherUFs(Backend backend, UserFunction &UF, std::function<std::string(UserFunction&)> nameFunc)
 {
 	SkePULog() << "Modifying UF code for " << nameFunc(UF) << "\n";
@@ -245,7 +274,7 @@ std::string replaceReferencesToOtherUFs(Backend backend, UserFunction &UF, std::
 		if (const Stmt *body = f->getBody())
 		{
 			const SourceManager &SM = GlobalRewriter.getSourceMgr();
-			for (auto &ref : UF.StdCallReferences)
+			for (auto &ref : UF.LibraryCallReferences)
 			{
 				const SourceRange range = std::get<0>(ref);
 				if (SM.isBeforeInTranslationUnit(range.getBegin(), body->getBeginLoc()) || SM.isBeforeInTranslationUnit(body->getEndLoc(), range.getEnd()))
@@ -758,23 +787,28 @@ bool transformSkeletonInvocation(const Skeleton &skeleton, std::string InstanceN
 	}
 	else if (const FunctionDecl *f = d ? dyn_cast<FunctionDecl>(d->getDeclContext()) : nullptr)
 	{
-		// A member function template (or other template that is not at namespace scope): the declaration is
-		// rewritten once, so its instantiations can only differ in things that do not change the kernels
-		if (f->getDescribedFunctionTemplate() || (f->getTemplatedKind() == FunctionDecl::TK_FunctionTemplateSpecialization
-			&& f->getTemplateSpecializationKind() != TSK_ExplicitSpecialization))
+		// A member function template, a member function of a class template, or another template that is not a function template at namespace scope: the
+		// declaration is rewritten once, so its instantiations must have the same user functions
+		const bool pattern = f->isTemplated();
+		if (pattern || (f->getTemplateInstantiationPattern() && f->getTemplateSpecializationKind() != TSK_ExplicitSpecialization))
 		{
-			static std::map<unsigned, std::string> transformedInstances;
+			// the declarations of the user functions: those of two instantiations can have one name
+			std::vector<const FunctionDecl *> functions;
+			for (UserFunction *UF : FuncArgs)
+				functions.push_back(UF->astDeclNode);
+			static std::map<unsigned, std::vector<const FunctionDecl *>> transformedInstances;
 			unsigned key = d->getSourceRange().getBegin().getRawEncoding();
 			auto seen = transformedInstances.find(key);
 			if (seen != transformedInstances.end())
 			{
-				if (seen->second != signature)
-					SkePUAbort("Skeleton instance " + InstanceName + " in a function template that is not at namespace scope is instantiated with different user functions ("
-						+ seen->second + " and " + signature + "); only function templates at namespace scope can be instantiated with several user functions");
+				// the pattern comes after the instantiations
+				if (!pattern && seen->second != functions)
+					SkePUAbort("The skeleton instance " + InstanceName + " has different user functions in different instantiations of a template, which is supported "
+						"only in a function template at namespace scope: " + d->getLocation().printToString(d->getASTContext().getSourceManager()));
 				SkePULog() << "Skeleton instance " << InstanceName << " in a template was already transformed\n";
 				return true;
 			}
-			transformedInstances[key] = signature;
+			transformedInstances[key] = functions;
 		}
 	}
 

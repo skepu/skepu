@@ -49,6 +49,18 @@ enum class ContainerType
 	Pool4D
 };
 
+// The dimensions of a slice, 0 for a type that is not a slice
+inline int sliceRank(ContainerType type)
+{
+	switch (type)
+	{
+	case ContainerType::Slice1D: return 1;
+	case ContainerType::Slice2D: return 2;
+	case ContainerType::Slice3D: return 3;
+	default: return 0;
+	}
+}
+
 inline std::string toString(ContainerType type) {
 	switch(type) {
 		case ContainerType::Vector:
@@ -264,7 +276,7 @@ public:
 
 	// the places in the body where a user type is named (by a name that needs a qualifier or an alias, see UserFunctionVisitor)
 	std::vector<std::pair<clang::SourceRange, UserType*>> UTReferences{};
-	std::vector<std::tuple<clang::SourceRange, std::string, std::string>> StdCallReferences{}; // std:: calls: the OpenCL builtin ("" if none), the name
+	std::vector<std::tuple<clang::SourceRange, std::string, std::string>> LibraryCallReferences{}; // calls of library functions: the OpenCL builtin ("" if none), the name
 	std::vector<std::pair<clang::SourceRange, std::string>> ConstantReferences{}; // qualified names of user constants, with the plain name
 	UserTypeSet ReferencedUTs{};
 	// the aliases (typedef, using) that the body names and that are declared outside the function, with the OpenCL type of each
@@ -282,6 +294,9 @@ public:
 	bool requiresDoublePrecision;
 	bool hasMatRowOrCol = false;
 
+	bool hasSlices() const;
+	// A MapReduce function with slices and an index: the index is the element of the output containers
+	bool reducesIntoContainers() const { return this->hasSlices() && (this->indexed1D || this->indexed2D || this->indexed3D || this->indexed4D); }
 
 	UserFunction(clang::FunctionDecl *f);
 	UserFunction(clang::CXXMethodDecl *f, clang::SourceLocation codeLocation);

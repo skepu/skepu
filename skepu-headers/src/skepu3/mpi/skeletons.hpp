@@ -1271,7 +1271,7 @@ namespace skepu
 
 			SKEPU_CHAIN_SKELETON_SETTERS(Base)
 			// a value that is a braced list is converted to the type of the start value
-			template<typename U = Ret>
+			template<typename U = typename Base::Start>
 			auto &setStartValue(U value)
 			{
 				Base::setStartValue(value);

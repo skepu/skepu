@@ -16,52 +16,45 @@ static long pow_mod(long a, long x, long n)
   return r;
 }
 
-#define DEFAULT_ACCURACY 5
+[[skepu::userconstant]] constexpr int DEFAULT_ACCURACY = 5;
 
-int isprime(skepu::Index1D index, skepu::Random<DEFAULT_ACCURACY> prng, int k)
+// Whether the base a shows that n = d * 2^s + 1 is composite
+static bool is_witness(long a, long d, int s, long n)
+{
+  long x = pow_mod(a, d, n);
+  if (x == 1 || x == n - 1)
+    return false;
+  for (int r = 1; r < s; ++r)
+  {
+    x = pow_mod(x, 2, n);
+    if (x == n - 1)
+      return false;
+  }
+  return true;
+}
+
+int isprime(skepu::Index1D index, skepu::Random<DEFAULT_ACCURACY> prng)
 {
   // Remap from [0 n) to [4 n+4)
   int n = index.i + 4;
-  bool definitely_prime = false;
-  bool definitely_not_prime = false;
-  bool factor_found = false;
-  
-  // Must have ODD n greater than THREE
-  if (n == 2 || n == 3) definitely_prime = true;
-  if (n <= 1 || !(n & 1)) definitely_not_prime = true;
 
-  // Write n-1 as d*2^s by factoring powers of 2 from n-1
+  // n - 1 = d * 2^s with d odd
   int s = 0;
-  for (long m = n-1; !(m & 1); ++s, m >>= 1)
-    ; // loop
+  long d = n - 1;
+  for (; !(d & 1); d >>= 1)
+    ++s;
 
-  long d = (n - 1) / (1 << s);
-
-  for (int i = 0; i < k; ++i)
+  bool composite = !(n & 1);
+  for (int i = 0; i < DEFAULT_ACCURACY; ++i)
   {
-    long a = (prng.get() % (n-3)) + 2; //rand_between(2, n - 2); IMPORTANT
-    if (definitely_prime || definitely_not_prime) continue;
-    long x = pow_mod(a, d, n);
-    
-    if (x == 1 || x == n - 1)
-      continue;
-    
-    for (int r = 1; r <= s - 1; ++r)
-    {
-      x = pow_mod(x, 2, n);
-      if (x == 1) factor_found = true;
-      if (x == n - 1) goto LOOP;
-    }
-    
-    factor_found = true;
-LOOP:
-    continue;
+    // every element draws all its numbers, so that the stream is the same on all backends
+    long a = (prng.get() % (n-3)) + 2;
+    if (!composite)
+      composite = is_witness(a, d, s, n);
   }
 
-  // n is *probably* prime
-  if (definitely_prime) return true;
-  if (definitely_not_prime) return false;
-  return !factor_found;
+  // n is probably prime
+  return !composite;
 }
 
 
@@ -79,7 +72,7 @@ static int pi(int n)
   skepu::PRNG prng;
   prime_counter.setPRNG(prng);
   
-  int r = prime_counter(DEFAULT_ACCURACY);
+  int r = prime_counter();
 
   return r;
 }

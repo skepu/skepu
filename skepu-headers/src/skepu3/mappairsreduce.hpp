@@ -111,7 +111,10 @@ namespace skepu
 	public:
 		SKEPU_CHAIN_SKELETON_SETTERS(SeqSkeletonBase)
 		
-		auto &setStartValue(RetType val)
+		// with several results a value for each, which the reduction takes on its own
+		using StartType = std::conditional_t<is_multiple<RetType>::value, RetType, RedType>;
+
+		auto &setStartValue(StartType val)
 		{
 			this->m_start = val;
 			return *this;
@@ -144,7 +147,7 @@ namespace skepu
 		MapPairsReduceImpl(MapPairsFunc mapPairs, RedFunc red): mapPairsFunc(mapPairs), redFunc(red) {}
 		
 		ReduceMode m_mode = ReduceMode::RowWise;
-		RetType m_start{};
+		StartType m_start{};
 		size_t default_size_x = 1;
 		size_t default_size_y = 1;
 		

@@ -363,8 +363,37 @@ SkePUASTVisitor::SkePUASTVisitor(clang::ASTContext *ctx, std::unordered_set<clan
 : SkeletonInstances(instanceSet), Context(ctx)
 {}
 
+#ifndef SKEPU_LSP
+// Whether the expression calls a skeleton factory, also in a template, where the call is not resolved yet
+static bool CallsSkeletonFactory(clang::Expr *expr)
+{
+	auto *call = expr ? clang::dyn_cast<clang::CallExpr>(expr->IgnoreImplicit()->IgnoreParens()) : nullptr;
+	if (!call)
+		return false;
+	static const std::set<std::string> factories {"skepu::Map", "skepu::Reduce", "skepu::MapReduce", "skepu::Scan",
+		"skepu::MapOverlap", "skepu::MapPool", "skepu::MapPairs", "skepu::MapPairsReduce"};
+	clang::Expr *callee = call->getCallee()->IgnoreImplicit()->IgnoreParens();
+	if (auto *lookup = clang::dyn_cast<clang::UnresolvedLookupExpr>(callee))
+	{
+		for (const clang::NamedDecl *candidate : lookup->decls())
+			if (factories.count(candidate->getQualifiedNameAsString()))
+				return true;
+	}
+	else if (auto *ref = clang::dyn_cast<clang::DeclRefExpr>(callee))
+		return factories.count(ref->getDecl()->getQualifiedNameAsString()) > 0;
+	return false;
+}
+#endif
+
 bool SkePUASTVisitor::VisitVarDecl(clang::VarDecl *d)
 {	
+	#ifndef SKEPU_LSP
+		// In a class template it would silently stay the sequential skeleton, in a class the output would not compile
+		if (d->isStaticDataMember() && d->isThisDeclarationADefinition() == clang::VarDecl::DefinitionKind::Definition && CallsSkeletonFactory(d->getInit()))
+			SkePUAbort("The skeleton instance " + d->getNameAsString() + " is a static data member, which is not supported: declare it at namespace scope, "
+				"or as a static variable in a function: " + d->getLocation().printToString(d->getASTContext().getSourceManager()));
+	#endif
+
 	#ifndef SKEPU_LSP
 		std::string typeName = d->getType().getAsString();
 		if (typeName.find("skepu::PrecompilerMarker") != std::string::npos)

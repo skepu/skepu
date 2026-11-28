@@ -117,6 +117,8 @@ namespace skepu
 			operator()(CallArgs&&... args)
 			{
 				static_assert((is_data_argument<CallArgs>::value && ...), "Reduce: every argument of the call is a container to reduce");
+				static_assert(is_multiple<T>::value || (has_element_type<CallArgs, T>::value && ...),
+					"Reduce: the element type of a container differs from the type of the reduction function");
 				static constexpr typename make_pack_indices<sizeof...(CallArgs), 0>::type out_indices{};
 				T value = this->apply(out_indices, std::forward<CallArgs>(args)...);
 				return Scalar<T>(value);

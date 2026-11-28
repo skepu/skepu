@@ -159,10 +159,10 @@ with another pattern.
 
 A user function may call the math functions that every backend has: `exp`, `sqrt`, `pow`, `log`, `sin`, `cos`, `tan` (and their
 inverse and hyperbolic variants), `fabs`, `abs`, `min`, `max`, `fmin`, `fmax`, `fmod`, `floor`, `ceil`, `round`, `trunc`, `erf`,
-`isnan` and `isinf`. They can be written plain (`sin(x)`) or qualified (`std::sin(x)`); for the OpenCL backend, SkePU's precompiler
-translates the qualified form to the built-in function of OpenCL C, and `std::abs` of a floating-point value to `fabs`.
-Other functions of the standard library (`std::sort`, `std::vector`, ...) have no counterpart in OpenCL C, and the precompiler
-reports an error if it finds a call of one for that backend. Put what such a function does into a user function of your own.
+`isnan` and `isinf`. They are called without a namespace (`sin(x)`): a user function cannot use `std::`, and the precompiler
+reports an error if it does. For the OpenCL backend, `abs` of a floating-point value is translated to `fabs`. Other functions
+of the standard library have no counterpart in OpenCL C, and the precompiler reports an error if it finds a call of one for
+that backend. Put what such a function does into a user function of your own.
 
 ### Freely accessible containers inside user functions {#sec-randomaccess}
 
@@ -447,6 +447,14 @@ of data; `Reduce` and `Scan`, two forms of data accumulation patterns
 with internal dependency structures; and explicit *fusions* of a
 map-based skeleton in sequence with some form of reduction in
 `MapReduce` and `MapPairsReduce`.
+
+A skeleton instance is a variable at namespace scope or in a function; it cannot be a static data member. In a member
+function, or in a template other than a function template at namespace scope, all instantiations of an instance have the
+same user functions.
+
+SkePU does not convert elements: the containers of a call have the element types of the user functions. An output
+container has the return type, an element-wise input the type of its parameter, and a container of a `Reduce` or `Scan`
+the type of the operator.
 
 @tbl-featuretable summarizes skeleton attributes and
 features to show similarities and differences between them.
@@ -1475,6 +1483,9 @@ functions: one matching the format of a MapPairs user function, and one
 meeting the restrictions of a Reduce user function.
 
 Similar to `MapPairs`, the horizontal and vertical arities can be specified as `<Varity, Harity>` when creating the `MapPairsReduce` instance.
+
+`setStartValue` sets the value that the reduction of each result starts from, zero by default. The results of a user function with several return values
+(`skepu::multiple`) are reduced one by one, and the start value is a `skepu::multiple` with a value for each of them.
 
 The intermediate `Matrix` is not guaranteed to be stored in memory at
 any point.

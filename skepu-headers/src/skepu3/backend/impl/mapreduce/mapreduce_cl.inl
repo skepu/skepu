@@ -260,8 +260,7 @@ namespace skepu
 				const size_t first = d * perDevice;                                  // the first element of the output of this device
 				const size_t count = perDevice + (d == numDevices - 1 ? rest : 0);   // and how many it has
 
-				// Many work items for few elements: about 65536 work items, at least 256 and at most 4096 chunks
-				const size_t chunks = std::max<size_t>(1, std::min(extent, std::clamp<size_t>(65536 / std::max<size_t>(count, 1), 256, 4096)));
+				const size_t chunks = partialReductionChunks(count, extent);
 				SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapReduce into containers: device " << d << ", " << count << " elements, " << extent << " slices each, " << chunks << " chunks");
 
 				auto anyMemP = std::make_tuple(get<AI + outArity>(std::forward<CallArgs>(args)...).updateDevice_CL(get<AI + outArity>(std::forward<CallArgs>(args)...).getAddress(),
@@ -269,9 +268,10 @@ namespace skepu
 				auto outMemP = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CL(get<OI>(std::forward<CallArgs>(args)...).getAddress() + first, count, device, false)...);
 
 				// The partial results of each returned value, in host memory of their own
-				std::tuple<std::vector<PartialValue<OI>>...> backing{std::vector<PartialValue<OI>>(chunks * count)...};
+				// not vectors: a vector of bool has no array
+				std::tuple<std::unique_ptr<PartialValue<OI>[]>...> backing{std::make_unique<PartialValue<OI>[]>(chunks * count)...};
 				std::tuple<std::unique_ptr<DeviceMemPointer_CL<PartialValue<OI>>>...> partials{
-					std::make_unique<DeviceMemPointer_CL<PartialValue<OI>>>(std::get<OI>(backing).data(), chunks * count, device, "Internal (reduce-temp)")...};
+					std::make_unique<DeviceMemPointer_CL<PartialValue<OI>>>(std::get<OI>(backing).get(), chunks * count, device, "Internal (reduce-temp)")...};
 #ifdef SKEPU_TRACING
 				SKEPU_EXPAND(std::get<OI>(partials)->m_container_id = UniqueIdentifier::generate());
 #endif

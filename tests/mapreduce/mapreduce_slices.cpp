@@ -9,6 +9,10 @@
 // containers are the reduction axes; the function is called once for each (element of the output, slice) and the results are combined in the order of the slices.
 
 float plus(float a, float b) { return a + b; }
+float plus_converting(float a, float b) { return a + b; }
+int element_of_ints(skepu::Index1D o, skepu::Slice1D<int> row) { return row(o.i); }
+bool positive(skepu::Index1D o, skepu::Slice1D<int> row) { return row(o.i) > 0; }
+bool either(bool a, bool b) { return a || b; }
 int plus_int(int a, int b) { return a + b; }
 
 // the dense layer's weight gradient and bias gradient: x^T g / B and the mean of g
@@ -43,6 +47,9 @@ float weighted_first(skepu::Index1D index, skepu::Slice1D<float> a, size_t skip)
 
 // skeleton instances are named and global: the precompiler does not take an anonymous instance (a temporary, or one in a macro such as CHECK)
 auto weight_gradient = skepu::MapReduce(dw, plus);
+// the reduction has a type other than that of the function and the output
+auto int_sums = skepu::MapReduce(element_of_ints, plus_converting);
+auto any_positive = skepu::MapReduce(positive, either);
 auto bias_gradient = skepu::MapReduce(db, plus);
 auto channel_loop = skepu::MapReduce(channel_sum_loop, plus);
 auto row_products = skepu::MapReduce(row_dot, plus);
@@ -199,4 +206,26 @@ TEST_CASE("MapReduce over slices: the numbers of slices must agree")
 	skepu::Vector<float> out(3);
 	CHECK_THROWS(dot_sum(a, b));
 	CHECK_THROWS(row_products(out, a, b));
+}
+
+TEST_CASE("MapReduce into containers with a reduction of another type than the output")
+{
+	skepu::Matrix<int> rows(500, 4, 3);
+	skepu::Vector<int> out(4);
+	int_sums.setStartValue(10);
+	int_sums(out, rows);
+	out.flush();
+	for (size_t i = 0; i < 4; ++i)
+		CHECK(out(i) == 1510);
+}
+
+TEST_CASE("MapReduce into containers of bool")
+{
+	skepu::Matrix<int> rows(500, 4, 0);
+	rows(300, 2) = 1;
+	skepu::Vector<bool> out(4);
+	any_positive.setStartValue(false);
+	any_positive(out, rows);
+	out.flush();
+	CHECK((!out(0) && !out(1) && out(2) && !out(3)));
 }

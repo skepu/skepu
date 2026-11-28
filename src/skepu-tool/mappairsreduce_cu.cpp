@@ -15,7 +15,7 @@ const char *MapPairsReduceKernelTemplate_CU = R"~~~(
 			{{SHARED_BUFFER}}[skepu_k * skepu_blockSize + skepu_tid] = {{FUNCTION_NAME_REDUCE}}({{SHARED_BUFFER}}[skepu_k * skepu_blockSize + skepu_tid], {{SHARED_BUFFER}}[skepu_k * skepu_blockSize + skepu_tid + (OFFSET)]); \
 	__syncthreads();
 
-__global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, bool skepu_transposed)
+__global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, bool skepu_transposed, {{START_PARAMS}} bool skepu_apply_start)
 {
 	extern __shared__ {{REDUCE_RESULT_TYPE}} {{SHARED_BUFFER}}[];
 	
@@ -87,12 +87,8 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_Vsize, size_t ske
 
 	if (skepu_tid == 0)
 	{
-#if !{{USE_MULTIRETURN}}
-		skepu_output[skepu_thread_V] = {{SHARED_BUFFER}}[0];
-#else
 		skepu_thread_V = blockIdx.x;
 		{{OUTPUT_STORE}}
-#endif
 	}
 }
 #undef SKEPU_REDUCE_STEP_{{KERNEL_NAME}}
@@ -117,7 +113,19 @@ std::string createMapPairsReduceKernelProgram_CU(SkeletonInstance &instance, Use
 	{
 		SSOutputFirst << "skepu_result[" << k << "] = skepu_out_temp.e" << k << ";\n";
 		SSOutputAccumulate << "skepu_result[" << k << "] = " << reduceFunc.funcNameCUDA() << "(skepu_result[" << k << "], skepu_out_temp.e" << k << ");\n";
-		SSOutputStore << "skepu_output_" << k << "[skepu_thread_V] = sdata_" << instance << "[" << k << " * skepu_blockSize];\n";
+	}
+	// a start value for each result, of the reduction's type or of the type of the result
+	std::stringstream SSStartParams;
+	for (size_t k = 0; k < outputCount; ++k)
+	{
+		const bool multiple = !mapPairsFunc.multipleReturnTypes.empty();
+		const std::string start = "skepu_start_" + std::to_string(k);
+		SSStartParams << (multiple ? mapPairsFunc.multipleReturnTypes[k] : reduceFunc.rawReturnTypeName) << " " << start << ", ";
+
+		const std::string output = multiple ? "skepu_output_" + std::to_string(k) : "skepu_output";
+		const std::string reduced = "sdata_" + instance + "[" + std::to_string(k) + " * skepu_blockSize]";
+		SSOutputStore << "if (skepu_apply_start)\n" << output << "[skepu_thread_V] = " << reduceFunc.funcNameCUDA() << "(" << start << ", " << reduced << ");\n"
+			<< "else\n" << output << "[skepu_thread_V] = " << reduced << ";\n";
 	}
 	handleRandomParam_CU(mapPairsFunc, SSMapPairsFuncArgs, SSKernelParamList, first);
 	
@@ -161,7 +169,8 @@ std::string createMapPairsReduceKernelProgram_CU(SkeletonInstance &instance, Use
 		{"{{OUTPUT_COUNT}}",            std::to_string(outputCount)},
 		{"{{OUTPUT_FIRST}}",            SSOutputFirst.str()},
 		{"{{OUTPUT_ACCUMULATE}}",       SSOutputAccumulate.str()},
-		{"{{OUTPUT_STORE}}",            SSOutputStore.str()}
+		{"{{OUTPUT_STORE}}",            SSOutputStore.str()},
+		{"{{START_PARAMS}}",            SSStartParams.str()}
 	});
 	
 	return kernelName;

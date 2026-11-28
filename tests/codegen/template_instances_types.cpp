@@ -224,6 +224,55 @@ TEST_CASE("template_instances_types: MapReduce in a function template, float and
 	REQUIRE(dot_default(xf, yf) == 60.f);
 	REQUIRE(dot_default(xd, yd) == 20.);
 }
+
+// ---- Member functions of class templates: one set of user functions for all instantiations
+
+float halve(float x) { return x / 2; }
+
+template<typename Tag>
+struct Shared
+{
+	// the instantiations share the instance's kernel
+	static float run(skepu::Vector<float> &in)
+	{
+		static auto skel = skepu::Map<1>(halve);
+		skepu::Vector<float> out(in.size());
+		skel(out, in);
+		out.flush();
+		return out(0);
+	}
+};
+
+template<typename T>
+struct Own
+{
+	static float negate(float x) { return -x; }
+	static float of_member(skepu::Vector<float> &in)
+	{
+		static auto skel = skepu::Map<1>(negate);
+		skepu::Vector<float> out(in.size());
+		skel(out, in);
+		out.flush();
+		return out(0);
+	}
+	static T of_lambda(skepu::Vector<T> &in)
+	{
+		static auto skel = skepu::Map<1>([](T x) { return x + x; });
+		skepu::Vector<T> out(in.size());
+		skel(out, in);
+		out.flush();
+		return out(0);
+	}
+};
+
+TEST_CASE("template_instances_types: Map in member functions of class templates")
+{
+	skepu::Vector<float> in(8, 7.f);
+	REQUIRE(Shared<int>::run(in) == 3.5f);
+	REQUIRE(Shared<char>::run(in) == 3.5f);
+	REQUIRE(Own<float>::of_member(in) == -7.f);
+	REQUIRE(Own<float>::of_lambda(in) == 14.f);
+}
 }
 
 

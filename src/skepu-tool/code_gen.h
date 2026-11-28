@@ -13,6 +13,25 @@ bool transformSkeletonInvocation(const Skeleton &skeleton, std::string InstanceN
 std::string sourceFileHash(const std::string &path); // SHA-256 of a source file (empty if unreadable): the traces have it in header.files
 std::string replaceReferencesToOtherUFs(Backend backend, UserFunction &UF, std::function<std::string(UserFunction&)> nameFunc);
 
+// How a GPU kernel finds the slice of a slice argument
+enum class SliceChoice
+{
+	Element,    // a Map: by the leading components of the index, or without one by the element number
+	Number,     // a MapReduce to one value: the number of the slice in the whole container
+	LocalNumber // a partial reduction: the number of the slice in the part of the container that the kernel has
+};
+
+// in the C that the kernel languages share
+struct SliceSelection
+{
+	std::string declaration; // declares the position of the slice
+	std::string offset;      // of its first element in the data
+};
+
+// `number`: the expression for the element or slice number; `field`: that for a field of the argument's skepu::backend::SliceShape
+SliceSelection selectSlice(UserFunction &func, UserFunction::RandomAccessParam const &param, SliceChoice choice, const std::string &number,
+	const std::function<std::string(const std::string &)> &field);
+
 // CUDA generators
 std::string createMapReduceKernelProgram_CU(SkeletonInstance&, UserFunction &mapFunc, UserFunction &reduceFunc, size_t arity, std::string dir);
 std::string createMapKernelProgram_CU(SkeletonInstance&, UserFunction &mapFunc, size_t arity, std::string dir);

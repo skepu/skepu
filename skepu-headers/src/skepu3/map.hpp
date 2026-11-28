@@ -105,6 +105,8 @@ namespace skepu
 		{
 			static_assert(sizeof...(CallArgs) == numArgs-1, "Number of arguments not matching Map function");
 			static_assert(!std::is_const_v<std::remove_pointer_t<decltype(std::declval<Iterator &>().getAddress())>>, "Map: an output container cannot be const");
+			using call_types = std::tuple<Iterator, CallArgs...>;
+			SKEPU_CHECK_CALL_TUPLE(true, Ret, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), decltype(elwise_indices), decltype(any_indices), decltype(const_indices), call_types);
 			this->apply(
 				(res_end - res) / this->m_strides[0],
 				out_indices, elwise_indices, any_indices, const_indices,

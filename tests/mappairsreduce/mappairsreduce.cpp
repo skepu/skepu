@@ -217,3 +217,84 @@ TEST_CASE("mpr_multi_return: MapPairsReduce with variadic return")
 	}
 }
 }
+
+
+// ======== mpr_start_value ========
+
+namespace mpr_start_value_part
+{
+int product(int a, int b) { return a * b; }
+int larger(int a, int b) { return a > b ? a : b; }
+float addf(float a, float b) { return a + b; }
+skepu::multiple<int, float> two_products(int a, int b) { return skepu::ret(a * b, (float)(a + b)); }
+
+auto sums = skepu::MapPairsReduce(product, skepu::util::add<int>);
+auto highest = skepu::MapPairsReduce(product, larger);
+auto float_sums = skepu::MapPairsReduce(product, addf);   // the reduction has a type of its own
+auto both = skepu::MapPairsReduce(two_products, addf);
+
+// more rows than a hybrid call gives to one side
+const size_t Vsize{500}, Hsize{70};
+
+TEST_CASE("mpr_start_value: each result takes the start value, in both modes")
+{
+	skepu::Vector<int> v(Vsize, 2), h(Hsize, 3), rows(Vsize), cols(Hsize);
+
+	sums.setStartValue(1000);
+	sums.setReduceMode(skepu::ReduceMode::RowWise);
+	sums(rows, v, h);
+	sums.setReduceMode(skepu::ReduceMode::ColWise);
+	sums(cols, v, h);
+	rows.flush();
+	cols.flush();
+
+	for (size_t i = 0; i < Vsize; ++i) CHECK(rows(i) == 1000 + 6 * (int)Hsize);
+	for (size_t j = 0; j < Hsize; ++j) CHECK(cols(j) == 1000 + 6 * (int)Vsize);
+}
+
+TEST_CASE("mpr_start_value: the start value is zero if it is not set")
+{
+	skepu::Vector<int> v(Vsize, -1), h(Hsize, 1), rows(Vsize, 5);
+	highest(rows, v, h);
+	rows.flush();
+	for (size_t i = 0; i < Vsize; ++i) CHECK(rows(i) == 0);
+}
+
+TEST_CASE("mpr_start_value: a reduction with a type other than that of the result")
+{
+	skepu::Vector<int> v(Vsize, 2), h(Hsize, 3), rows(Vsize);
+	float_sums.setStartValue(10.f);
+	float_sums(rows, v, h);
+	rows.flush();
+	for (size_t i = 0; i < Vsize; ++i) CHECK(rows(i) == 10 + 6 * (int)Hsize);
+}
+
+TEST_CASE("mpr_start_value: several results have a start value each")
+{
+	skepu::Vector<int> v(Vsize, 2), h(Hsize, 3), products(Vsize);
+	skepu::Vector<float> totals(Vsize);
+
+	both.setStartValue(skepu::multiple<int, float>(1000, 0.5f));
+	both(products, totals, v, h);
+	products.flush();
+	totals.flush();
+	for (size_t i = 0; i < Vsize; ++i)
+	{
+		CHECK(products(i) == 1000 + 6 * (int)Hsize);
+		CHECK(totals(i) == 0.5f + 5 * Hsize);
+	}
+
+	both.setStartValue({2000, 7});
+	both.setReduceMode(skepu::ReduceMode::ColWise);
+	skepu::Vector<int> column_products(Hsize);
+	skepu::Vector<float> column_totals(Hsize);
+	both(column_products, column_totals, v, h);
+	column_products.flush();
+	column_totals.flush();
+	for (size_t j = 0; j < Hsize; ++j)
+	{
+		CHECK(column_products(j) == 2000 + 6 * (int)Vsize);
+		CHECK(column_totals(j) == 7 + 5 * Vsize);
+	}
+}
+}

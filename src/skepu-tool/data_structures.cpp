@@ -38,14 +38,54 @@ class UserFunctionVisitor : public RecursiveASTVisitor<UserFunctionVisitor>
 {
 public:
 
-	// Whether a name is qualified with std:: or ::, as the text says it (std::sin(float) is not always declared in std)
-	bool isStdQualifier(const DeclRefExpr *ref)
+	// ::name, which OpenCL C does not have
+	bool isGlobalQualified(const DeclRefExpr *ref)
 	{
 		const ASTContext &Context = ref->getDecl()->getASTContext();
 		const SourceManager &SM = Context.getSourceManager();
 		bool invalid = false;
 		llvm::StringRef text = Lexer::getSourceText(CharSourceRange::getCharRange(ref->getBeginLoc(), ref->getNameInfo().getBeginLoc()), SM, Context.getLangOpts(), &invalid);
-		return !invalid && (text == "std::" || text == "::");
+		return !invalid && text == "::";
+	}
+
+#ifndef SKEPU_LSP
+	void rejectStd(SourceLocation location)
+	{
+		const SourceManager &SM = GlobalRewriter.getSourceMgr();
+		SkePUAbort("A user function cannot use std:: (math functions are called without it: sin, sqrt, pow, fabs): "
+			+ SM.getExpansionLoc(location).printToString(SM));
+	}
+#endif
+
+	// Every name that is spelled with std::, a call or a type
+	bool TraverseNestedNameSpecifierLoc(NestedNameSpecifierLoc qualifier)
+	{
+#ifndef SKEPU_LSP
+		if (qualifier)
+		{
+			const SourceManager &SM = GlobalRewriter.getSourceMgr();
+			SourceLocation begin = qualifier.getBeginLoc();
+			// written by the program: in the function, or as the argument of a macro such as VARIANT_CPU
+			if (begin.isMacroID() && SM.isMacroArgExpansion(begin))
+				begin = SM.getSpellingLoc(begin);
+			if (!begin.isMacroID())
+			{
+				const llvm::StringRef text(SM.getCharacterData(begin), 7);
+				if (text.starts_with("std::") || text.starts_with("::std::"))
+					rejectStd(begin);
+			}
+		}
+#endif
+		return RecursiveASTVisitor<UserFunctionVisitor>::TraverseNestedNameSpecifierLoc(qualifier);
+	}
+
+	bool VisitUsingDirectiveDecl(UsingDirectiveDecl *directive)
+	{
+#ifndef SKEPU_LSP
+		if (directive->getNominatedNamespace()->isStdNamespace())
+			rejectStd(directive->getBeginLoc());
+#endif
+		return true;
 	}
 
 	// Not decided by system-header status: library headers arrive as ordinary include paths, and SkePU's own headers may be system headers.
@@ -62,7 +102,7 @@ public:
 		return false;
 	}
 
-	// Only std::name and abs of a floating-point value are rewritten; other library functions are an error for OpenCL and CUDA (empty replacement, see StdCallReferences).
+	// Only ::name and abs of a floating-point value are rewritten; other library functions are an error for OpenCL and CUDA (empty replacement, see LibraryCallReferences).
 	void HandleLibraryCall(CallExpr *c, Expr *callee, const FunctionDecl *Func, const std::string &name)
 	{
 		const bool known = kernelBuiltinFunctions().count(name) || UserDeclaredFunctionNames.count(name);
@@ -71,16 +111,16 @@ public:
 			plain = openCLBuiltinName(name, c->getArg(0)->getType()->isFloatingType());
 
 		const auto *ref = dyn_cast<DeclRefExpr>(callee);
-		const bool stdQualified = ref && ref->hasQualifier() && !ref->getBeginLoc().isMacroID() && isStdQualifier(ref);
-		if (known && plain == name && !stdQualified)
+		const bool globalQualified = ref && ref->hasQualifier() && !ref->getBeginLoc().isMacroID() && isGlobalQualified(ref);
+		if (known && plain == name && !globalQualified)
 		{
 			SkePULog() << "Ignored reference to library function: '" << name << "'\n";
 			return;
 		}
-		if (stdQualified)
-			StdCallReferences.emplace_back(ref->getSourceRange(), plain, Func->getQualifiedNameAsString());
+		if (globalQualified)
+			LibraryCallReferences.emplace_back(ref->getSourceRange(), plain, Func->getQualifiedNameAsString());
 		else if (!callee->getBeginLoc().isMacroID())
-			StdCallReferences.emplace_back(callee->getSourceRange(), plain, Func->getQualifiedNameAsString());
+			LibraryCallReferences.emplace_back(callee->getSourceRange(), plain, Func->getQualifiedNameAsString());
 	}
 
 	bool VisitCallExpr(CallExpr *c)
@@ -258,7 +298,7 @@ public:
 
 	// The qualified names of user constants in the function, with the plain name of the constant
 	std::vector<std::pair<SourceRange, std::string>> ConstantReferences{};
-	std::vector<std::tuple<SourceRange, std::string, std::string>> StdCallReferences{};
+	std::vector<std::tuple<SourceRange, std::string, std::string>> LibraryCallReferences{};
 
 	std::vector<CXXOperatorCallExpr*> containerSubscripts{}, containerCalls{};
 	std::vector<CXXOperatorCallExpr*> operatorOverloads{};
@@ -765,7 +805,7 @@ std::string UserFunction::RandomAccessParam::TypeNameHost() const
 		case ContainerType::Slice2D:
 		case ContainerType::Slice3D:
 			// the shape of a slice, and the memory of the container that it is a slice of (a slice argument is for any container of a larger rank)
-			return "std::tuple<skepu::backend::cl_helpers::SliceShape_CL, skepu::backend::DeviceMemPointer_CL<" + this->resolvedTypeName + "> *>";
+			return "std::tuple<skepu::backend::SliceShape, skepu::backend::DeviceMemPointer_CL<" + this->resolvedTypeName + "> *>";
 		case ContainerType::Tensor3:
 			return "std::tuple<" + ns + "::Tensor3<" + this->resolvedTypeName + "> *, skepu::backend::DeviceMemPointer_CL<" + this->resolvedTypeName + "> *>";
 		case ContainerType::Tensor4:
@@ -1022,7 +1062,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 	this->ReferencedUTs = UFVisitor.ReferencedUTs;
 	this->UTReferences = UFVisitor.UTReferences;
 	this->ConstantReferences = UFVisitor.ConstantReferences;
-	this->StdCallReferences = UFVisitor.StdCallReferences;
+	this->LibraryCallReferences = UFVisitor.LibraryCallReferences;
 	
 	this->ReferencedRets = UFVisitor.ReferencedRets;
 	this->ReferencedGets = UFVisitor.ReferencedGets;
@@ -1417,3 +1457,11 @@ void Skeleton::constructLayout()
 	}
 }
 #endif
+
+bool UserFunction::hasSlices() const
+{
+	for (const RandomAccessParam &param : this->anyContainerParams)
+		if (sliceRank(param.containerType))
+			return true;
+	return false;
+}

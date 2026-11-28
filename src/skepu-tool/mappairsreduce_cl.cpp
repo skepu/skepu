@@ -15,7 +15,7 @@ const char *MapPairsReduceKernelTemplate_CL = R"~~~(
 		for (size_t skepu_k = 0; skepu_k < {{OUTPUT_COUNT}}; ++skepu_k) \
 			skepu_sdata[skepu_k * skepu_blockSize + skepu_tid] = {{FUNCTION_NAME_REDUCE}}(skepu_sdata[skepu_k * skepu_blockSize + skepu_tid], skepu_sdata[skepu_k * skepu_blockSize + skepu_tid + (OFFSET)]); \
 	barrier(CLK_LOCAL_MEM_FENCE);
-__kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_majorSize, size_t skepu_minorSize, size_t skepu_base, int skepu_transposed, size_t skepu_row_origin, __local {{REDUCE_RESULT_TYPE}}* skepu_sdata)
+__kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_majorSize, size_t skepu_minorSize, size_t skepu_base, int skepu_transposed, size_t skepu_row_origin, {{START_PARAMS}} int skepu_apply_start, __local {{REDUCE_RESULT_TYPE}}* skepu_sdata)
 {
 	size_t skepu_blockSize = get_local_size(0);
 	size_t skepu_tid = get_local_id(0);
@@ -83,11 +83,7 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_maj
 	
 	if (skepu_tid == 0)
 	{
-#if !{{USE_MULTIRETURN}}
-		skepu_output[skepu_thread_major] = skepu_sdata[0];
-#else
 		{{OUTPUT_STORE}}
-#endif
 	}
 }
 )~~~";
@@ -136,11 +132,12 @@ public:
 	(
 		size_t skepu_deviceID, size_t skepu_localSize, size_t skepu_globalSize, {{HOST_KERNEL_PARAMS}}
 		size_t skepu_n, size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, int skepu_transposed, size_t skepu_row_origin,
+		{{START_HOST_PARAMS}} int skepu_apply_start,
 		size_t skepu_sharedMemSize
 	)
 	{
-		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_transposed, skepu_row_origin);
-		clSetKernelArg(skepu_kernel, {{KERNEL_ARG_COUNT}} + 6, skepu_sharedMemSize, NULL);
+		const cl_kernel skepu_kernel = skepu::backend::cl_helpers::setKernelArgs(skepu_kernels(skepu_deviceID), {{KERNEL_ARGS}} skepu_n, skepu_Vsize, skepu_Hsize, skepu_base, skepu_transposed, skepu_row_origin, {{START_ARGS}} skepu_apply_start);
+		clSetKernelArg(skepu_kernel, {{KERNEL_ARG_COUNT}} + 7 + {{OUTPUT_COUNT}}, skepu_sharedMemSize, NULL);
 		cl_int skepu_err = skepu::backend::enqueueNDRangeKernel(skepu::backend::Environment<int>::getInstance()->m_devices_CL.at(skepu_deviceID)->getQueue(), skepu_kernel, 1, NULL, &skepu_globalSize, &skepu_localSize, 0, NULL, NULL);
 		SKEPU_CL_CHECK_ERROR(skepu_err, "Error launching MapPairsReduce kernel");
 	}
@@ -169,7 +166,23 @@ std::string createMapPairsReduceKernelProgram_CL(SkeletonInstance &instance, Use
 	{
 		SSOutputFirst << "skepu_result[" << k << "] = skepu_out_temp.e" << k << ";\n";
 		SSOutputAccumulate << "skepu_result[" << k << "] = " << reduceFunc.uniqueName << "(skepu_result[" << k << "], skepu_out_temp.e" << k << ");\n";
-		SSOutputStore << "skepu_output_" << k << "[skepu_thread_major] = skepu_sdata[" << k << " * skepu_blockSize];\n";
+	}
+	// a start value for each result, of the reduction's type or of the type of the result. OpenCL C takes no bool argument.
+	std::stringstream SSStartParams, SSStartHostParams, SSStartArgs;
+	for (size_t k = 0; k < outputCount; ++k)
+	{
+		const bool multiple = !mapPairsFunc.multipleReturnTypes.empty();
+		const std::string kernelType = multiple ? multipleMemberTypeCL(mapPairsFunc.multipleReturnTypes[k]) : reduceFunc.returnTypeNameOpenCL();
+		const std::string hostType = multiple ? mapPairsFunc.multipleReturnTypes[k] : reduceFunc.resolvedReturnTypeName;
+		const std::string start = "skepu_start_" + std::to_string(k);
+		SSStartParams << (kernelType == "bool" ? "uchar" : kernelType) << " " << start << ", ";
+		SSStartHostParams << (kernelType == "bool" ? "cl_uchar" : hostType) << " " << start << ", ";
+		SSStartArgs << start << ", ";
+
+		const std::string output = multiple ? "skepu_output_" + std::to_string(k) : "skepu_output";
+		const std::string reduced = "skepu_sdata[" + std::to_string(k) + " * skepu_blockSize]";
+		SSOutputStore << "if (skepu_apply_start)\n" << output << "[skepu_thread_major] = " << reduceFunc.uniqueName << "(" << start << ", " << reduced << ");\n"
+			<< "else\n" << output << "[skepu_thread_major] = " << reduced << ";\n";
 	}
 	handleRandomParam_CL(mapPairsFunc, sourceStream, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
 	
@@ -227,6 +240,9 @@ std::string createMapPairsReduceKernelProgram_CL(SkeletonInstance &instance, Use
 		{"{{OUTPUT_FIRST}}",            SSOutputFirst.str()},
 		{"{{OUTPUT_ACCUMULATE}}",       SSOutputAccumulate.str()},
 		{"{{OUTPUT_STORE}}",            SSOutputStore.str()},
+		{"{{START_PARAMS}}",            SSStartParams.str()},
+		{"{{START_HOST_PARAMS}}",       SSStartHostParams.str()},
+		{"{{START_ARGS}}",              SSStartArgs.str()},
 		
 		{"{{MAPPAIRS_RESULT_TYPE}}",    mapPairsFunc.returnTypeNameOpenCL()},
 		{"{{REDUCE_RESULT_TYPE}}",      reduceFunc.returnTypeNameOpenCL()},

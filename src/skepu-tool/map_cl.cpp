@@ -124,7 +124,7 @@ std::string createMapKernelProgram_CL(SkeletonInstance &instance, UserFunction &
 		first = false;
 	}
 
-	auto argsInfo = handleRandomAccessAndUniforms_CL(mapFunc, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, true);
+	auto argsInfo = handleRandomAccessAndUniforms_CL(mapFunc, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, SliceChoice::Element);
 	handleUserTypesConstantsAndPrecision_CL({&mapFunc}, sourceStream);
 	proxyCodeGenHelper_CL(argsInfo.containerProxyTypes, sourceStream);
 	sourceStream << generateUserFunctionCode_CL(mapFunc) << MapKernelTemplate_CL;

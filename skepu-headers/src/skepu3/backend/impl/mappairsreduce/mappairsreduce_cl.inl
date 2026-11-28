@@ -88,6 +88,8 @@ namespace skepu
 					baseIndex + startIdx,
 					(this->m_mode == ReduceMode::ColWise) ? 1 : 0,
 					this->m_row_origin,
+					get_or_return<OI>(this->m_start)...,
+					this->m_apply_start,
 					sizeof(Ret) * numThreads * outArity
 				);
 				

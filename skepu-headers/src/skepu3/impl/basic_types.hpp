@@ -37,6 +37,7 @@
 #include <array>
 #include <atomic>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <iomanip>
@@ -165,6 +166,12 @@ namespace skepu
 		struct Slice3D {};
 	};
 
+	template<typename Tag>
+	struct is_slice_tag: std::false_type {};
+	template<> struct is_slice_tag<ProxyTag::Slice1D>: std::true_type {};
+	template<> struct is_slice_tag<ProxyTag::Slice2D>: std::true_type {};
+	template<> struct is_slice_tag<ProxyTag::Slice3D>: std::true_type {};
+
 	// The position of a slice along the reduction axes of a skeleton that reduces over them (MapReduce with an output container, or without one with
 	// slice arguments): the linear index of the slice among the slices of the container.
 	struct ReductionIndex
@@ -214,6 +221,45 @@ namespace skepu
 #endif
 		T  operator()(size_t i, size_t j, size_t k) const { return this->data[(i * this->size_j + j) * this->size_k + k]; }
 	};
+
+	namespace backend
+	{
+		// What a GPU kernel gets of a slice argument besides the data of the container; the kernel sources declare the same fields in this order
+		struct SliceShape
+		{
+			size_t d0 = 1, d1 = 1, d2 = 1; // the dimensions of a slice
+			size_t org = 0;                // the position of the first slice of a part of a distributed container
+			size_t div = 1;                // a Map without an index: the elements of the output for each slice
+			size_t nl = 1, e1 = 1, e2 = 1; // the leading axes that select the slice in a Map: their number, and the extents of the second and third
+		};
+
+		template<typename Container, typename Tag>
+		inline SliceShape sliceShape(const Container &c, Tag tag)
+		{
+			const auto shape = c.sliceShape(tag);
+			const auto lead = c.sliceLead(tag);
+			return SliceShape{shape[0], shape[1], shape[2], c.indexOrigin() * (lead[0] > 1 ? lead[1] : 1) * (lead[0] > 2 ? lead[2] : 1), 1, lead[0], lead[1], lead[2]};
+		}
+
+		// For a Map: without an index the elements of a row of the output are shared evenly between the slices that the row selects
+		template<typename Container, typename Tag>
+		inline SliceShape sliceShape(const Container &c, Tag tag, size_t outputElements, size_t outputRows)
+		{
+			SliceShape shape = sliceShape(c, tag);
+			const size_t slices = outputRows * (shape.nl > 1 ? shape.e1 : 1) * (shape.nl > 2 ? shape.e2 : 1);
+			shape.div = std::max<size_t>(1, outputElements / std::max<size_t>(1, slices));
+			return shape;
+		}
+
+		// A partial reduction on a GPU runs a work item for each element of the output and chunk of the slices, then combines the chunks of an element one after
+		// another: 4 sqrt(slices) chunks, at most about 65536 work items and no more chunks than slices. Measured on an Apple GPU.
+		inline size_t partialReductionChunks(size_t elements, size_t slices)
+		{
+			const size_t balanced = static_cast<size_t>(std::ceil(4 * std::sqrt(static_cast<double>(slices))));
+			const size_t most = 65536 / std::max<size_t>(elements, 1);
+			return std::max<size_t>(1, std::min({slices, balanced, most}));
+		}
+	}
 
 	// Component n of an index (the slice of a container is selected by the leading components)
 	inline size_t index_component(const Index1D &x, std::integral_constant<int, 0>) { return x.i; }

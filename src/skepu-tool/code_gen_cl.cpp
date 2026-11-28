@@ -727,13 +727,11 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
 	bool &first,
-	bool sliceByIndex,
-	bool sliceByBase
+	SliceChoice slices
 )
 {
 	RandomAccessAndScalarsResult res;
 	std::stringstream SSProxyInitializer, SSProxyInitializerInner;
-	bool sliceRDeclared = false;
 	
 	// Random-access data
 	for (UserFunction::RandomAccessParam& param : func.anyContainerParams)
@@ -778,49 +776,31 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 			case ContainerType::Slice2D:
 			case ContainerType::Slice3D:
 			{
-				// The slice is the one at the number of the element (a Map), or of the slice (a MapReduce): skepu_slice_r. The container's data and the
-				// dimensions of a slice are arguments; the slice is at skepu_slice_r times their product.
-				const int rank = param.containerType == ContainerType::Slice1D ? 1 : param.containerType == ContainerType::Slice2D ? 2 : 3;
-				static const char *dimNames[3] = {"d0", "d1", "d2"};
+				const int rank = sliceRank(param.containerType);
 				static const char *fieldNames1[1] = {"size"};
 				static const char *fieldNames[3] = {"size_i", "size_j", "size_k"};
-				std::string product;
+				auto field = [&](const std::string &name) { return "skepu_" + name + "_" + param.name; };
 				SSKernelParamList << "__global " << param.typeNameOpenCL() << " *" << name;
 				SSKernelArgs << "std::get<1>(" << name << ")->getDeviceDataPointer(), ";
 				std::string fields;
+				std::vector<std::string> shape;
 				for (int d = 0; d < rank; ++d)
 				{
-					SSKernelParamList << ", size_t skepu_" << dimNames[d] << "_" << param.name;
-					SSKernelArgs << "std::get<0>(" << name << ")." << dimNames[d] << ", ";
-					product += std::string(d ? " * " : "") + "skepu_" + dimNames[d] + "_" + param.name;
-					fields += std::string(", .") + (rank == 1 ? fieldNames1[0] : fieldNames[d]) + " = skepu_" + dimNames[d] + "_" + param.name;
+					shape.push_back("d" + std::to_string(d));
+					fields += std::string(", .") + (rank == 1 ? fieldNames1[0] : fieldNames[d]) + " = " + field(shape.back());
 				}
-				// The selection of the slice by the leading axes: their number and the extents of the second and third, which the first does not need
-				SSKernelParamList << ", size_t skepu_org_" << param.name << ", size_t skepu_div_" << param.name << ", size_t skepu_nl_" << param.name << ", size_t skepu_e1_" << param.name << ", size_t skepu_e2_" << param.name << ", ";
-				SSKernelArgs << "std::get<0>(" << name << ").org, std::get<0>(" << name << ").div, std::get<0>(" << name << ").nl, std::get<0>(" << name << ").e1, std::get<0>(" << name << ").e2, ";
-				std::string position = "skepu_slice_r";
-				if (sliceByIndex)
+				for (const char *selection : {"org", "div", "nl", "e1", "e2"})
+					shape.push_back(selection);
+				for (const std::string &member : shape)
 				{
-					const int dim = func.indexed1D ? 1 : func.indexed2D ? 2 : func.indexed3D ? 3 : func.indexed4D ? 4 : 0;
-					static const char *components[4][4] = {{"i"}, {"row", "col"}, {"i", "j", "k"}, {"i", "j", "k", "l"}};
-					position = "skepu_slice_" + param.name;
-					// Without an index the position of the slice is the element number divided by the elements of the output for each slice
-					SSProxyInitializerInner << "size_t " << position << " = " << (dim == 0 ? "(skepu_base + skepu_i) / skepu_div_" + param.name : "0") << ";\n";
-					for (int c = 0; c < std::min(dim, 3); ++c)
-					{
-						const std::string comp = std::string("skepu_index.") + components[dim - 1][c];
-						SSProxyInitializerInner << "if (skepu_nl_" << param.name << " > " << c << ") " << position << " = "
-							<< (c == 0 ? comp : position + " * skepu_e" + std::to_string(c) + "_" + param.name + " + " + comp) << ";\n";
-					}
+					SSKernelParamList << ", size_t " << field(member);
+					SSKernelArgs << "std::get<0>(" << name << ")." << member << ", ";
 				}
-				else if (!sliceRDeclared)
-				{
-					// (a MapReduce to one value: the number of the slice is that of the work item, from the first slice of this launch, which is not the
-					// first of the container for the second device or for a part of a distributed container)
-					SSProxyInitializerInner << "size_t skepu_slice_r = " << (sliceByBase ? "skepu_base + " : "") << "skepu_i;\n";
-					sliceRDeclared = true;
-				}
-				SSProxyInitializerInner << param.TypeNameOpenCL() << " " << param.name << " = { .data = " << name << " + " << (sliceByIndex || sliceByBase ? "(" + position + " - skepu_org_" + param.name + ")" : position) << " * (" << product << ")" << fields << " };\n";
+				SSKernelParamList << ", ";
+				const std::string number = slices == SliceChoice::LocalNumber ? "skepu_i" : "(skepu_base + skepu_i)";
+				const SliceSelection slice = selectSlice(func, param, slices, number, field);
+				SSProxyInitializerInner << slice.declaration;
+				SSProxyInitializerInner << param.TypeNameOpenCL() << " " << param.name << " = { .data = " << name << " + " << slice.offset << fields << " };\n";
 				break;
 			}
 
