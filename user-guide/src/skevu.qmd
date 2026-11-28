@@ -422,6 +422,8 @@ In Circle Packing, and with the graph off, Updates, Allocations, Deallocations a
 
 The metric mapped to the colour of skeleton-call and external-access nodes. Transfers, snapshots and communications are coloured by the same measure in the graph and the timeline.
 
+**Log Scale**, above the measures of **Color**, maps the measure to the colours by its logarithm, with 0 at the low end.
+
 **Color** and **Size** also offer experimental measures from performance counters, marked *(Host)*, if the program ran with `SKEPU_TRACE_COUNTERS=1` and its system supports the counters.
 
 | Mode | Description |

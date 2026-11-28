@@ -36,6 +36,17 @@ export function groupShortcuts(items) {
   return groups;
 }
 
+const BETA_COLUMNS = [['View', 'Edges'], ['Nodes'], ['General', 'Actions']];
+const BETA_WIDE = 'Mouse and trackpad';
+
+/** The groups in the columns of the beta dialog, and the one that spans them below: { columns, wide }. A group without a place ends the last column. */
+export function arrangeShortcuts(groups) {
+  const columns = BETA_COLUMNS.map(names => names.map(name => groups.find(g => g.group === name)).filter(Boolean));
+  const placed = new Set(BETA_COLUMNS.flat().concat(BETA_WIDE));
+  columns[columns.length - 1].push(...groups.filter(g => !placed.has(g.group)));
+  return { columns, wide: groups.find(g => g.group === BETA_WIDE) };
+}
+
 function text(el) {
   const clone = el.cloneNode(true);
   clone.querySelectorAll('.menu-key, .menu-icon').forEach(function(n) { n.remove(); });
@@ -52,7 +63,9 @@ export function collectShortcuts(root, editor) {
   (root || document).querySelectorAll('.menu-key').forEach(function(key) {
     const button = key.closest('button');
     const menu = key.closest('.menu');
-    const title = menu && menu.querySelector(':scope > .menu-title');
+    // a menu folded into the "…" menu has its title on a submenu (menu.js)
+    const folded = key.closest('.menu-overflow > .dropdown > .submenu');
+    const title = folded ? folded.querySelector(':scope > .submenu-title > span') : menu && menu.querySelector(':scope > .menu-title');
     if (!button || !title || key.closest('.menu-help-btn')) return;   // the dialog's own key is among the general ones
     const only = button.closest('[data-only]');
     if (only && only.dataset.only !== variant) return;
@@ -65,31 +78,44 @@ export function collectShortcuts(root, editor) {
 
 let _previousFocus = null;
 
+/** A group of the dialog; with `rows`, each key and its label are wrapped in a row. */
+function sectionOf(g, rows) {
+  const section = document.createElement('section');
+  const h = document.createElement('h3');
+  h.textContent = g.group;
+  section.appendChild(h);
+  const dl = document.createElement('dl');
+  g.entries.forEach(function(e) {
+    const dt = document.createElement('dt');
+    e.keys.split(/,\s*/).forEach(function(k, i) {
+      if (i) dt.appendChild(document.createTextNode(' '));
+      const kbd = document.createElement('kbd');
+      kbd.textContent = k;
+      dt.appendChild(kbd);
+    });
+    const dd = document.createElement('dd');
+    dd.textContent = e.label;
+    const parent = rows ? dl.appendChild(document.createElement('div')) : dl;
+    parent.appendChild(dt);
+    parent.appendChild(dd);
+  });
+  section.appendChild(dl);
+  return section;
+}
+
 function build(modal) {
   const body = modal.querySelector('.shortcuts-body');
   body.textContent = '';
-  collectShortcuts().forEach(function(g) {
-    const section = document.createElement('section');
-    const h = document.createElement('h3');
-    h.textContent = g.group;
-    section.appendChild(h);
-    const dl = document.createElement('dl');
-    g.entries.forEach(function(e) {
-      const dt = document.createElement('dt');
-      e.keys.split(/,\s*/).forEach(function(k, i) {
-        if (i) dt.appendChild(document.createTextNode(' '));
-        const kbd = document.createElement('kbd');
-        kbd.textContent = k;
-        dt.appendChild(kbd);
-      });
-      const dd = document.createElement('dd');
-      dd.textContent = e.label;
-      dl.appendChild(dt);
-      dl.appendChild(dd);
-    });
-    section.appendChild(dl);
-    body.appendChild(section);
+  if (document.documentElement.dataset.profile !== 'beta') {
+    collectShortcuts().forEach(function(g) { body.appendChild(sectionOf(g, false)); });
+    return;
+  }
+  const arranged = arrangeShortcuts(collectShortcuts());
+  arranged.columns.forEach(function(groups) {
+    const column = body.appendChild(document.createElement('div'));
+    groups.forEach(function(g) { column.appendChild(sectionOf(g, true)); });
   });
+  if (arranged.wide) body.appendChild(sectionOf(arranged.wide, true)).classList.add('shortcuts-wide');
 }
 
 function modalEl() { return document.getElementById('shortcuts-modal'); }

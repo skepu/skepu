@@ -284,6 +284,8 @@
               <div class="submenu">
                 <div class="submenu-title">Color<span class="menu-arrow">▸</span></div>
                 <div class="dropdown">
+                  <button class="menu-check" data-ctrl="node-color-log" data-click="menuToggleCheck"><span class="menu-icon"></span>Log Scale</button>
+                  <div class="menu-sep"></div>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="duration-total"        data-click="menuSelectRadio"><span class="menu-icon">✓</span>Total Time</button>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="elements"              data-click="menuSelectRadio"><span class="menu-icon"></span>Elements</button>
                   <button class="menu-radio" data-ctrl="node-color-call" data-value="duration-per-element"  data-click="menuSelectRadio"><span class="menu-icon"></span>Time/element</button>
@@ -390,7 +392,7 @@
 
           <!-- Help menu; the guide's item is shown where there is a guide (script/guide_view.js) -->
           <div class="menu menu-help-btn">
-            <button class="menu-title menu-help-title" title="Help" aria-label="Help">?</button>
+            <button class="menu-title menu-help-title" title="Help" aria-label="Help"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M6.1 6.3a1.95 1.95 0 1 1 2.75 1.8c-.55.27-.85.65-.85 1.25v.25"/><circle cx="8" cy="11.6" r=".9" fill="currentColor" stroke="none"/></svg></button>
             <div class="dropdown">
               <button class="menu-action" data-click="menuClose showShortcuts">Keyboard Shortcuts<span class="menu-key">?</span></button>
               <button class="menu-action" data-click="menuClose startTour">Guided Tour</button>
@@ -399,18 +401,24 @@
           </div>
 
           <div class="menu menu-info-btn">
-            <button class="menu-title menu-info-title" title="Trace statistics">ⓘ</button>
+            <button class="menu-title menu-info-title" title="Trace statistics" aria-label="Trace statistics"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.4v4"/><circle cx="8" cy="4.8" r=".9" fill="currentColor" stroke="none"/></svg></button>
             <div class="dropdown dropdown-info">
-              <p><strong>Trace events:</strong> <span id="event-count">—</span></p>
-              <p><strong>Nodes:</strong> <span id="node-count">—</span></p>
-              <p><strong>Edges:</strong> <span id="edge-count">—</span></p>
-              <p><strong>Gantt bars:</strong> <span id="gantt-count">—</span></p>
-              <p><strong>Snapshots:</strong> <span id="snapshot-count">—</span></p>
-              <p><strong>Analysis time:</strong> <span id="modeling-time">—</span> ms</p>
-              <p><strong>Rendering time:</strong> <span id="rendering-time">—</span> ms</p>
-              <p><strong>Total response time:</strong> <span id="response-time">—</span> ms</p>
-              <hr class="menu-sep">
-              <p><a href="https://skepu.github.io" target="_blank">SkePU website</a></p>
+              <h2>Trace statistics</h2>
+              <dl>
+                <div><dt>Trace events</dt><dd><span id="event-count">—</span></dd></div>
+                <div><dt>Nodes</dt><dd><span id="node-count">—</span></dd></div>
+                <div><dt>Edges</dt><dd><span id="edge-count">—</span></dd></div>
+                <div><dt>Gantt bars</dt><dd><span id="gantt-count">—</span></dd></div>
+                <div><dt>Snapshots</dt><dd><span id="snapshot-count">—</span></dd></div>
+              </dl>
+              <h3>Response time</h3>
+              <dl>
+                <div><dt>Analysis</dt><dd><span id="modeling-time">—</span> ms</dd></div>
+                <div><dt>Rendering</dt><dd><span id="rendering-time">—</span> ms</dd></div>
+                <div><dt>Total</dt><dd><span id="response-time">—</span> ms</dd></div>
+              </dl>
+              <div class="menu-sep"></div>
+              <a href="https://skepu.github.io" target="_blank">SkePU website<span aria-hidden="true">↗</span></a>
             </div>
           </div>
         </nav>

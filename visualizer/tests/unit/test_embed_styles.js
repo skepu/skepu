@@ -41,6 +41,10 @@ describe('the sheets of the embedded views', () => {
         expect(missing).toEqual([]);
     });
 
+    it.each(['index.html', 'index-beta.html', 'designer.html'])('has the source listing sheet in %s', page => {
+        expect(read(page)).toContain('href="./style/source.css"');
+    });
+
     it('find classes at all', () => {
         expect(createdClasses(read('script/timeline/draw.js')).has('gantt-bar')).toBe(true);
     });

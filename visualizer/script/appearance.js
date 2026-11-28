@@ -125,14 +125,24 @@ export function showSpectrumMenu(x, y, current, onPick) {
 }
 
 /**
- * A menu at a position, with one item per button of a menu-bar menu: the button's text and action, checked if `isCurrent(button)`.
+ * A menu at a position, with one item per button of a menu-bar menu: the button's text and action, checked if `isCurrent(button)`. A button without a
+ * data-value is a toggle; a line separates the toggles from the choices after them.
  */
 export function showChoiceMenu(x, y, buttons, isCurrent) {
-  var items = shownChoices(buttons).map(function(source) {
-    var b = item('menu-radio', Array.prototype.filter.call(source.childNodes, function(n) { return n.nodeType === Node.TEXT_NODE; }).map(function(n) { return n.textContent; }).join(''), {});
+  var items = [], toggleBefore = false;
+  shownChoices(buttons).forEach(function(source) {
+    var toggle = source.dataset.value === undefined;
+    if (toggleBefore && !toggle) {
+      var line = document.createElement('div');
+      line.className = 'menu-sep';
+      items.push(line);
+    }
+    toggleBefore = toggle;
+    var b = item(toggle ? 'menu-check' : 'menu-radio', Array.prototype.filter.call(source.childNodes, function(n) { return n.nodeType === Node.TEXT_NODE; }).map(function(n) { return n.textContent; }).join(''), {});
     b.querySelector('.menu-icon').textContent = isCurrent(source) ? '✓' : '';
+    if (source.disabled) { b.disabled = true; b.title = source.title; }
     b.onclick = function() { source.click(); };
-    return b;
+    items.push(b);
   });
   showContextMenu(x, y, items);
 }

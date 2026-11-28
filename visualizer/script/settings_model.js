@@ -53,6 +53,8 @@ export const SETTING_DEFS = {
   'graph-mode':      { kind: 'select', default: 'dependence-dag' },
   'graph-last':      { kind: 'select', default: 'dependence-dag' },   // the mode that Graph turns on again after None
   'node-color-call': { kind: 'select', default: 'duration-total' },
+  'node-color-log':  { kind: 'check', default: false,
+    override: s => ['pattern', 'backend'].includes(s.get('node-color-call')) ? { value: false, reason: 'Pattern and Backend have no scale' } : null },
   'node-size-call':  { kind: 'select', default: 'fixed' },
   // the parts of the timeline pane; whether the pane is open is gantt-open. Where the timeline stands in for the graph, one part stays on.
   'timeline-gantt':  { kind: 'check', default: true,

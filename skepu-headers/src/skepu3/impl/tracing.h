@@ -519,6 +519,21 @@ namespace skepu
 #endif
 		};
 
+#ifdef SKEPU_TRACING
+		// The skeleton instance of the latest call on the thread: a kernel that a launch builds is its
+		struct LaunchingInstance
+		{
+			TraceID id = UniqueIdentifier::null();   // null: no call yet
+			std::string label;
+			static LaunchingInstance &ofThread() { static thread_local LaunchingInstance instance; return instance; }
+			// while it lives, builds are events of the instance
+			std::unique_ptr<CompileScope> compileScope() const
+			{
+				return this->id != UniqueIdentifier::null() ? std::make_unique<CompileScope>(this->id, this->label) : nullptr;
+			}
+		};
+#endif
+
 		// What a buffer of device memory is a copy of: a part of a container, from its element `offset`. A temporary of a skeleton has no container
 		struct BufferOwner
 		{
@@ -755,12 +770,12 @@ namespace skepu
 			// events of the program itself with raw(). On a process that is not the first (lean), everything but raw
 			// events is dropped, as the first process records the events of the program that all processes agree on.
 			void configureMPI(bool lean) { this->m_suppress_node = true; this->m_lean = lean; }
-			void setFileName(std::string const& name) { this->m_file_name = name; }
+			void setFileName(std::string const& name) { this->waitForWriter(); this->m_file_name = name; }
 			std::string const &fileName() const { return this->m_file_name; }
 			// An event as it is (it also has the region that it was recorded in, unless lean)
 			void raw(nlohmann::json entry);
 			// What the file starts with (the trace is then an object { header, data })
-			nlohmann::json &header() { return this->m_header; }
+			nlohmann::json &header() { this->waitForWriter(); return this->m_header; }
 #endif
 
 			// Writes the events recorded so far to the trace file (the trace is also written when the
@@ -798,10 +813,10 @@ namespace skepu
 #ifdef SKEPU_TRACING
 			std::mutex m_mutex; // guards m_captures
 			// Events are written to the file as they are replayed. The newest (the window) stay JSON objects, since relabel can still rename them; an event leaving the
-			// window is written as a line of text and its object is dropped. The file is complete after each flush: the window's events and the end of the file (the
-			// header) are written after the committed ones, and written again by the next flush.
+			// window is written as a line of text and its object is dropped. The file is complete after each write: the window's events and the end of the file (the
+			// header) are written after the committed ones, and written again by the next one.
 			static constexpr size_t kEditableEvents = 1024;      // the size of the window
-			static constexpr size_t kAutoFlushCaptures = 16384;  // the captured events that make the tracer replay and write them (the closures take memory until then)
+			static constexpr size_t kAutoFlushCaptures = 16384;  // captured events that start the writer thread; bounds the memory of the captures
 			std::deque<nlohmann::json> m_window;
 			std::string m_committed_text;           // the events that left the window and are not in the file yet: a line each, with a comma at the end
 			std::set<std::string> m_event_files;    // the files that the events name (collectSourceFiles)
@@ -813,7 +828,13 @@ namespace skepu
 			bool m_file_started = false;
 			std::streamoff m_commit_pos = 0;        // where the committed events end in the file
 			std::uintmax_t m_file_end = 0;          // the size of the file as it was written last
-			std::mutex m_flush_mutex;               // one flush at a time (the program, or the tracer when its captures are many)
+			std::mutex m_flush_mutex;               // one replay at a time; guards m_writer
+			std::thread m_writer;                   // replays and writes while the program runs
+			void flushInBackground();
+			void joinWriter();                      // with m_flush_mutex held
+			void waitForWriter() { std::lock_guard<std::mutex> lock(this->m_flush_mutex); this->joinWriter(); }
+			// set while a thread replays: the events that it records must not start another replay
+			static bool &replaying() { static thread_local bool value = false; return value; }
 			void emit(nlohmann::json entry);        // an event, in the order of the trace
 			void writeFile();
 			nlohmann::json m_header = nlohmann::json::object();
@@ -829,6 +850,8 @@ namespace skepu
 			// stack of the thread that recorded it.
 			struct Capture { std::thread::id thread; std::function<void()> work; };
 			std::vector<Capture> m_captures;
+			std::vector<Capture> takeCaptures();
+			void replay(std::vector<Capture> const& captures);   // also writes the file; the caller has exclusive use of the replayed state
 			// The regions open on a thread, innermost last. A region marked by skepu-tool is not written until it has a second event (committed); an uncommitted
 			// one holds the event it has had, if any. The uncommitted regions are the innermost. An event belongs to the innermost committed region.
 			struct RegionEntry

@@ -332,11 +332,46 @@ namespace skepu
 		{
 #ifdef SKEPU_TRACING
 			std::lock_guard<std::mutex> flushing(this->m_flush_mutex);
-			std::vector<Capture> captures;
+			this->joinWriter();
+			this->replay(this->takeCaptures());
+#endif
+		}
+
+#ifdef SKEPU_TRACING
+		// waits only if the writer is still on the events before these
+		inline void Tracer::flushInBackground()
+		{
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+			this->flush();
+#else
+			std::lock_guard<std::mutex> flushing(this->m_flush_mutex);
 			{
 				std::lock_guard<std::mutex> lock(this->m_mutex);
-				captures.swap(this->m_captures);
+				if (this->m_captures.size() < kAutoFlushCaptures)
+					return;   // another thread took them
 			}
+			this->joinWriter();
+			this->m_writer = std::thread([this, captures = this->takeCaptures()] { this->replay(captures); });
+#endif
+		}
+
+		inline void Tracer::joinWriter()
+		{
+			if (this->m_writer.joinable())
+				this->m_writer.join();
+		}
+
+		inline std::vector<Tracer::Capture> Tracer::takeCaptures()
+		{
+			std::vector<Capture> captures;
+			std::lock_guard<std::mutex> lock(this->m_mutex);
+			captures.swap(this->m_captures);
+			return captures;
+		}
+
+		inline void Tracer::replay(std::vector<Capture> const& captures)
+		{
+			replaying() = true;
 			for (auto& capture : captures)
 			{
 				this->m_replaying_thread = capture.thread;
@@ -346,8 +381,9 @@ namespace skepu
 			this->emitThreadRuns();
 			this->collectSourceFiles();
 			this->writeFile();
-#endif
+			replaying() = false;
 		}
+#endif
 
 		inline void Tracer::emitThreadRuns()
 		{
@@ -1020,8 +1056,8 @@ namespace skepu
 				this->m_captures.push_back(Capture{std::this_thread::get_id(), std::move(capture)});
 				many = this->m_captures.size() >= kAutoFlushCaptures;
 			}
-			if (many)
-				this->flush();   // the closures take memory until they are replayed: this keeps it bounded, and the file is complete after it
+			if (many && !replaying())
+				this->flushInBackground();
 #endif
 		}
 

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { groupShortcuts, EXTRA_SHORTCUTS, extraShortcuts } from '../../script/shortcuts.js';
+import { groupShortcuts, arrangeShortcuts, EXTRA_SHORTCUTS, extraShortcuts } from '../../script/shortcuts.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const page = readFileSync(join(ROOT, 'index.html'), 'utf8');
@@ -26,6 +26,16 @@ describe('the groups of the dialog', () => {
   it('have the keys that no menu has', () => {
     expect(EXTRA_SHORTCUTS.some(e => e.keys === '?')).toBe(true);
     expect(EXTRA_SHORTCUTS.some(e => e.keys === 'Esc')).toBe(true);
+  });
+});
+
+describe('the columns of the beta dialog', () => {
+  const groups = ['View', 'Nodes', 'Edges', 'General', 'Actions', 'Mouse and trackpad', 'Trace'].map(group => ({ group, entries: [] }));
+  const names = list => list.map(g => g.group);
+  it('hold every group once, the mouse and trackpad below them', () => {
+    const { columns, wide } = arrangeShortcuts(groups);
+    expect(columns.map(names)).toEqual([['View', 'Edges'], ['Nodes'], ['General', 'Actions', 'Trace']]);
+    expect(wide.group).toBe('Mouse and trackpad');
   });
 });
 

@@ -121,6 +121,9 @@ namespace skepu
 
 			const BackendSpec& selectBackend(size_t size = 0)
 			{
+#ifdef SKEPU_TRACING
+				tracing::LaunchingInstance::ofThread() = {this->m_object_id, this->m_label};
+#endif
 				if (this->m_user_spec)
 					this->m_selected_spec = this->m_user_spec.get();
 				else if (this->m_execPlan)

@@ -209,7 +209,8 @@ var _legendView = new LegendView(document.getElementById('legend'), _view, { hov
   markFloating: function(predicate) { return _floatTreemap ? _floatTreemap.markMatching(predicate) : 0; },
   markTimeline: function(predicate) { return _timelineView.markMatching(predicate); },
   clearHighlight: function() { _view._provider._emit('clear', { background: false }); },
-  onSelect: function(callback) { _view._provider.on('select', callback); }, onColorByClick: function(x, y) { showChoiceMenu(x, y, document.querySelectorAll('[data-ctrl="node-color-call"]'), function(b) { return State.settings.get('node-color-call') === b.dataset.value; }); }, onSpectrumClick: function(x, y) { showSpectrumMenu(x, y, State.settings.get('color-spectrum'), function(name) { window.colorSpectrumChanged(name); }); } });
+  onSelect: function(callback) { _view._provider.on('select', callback); }, onColorByClick: function(x, y) { showChoiceMenu(x, y, document.querySelectorAll('[data-ctrl="node-color-log"], [data-ctrl="node-color-call"]'),
+    function(b) { const value = State.settings.get(b.dataset.ctrl); return b.dataset.value === undefined ? value : value === b.dataset.value; }); }, onSpectrumClick: function(x, y) { showSpectrumMenu(x, y, State.settings.get('color-spectrum'), function(name) { window.colorSpectrumChanged(name); }); } });
 _legendView.settings = State.settings;  // same reference as _view.settings
 
 // Wire the legend back into the graph view so hover events can highlight entries.
@@ -425,7 +426,7 @@ State.settings.onChange(function(keys) {
   if (keys.includes('gantt-scale')) _timelineView.setScale(get('gantt-scale'));
   if (keys.includes('gantt-height')) _timelineView.setPaneHeight(get('gantt-height'));
   // the floating Treemap lays out again for what changes how it is drawn (the graph's follows the fetch that these also cause)
-  if (_floatTreemap && _floatTreemap.active && keys.some(function(k) { return k === 'diagram-group-by' || k === 'untraced-time' || k === 'node-color-call' || k === 'color-spectrum' || k.indexOf('label-') === 0; })) _floatTreemap.render();
+  if (_floatTreemap && _floatTreemap.active && keys.some(function(k) { return k === 'diagram-group-by' || k === 'untraced-time' || k === 'node-color-call' || k === 'node-color-log' || k === 'color-spectrum' || k.indexOf('label-') === 0; })) _floatTreemap.render();
   if (keys.includes('dark-mode')) {
     showDarkMode(get('dark-mode'));   // the timeline reads the class
     _view.darkMode = get('dark-mode');

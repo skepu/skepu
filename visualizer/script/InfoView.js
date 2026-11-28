@@ -442,7 +442,8 @@ export class InfoView {
       var yTop      = i * ROW_H + 1;
       var localNorm = (vals[i] - st.min) / localRange;
       var bw        = BAR_MIN + localNorm * (BAR_AREA - BAR_MIN);
-      var colorNorm = Math.max(0, Math.min(1, (vals[i] - globalMin) / globalRange));
+      var colorNorm = mm && provider.settings.get('node-color-log') ? provider.normValue('duration-total', vals[i], undefined, true)
+        : Math.max(0, Math.min(1, (vals[i] - globalMin) / globalRange));
       var fill      = provider.spectrumColor(colorNorm);
       barLines.push(
         '<rect x="0" y="' + yTop + '" width="' + bw.toFixed(1) + '"' +

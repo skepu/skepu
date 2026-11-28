@@ -83,7 +83,7 @@ html[data-profile="beta"] nav#menubar {
   padding: 0 calc(var(--menu-pad) - 2px);
 }
 html[data-profile="beta"] #menubar > .menu { background: transparent; }
-html[data-profile="beta"] #menubar .menu-notes-title { display: flex; align-items: center; padding: 0 0.6em; }
+html[data-profile="beta"] #menubar :is(.menu-notes-title, .menu-help-title, .menu-info-title) { display: flex; align-items: center; font-size: 1em; padding: 0 0.6em; }
 html[data-profile="beta"] #menubar .menu-title:hover,
 html[data-profile="beta"] #menubar .menu.open > .menu-title { background-color: var(--item-hover); }
 /* The bar, with the render indicator and alert beside it, floats so that their changes move nothing. The alert slides out from under the bar,
@@ -931,3 +931,129 @@ html[data-profile="beta"] #guide-body { flex: 1 1 auto; min-height: 0; display: 
 html[data-profile="beta"] #guide-frame { flex: 1 1 auto; width: 100%; border: none; }
 html[data-profile="beta"].pointer-busy #guide-frame { pointer-events: none; }
 html[data-profile="beta"] #menubar button[hidden] { display: none; }
+
+/* The title of a floating dialog: keyboard shortcuts, trace statistics, the guided tour and its offer */
+html[data-profile="beta"] :is(.shortcuts-head h2, .menu-info-btn h2, .tour-card h3, .tour-offer-text) {
+  margin: 0;
+  padding: 0.6em 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+}
+
+/* The dialog of the keyboard shortcuts, as a floating view: three columns of keys, the mouse and trackpad across them */
+html[data-profile="beta"] .shortcuts-card {
+  width: min(900px, calc(100vw - 32px));
+  background: var(--menu-bg);
+  color: var(--text);
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow), 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+html[data-profile="beta"] .shortcuts-head { padding: 0; border-bottom: 1px solid var(--divider); }
+html[data-profile="beta"] .shortcuts-close { margin: 0 0.4em; padding: 0 0.3em; color: var(--close); font: 12px/1.4 sans-serif; }
+html[data-profile="beta"] .shortcuts-close:hover { background: none; color: var(--close-hover); }
+html[data-profile="beta"] .shortcuts-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  align-content: start;
+  gap: 0 28px;
+  padding: 4px 16px 14px;
+  columns: auto;
+  font-size: 0.875em;
+}
+html[data-profile="beta"] .shortcuts-body section { margin: 0; }
+html[data-profile="beta"] :is(.shortcuts-body, .menu-info-btn) h3 {
+  margin: 0;
+  padding: 12px 0 5px;
+  border-bottom: 1px solid var(--divider);
+  color: inherit;
+  font-size: 0.75em;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+html[data-profile="beta"] .shortcuts-body dl { display: block; }
+html[data-profile="beta"] .shortcuts-body dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; padding: 3px 0; break-inside: avoid; }
+html[data-profile="beta"] .shortcuts-body dd { order: -1; }
+html[data-profile="beta"] .shortcuts-body dt { flex: 0 0 auto; }
+html[data-profile="beta"] .shortcuts-body kbd {
+  min-width: 1.9em;
+  padding: 0.1em 0.5em;
+  border-color: var(--panel-border);
+  border-bottom-width: 1px;
+  background: var(--panel-bg);
+  color: inherit;
+}
+html[data-profile="beta"] .shortcuts-wide { grid-column: 1 / -1; }
+html[data-profile="beta"] .shortcuts-wide dl { columns: 2 320px; column-gap: 28px; }
+
+/* Trace statistics: the label left, the value right */
+html[data-profile="beta"] .menu-info-btn > .dropdown {
+  min-width: 240px;
+  padding: 0 0 var(--menu-pad);
+  font-family: inherit;
+}
+html[data-profile="beta"] .menu-info-btn h2 { border-bottom: 1px solid var(--divider); }
+html[data-profile="beta"] .menu-info-btn h3 { margin: 0 12px; padding-top: 8px; }
+html[data-profile="beta"] .menu-info-btn dl { margin: 0; padding: 4px 12px; }
+html[data-profile="beta"] .menu-info-btn dl > div { display: flex; justify-content: space-between; gap: 24px; padding: 2px 0; white-space: nowrap; }
+html[data-profile="beta"] .menu-info-btn dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+html[data-profile="beta"] .menu-info-btn .menu-sep { margin: 4px 0; border-top-color: var(--divider); }
+html[data-profile="beta"] .menu-info-btn a {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 var(--menu-pad);
+  padding: 0.35em var(--menu-pad);
+  border-radius: calc(var(--float-radius) - 2px);
+  color: inherit;
+  text-decoration: none;
+}
+html[data-profile="beta"] .menu-info-btn a:hover { background: var(--item-hover); }
+
+/* The guided tour and its offer */
+html[data-profile="beta"] :is(.tour-card, .tour-offer) {
+  background: var(--menu-bg);
+  color: var(--text);
+  border-radius: var(--float-radius);
+  box-shadow: var(--float-shadow), 0 12px 40px rgba(0, 0, 0, 0.35);
+  padding: 0;
+  font-size: 0.875em;
+}
+html[data-profile="beta"] .tour-card {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  grid-template-areas: "title title close" "text text text" "task task task" "count back next";
+  align-items: center;
+}
+/* the title's divider runs under the close button too */
+html[data-profile="beta"] .tour-card::before { content: ""; grid-area: 1 / 1 / 2 / -1; align-self: stretch; border-bottom: 1px solid var(--divider); pointer-events: none; }
+html[data-profile="beta"] .tour-card h3 { grid-area: title; }
+html[data-profile="beta"] .tour-card .tour-text { grid-area: text; margin: 0; padding: 10px 12px; }
+html[data-profile="beta"] .tour-card .tour-task { grid-area: task; margin: 0 12px 10px; border-radius: calc(var(--float-radius) - 2px); }
+html[data-profile="beta"] .tour-card .tour-task:not(.tour-task-done) { background: var(--item-hover); color: inherit; }
+html[data-profile="beta"] .tour-foot { display: contents; }
+html[data-profile="beta"] .tour-card .tour-count { grid-area: count; padding: 0 12px; color: inherit; opacity: 0.6; font-variant-numeric: tabular-nums; }
+html[data-profile="beta"] :is(.tour-card, .tour-offer) button { border-radius: calc(var(--float-radius) - 2px); }
+html[data-profile="beta"] :is(.tour-card, .tour-offer) button:not(.tour-next, .tour-offer-yes, .tour-skip) { border-color: var(--panel-border); background: var(--panel-bg); }
+html[data-profile="beta"] :is(.tour-card, .tour-offer) button:not(:disabled, .tour-next, .tour-offer-yes, .tour-skip):hover { background: var(--item-hover); }
+html[data-profile="beta"] .tour-card .tour-back { grid-area: back; margin: 0 6px 10px 0; }
+html[data-profile="beta"] .tour-card .tour-next { grid-area: next; margin: 0 12px 10px 0; }
+html[data-profile="beta"] .tour-card .tour-skip {
+  grid-area: close;
+  justify-self: end;
+  margin: 0 calc(12px - 0.3em) 0 0;
+  padding: 0 0.3em;
+  border: none;
+  background: none;
+  color: var(--close);
+  font: 12px/1.4 sans-serif;
+}
+html[data-profile="beta"] .tour-card .tour-skip:hover { background: none; color: var(--close-hover); }
+/* as wide as the title or the buttons */
+html[data-profile="beta"] .tour-offer { right: var(--float-gap); bottom: var(--float-gap); display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+html[data-profile="beta"] .tour-offer-text { grid-column: 1 / -1; border-bottom: 1px solid var(--divider); white-space: nowrap; }
+html[data-profile="beta"] .tour-offer button { margin: 10px 0 10px 12px; white-space: nowrap; }
+html[data-profile="beta"] .tour-offer .tour-offer-no { margin: 10px 12px 10px 6px; }

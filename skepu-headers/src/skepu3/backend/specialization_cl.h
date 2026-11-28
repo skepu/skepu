@@ -103,6 +103,9 @@ namespace skepu
 					options += " -DSKEPU_ARG_" + std::to_string(argument) + "="
 						+ (value.is_signed ? std::to_string(static_cast<long long>(value.bits)) : std::to_string(value.bits) + "UL");
 				}
+#ifdef SKEPU_TRACING
+				auto const scope = tracing::LaunchingInstance::ofThread().compileScope();
+#endif
 				cl_program program = buildProgram(known.device, known.source, options, 0, "specialized " + known.name);
 				cl_int err;
 				cl_kernel variant = clCreateKernel(program, known.name.c_str(), &err);

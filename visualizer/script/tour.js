@@ -264,7 +264,9 @@ function build() {
   card.appendChild(el('p', 'tour-task'));
   const foot = el('div', 'tour-foot');
   foot.appendChild(el('span', 'tour-count'));
-  const skip = el('button', 'tour-skip', 'Skip');
+  const skip = el('button', 'tour-skip', document.documentElement.dataset.profile === 'beta' ? '✕' : 'Skip');
+  skip.title = 'Skip';
+  skip.setAttribute('aria-label', 'Skip');
   const back = el('button', 'tour-back', 'Back');
   const next = el('button', 'tour-next', 'Next');
   skip.addEventListener('click', function() { endTour(false); });

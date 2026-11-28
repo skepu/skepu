@@ -136,6 +136,7 @@ export const COUNTER_MODES = {
 
 function _mm(minmax, key, value) {
   if (value == null || isNaN(value)) return;
+  if (value > 0 && !(minmax.positive[key] <= value)) minmax.positive[key] = value;
   var e = minmax[key];
   if (!e) { minmax[key] = { min: value, max: value }; return; }
   if (value < e.min) e.min = value;
@@ -143,7 +144,7 @@ function _mm(minmax, key, value) {
 }
 
 /**
- * Build the {mode → {min, max}} normalisation table from a raw /graph response.
+ * Build the {mode → {min, max}} normalisation table from a raw /graph response; `positive` has the smallest value above 0 of each mode, for a log scale.
  * Exported so GraphView can reuse it in standalone (no-provider) mode.
  *
  * @param {Array} nodes  raw node objects from server response
@@ -151,7 +152,7 @@ function _mm(minmax, key, value) {
  * @returns {object}     minmax table
  */
 export function buildMinmax(nodes, edges) {
-  var minmax = {};
+  var minmax = { positive: {} };
   nodes.forEach(function(node) {
     // calls, externals, transfers, snapshots and collectives share one colour scale
     if (!['skeleton_call', 'external', 'transfer', 'snapshot', 'communication'].includes(node.data.type)) return;
@@ -524,14 +525,25 @@ export class TraceDataProvider {
    * @param {string}       mode    e.g. 'duration-total', 'dag-depth', 'fixed', …
    * @param {number|null}  value
    * @param {object}       [minmax]  override; defaults to this.lastMinmax
+   * @param {boolean}      [log]     log scale
    * @returns {number}  value in [0, 1]
    */
-  normValue(mode, value, minmax) {
+  normValue(mode, value, minmax, log) {
     if (mode === 'fixed') return NORM_FIXED;
     if (value == null || (typeof value === 'number' && isNaN(value))) return NORM_MISSING;
-    var mm = ((minmax || this._lastMinmax) || {})[mode];
+    var table = (minmax || this._lastMinmax) || {};
+    var mm = table[mode];
     if (!mm || mm.max === mm.min) return NORM_DEGENERATE;
-    return Math.max(0, Math.min(1, (value - mm.min) / (mm.max - mm.min)));
+    var t = (value - mm.min) / (mm.max - mm.min);
+    // 0 has no logarithm: it is at the low end, with the smallest value above it
+    var low = log && table.positive ? table.positive[mode] : 0;
+    if (low && mm.max > low) t = value > low ? Math.log(value / low) / Math.log(mm.max / low) : 0;
+    return Math.max(0, Math.min(1, t));
+  }
+
+  /** Whether the settings key is that of the colours and they are on a log scale. */
+  _logScale(key) {
+    return key === 'node-color-call' && this.settings.get('node-color-log');
   }
 
   /**
@@ -547,7 +559,7 @@ export class TraceDataProvider {
     var mode = this.settings.get(key);
     if (mode === 'fixed') return NORM_FIXED;
     var value = this.dataValue(mode, d);
-    return value === UNKNOWN_MODE ? NORM_DEGENERATE : this.normValue(mode, value, minmax);
+    return value === UNKNOWN_MODE ? NORM_DEGENERATE : this.normValue(mode, value, minmax, this._logScale(key));
   }
 
   /** The value of a colour or size mode for node data `d`, not normalised (null or undefined: none); UNKNOWN_MODE for a mode without a value ('fixed' too). */
@@ -605,6 +617,6 @@ export class TraceDataProvider {
       return NORM_DEGENERATE;
     }
     var node = { duration: ele.data('duration'), durations: ele.data('durations'), iteration_count: ele.data('iteration_count'), elements: ele.data('elements') };
-    return this.normValue(mode, aggregateValue(mode, node, value), minmax);
+    return this.normValue(mode, aggregateValue(mode, node, value), minmax, this._logScale(key));
   }
 }

@@ -239,7 +239,8 @@ An instance builds its kernels when it is made, or at its first call (`skepu::se
 `object_id` is the one of the instance's calls (`skeleton_call`). A kernel of the library (the transpose of a matrix) has no instance: no `object_id`,
 and its name in `label`. The interval is from the creation of the program to the creation of the kernel object (on some platforms the program is
 compiled there, not in `clBuildProgram`), up to the next build of the instance. A failed build is recorded before the program stops.
-A kernel that `skepu::KernelSpecialization` builds has no `object_id`; its `label` is `specialized` and the kernel's name, and its `options` hold the constants.
+A kernel that `skepu::KernelSpecialization` builds belongs to the instance whose call launches it: its `qualifier` is `specialized` and the kernel's name, and
+its `options` hold the constants.
 
 SkeVU shows a build as a node (Trace > Include Kernel Builds) with a *setup* edge to the first call of its instance, a row of the timeline, and a bar in it.
 A setup edge is not a flow of data: the call needs the kernel.
