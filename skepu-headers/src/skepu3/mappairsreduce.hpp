@@ -70,6 +70,8 @@ namespace skepu
 			auto VelwiseIterators = std::make_tuple(get<VEI>(std::forward<CallArgs>(args)...).begin()...);
 			auto HelwiseIterators = std::make_tuple(get<HEI>(std::forward<CallArgs>(args)...).begin()...);
 			
+			(proxy_bounds::pairs("MapPairsReduce", get<AI>(std::forward<CallArgs>(args)...), typename pack_element<AI-OutArity+(indexed ? 1 : 0)+(randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, 0, Vsize, Hsize), ..., (void)0);
+			
 			auto random = this->template prepareRandom<randomCount>(Vsize * Hsize);
 			
 			if (this->m_mode == ReduceMode::RowWise)
@@ -82,7 +84,7 @@ namespace skepu
 						RetType temp = F::forward(mapPairsFunc, index, random,
 							std::get<VEI-OutArity>(VelwiseIterators)(i)...,
 							std::get<HEI-OutArity-Varity>(HelwiseIterators)(j)...,
-							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
+							get<AI>(std::forward<CallArgs>(args)...).hostProxy(typename pack_element<AI-OutArity+(indexed ? 1 : 0)+(randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, index)...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
 						SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(i) = redFunc(get<OI>(std::forward<CallArgs>(args)...)(i), get_or_return<OI>(temp)));
@@ -98,7 +100,7 @@ namespace skepu
 						RetType temp = F::forward(mapPairsFunc, index, random,
 							std::get<VEI-OutArity>(VelwiseIterators)(i)...,
 							std::get<HEI-OutArity-Varity>(HelwiseIterators)(j)...,
-							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
+							get<AI>(std::forward<CallArgs>(args)...).hostProxy(typename pack_element<AI-OutArity+(indexed ? 1 : 0)+(randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, index)...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
 						SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...)(j) = redFunc(get<OI>(std::forward<CallArgs>(args)...)(j), get_or_return<OI>(temp)));
@@ -136,7 +138,7 @@ namespace skepu
 		template<typename... CallArgs>
 		auto operator()(CallArgs&&... args) -> typename std::add_lvalue_reference<decltype(get<0>(std::forward<CallArgs>(args)...))>::type
 		{
-			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), elwise_indices_type, decltype(any_indices), decltype(const_indices), CallArgs);
+			SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::pairs, true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), elwise_indices_type, decltype(any_indices), decltype(const_indices), CallArgs);
 			this->apply(out_indices, Velwise_indices, Helwise_indices, any_indices, const_indices, get<0>(std::forward<CallArgs>(args)...).size(), std::forward<CallArgs>(args)...);
 			return get<0>(std::forward<CallArgs>(args)...);
 		}

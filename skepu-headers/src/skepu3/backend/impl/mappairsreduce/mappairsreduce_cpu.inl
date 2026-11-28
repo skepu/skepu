@@ -32,7 +32,7 @@ namespace skepu
 						auto temp = F::forward(MapPairsFunc::CPU, index, random,
 							get<VEI>(std::forward<CallArgs>(args)...)(i)...,
 							get<HEI>(std::forward<CallArgs>(args)...)(j)...,
-							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
+							get<AI>(std::forward<CallArgs>(args)...).hostProxy(std::get<AI-Varity-Harity-outArity>(typename MapPairsFunc::ProxyTags{}), index)...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
 						if (!this->m_apply_start && j == 0)
@@ -52,7 +52,7 @@ namespace skepu
 						auto temp = F::forward(MapPairsFunc::CPU, index, random,
 							get<VEI>(std::forward<CallArgs>(args)...)(i)...,
 							get<HEI>(std::forward<CallArgs>(args)...)(j)...,
-							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
+							get<AI>(std::forward<CallArgs>(args)...).hostProxy(std::get<AI-Varity-Harity-outArity>(typename MapPairsFunc::ProxyTags{}), index)...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
 						if (!this->m_apply_start && i == 0)

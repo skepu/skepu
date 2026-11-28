@@ -8,6 +8,7 @@
 #ifdef SKEPU_CUDA
 
 #include <iostream>
+#include <map>
 #include <cuda.h>
 
 #include "globals.h"
@@ -40,6 +41,7 @@ public:
 private:
    unsigned int m_deviceID;
    cudaDeviceProp m_deviceProp;
+   std::map<const void *, size_t> m_kernelThreadLimits;
    size_t m_maxThreads;
    size_t m_maxBlocks;
 
@@ -208,6 +210,21 @@ public:
    size_t getSharedMemPerBlock() const
    {
       return m_deviceProp.sharedMemPerBlock;
+   }
+
+   /*!
+    *  \return The largest block of a kernel on this device: it can be below the limit of the device (the registers of the kernel), and is read from the kernel once.
+    *  The device must be the current one.
+    */
+   template <typename Kernel>
+   size_t kernelThreadLimit(Kernel kernel)
+   {
+      auto it = m_kernelThreadLimits.find((const void *)kernel);
+      if (it != m_kernelThreadLimits.end())
+         return it->second;
+      cudaFuncAttributes attributes;
+      SKEPU_CHECK_CUDA_ERROR(cudaFuncGetAttributes(&attributes, kernel));
+      return m_kernelThreadLimits[(const void *)kernel] = std::min(m_deviceProp.maxThreadsPerBlock, attributes.maxThreadsPerBlock);
    }
 
    /*!

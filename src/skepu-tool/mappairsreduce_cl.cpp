@@ -200,7 +200,8 @@ std::string createMapPairsReduceKernelProgram_CL(SkeletonInstance &instance, Use
 		first = false;
 	}
 	
-	auto argsInfo = handleRandomAccessAndUniforms_CL(mapPairsFunc, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
+	auto argsInfo = handleRandomAccessAndUniforms_CL(mapPairsFunc, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, SliceChoice::LocalNumber,
+		"skepu_lookup_V + skepu_row_origin + ((skepu_transposed == 0) ? skepu_base : 0)", "skepu_lookup_H + ((skepu_transposed == 0) ? 0 : skepu_base)");
 	handleUserTypesConstantsAndPrecision_CL({&mapPairsFunc}, sourceStream);
 	proxyCodeGenHelper_CL(argsInfo.containerProxyTypes, sourceStream);
 	

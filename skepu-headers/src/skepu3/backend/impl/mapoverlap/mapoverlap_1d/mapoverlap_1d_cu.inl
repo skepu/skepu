@@ -63,21 +63,7 @@ namespace skepu
 			else // construct a very naive dummy
 				wrapMemP = new DeviceMemPointer_CU<T>(NULL, 1, this->m_environment->m_devices_CU.at(deviceID), "Internal (overlap-wrap)");
 			
-			size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), n);
-			
-			//----- START: error check for possible high overlap value which can bloat the shared memory ------//
-			
-			if (numThreads<overlap)
-				SKEPU_ERROR("Overlap is higher than maximum threads available. MapOverlap Aborted!!!\n");
-			
-			size_t maxShMem = this->m_environment->m_devices_CU.at(deviceID)->getSharedMemPerBlock() / sizeof(T) - SKEPU_SHMEM_SAFITY_BUFFER; // little buffer for other usage
-			size_t orgThreads = numThreads;
-			numThreads = (numThreads + 2 * overlap < maxShMem) ? numThreads : maxShMem - 2 * overlap;
-			
-			if (orgThreads != numThreads && (numThreads < 8 || numThreads < overlap)) // if changed then atleast 8 threads should be there
-				SKEPU_ERROR("Error: Possibly overlap is too high for operation to be successful on this GPU. MapOverlap Aborted!!!\n");
-			
-			//----- END: error check for possible high overlap value which can bloat the shared memory ------//
+			size_t numThreads = vectorBlockSize(this->m_selected_spec->GPUThreads(), n, overlap, this->m_environment->m_devices_CU.at(deviceID)->getSharedMemPerBlock(), sizeof(T));
 			
 			// One tile of numThreads output elements for each block (the kernel loops if there are more tiles than blocks)
 			size_t numBlocks = std::max((size_t)1, std::min( (out_numelements/numThreads + (out_numelements%numThreads == 0 ? 0:1)), this->m_selected_spec->GPUBlocks()));
@@ -193,22 +179,9 @@ namespace skepu
 				// wrap vector, don't copy just allocates space onf CUDA device.
 				wrap_mem_p[i] = new DeviceMemPointer_CU<T>(&wrap[0], wrap.size(), this->m_environment->m_devices_CU.at(i), "Internal (overlap-wrap)");
 				
-				numThreads[i] = std::min(this->m_selected_spec->GPUThreads(), n[i]);
+				numThreads[i] = vectorBlockSize(this->m_selected_spec->GPUThreads(), n[i], overlap, this->m_environment->m_devices_CU.at(i)->getSharedMemPerBlock(), sizeof(T));
 				
-				//----- START: error check for possible high overlap value which can bloat the shared memory ------//
-				if (numThreads[i]<overlap)
-					SKEPU_ERROR("Overlap is higher than maximum threads available. MapOverlap Aborted");
-				
-				size_t maxShMem = this->m_environment->m_devices_CU.at(i)->getSharedMemPerBlock() / sizeof(T) - SKEPU_SHMEM_SAFITY_BUFFER; // little buffer for other usage
-				size_t orgThreads = numThreads[i];
-				numThreads[i] = (numThreads[i] + 2 * overlap < maxShMem) ? numThreads[i] : maxShMem - 2 * overlap;
-				
-				if (orgThreads != numThreads[i] && (numThreads[i]<8 || numThreads[i]<overlap)) // if changed then atleast 8 threads should be there
-					SKEPU_ERROR("Possibly overlap is too high for operation to be successful on this GPU. MapOverlap Aborted");
-				
-				//----- END: error check for possible high overlap value which can bloat the shared memory ------//
-				
-				numBlocks[i] = std::max<size_t>(1, std::min<size_t>(n[i] / numThreads[i] + (n[i] % numThreads[i] == 0) ? 0 : 1, this->m_selected_spec->GPUBlocks()));
+				numBlocks[i] = std::max<size_t>(1, std::min<size_t>(n[i] / numThreads[i] + (n[i] % numThreads[i] == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks()));
 			}
 			
 			// parameters

@@ -15,10 +15,12 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_Vsize, size_t ske
 	size_t skepu_global_prng_id = skepu_i;
 	size_t skepu_gridSize = blockDim.x * gridDim.x;
 	size_t skepu_w2 = skepu_Hsize;
+	{{PROXIES_INIT}}
 
 	while (skepu_i < skepu_n)
 	{
 		{{INDEX_INITIALIZER}}
+		{{PROXIES_UPDATE}}
 		auto skepu_res = {{FUNCTION_NAME_MAPPAIRS}}({{MAPPAIRS_ARGS}});
 		{{OUTPUT_BINDINGS}}
 		skepu_i += skepu_gridSize;
@@ -50,7 +52,8 @@ std::string createMapPairsKernelProgram_CU(SkeletonInstance &instance, UserFunct
 			SSMapPairsFuncArgs << param.name << "[skepu_i % skepu_Hsize]";
 		first = false;
 	}
-	auto argsInfo = handleRandomAccessAndUniforms_CU(mapPairsFunc, SSMapPairsFuncArgs, SSKernelParamList, first);
+	auto argsInfo = handleRandomAccessAndUniforms_CU(mapPairsFunc, SSMapPairsFuncArgs, SSKernelParamList, first, false,
+		"(skepu_base + skepu_i) / skepu_Hsize", "(skepu_base + skepu_i) % skepu_Hsize");
 	
 	std::stringstream SSKernelName;
 	SSKernelName << instance + "_" + transformToCXXIdentifier(ResultName) << "_MapPairsKernel_" << mapPairsFunc.uniqueName << "_Varity_" << mapPairsFunc.Varity << "_Harity_" << mapPairsFunc.Harity;

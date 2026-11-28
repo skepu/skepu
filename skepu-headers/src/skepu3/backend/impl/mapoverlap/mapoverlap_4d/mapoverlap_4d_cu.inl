@@ -44,23 +44,38 @@ namespace skepu
 
 			
 			size_t sizeLength = (size_t)std::sqrt(std::sqrt(maxThreads));
-			size_t numThreads_0a = std::min<size_t>(out_size_l, sizeLength);
 
-			bool atomicInnerMostDimension = true;
-			if (atomicInnerMostDimension) numThreads_0a = out_size_l;
+			// A block covers numThreads_0a values of the innermost dimension and numThreads.x / numThreads_0a of the next: the first thread dimension packs the two
+			size_t numThreads_0a = out_size_l;
+			numThreads.x = out_size_k * out_size_l;
+			numThreads.y = out_size_j;
+			numThreads.z = out_size_i;
+			numBlocks.x = numBlocks.y = numBlocks.z = 1;
 
-			
-			numThreads.x = this->isPool ? out_size_k * out_size_l : std::min<size_t>(out_size_k, std::min<size_t>(maxThreads / numThreads_0a, sizeLength)) * numThreads_0a;
-			numThreads.y = this->isPool ? out_size_j : std::min<size_t>(out_size_j, std::min<size_t>(maxThreads / numThreads.x, sizeLength));
-			numThreads.z = this->isPool ? out_size_i : std::min(out_size_i, maxThreads / (numThreads.x * numThreads.y));
+			if (!this->isPool)
+			{
+				const cudaDeviceProp &properties = this->m_environment->m_devices_CU.at(deviceID)->getDeviceProp();
 
-            numBlocks.x = this->isPool ? 1 : (out_size_k * out_size_l + numThreads.x - 1) / numThreads.x;
-			numBlocks.y = this->isPool ? 1 : (out_size_j + numThreads.y - 1) / numThreads.y;
-			numBlocks.z = this->isPool ? 1 : (out_size_i + numThreads.z - 1) / numThreads.z;
+				const size_t tl = out_size_l;
+				const size_t tk = std::min<size_t>(out_size_k, std::max<size_t>(1, std::min<size_t>(maxThreads / tl, sizeLength)));
+				const size_t tj = std::min<size_t>(out_size_j, std::max<size_t>(1, std::min<size_t>(maxThreads / (tl * tk), sizeLength)));
+				const size_t ti = std::min<size_t>(out_size_i, std::max<size_t>(1, maxThreads / (tl * tk * tj)));
+				const auto fit = fitOverlapBlock<4>({tl, tk, tj, ti}, {(size_t)this->m_overlap[3], (size_t)this->m_overlap[2], (size_t)this->m_overlap[1], (size_t)this->m_overlap[0]},
+					this->m_environment->m_devices_CU.at(deviceID)->kernelThreadLimit(this->m_cuda_kernel), properties.sharedMemPerBlock, sizeof(T), {std::max(in_size_l, out_size_l), 0, 0, 0});
+
+				numThreads_0a = fit[0];
+				numThreads.x = fit[1] * fit[0];
+				numThreads.y = fit[2];
+				numThreads.z = fit[3];
+				// the blocks of the first dimension are the blocks of the innermost times the blocks of the next
+				numBlocks.x = ((out_size_l + fit[0] - 1) / fit[0]) * ((out_size_k + fit[1] - 1) / fit[1]);
+				numBlocks.y = (out_size_j + numThreads.y - 1) / numThreads.y;
+				numBlocks.z = (out_size_i + numThreads.z - 1) / numThreads.z;
+			}
 
 			// The tile has to hold the input extent a block reads, also when the output is larger than the input
-			// (expanding) and, with the innermost dimension kept in one block, all of that dimension.
-			size_t sharedL = (atomicInnerMostDimension ? std::max<size_t>(in_size_l, out_size_l) : std::min<size_t>(std::max<size_t>(in_size_l, out_size_l), numThreads_0a)) + this->m_overlap[3] * 2;
+			// (expanding), and all of the innermost dimension where it is not split between blocks (a function may read all of it).
+			size_t sharedL = (numThreads_0a == out_size_l ? std::max<size_t>(in_size_l, out_size_l) : std::min<size_t>(std::max<size_t>(in_size_l, out_size_l), numThreads_0a)) + this->m_overlap[3] * 2;
 			size_t sharedK = std::min<size_t>(std::max<size_t>(in_size_k, out_size_k), numThreads.x / numThreads_0a) + this->m_overlap[2] * 2;
 			size_t sharedJ = std::min<size_t>(std::max<size_t>(in_size_j, out_size_j), numThreads.y) + this->m_overlap[1] * 2;
 			size_t sharedI = std::min<size_t>(std::max<size_t>(in_size_i, out_size_i), numThreads.z) + this->m_overlap[0] * 2;
@@ -68,18 +83,17 @@ namespace skepu
 
 			if (this->isPool)
 			{
+				// the pool kernel strides over the flat output index: any one-dimensional grid is valid
 				const cudaDeviceProp &properties = this->m_environment->m_devices_CU.at(deviceID)->getDeviceProp(); // cached: cudaGetDeviceProperties takes about 0.7 ms
 
-				bool should_use_global_memory = true;
-
 				// a kernel that uses many registers cannot have the largest block of the device (the launch fails: too many resources requested)
-				cudaFuncAttributes kernelAttributes;
-				SKEPU_CHECK_CUDA_ERROR(cudaFuncGetAttributes(&kernelAttributes, this->m_cuda_kernel));
-				const int maxThreadsPerBlock = std::min(properties.maxThreadsPerBlock, kernelAttributes.maxThreadsPerBlock);
+				const size_t maxThreadsPerBlock = this->m_environment->m_devices_CU.at(deviceID)->kernelThreadLimit(this->m_cuda_kernel);
 
-				this->template configurePoolKernelParameters<T, unsigned, 3, 4>(maxThreadsPerBlock, {&numThreads.x, &numThreads.y, &numThreads.z}, {&numBlocks.x, &numBlocks.y, &numBlocks.z},
-														 						should_use_global_memory, properties.sharedMemPerBlock, {&sharedI, &sharedJ, &sharedK, &sharedL}, {in_size_i, in_size_j, in_size_k, in_size_l});
-
+				const size_t outputs = out_size_i * out_size_j * out_size_k * out_size_l;
+				numThreads.x = std::max<size_t>(1, std::min(maxThreadsPerBlock, outputs));
+				numThreads.y = numThreads.z = 1;
+				numBlocks.x = (outputs + numThreads.x - 1) / numThreads.x;
+				numBlocks.y = numBlocks.z = 1;
 				sharedMemSize = 0;
 			}
 			

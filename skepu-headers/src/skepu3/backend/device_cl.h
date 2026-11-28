@@ -10,6 +10,7 @@
 #define CL_SILENCE_DEPRECATION
 
 #include <cstring>
+#include <map>
 #include <iostream>
 #ifdef __APPLE__
 #include <OpenCL/opencl.h>
@@ -158,6 +159,7 @@ namespace skepu
 			
 			size_t m_maxThreads;
 			size_t m_maxBlocks;
+			std::map<cl_kernel, size_t> m_kernelThreadLimits;
 			bool m_supportsDouble = false;
 			
 		public:
@@ -262,6 +264,19 @@ namespace skepu
 			cl_ulong getSharedMemPerBlock() const
 			{
 				return m_deviceProp.DEVICE_LOCAL_MEM_SIZE;
+			}
+			
+			/*!
+			 *  \return The largest work-group of a kernel on this device: it can be below the limit of the device, and is read from the kernel once.
+			 */
+			size_t kernelThreadLimit(cl_kernel kernel)
+			{
+				auto it = m_kernelThreadLimits.find(kernel);
+				if (it != m_kernelThreadLimits.end())
+					return it->second;
+				size_t limit;
+				SKEPU_CL_CHECK_ERROR(clGetKernelWorkGroupInfo(kernel, m_device, CL_KERNEL_WORK_GROUP_SIZE, sizeof(size_t), &limit, 0), "Error reading the work-group size of a kernel");
+				return m_kernelThreadLimits[kernel] = limit;
 			}
 			
 			///! \return The maximum number of threads per block or group.

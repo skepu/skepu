@@ -669,6 +669,9 @@ user function(s) should be associative.
 
 :   Sets the start value for a reduction with one user function. Defaults to a
     default-constructed object, which is `0` for built-in numeric types.
+    The start value is the first operand of the reduction (of each row or column, in a
+    reduction of a matrix to a vector) on every backend, so a `max` over negative elements
+    with the default start value gives `0`.
 
 `instance.setStartValue(`*`row`*`, `*`col`*`)`
 
@@ -1433,7 +1436,9 @@ vectors.
 `MapPairsReduce` is the combination of a `MapPairs` followed by a
 row-wise or column-wise reduction over the generated matrix elements. It
 returns a `Vector` containing the row-wise or column-wise reduction,
-where the reduction dimension is specified as in 2D `Reduce`. Example
+where the reduction dimension is specified as in 2D `Reduce`. The start
+value (`setStartValue`, `0` by default) is the first operand of the reduction of
+every row or column on every backend. Example
 usage of this skeleton can be seen in
 @lst-mappairsreduce.
 
@@ -1899,7 +1904,7 @@ eliminate unnecessary data transfers in distributed (e.g., multi-GPU or
 cluster) execution [@ernstsson2021ijpp].
 
 Matrix-row user function proxy containers are available in user
-functions for `Map`, `MapReduce`, and `MapOverlap` skeleton instances
+functions for `Map` and `MapReduce` skeleton instances
 that satisfy the above requirements.
 
 Accordingly, SkePU also provides the single-column access proxy
@@ -2038,12 +2043,29 @@ The proxy types of the library are
 
 | Proxy type | Skeletons |
 |:-----------|:----------|
-| `Vec<T>`, `Mat<T>`, `MatRow<T>`, `MatCol<T>`, `Ten3<T>`, `Ten4<T>`, `SparseMat<T>` | all skeletons that take random-access arguments |
+| `Vec<T>`, `Mat<T>`, `Ten3<T>`, `Ten4<T>`, `SparseMat<T>` | all skeletons that take random-access arguments |
+| `MatRow<T>` | `Map`, `MapReduce`, `MapPairs`, `MapPairsReduce` |
+| `MatCol<T>` | `Map`, `MapPairs`, `MapPairsReduce` |
 | `Slice1D<T>`, `Slice2D<T>`, `Slice3D<T>` | `Map`, `MapReduce` |
 | `Region1D<T>`, `Region2D<T>`, `Region3D<T>`, `Region4D<T>` | `MapOverlap` |
 | `Pool1D<T>`, `Pool2D<T>`, `Pool3D<T>`, `Pool4D<T>` | `MapPool` |
 
 : Proxy types. {#tbl-const-proxies}
+
+A skeleton refuses at compile time, where the call is made, a proxy parameter of a type that it does not take (a static
+assertion that names the skeleton). `Reduce` and `Scan` take no random-access arguments. The window of a `MapOverlap` or
+`MapPool` is the first parameter after the index and the random number stream, and there is one. What selects a `MatRow`,
+a `MatCol` or a slice depends on the skeleton:
+
+- In a `Map`, the index of the element of the output: a `MatRow` or a `MatCol` is selected by an `Index1D` or an
+  `Index2D` (the output is a `Vector` or a `Matrix`), and a slice by the first components of the index, as many as the
+  container has axes outside the slice, so the output has at least that many dimensions (a `Slice1D` of a `Tensor4`
+  needs an output of three dimensions or more).
+- In a `MapPairs` and a `MapPairsReduce`, the pair: a `MatRow` is the row whose number is that of the pair's row, so
+  the matrix has at least as many rows as the vertical vectors have elements, and a `MatCol` the column of the pair's
+  column, with at least as many columns as the horizontal vectors have elements.
+- In a `MapReduce`, the position in the reduction: a slice is the one at the reduction index, and a `MatRow` is the
+  row whose number is that of the element, so the matrix has at least as many rows as the reduction has elements.
 
 Every proxy type is read-only. Its element access operators are const member functions that return the
 element by value, and its `data` member, where it has one, is a pointer to const elements. Assigning to an element

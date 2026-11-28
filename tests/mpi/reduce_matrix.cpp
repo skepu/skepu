@@ -58,6 +58,10 @@ static void reductions(const size_t rows, const size_t cols)
 	const int sum_rows = skepu::Reduce(add, add).setStartValue(1000, 5).setReduceMode(skepu::ReduceMode::RowWise)(m);
 	const int sum_cols = skepu::Reduce(add, add).setStartValue(1000, 5).setReduceMode(skepu::ReduceMode::ColWise)(m);
 	std::cout << " start value of each line: " << sum_rows << " " << sum_cols << "\n";
+
+	skepu::Reduce(add).setStartValue(1000).setReduceMode(skepu::ReduceMode::RowWise)(by_rows, m);
+	skepu::Reduce(add).setStartValue(1000).setReduceMode(skepu::ReduceMode::ColWise)(by_columns, m);
+	std::cout << " start value of a reduction to a vector: " << checksum(by_rows) << " " << checksum(by_columns) << "\n";
 }
 
 int main()

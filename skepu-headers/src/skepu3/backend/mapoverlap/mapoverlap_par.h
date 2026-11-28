@@ -13,6 +13,44 @@ namespace skepu
 
 	namespace backend
 	{
+		// The block of a MapOverlap (innermost dimension first) with its tile of (threads + 2 * overlap) elements per dimension: the largest dimension is halved
+		// until the block is within the thread limit and the tile within the shared memory. `hold[n]` is the extent that the tile has to hold along a dimension that is
+		// not split (a thread count still equal to its initial one): a user function may read the whole dimension through the region, as the DNN library does along channels.
+		template <unsigned N>
+		inline std::array<size_t, N> fitOverlapBlock(std::array<size_t, N> threads, const std::array<size_t, N>& overlap, size_t max_threads, size_t max_shared_bytes, size_t element_size,
+		                                             const std::array<size_t, N>& hold = {})
+		{
+			const std::array<size_t, N> whole = threads;
+			while (true)
+			{
+				size_t total_threads = 1, tile = element_size;
+				for (unsigned n = 0; n < N; ++n)
+				{
+					total_threads *= threads[n];
+					tile *= ((threads[n] == whole[n] && hold[n] > threads[n]) ? hold[n] : threads[n]) + 2 * overlap[n];
+				}
+				if (total_threads <= max_threads && tile <= max_shared_bytes)
+					return threads;
+
+				unsigned largest = 0;
+				for (unsigned n = 1; n < N; ++n)
+					if (threads[n] >= threads[largest]) largest = n;
+				if (threads[largest] <= 1)
+					SKEPU_ERROR("The overlap of a MapOverlap is too large for the shared memory of the device: the tile of a block of one thread needs " << tile << " bytes, " << max_shared_bytes << " are available");
+				threads[largest] = (threads[largest] + 1) / 2;
+			}
+		}
+
+		// The block of a one-dimensional MapOverlap: the threads of the spec, at most the elements, and few enough for the tile of (threads + 2 * overlap) elements to fit
+		// the shared memory. The overlap is not limited by the block: the threads load the halo in turns.
+		inline size_t vectorBlockSize(size_t max_threads, size_t elements, size_t overlap, size_t max_shared_bytes, size_t element_size)
+		{
+			const size_t room = max_shared_bytes / element_size;
+			if (room <= 2 * overlap)
+				SKEPU_ERROR("The overlap of a MapOverlap is too large for the shared memory of the device: a tile of 2 * " << overlap << " + 1 elements needs more than " << max_shared_bytes << " bytes");
+			return std::max<size_t>(1, std::min({max_threads, elements, room - 2 * overlap}));
+		}
+
         template <typename MapOverlapFunc, SkeletonType skeletonType>
         class MapOverlapPar: public impl::MapOverlapBase<typename region_type<typename parameter_type<(MapOverlapFunc::indexed ? 1 : 0) + (MapOverlapFunc::usesPRNG ? 1 : 0), decltype(&MapOverlapFunc::CPU)>::type>::type>
         {
@@ -80,18 +118,28 @@ namespace skepu
                 return this->isRegularInputSizeValid(in_size, out_size);
 			}
 
+			// On entry each thread count is the output extent of its dimension and each block count 1. The block shape is halved in its largest dimension until the
+			// block and its tile fit the device; the grid then rounds up and overhangs the output, which the kernels guard.
 			template <typename T, typename U, unsigned N, unsigned M>
 			void configurePoolKernelParameters(size_t max_threads_per_block, const std::array<U*, N>& num_threads, const std::array<U*, N>& num_blocks,
 											   bool should_use_global_memory, size_t max_shared_memory_per_block, const std::array<size_t*, M>& shared_memory, const std::array<size_t, M>& in_size)
 			{
+				std::array<U, N> extent;
+				for (unsigned n = 0; n < N; ++n)
+					extent[n] = *num_threads[n] * *num_blocks[n];
+
 				while (true)
 				{
 					if (should_use_global_memory)
 						for (size_t* shared_memory : shared_memory)
 							*shared_memory = 0;
 					else if (N == M)
+						// thread dimension n is tensor dimension N-n-1 (innermost first)
 						for (int n = N-1; n >= 0; --n)
-							*shared_memory[N-n-1] = std::min(in_size[N-n-1], in_size[N-n-1]/(*num_blocks[n]) + this->m_overlap[n] - this->m_strides[n]);
+						{
+							const size_t d = N-n-1;
+							*shared_memory[d] = std::min<size_t>(in_size[d], (*num_threads[n] - 1) * this->m_strides[d] + this->m_overlap[d]);
+						}
 
 					U total_threads = 1;
 					for (U* numThread : num_threads)
@@ -105,18 +153,15 @@ namespace skepu
 						break;
 
 					bool modifiedSomething = false;
-					for (int prime : first_20_primes)
+					int largest = 0;
+					for (int n = 0; n < (int)N; ++n)
+						if (*num_threads[n] >= *num_threads[largest]) largest = n;
+					if (*num_threads[largest] > 1)
 					{
-						for (int n = N - 1; n >= 0; --n)
-							if (*num_threads[n] % prime == 0)
-							{
-								*num_threads[n] /= prime;
-								*num_blocks[n] *= prime;
-								modifiedSomething = true;
-								goto configure_pool_kernel_parameters_while_end;
-							}
+						*num_threads[largest] = (*num_threads[largest] + 1) / 2;
+						*num_blocks[largest] = (extent[largest] + *num_threads[largest] - 1) / *num_threads[largest];
+						modifiedSomething = true;
 					}
-					configure_pool_kernel_parameters_while_end:
 					if (!modifiedSomething)
 					{
 						std::string dim = std::to_string(M);

@@ -75,4 +75,5 @@ namespace skepu
 
 #include "skepu3/impl/skeleton_traits.hpp"
 #include "skepu3/impl/call_check.hpp"
+#include "skepu3/impl/proxy_bounds.hpp"
 #include "skepu3/impl/variadic_return.hpp"

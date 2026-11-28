@@ -61,6 +61,12 @@ namespace skepu
 				return *this;
 			}
 
+			// With false, a reduction of a matrix to a vector is that of the elements alone: for partial results that are combined later
+			void setApplyStartValue(bool apply)
+			{
+				this->m_apply_start = apply;
+			}
+
 			// Where the instance and its user functions are defined (for the tracer)
 			void traceDefinition(tracing::Definition &definition) const override { definition.template describe<ReduceFunc>(); }
 
@@ -83,6 +89,7 @@ namespace skepu
 
 			ReduceMode m_mode = ReduceMode::RowWise;
 			T m_start{};
+			bool m_apply_start = true;
 
 
 			void CPU(Vector<T> &res, Matrix<T>& arg);
@@ -265,6 +272,7 @@ namespace skepu
 				if (this->m_selected_spec->type() == Backend::Type::Metal)
 				{
 					this->MTLAxis(res, arg);
+					this->applyStartToRows(res);
 					return res;
 				}
 #endif
@@ -297,11 +305,23 @@ namespace skepu
 				default:
 					this->CPU(res, arg_tr);
 				}
+				this->applyStartToRows(res);
 
 				return res;
 			}
 
 		private:
+			// The backends reduce the elements of a line alone. The function is associative, so f(start, f(e0, ..., en)) = f(f(start, e0), ..., en).
+			void applyStartToRows(Vector<T> &res)
+			{
+				if (!this->m_apply_start)
+					return;
+				res.updateHost();
+				for (size_t r = 0; r < res.size(); ++r)
+					res(r) = ReduceFunc::CPU(this->m_start, res(r));
+				res.invalidateDeviceData();
+			}
+
 			template<typename Iterator>
 			Scalar<T> backendDispatch(size_t size, Iterator arg)
 			{

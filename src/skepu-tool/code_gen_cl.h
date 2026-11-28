@@ -64,7 +64,10 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CL(
 	std::stringstream& SSKernelParamList,
 	std::stringstream& SSKernelArgs,
 	bool &first,
-	SliceChoice slices = SliceChoice::LocalNumber
+	SliceChoice slices = SliceChoice::LocalNumber,
+	// the OpenCL expressions for the row of a MatRow and the column of a MatCol, where the element is not numbered row by row with skepu_w2 elements each
+	std::string const &rowNumber = "",
+	std::string const &colNumber = ""
 );
 
 void handleRandomParam_CL(

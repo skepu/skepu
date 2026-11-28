@@ -69,6 +69,13 @@ namespace skepu
 			if (((std::get<EI-OutArity>(in).size() < size) || ...))
 				SKEPU_ERROR("Non-matching input container sizes");
 
+			{
+				int dim = 0;
+				[[maybe_unused]] const auto range = proxy_bounds::map_range(get<0>(std::forward<CallArgs>(args)...), size, dim);
+				(proxy_bounds::map("Map", get<AI>(std::forward<CallArgs>(args)...),
+					typename pack_element<AI-OutArity + (indexed ? 1 : 0) + (randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, range, dim), ..., (void)0);
+			}
+
 			SKEPU_TRACE_START_EVENT(trace_handle);
 
 			auto random = this->template prepareRandom<randomCount>(size);
@@ -90,7 +97,7 @@ namespace skepu
 		template<typename... CallArgs>
 		auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 		{
-			SKEPU_CHECK_CALL(true, Ret, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), decltype(elwise_indices), decltype(any_indices), decltype(const_indices), CallArgs);
+			SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::map, true, Ret, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), decltype(elwise_indices), decltype(any_indices), decltype(const_indices), CallArgs);
 			auto sparse_guard = sparse_prepare<OutArity, InArity>(this->m_sparse_policy, this->m_implicit_zero, args...);
 			this->apply(
 				get<0>(std::forward<CallArgs>(args)...).size() / this->m_strides[0],
@@ -106,7 +113,7 @@ namespace skepu
 			static_assert(sizeof...(CallArgs) == numArgs-1, "Number of arguments not matching Map function");
 			static_assert(!std::is_const_v<std::remove_pointer_t<decltype(std::declval<Iterator &>().getAddress())>>, "Map: an output container cannot be const");
 			using call_types = std::tuple<Iterator, CallArgs...>;
-			SKEPU_CHECK_CALL_TUPLE(true, Ret, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), decltype(elwise_indices), decltype(any_indices), decltype(const_indices), call_types);
+			SKEPU_CHECK_CALL_TUPLE(::skepu::proxy_rules::skeleton::map, true, Ret, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs, decltype(out_indices), decltype(elwise_indices), decltype(any_indices), decltype(const_indices), call_types);
 			this->apply(
 				(res_end - res) / this->m_strides[0],
 				out_indices, elwise_indices, any_indices, const_indices,

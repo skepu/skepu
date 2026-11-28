@@ -1949,10 +1949,6 @@ std::string createMapPairsReduceKernelProgram_MTL(SkeletonInstance &instance, Us
 		return "";
 	if (reduceFunc.elwiseParams.size() + reduceFunc.anyScalarParams.size() != 2 || !reduceFunc.anyContainerParams.empty() || reduceFunc.randomParam)
 		return "";
-	// a reduced pair takes the containers of random access whole, not the row or column of an element
-	for (UserFunction::RandomAccessParam &param : mapFunc.anyContainerParams)
-		if (param.containerType == ContainerType::MatRow || param.containerType == ContainerType::MatCol)
-			return "";
 	const size_t results = std::max<size_t>(1, mapFunc.multipleReturnTypes.size());
 	// a start value for each result
 	if (bufferCount(mapFunc, results) + results > maxBuffers)

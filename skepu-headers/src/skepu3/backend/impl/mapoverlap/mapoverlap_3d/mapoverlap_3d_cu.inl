@@ -44,6 +44,14 @@ namespace skepu
 			numThreads.z = this->isPool ? out_size_i : std::min(out_size_i, maxThreads / (numThreads.x * numThreads.y));
 			
 
+			if (!this->isPool)
+			{
+				const cudaDeviceProp &properties = this->m_environment->m_devices_CU.at(deviceID)->getDeviceProp();
+				const auto fit = fitOverlapBlock<3>({numThreads.x, numThreads.y, numThreads.z}, {(size_t)this->m_overlap[2], (size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, this->m_environment->m_devices_CU.at(deviceID)->kernelThreadLimit(this->m_cuda_kernel), properties.sharedMemPerBlock, sizeof(T));
+				numThreads.x = fit[0];
+				numThreads.y = fit[1];
+				numThreads.z = fit[2];
+			}
 			numBlocks.x = this->isPool ? 1 : (out_size_k + numThreads.x - 1) / numThreads.x;
 			numBlocks.y = this->isPool ? 1 : (out_size_j + numThreads.y - 1) / numThreads.y;
 			numBlocks.z = this->isPool ? 1 : (out_size_i + numThreads.z - 1) / numThreads.z;
@@ -63,9 +71,7 @@ namespace skepu
                         						(this->m_overlap[2] == 0 || this->m_overlap[2] <= this->m_strides[2]);
 
 				// a kernel that uses many registers cannot have the largest block of the device (the launch fails: too many resources requested)
-				cudaFuncAttributes kernelAttributes;
-				SKEPU_CHECK_CUDA_ERROR(cudaFuncGetAttributes(&kernelAttributes, this->m_cuda_kernel));
-				const int maxThreadsPerBlock = std::min(properties.maxThreadsPerBlock, kernelAttributes.maxThreadsPerBlock);
+				const int maxThreadsPerBlock = this->m_environment->m_devices_CU.at(deviceID)->kernelThreadLimit(this->m_cuda_kernel);
 
 				this->template configurePoolKernelParameters<T, unsigned, 3, 3>(maxThreadsPerBlock, {&numThreads.x, &numThreads.y, &numThreads.z}, {&numBlocks.x, &numBlocks.y, &numBlocks.z},
 														 						should_use_global_memory, properties.sharedMemPerBlock, {&shared_i, &shared_j, &shared_k}, {in_size_i, in_size_j, in_size_k});

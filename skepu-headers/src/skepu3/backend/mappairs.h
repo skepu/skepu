@@ -212,6 +212,9 @@ namespace skepu
 				if (((get<HEI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...))
 					SKEPU_ERROR("Non-matching horizontal container sizes");
 
+				(proxy_bounds::pairs("MapPairs", get<AI>(std::forward<CallArgs>(args)...), std::get<AI-Varity-Harity-outArity>(typename MapPairsFunc::ProxyTags{}),
+					get<0>(std::forward<CallArgs>(args)...).indexOrigin(), Vsize, Hsize), ..., (void)0);
+
 #ifdef SKEPU_METAL
 				this->m_metal_capable = this->metalCapable(oi, vei, hei, ai, ci, Vsize, Hsize,
 					get<OI>(std::forward<CallArgs>(args)...)..., get<VEI>(std::forward<CallArgs>(args)...)..., get<HEI>(std::forward<CallArgs>(args)...)...,

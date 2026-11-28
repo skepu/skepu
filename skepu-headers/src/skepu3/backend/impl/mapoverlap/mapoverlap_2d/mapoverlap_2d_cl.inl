@@ -57,6 +57,15 @@ namespace skepu
 			size_t sizeLength = (size_t)std::sqrt(maxThreads);
 			numThreads[0] = this->isPool ? out_size_j : std::min<size_t>(out_size_j, sizeLength);
 			numThreads[1] = this->isPool ? out_size_i : std::min<size_t>(out_size_i, sizeLength);
+			if (!this->isPool)
+			{
+				size_t localMemory, kernelLimit;
+				localMemory = device->getSharedMemPerBlock();
+				kernelLimit = device->kernelThreadLimit(CLKernel::kernels(deviceID));
+				const auto fit = fitOverlapBlock<2>({numThreads[0], numThreads[1]}, {(size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, kernelLimit, localMemory, sizeof(T));
+				numThreads[0] = fit[0];
+				numThreads[1] = fit[1];
+			}
 			numBlocks[0] = this->isPool ? 1 : (size_t)((out_size_j + numThreads[0] - 1) / numThreads[0]) * numThreads[0];
 			numBlocks[1] = this->isPool ? 1 : (size_t)((out_size_i + numThreads[1] - 1) / numThreads[1]) * numThreads[1];
 			
@@ -68,10 +77,10 @@ namespace skepu
 			{
 
                 size_t max_memory_per_work_group;
-                clGetDeviceInfo(device->getDeviceID(), CL_DEVICE_LOCAL_MEM_SIZE, sizeof(size_t), &max_memory_per_work_group, 0);
+                max_memory_per_work_group = device->getSharedMemPerBlock();
 
 				size_t max_threads_per_work_group;
-				clGetKernelWorkGroupInfo(CLKernel::kernels(deviceID), device->getDeviceID(), CL_KERNEL_WORK_GROUP_SIZE, sizeof(size_t), &max_threads_per_work_group, 0);
+				max_threads_per_work_group = device->kernelThreadLimit(CLKernel::kernels(deviceID));
 
 
 				bool should_use_global_memory = (this->m_overlap[0] == 0 || this->m_overlap[0] <= this->m_strides[0]) &&

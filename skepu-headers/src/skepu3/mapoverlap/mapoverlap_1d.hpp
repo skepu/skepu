@@ -228,7 +228,7 @@ namespace skepu
 				SKEPU_REQUIRES(is_skepu_vector<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
-				SKEPU_CHECK_CALL(false, Ret, 0, std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
+				SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::window, false, Ret, (std::decay_t<decltype(*this)>::indexed ? 1 : 0) + (std::decay_t<decltype(*this)>::randomized ? 1 : 0), std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
 				this->checkUpdateMode(randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
 				
 				if (this->m_updateMode == UpdateMode::Normal)
@@ -566,7 +566,7 @@ namespace skepu
 				SKEPU_REQUIRES(is_skepu_matrix<typename std::remove_reference<typename pack_element<0, CallArgs...>::type>::type>::value)>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
-				SKEPU_CHECK_CALL(false, Ret, 0, std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
+				SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::window, false, Ret, (std::decay_t<decltype(*this)>::indexed ? 1 : 0) + (std::decay_t<decltype(*this)>::randomized ? 1 : 0), std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
 				switch (this->m_overlapPolicy)
 				{
 					case Overlap::ColWise:
@@ -676,7 +676,7 @@ namespace skepu
 			template<typename... CallArgs>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
-				SKEPU_CHECK_CALL(false, Ret, 0, std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
+				SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::window, false, Ret, (std::decay_t<decltype(*this)>::indexed ? 1 : 0) + (std::decay_t<decltype(*this)>::randomized ? 1 : 0), std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
 				static_assert(sizeof...(CallArgs) == numArgs, "Number of arguments not matching MapPool function");
 				const size_t size = get<0>(std::forward<CallArgs>(args)...).size();
 				const size_t in_size = get<OutArity>(std::forward<CallArgs>(args)...).size();

@@ -238,7 +238,7 @@ namespace skepu
 			template<typename... CallArgs>
 			auto operator()(CallArgs&&... args) -> decltype(get<0>(std::forward<CallArgs>(args)...))
 			{
-				SKEPU_CHECK_CALL(false, Ret, 0, std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
+				SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::window, false, Ret, (std::decay_t<decltype(*this)>::indexed ? 1 : 0) + (std::decay_t<decltype(*this)>::randomized ? 1 : 0), std::decay_t<decltype(*this)>::OutArity, std::decay_t<decltype(*this)>::numArgs, decltype(this->out_indices), decltype(this->elwise_indices), decltype(this->any_indices), decltype(this->const_indices), CallArgs);
 				this->checkUpdateMode(randomCount, this->out_indices, this->elwise_indices, this->any_indices, std::forward<CallArgs>(args)...);
 				
 				if (this->m_updateMode == UpdateMode::Normal)

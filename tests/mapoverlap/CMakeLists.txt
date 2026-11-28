@@ -47,3 +47,10 @@ skepu_add_test(mapoverlap_1d_wide EXCLUDE hybrid_opencl hybrid_cuda)
 skepu_add_test(mapoverlap_3d)
 
 skepu_add_test(mappool_1d)
+
+# a MapPool of one to four dimensions that reads a proxy argument (the OpenCL kernels of two to four dimensions used it before its declaration)
+skepu_add_test(mappool_proxy)
+skepu_add_test(mappool_tile)
+
+# the block of a MapOverlap within the work-group limit and the local memory of a GPU, for any innermost extent and overlap
+skepu_add_test(mapoverlap_block)

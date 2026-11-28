@@ -62,6 +62,10 @@ namespace skepu
 				counter += q + ((t < rest) ? 1 : 0);
 			}
 
+			size_t element_origin = 0;
+			if constexpr (sizeof...(EI) > 0)
+				element_origin = get<0>(std::forward<CallArgs>(args)...).getParent().linearIndexOrigin();
+
 			// Perform Map and partial Reduce with OpenMP
 #pragma omp parallel
 			{
@@ -87,12 +91,12 @@ namespace skepu
 					if constexpr (MapFunc::indexed && sizeof...(EI) > 0)
 						index = (get<0>(std::forward<CallArgs>(args)...) + first).getIndex();
 					else
-						index = make_index(defaultDim{}, first + this->m_default_origin, this->default_size_j, this->default_size_k, this->default_size_l);
+						index = make_index(defaultDim{}, first + this->m_default_origin + element_origin, this->default_size_j, this->default_size_k, this->default_size_l);
 
 					Ret psum = F::forward(MapFunc::OMP,
 						index, random(myId),
 						get<EI>(std::forward<CallArgs>(args)...)(first)...,
-						get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
+						reduction_proxy(get<AI>(std::forward<CallArgs>(args)...), std::get<AI-arity>(typename MapFunc::ProxyTags{}), index, first)...,
 						get<CI>(std::forward<CallArgs>(args)...)...
 					);
 
@@ -101,12 +105,12 @@ namespace skepu
 						if constexpr (MapFunc::indexed && sizeof...(EI) > 0)
 							index = (get<0>(std::forward<CallArgs>(args)...) + i).getIndex();
 						else
-							index = make_index(defaultDim{}, i + this->m_default_origin, this->default_size_j, this->default_size_k, this->default_size_l);
+							index = make_index(defaultDim{}, i + this->m_default_origin + element_origin, this->default_size_j, this->default_size_k, this->default_size_l);
 						
 						Ret tempMap = F::forward(MapFunc::OMP,
 							index, random(myId),
 							get<EI>(std::forward<CallArgs>(args)...)(i)...,
-							get<AI>(std::forward<CallArgs>(args)...).hostProxy()...,
+							reduction_proxy(get<AI>(std::forward<CallArgs>(args)...), std::get<AI-arity>(typename MapFunc::ProxyTags{}), index, i)...,
 							get<CI>(std::forward<CallArgs>(args)...)...
 						);
 						SKEPU_EXPAND(get_or_return<OI>(psum) = ReduceFunc::OMP(get_or_return<OI>(psum), get_or_return<OI>(tempMap)));

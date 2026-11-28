@@ -412,7 +412,8 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_2D_kernel({{KERNEL_PARAMS}}
 	size_t skepu_offset_y = skepu_is_pool ? 0 : ((skepu_out_rows - skepu_in_rows) / 2 + skepu_overlap_y);
 
 	
-	if (skepu_x < skepu_out_cols + skepu_overlap_x * 2 && skepu_y < skepu_out_rows + skepu_overlap_y * 2)
+	// every thread of a block takes part in the tile load; a pool grid may overhang the output
+	if (skepu_is_pool || (skepu_x < skepu_out_cols + skepu_overlap_x * 2 && skepu_y < skepu_out_rows + skepu_overlap_y * 2))
 	{
 		size_t skepu_shared_x = threadIdx.x;
 		size_t skepu_shared_y = threadIdx.y;
@@ -519,7 +520,7 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_3D_kernel({{KERNEL_PARAMS}}
     size_t skepu_offset_k = skepu_is_pool ? 0 : ((skepu_out_size_k - skepu_in_size_k) / 2 + skepu_overlap_k);
 	
 	
-	if (skepu_i < skepu_out_size_i + skepu_overlap_i * 2 && skepu_j < skepu_out_size_j + skepu_overlap_j * 2 && skepu_k < skepu_out_size_k + skepu_overlap_k * 2)
+	if (skepu_is_pool || (skepu_i < skepu_out_size_i + skepu_overlap_i * 2 && skepu_j < skepu_out_size_j + skepu_overlap_j * 2 && skepu_k < skepu_out_size_k + skepu_overlap_k * 2))
 	{
 		size_t skepu_shared_k = threadIdx.x;
 		size_t skepu_shared_j = threadIdx.y;
@@ -606,25 +607,36 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_4D_kernel({{KERNEL_PARAMS}}
 
     size_t skepu_numThreads_0b = blockDim.x / skepu_numThreads_0a;
    
-    size_t skepu_l = (blockIdx.x * blockDim.x + threadIdx.x) % skepu_numThreads_0a;
-    size_t skepu_k = (blockIdx.x * blockDim.x + threadIdx.x) / skepu_numThreads_0a;
+    // the blocks of the first dimension: the blocks of the innermost dimension, then those of the next
+    const size_t skepu_blocks_l = (skepu_out_size_l + skepu_numThreads_0a - 1) / skepu_numThreads_0a;
+    const size_t skepu_block_l = blockIdx.x % skepu_blocks_l;
+    const size_t skepu_block_k = blockIdx.x / skepu_blocks_l;
+    size_t skepu_l = skepu_block_l * skepu_numThreads_0a + threadIdx.x % skepu_numThreads_0a;
+    size_t skepu_k = skepu_block_k * skepu_numThreads_0b + threadIdx.x / skepu_numThreads_0a;
 	size_t skepu_j = blockIdx.y * blockDim.y + threadIdx.y;
 	size_t skepu_i = blockIdx.z * blockDim.z + threadIdx.z;
 
-    size_t skepu_ll = ((size_t)(skepu_l / skepu_numThreads_0a)) * skepu_numThreads_0a;
-	size_t skepu_kk = ((size_t)(skepu_k / skepu_numThreads_0b)) * skepu_numThreads_0b;
+    size_t skepu_ll = skepu_block_l * skepu_numThreads_0a;
+	size_t skepu_kk = skepu_block_k * skepu_numThreads_0b;
 	size_t skepu_jj = ((size_t)(skepu_j / blockDim.y)) * blockDim.y;
 	size_t skepu_ii = ((size_t)(skepu_i / blockDim.z)) * blockDim.z;
 
 
     if (skepu_is_pool)
     {
-        if (skepu_i < skepu_out_size_i && skepu_j < skepu_out_size_j && skepu_k < skepu_out_size_k && skepu_l < skepu_out_size_l)
+        // the grid strides over the flat output index: any one-dimensional grid is valid
+        const size_t skepu_n = skepu_out_size_i * skepu_out_size_j * skepu_out_size_k * skepu_out_size_l;
+        const size_t skepu_gridSize = (size_t)gridDim.x * blockDim.x;
+        for (size_t skepu_flat = (size_t)blockIdx.x * blockDim.x + threadIdx.x; skepu_flat < skepu_n; skepu_flat += skepu_gridSize)
         {
+            const size_t skepu_l = skepu_flat % skepu_out_size_l;
+            const size_t skepu_k = (skepu_flat / skepu_out_size_l) % skepu_out_size_k;
+            const size_t skepu_j = (skepu_flat / (skepu_out_size_l * skepu_out_size_k)) % skepu_out_size_j;
+            size_t skepu_i = skepu_flat / (skepu_out_size_l * skepu_out_size_k * skepu_out_size_j);
             {{INDEX_INITIALIZER}}
-            const size_t skepu_global_prng_id = skepu_i * skepu_out_size_j * skepu_out_size_k * skepu_out_size_l + skepu_j * skepu_out_size_k * skepu_out_size_l + skepu_k * skepu_out_size_l + skepu_l;
+            const size_t skepu_global_prng_id = skepu_flat;
             auto skepu_res = {{FUNCTION_NAME_MAPOVERLAP}}({{PERFECT_MAPPOOL_ARGS}});
-    
+
             skepu_i = skepu_global_prng_id;
             {{OUTPUT_BINDINGS}}
         }
@@ -705,10 +717,10 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_4D_kernel({{KERNEL_PARAMS}}
                   
                   skepu_shared_l += skepu_increment_l;
 				   }
-               skepu_shared_l = threadIdx.x % skepu_out_size_l;
+               skepu_shared_l = threadIdx.x % skepu_numThreads_0a;
 				   skepu_shared_k += skepu_increment_k;
 			   }
-            skepu_shared_k = threadIdx.x / skepu_out_size_l;
+            skepu_shared_k = threadIdx.x / skepu_numThreads_0a;
             skepu_shared_j += blockDim.y;
 		   }
          skepu_shared_j = threadIdx.y;

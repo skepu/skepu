@@ -145,6 +145,9 @@ namespace skepu
 					|| (this->m_mode == ReduceMode::ColWise && ((get<OI>(std::forward<CallArgs>(args)...).size() < Hsize) || ...)))
 					SKEPU_ERROR("Non-matching output container size");
 
+				(proxy_bounds::pairs("MapPairsReduce", get<AI>(std::forward<CallArgs>(args)...), std::get<AI-Varity-Harity-outArity>(typename MapPairsFunc::ProxyTags{}),
+					this->m_row_origin, Vsize, Hsize), ..., (void)0);
+
 #ifdef SKEPU_METAL
 				this->m_metal_capable = this->metalCapable(oi, vei, hei, ai, ci, Vsize, Hsize,
 					get<OI>(std::forward<CallArgs>(args)...)..., get<VEI>(std::forward<CallArgs>(args)...)..., get<HEI>(std::forward<CallArgs>(args)...)...,

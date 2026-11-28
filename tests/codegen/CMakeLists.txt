@@ -290,8 +290,9 @@ foreach(_backend cpu openmp opencl metal cuda)
 	target_link_libraries(tracing_skeletons_${_backend}_test PRIVATE catch2_main)
 	target_compile_definitions(tracing_skeletons_${_backend}_test PRIVATE SKEPU_TRACING)
 	add_test(NAME tracing_skeletons_${_backend} COMMAND tracing_skeletons_${_backend}_test)
+	# these tests expect one device
 	set_tests_properties(tracing_skeletons_${_backend} PROPERTIES
-		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_skeletons_${_backend}.json")
+		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_skeletons_${_backend}.json;SKEPU_OPENCL_VIRTUAL_DEVICES=1")
 endforeach()
 
 # Where the skeleton instances and their user functions are defined (the table of the instances in the header of the trace)
@@ -451,7 +452,7 @@ foreach(_backend cuda opencl metal)
 	endif()
 	add_test(NAME tracing_${_backend}_timing COMMAND tracing_${_backend}_timing_test)
 	set_tests_properties(tracing_${_backend}_timing PROPERTIES
-		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_${_backend}_timing.json")
+		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_${_backend}_timing.json;SKEPU_OPENCL_VIRTUAL_DEVICES=1")
 endforeach()
 
 # ------------------------------------------------

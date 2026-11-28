@@ -23,6 +23,7 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_Vsize, size_t ske
 	size_t skepu_blockSize = blockDim.x;
 	size_t skepu_tid = threadIdx.x;
 	{{REDUCE_RESULT_TYPE}} skepu_result[{{OUTPUT_COUNT}}];
+	{{PROXIES_INIT}}
 	
 	size_t skepu_thread_V = blockIdx.x;
 	size_t skepu_thread_H = threadIdx.x;
@@ -34,6 +35,7 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_Vsize, size_t ske
 	{
 		skepu_global_prng_id = skepu_thread_V * skepu_Hsize + skepu_thread_H;
 		{{INDEX_INITIALIZER}}
+		{{PROXIES_UPDATE}}
 #if !{{USE_MULTIRETURN}}
 		skepu_result[0] = {{FUNCTION_NAME_MAPPAIRS}}({{MAPPAIRS_ARGS}});
 #else
@@ -52,6 +54,7 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_Vsize, size_t ske
 	{
 		skepu_global_prng_id = skepu_thread_V * skepu_Hsize + skepu_thread_H;
 		{{INDEX_INITIALIZER}}
+		{{PROXIES_UPDATE}}
 #if !{{USE_MULTIRETURN}}
 		{{MAPPAIRS_RESULT_TYPE}} tempMap = {{FUNCTION_NAME_MAPPAIRS}}({{MAPPAIRS_ARGS}});
 		skepu_result[0] = {{FUNCTION_NAME_REDUCE}}(skepu_result[0], tempMap);
@@ -142,7 +145,8 @@ std::string createMapPairsReduceKernelProgram_CU(SkeletonInstance &instance, Use
 		first = false;
 	}
 	
-	auto argsInfo = handleRandomAccessAndUniforms_CU(mapPairsFunc, SSMapPairsFuncArgs, SSKernelParamList, first);
+	auto argsInfo = handleRandomAccessAndUniforms_CU(mapPairsFunc, SSMapPairsFuncArgs, SSKernelParamList, first, false,
+		"skepu_lookup_V + ((skepu_transposed == 0) ? skepu_base : 0)", "skepu_lookup_H + ((skepu_transposed == 0) ? 0 : skepu_base)");
 	
 	std::stringstream SSKernelName;
 	SSKernelName << instance << "_" << transformToCXXIdentifier(ResultName) << "_MapPairsReduceKernel_" << mapPairsFunc.uniqueName << "_Varity_" << mapPairsFunc.Varity << "_Harity_" << mapPairsFunc.Harity;
@@ -156,6 +160,8 @@ std::string createMapPairsReduceKernelProgram_CU(SkeletonInstance &instance, Use
 		{"{{HOST_KERNEL_PARAMS}}",      SSHostKernelParamList.str()},
 		{"{{MAPPAIRS_ARGS}}",           SSMapPairsFuncArgs.str()},
 		{"{{INDEX_INITIALIZER}}",       indexInit},
+		{"{{PROXIES_INIT}}",            argsInfo.proxyInitializer},
+		{"{{PROXIES_UPDATE}}",          argsInfo.proxyInitializerInner},
 		{"{{MULTI_TYPE}}",              mapPairsFunc.multiReturnTypeNameGPU()},
 		{"{{USE_MULTIRETURN}}",         (mapPairsFunc.multipleReturnTypes.size() > 0) ? "1" : "0"},
 		{"{{OUTPUT_ASSIGN}}",           multiOutputAssign},

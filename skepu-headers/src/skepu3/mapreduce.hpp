@@ -75,6 +75,19 @@ namespace skepu
 			if (((std::get<EI>(elwise).size() < size) || ...))
 				SKEPU_ERROR("MapReduce: Non-matching container sizes");
 
+			{
+				// the index of the element is that of the first container: its row, for a Matrix
+				[[maybe_unused]] size_t rows = size;
+				if constexpr (sizeof...(EI) > 0)
+				{
+					const auto &first = std::get<0>(elwise).getParent();
+					if (proxy_rules::data_dimension<remove_cvref_t<decltype(first)>>::value >= 2)
+						rows = proxy_bounds::extents(first)[0];
+				}
+				(proxy_bounds::mapreduce("MapReduce", get<AI>(std::forward<CallArgs>(args)...),
+					typename pack_element<AI + (indexed ? 1 : 0) + (randomized ? 1 : 0), typename proxy_tag<Args>::type...>::type{}, rows), ..., (void)0);
+			}
+
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			auto random = this->template prepareRandom<randomCount>(size);
 
@@ -133,6 +146,9 @@ namespace skepu
 				if (defaultDim::value >= 4) size *= this->default_size_l;
 			}
 			SKEPU_DEBUG_TEXT_LEVEL1("Native C++ MapReduce: size = " << size);
+
+			if constexpr (sliceCount == 0)
+				(proxy_bounds::mapreduce("MapReduce", get<AI>(std::forward<CallArgs>(args)...), proxy_tag_of<AI>{}, defaultDim::value >= 2 ? this->default_size_i : size), ..., (void)0);
 
 			auto random = this->template prepareRandom<randomCount>(size);
 
@@ -279,7 +295,7 @@ namespace skepu
 		template<typename... CallArgs, SKEPU_REQUIRES(InArity > 0 && sizeof...(CallArgs) == numArgs)>
 		RetType operator()(CallArgs&&... args)
 		{
-			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, decltype(elwise_indices), decltype(any_indices), decltype(const_indices), CallArgs);
+			SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::mapreduce, true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, decltype(elwise_indices), decltype(any_indices), decltype(const_indices), CallArgs);
 			auto sparse_guard = sparse_prepare<0, InArity>(this->m_sparse_policy, this->m_implicit_zero, args...);
 			return apply(
 				get<0>(std::forward<CallArgs>(args)...).size() / this->m_strides[0],
@@ -293,7 +309,7 @@ namespace skepu
 		RetType operator()(Iterator arg1, Iterator arg1_end, CallArgs&&... args)
 		{
 			using call_types = std::tuple<Iterator, CallArgs...>; // the end of the range is not an argument of the user function
-			SKEPU_CHECK_CALL_TUPLE(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, decltype(elwise_indices), decltype(any_indices), decltype(const_indices), call_types);
+			SKEPU_CHECK_CALL_TUPLE(::skepu::proxy_rules::skeleton::mapreduce, true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, decltype(elwise_indices), decltype(any_indices), decltype(const_indices), call_types);
 			return apply(
 				(arg1_end - arg1) / this->m_strides[0],
 				out_indices, elwise_indices, any_indices, const_indices,
@@ -305,7 +321,7 @@ namespace skepu
 		template<typename... CallArgs, SKEPU_REQUIRES(InArity == 0 && sizeof...(CallArgs) == numArgs)>
 		RetType operator()(CallArgs&&... args)
 		{
-			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, pack_indices<>, decltype(any_indices), decltype(const_indices), CallArgs);
+			SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::mapreduce, true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), 0, numArgs, pack_indices<>, pack_indices<>, decltype(any_indices), decltype(const_indices), CallArgs);
 			return this->zero_apply(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);
 		}
 
@@ -313,7 +329,7 @@ namespace skepu
 		template<typename... CallArgs, SKEPU_REQUIRES(InArity == 0 && (sliceCount > 0) && sizeof...(CallArgs) == numArgs + OutArity)>
 		auto &operator()(CallArgs&&... args)
 		{
-			SKEPU_CHECK_CALL(true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs + OutArity, decltype(out_indices), pack_indices<>, partial_any_indices_type, partial_const_indices_type, CallArgs);
+			SKEPU_CHECK_CALL(::skepu::proxy_rules::skeleton::mapreduce, true, RetType, (indexed ? 1 : 0) + (randomized ? 1 : 0), OutArity, numArgs + OutArity, decltype(out_indices), pack_indices<>, partial_any_indices_type, partial_const_indices_type, CallArgs);
 			return this->partial_apply(out_indices, any_indices, const_indices, std::forward<CallArgs>(args)...);
 		}
 

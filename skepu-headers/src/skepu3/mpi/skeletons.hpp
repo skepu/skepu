@@ -464,7 +464,9 @@ namespace skepu
 				{
 					trace_scope.work_begin();
 					partial.init(cols);
+					this->setApplyStartValue(false);
 					Base::operator()(partial, arg.tile_for_read());
+					this->setApplyStartValue(true);
 					partial.flush();
 					trace_scope.work_finish();
 				}
@@ -474,7 +476,11 @@ namespace skepu
 				mpi_detail::combine_columns(local_rows > 0 ? partial.getAddress() : nullptr, cols, distribution, result,
 					[](const T &a, const T &b) { return ReduceFunc::CPU(a, b); });
 				if (result)
+				{
+					for (size_t c = 0; c < columns.count(mpi::rank()); ++c)
+						result[c] = ReduceFunc::CPU(this->m_start, result[c]);
 					res.tile_for_write().invalidateDeviceData();
+				}
 				res.tile_written();
 				traced();
 				return res;
@@ -1553,6 +1559,7 @@ namespace skepu
 
 				// The results of the reductions that this process has: of its rows, or of its columns
 				std::vector<T> results;
+				this->setApplyStartValue(false);
 				if (this->m_mode == ReduceMode::RowWise)
 				{
 					if (local_rows > 0)
@@ -1583,6 +1590,7 @@ namespace skepu
 					mpi_detail::combine_columns(local_rows > 0 ? partial.getAddress() : nullptr, cols, distribution, results.data(),
 						[](const T &a, const T &b) { return ReduceFuncRowWise::CPU(a, b); });
 				}
+				this->setApplyStartValue(true);
 				this->applyRowStart(results);
 
 				// Reduced with the second function; the first process has the start value

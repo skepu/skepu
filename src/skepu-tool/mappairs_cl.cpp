@@ -112,7 +112,8 @@ std::string createMapPairsKernelProgram_CL(SkeletonInstance &instance, UserFunct
 		first = false;
 	}
 	
-	auto argsInfo = handleRandomAccessAndUniforms_CL(mapPairsFunc, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
+	auto argsInfo = handleRandomAccessAndUniforms_CL(mapPairsFunc, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, SliceChoice::LocalNumber,
+		"(skepu_base + skepu_i) / skepu_Hsize", "(skepu_base + skepu_i) % skepu_Hsize");
 	handleUserTypesConstantsAndPrecision_CL({&mapPairsFunc}, sourceStream);
 	proxyCodeGenHelper_CL(argsInfo.containerProxyTypes, sourceStream);
 	sourceStream << generateUserFunctionCode_CL(mapPairsFunc) << MapPairsKernelTemplate_CL;

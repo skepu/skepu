@@ -447,6 +447,20 @@ namespace skepu
 				if (((get<EI>(std::forward<CallArgs>(args)...).size() < size) || ...))
 					SKEPU_ERROR("Non-matching container sizes");
 
+				{
+					// a function with an index gets that of the element (its row, for a Matrix); one without gets the number of the element in the sequence
+					[[maybe_unused]] size_t rows = size;
+					if constexpr (MapFunc::indexed && sizeof...(EI) > 0)
+					{
+						const auto &first = get<0>(std::forward<CallArgs>(args)...).getParent();
+						if (proxy_rules::data_dimension<remove_cvref_t<decltype(first)>>::value >= 2)
+							rows = proxy_bounds::extents(first)[0];
+					}
+					else if constexpr (MapFunc::indexed && defaultDim::value >= 2)
+						rows = this->default_size_i;
+					(proxy_bounds::mapreduce("MapReduce", get<AI>(std::forward<CallArgs>(args)...), std::get<AI-arity>(typename MapFunc::ProxyTags{}), rows), ..., (void)0);
+				}
+
 #ifdef SKEPU_METAL
 				this->m_metal_capable = this->metalCapable(oi, ei, ai, ci,
 					get<EI>(std::forward<CallArgs>(args)...)..., get<AI>(std::forward<CallArgs>(args)...)..., get<CI>(std::forward<CallArgs>(args)...)...);

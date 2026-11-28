@@ -232,6 +232,12 @@ namespace skepu
 				if (((get<EI>(std::forward<CallArgs>(args)...).size() / abs(this->m_strides[EI]) < size) || ...))
 					SKEPU_ERROR("Non-matching input container sizes");
 
+				{
+					int dim = 0;
+					[[maybe_unused]] const auto range = proxy_bounds::map_range(get<0>(std::forward<CallArgs>(args)...), size, dim);
+					(proxy_bounds::map("Map", get<AI>(std::forward<CallArgs>(args)...), std::get<AI-arity-outArity>(typename MapFunc::ProxyTags{}), range, dim), ..., (void)0);
+				}
+
 #ifdef SKEPU_METAL
 				this->m_metal_capable = this->metalCapable(oi, ei, ai, ci,
 					get<OI>(std::forward<CallArgs>(args)...)..., get<EI>(std::forward<CallArgs>(args)...)..., get<AI>(std::forward<CallArgs>(args)...)..., get<CI>(std::forward<CallArgs>(args)...)...);

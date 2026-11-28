@@ -204,7 +204,8 @@ namespace skepu { namespace filter {
 		int i = index.row + padding;
 		int j = index.col + padding;
 
-		for (int d = min_disparity_config; d < num_disparities; d++)
+		// a block of the right image starts at column index.col - d
+		for (int d = min_disparity_config; d < num_disparities && d <= (int)index.col; d++)
 		{
 			int sad = 0;
 			// Calculate SAD for a block around the pixel

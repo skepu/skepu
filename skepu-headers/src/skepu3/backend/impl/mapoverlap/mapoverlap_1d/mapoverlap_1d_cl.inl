@@ -54,7 +54,7 @@ namespace skepu
 				wrap_mem_p.reset(new DeviceMemPointer_CL<T>(&wrap[0], wrap.size(), device, "Internal (overlap-wrap)", {}, true));
 			}
 			
-			const size_t numThreads = std::min<size_t>(this->m_selected_spec->GPUThreads(), n);
+			const size_t numThreads = vectorBlockSize(this->m_selected_spec->GPUThreads(), n, overlap, device->getSharedMemPerBlock(), sizeof(T));
 			const size_t numBlocks = std::max<size_t>(1, std::min(n / numThreads + (n % numThreads == 0 ? 0 : 1), this->m_selected_spec->GPUBlocks()));
 			// mirror mode skips the numbers of the edge elements that are not computed
 			const size_t computed = this->m_mirror_mode ? out_numelements - 2 * overlap : out_numelements;
@@ -161,7 +161,7 @@ namespace skepu
 				else if (i == 0)            { out_offset = std::min(overlap, startIdx); n = out_offset + numElem + overlap; }
 				else if (i == numDevices-1) { out_offset = overlap; n = numElem + overlap; }
 				else                        { out_offset = overlap; n = numElem + overlap * 2; }
-				const size_t numThreads = std::min<size_t>(this->m_selected_spec->GPUThreads(), n);
+				const size_t numThreads = vectorBlockSize(this->m_selected_spec->GPUThreads(), n, overlap, this->m_environment->m_devices_CL.at(i)->getSharedMemPerBlock(), sizeof(T));
 				const size_t numBlocks = std::max<size_t>(1, std::min(n / numThreads + (n % numThreads == 0 ? 0:1), this->m_selected_spec->GPUBlocks()));
 				const size_t threads = std::min<size_t>(numElem, numBlocks * numThreads);
 				return std::make_tuple(numElem, numThreads, numBlocks, threads, out_offset, n);

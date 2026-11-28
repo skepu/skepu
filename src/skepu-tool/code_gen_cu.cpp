@@ -61,7 +61,9 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CU(
 	std::stringstream& SSMapFuncArgs,
 	std::stringstream& SSKernelParamList,
 	bool &first,
-	bool elementIndexIsLinear
+	bool elementIndexIsLinear,
+	std::string const &rowNumber,
+	std::string const &colNumber
 )
 {
 	RandomAccessAndScalarsResult res;
@@ -73,19 +75,23 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CU(
 		if (!first) { SSMapFuncArgs << ", "; }
 		SSKernelParamList << param.unqualifiedFullTypeName << " " << param.name << ", ";
 		SSMapFuncArgs << param.name;
-		SSProxiesInit << param.resolvedTypeName << "* skepu_" << param.name << "_base = " << param.name << ".data;\n";
+		SSProxiesInit << "auto skepu_" << param.name << "_base = " << param.name << ".data;\n";
 		first = false;
 		switch (param.containerType)
 		{
 			case ContainerType::MatRow:
-				if (elementIndexIsLinear) // (the row of an element: skepu_w2 is the number of columns of the output, 0 for a vector)
+				if (!rowNumber.empty())
+					SSProxiesUpdate << param.name << ".data = skepu_" << param.name << "_base + (" << rowNumber << ") * " << param.name << ".cols;\n";
+				else if (elementIndexIsLinear) // (the row of an element: skepu_w2 is the number of columns of the output, 0 for a vector)
 					SSProxiesUpdate << param.name << ".data = skepu_" << param.name << "_base + (skepu_w2 ? (skepu_base + skepu_i) / skepu_w2 : (skepu_base + skepu_i)) * " << param.name << ".cols;\n";
 				else
 					SSProxiesUpdate << param.name << ".data = skepu_" << param.name << "_base + skepu_i * " << param.name << ".cols;\n";
 				break;
 			
 			case ContainerType::MatCol:
-				if (elementIndexIsLinear) // (the column of an element: the output width is the number of columns of the matrix)
+				if (!colNumber.empty())
+					SSProxiesUpdate << param.name << ".data = skepu_" << param.name << "_base + (" << colNumber << ");\n";
+				else if (elementIndexIsLinear) // (the column of an element: the output width is the number of columns of the matrix)
 					SSProxiesUpdate << param.name << ".data = skepu_" << param.name << "_base + (skepu_base + skepu_i) % " << param.name << ".cols;\n";
 				else
 					SSProxiesUpdate << param.name << ".data = skepu_" << param.name << "_base + skepu_i;\n";

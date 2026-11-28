@@ -52,10 +52,8 @@ namespace skepu
 	{
 #ifndef SKEPU_ALLOW_RANDOM_REFERENCE
 		template<typename Func>
-		struct [[deprecated("a user function with a skepu::Random<N> & parameter is deprecated: take the stream by value, skepu::Random<N>")]] reference_parameter {};
-
-		template<typename Func>
-		constexpr void warn() { [[maybe_unused]] reference_parameter<Func> deprecated; }
+		[[deprecated("a user function with a skepu::Random<N> & parameter is deprecated: take the stream by value, skepu::Random<N>")]]
+		constexpr void warn() {}
 #else
 		template<typename Func>
 		constexpr void warn() {}
