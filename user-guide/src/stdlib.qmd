@@ -212,6 +212,9 @@ several repetitions (as a `std::chrono::microseconds` duration); `fullBenchmark`
 for every available backend of a tuple of skeleton instances and returns a `BenchmarkResult`
 with the times for each backend and size.
 
+A skeleton call on a GPU can return before the device is done. The time of a call therefore lasts until the devices are done with its work. Results are
+copied to the host, within the time, only if the function reads them.
+
 ## Consistent Data-Container Input/Output
 
 `skepu::io::cout` and `skepu::io::cin` are stream wrappers that print and read SkePU

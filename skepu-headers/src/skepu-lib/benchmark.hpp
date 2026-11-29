@@ -18,6 +18,8 @@
 
 namespace skepu
 {
+	namespace backend { inline void synchronize(); }   // defined by <skepu>
+
 	namespace containerutils
 	{
 		inline void updateHostAndInvalidateDevice() {}
@@ -132,12 +134,15 @@ namespace skepu
 
 		using BenchmarkFunc = std::function<void(size_t size, BackendSpec &spec)>;
 
+		// The time of a call of f until the devices are done with its work. Results stay on the device unless f reads them.
 		template<typename BF, typename... Args>
 		inline std::chrono::microseconds measure(BF f, Args&&... args)
 		{
 			SKEPU_TRACE_API_NO_SITE("benchmark.measure");
+			skepu::backend::synchronize();   // earlier work is not timed
 			auto t1 = std::chrono::steady_clock::now();
 			f(std::forward<Args>(args)...);
+			skepu::backend::synchronize();
 			auto t2 = std::chrono::steady_clock::now();
 			return std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1);
 		}

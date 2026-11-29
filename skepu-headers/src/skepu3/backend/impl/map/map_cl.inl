@@ -7,15 +7,6 @@
 namespace skepu
 {
 
-	inline void synchronize()
-	{
-		for (size_t i = 0; i < skepu::backend::Environment<int>::getInstance()->m_devices_CL.size(); ++i)
-		{
-			clFinish(skepu::backend::Environment<int>::getInstance()->m_devices_CL[i]->getQueue());
-			SKEPU_TRACE_SYNC_CL(skepu::backend::Environment<int>::getInstance()->m_devices_CL[i], Finish, UniqueIdentifier::null(), std::string())
-		}
-	}
-
 	namespace backend
 	{
 		template<size_t arity, typename MapFunc, typename CUDAKernel, typename CLKernel>

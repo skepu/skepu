@@ -244,4 +244,14 @@ namespace skepu
 	{
 		mpi::external_chunks_core(label, SKEPU_EXTERNAL_SOURCE_LOCATION_ARGS, cr, op, cw);
 	}
+
+	namespace backend
+	{
+		// As in the node-level library, but through the external above: collective, with the data where external has it
+		template<typename... Ts>
+		void collect(Ts &&... results)
+		{
+			::skepu_node::backend::collect_through([](auto &... cs) { skepu::external("collect", skepu::read(cs...), [] {}); }, results...);
+		}
+	}
 }

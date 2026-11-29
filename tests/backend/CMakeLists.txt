@@ -20,4 +20,8 @@ if(_gate_ok)
 	add_test(NAME backendspec COMMAND backendspec_test)
 endif()
 
+# ------------------------------------------------
+#   skepu::backend::collect
+# ------------------------------------------------
 
+skepu_add_test(collect)

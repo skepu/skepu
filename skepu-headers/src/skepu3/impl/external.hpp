@@ -260,6 +260,57 @@ external(
 	);
 }
 
+namespace backend
+{
+
+template<typename T>
+struct is_result_tuple: std::false_type {};
+
+template<typename... Ts>
+struct is_result_tuple<std::tuple<Ts...>>: std::true_type {};
+
+template<typename T, typename = void>
+struct is_result_container: std::false_type {};
+
+template<typename T>
+struct is_result_container<T, std::void_t<decltype(std::declval<T &>().getObjectID())>>: std::true_type {};
+
+// Waits for a Scalar, also for each in a tuple; returns references to the containers, as a tuple. Other values are on the host
+// already: a reduction returns plain ones in the sequential implementation.
+template<typename T>
+auto collect_scalars(T &result)
+{
+	if constexpr (skepu::is_skepu_scalar<std::remove_cv_t<T>>::value)
+	{
+		static_cast<void>(result.value());
+		return std::tuple<>{};
+	}
+	else if constexpr (is_result_tuple<std::remove_cv_t<T>>::value)
+		return std::apply([](auto &... parts) { return std::tuple_cat(collect_scalars(parts)...); }, result);
+	else if constexpr (is_result_container<T>::value)
+		return std::tie(result);
+	else
+		return std::tuple<>{};
+}
+
+// read: reads the containers it is given in one external call
+template<typename Read, typename... Ts>
+void collect_through(Read read, Ts &... results)
+{
+	auto containers = std::tuple_cat(collect_scalars(results)...);
+	if constexpr (std::tuple_size_v<decltype(containers)> > 0)
+		std::apply(read, containers);
+}
+
+// Waits for the results of skeleton calls and brings the containers among them up to date on the host.
+// Does not wait for other work, as synchronize does.
+template<typename... Ts>
+void collect(Ts &&... results)
+{
+	collect_through([](auto &... cs) { skepu::external("collect", skepu::read(cs...), [] {}); }, results...);
+}
+
+} // namespace backend
 } // namespace skepu
 
 #endif // SKEPU_EXTERNAL_HPP

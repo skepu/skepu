@@ -307,15 +307,15 @@ TEST_CASE("a synchronization is traced where the host waited for kernels, and on
 	light_map.setLabel("synced_map");
 	sum.setBackend(skepu::BackendSpec{kBackend});
 	sum2d.setBackend(skepu::BackendSpec{kBackend});
-	skepu::synchronize(); // the kernels of the tests before
+	skepu::backend::synchronize(); // the kernels of the tests before
 	const size_t first = events_since(0).size();
 
 	light_map(out, in);
 	out.flush();          // a download that waits
 	in.flush();           // no kernels since: nothing to wait for
-	skepu::synchronize();
+	skepu::backend::synchronize();
 	light_map(out, in);
-	skepu::synchronize(); // a wait without data
+	skepu::backend::synchronize(); // a wait without data
 	light_map(out, in);
 	const float read_at_once = sum(out);   // the wait for the result
 	sum2d(m);                              // waits within the call, and one for the result
@@ -323,7 +323,7 @@ TEST_CASE("a synchronization is traced where the host waited for kernels, and on
 	light_map(out, in);
 	CHECK((float)read_later == read_at_once);   // kernels since the call: no event
 	auto never_read = sum(out);
-	skepu::synchronize();
+	skepu::backend::synchronize();
 
 	const nlohmann::json events = events_since(first);
 	std::vector<nlohmann::json> waits;
@@ -395,7 +395,7 @@ TEST_CASE("an upload that does not block has no synchronization at the copy")
 	skepu::Vector<float> in(1 << 16, "unblocked_in", 0.5f), out(1 << 16, "unblocked_out");
 	in.setNonblockingUpload(true);
 	light_map.setBackend(skepu::BackendSpec{kBackend});
-	skepu::synchronize();
+	skepu::backend::synchronize();
 	const size_t first = events_since(0).size();
 
 	light_map(out, in);

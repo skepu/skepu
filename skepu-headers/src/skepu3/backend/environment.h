@@ -68,6 +68,7 @@ class Environment
 
 public:
    static Environment* getInstance();
+   static bool exists() { return instance != nullptr; }
 
 
 #ifdef SKEPU_PRECOMPILED
@@ -222,6 +223,31 @@ void EnvironmentDestroyer<T>::SetEnvironment (Environment<T>* s)
 
 #ifdef SKEPU_PRECOMPILED
 #include "impl/environment.inl"
+#ifdef SKEPU_METAL
+#include "metal/metal_api.h"
+#endif
 #endif // SKEPU_PRECOMPILED
+
+namespace skepu
+{
+namespace backend
+{
+
+// Waits until the devices have done the work launched on them. Copies no data to the host, and initializes no backend that has not been used.
+inline void synchronize()
+{
+#ifdef SKEPU_PRECOMPILED
+#if defined(SKEPU_OPENCL) || defined(SKEPU_CUDA)
+   if (Environment<int>::exists())
+      Environment<int>::getInstance()->finishAll();
+#endif
+#ifdef SKEPU_METAL
+   skepu_mtl_wait_all();
+#endif
+#endif // SKEPU_PRECOMPILED
+}
+
+}
+}
 
 #endif // DEVICE_H

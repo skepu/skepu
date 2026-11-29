@@ -159,7 +159,7 @@ events, and directed edges represent data dependencies between them.
 | **Snapshot** | A snapshot of the data in a container at a point in time. | ![](../figures/skevu/snapshot_node.png){#snapshot-node fig-alt="Image of a snapshot node." width=50%} |
 | **Kernel Build** | Run-time GPU kernel builds. | ![](../figures/skevu/kernel_build.png){#kernel-build fig-alt="Kernel Build." width=50%} |
 | **PRNG Forward** | The advance of a random stream before a call that draws from it. A violet rhomboid. | |
-| **Synchronization** | The host waited for a device, which had then done all its work. A gray star between the data that the wait was for and what uses it: the result of a call, a download or an upload. A wait without data (`skepu::synchronize()`) has no edges. OpenCL only. | |
+| **Synchronization** | The host waited for a device, which had then done all its work. A gray star between the data that the wait was for and what uses it: the result of a call, a download or an upload. A wait without data, as `skepu::benchmark` makes around a timed call, has no edges. OpenCL only. | |
 | **MPI Communication** | MPI calls for communication. | ![](../figures/skevu/mpi_communication_node.png){#mpi-communication-node fig-alt="MPI communication node." width=50%} |
 | **Scalar** | A scalar value, e.g. produced by `Reduce`. | ![](../figures/skevu/scalar_node.png){#scalar-node fig-alt="Image of a scalar node." width=50%} |
 | **Region** | An instrumented code region (e.g. a loop body or function). Acts as a compound container for the nodes inside it; can be collapsed and expanded (see [Regions](#sec-regions)). | ![](../figures/skevu/skevu_region.png){#skevu-region fig-alt="SkeVU Region." width=100%} |

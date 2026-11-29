@@ -9,11 +9,13 @@
 
 static id<MTLDevice> gDevice = nil;
 static id<MTLCommandQueue> gQueue = nil;
+static dispatch_group_t gPending = nil;   // the launches that are not done
 
 static void initialize(void)
 {
 	static dispatch_once_t once;
 	dispatch_once(&once, ^{
+		gPending = dispatch_group_create();
 		gDevice = MTLCreateSystemDefaultDevice();
 		if (gDevice && gDevice.hasUnifiedMemory)
 			// the host blocks in a launch while this many are not done; the default is 64
@@ -141,6 +143,14 @@ void skepu_mtl_release_buffer(skepu_mtl_buffer *buffer)
 	CFRelease(buffer);
 }
 
+static void commit(id<MTLCommandBuffer> commands)
+{
+	dispatch_group_t pending = gPending;
+	dispatch_group_enter(pending);
+	[commands addCompletedHandler:^(id<MTLCommandBuffer> done) { (void)done; dispatch_group_leave(pending); }];
+	[commands commit];
+}
+
 skepu_mtl_fence *skepu_mtl_dispatch(skepu_mtl_pipeline *pipeline, const char *label, const skepu_mtl_arg *args, unsigned count,
 	size_t threads_or_groups, size_t group_size, int whole_groups)
 {
@@ -164,7 +174,7 @@ skepu_mtl_fence *skepu_mtl_dispatch(skepu_mtl_pipeline *pipeline, const char *la
 	else
 		[encoder dispatchThreads:MTLSizeMake(threads_or_groups, 1, 1) threadsPerThreadgroup:MTLSizeMake(group_size, 1, 1)];
 	[encoder endEncoding];
-	[commands commit];
+	commit(commands);
 	return (skepu_mtl_fence *)CFBridgingRetain(commands);
 }
 
@@ -207,7 +217,7 @@ skepu_mtl_fence *skepu_mtl_dispatch2d_tile(skepu_mtl_pipeline *pipeline, const c
 		[encoder setThreadgroupMemoryLength:threadgroup_bytes atIndex:0];
 	[encoder dispatchThreads:MTLSizeMake(width, height, 1) threadsPerThreadgroup:MTLSizeMake(group_width, group_height, 1)];
 	[encoder endEncoding];
-	[commands commit];
+	commit(commands);
 	return (skepu_mtl_fence *)CFBridgingRetain(commands);
 }
 
@@ -217,6 +227,13 @@ void skepu_mtl_wait(skepu_mtl_fence *fence)
 	[commands waitUntilCompleted];
 	if (commands.status == MTLCommandBufferStatusError)
 		fprintf(stderr, "[SkePU] Metal command buffer \"%s\" failed: %s\n", [commands.label UTF8String] ?: "", [[commands.error localizedDescription] UTF8String]);
+}
+
+void skepu_mtl_wait_all(void)
+{
+	// nil if nothing has used Metal
+	if (gPending)
+		dispatch_group_wait(gPending, DISPATCH_TIME_FOREVER);
 }
 
 int skepu_mtl_fence_done(skepu_mtl_fence *fence)
