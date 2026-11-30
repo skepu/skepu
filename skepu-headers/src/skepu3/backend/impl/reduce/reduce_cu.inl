@@ -374,10 +374,9 @@ namespace skepu
 			// Copies "all" elements to the device at once, better?
 			typename Matrix<T>::device_pointer_type_cu in_mem_p = arg.getParent().updateDevice_CU(arg.getAddress(), size, deviceID, AccessMode::Read);
 			
-			// SKEPU_CUTIL_SAFE_CALL(cudaStreamSynchronize(device->m_streams[0])); This leads to the following error when running motiondetection:
-			// skepu-headers/src/skepu3/backend/impl/reduce/reduce_cu.inl(356) : cudaSafeCall() Runtime API error 709: context is destroyed.
-			// Modified by David B
-			cudaStreamSynchronize(device->m_streams[0]);
+			// (not cudaStreamSynchronize(device->m_streams[0]): that stream can be one of a context that was reset, which fails with error 709, "context is
+			// destroyed", and leaves the error for the next check of cudaGetLastError, which then fails in a skeleton that has nothing to do with it)
+			cudaDeviceSynchronize();
 			
 			// Manually allocate output memory in this case, if only 1 block allocate for two
 			T *deviceMemPointer;

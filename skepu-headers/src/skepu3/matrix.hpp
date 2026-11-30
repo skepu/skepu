@@ -591,7 +591,7 @@ namespace skepu
 
 		template<typename Ignore>
 		std::pair<device_pointer_type_cu, Mat<T>>
-		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::Default, Ignore)
+		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::Default, Ignore) const
 		{
 			device_pointer_type_cu devptr = this->updateDevice_CU(this->m_data, this->m_rows * this->m_cols, deviceID, accessMode);
 			Mat<T> proxy;
@@ -602,13 +602,13 @@ namespace skepu
 		}
 
 		std::pair<device_pointer_type_cu, Mat<T>>
-		cudaProxy(size_t deviceID, AccessMode accessMode)
+		cudaProxy(size_t deviceID, AccessMode accessMode) const
 		{
 			return this->cudaProxy(deviceID, accessMode, ProxyTag::Default{}, 0);
 		}
 
 		std::pair<device_pointer_type_cu, MatRow<T>>
-		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::MatRow, Index1D row)
+		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::MatRow, Index1D row) const
 		{
 			// TODO: Optimize
 			device_pointer_type_cu devptr = this->updateDevice_CU(this->m_data, this->m_rows * this->m_cols, deviceID, accessMode);
@@ -619,7 +619,7 @@ namespace skepu
 		}
 
 		std::pair<device_pointer_type_cu, MatCol<T>>
-		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::MatCol, Index1D col)
+		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::MatCol, Index1D col) const
 		{
 			// TODO: Optimize
 			device_pointer_type_cu devptr = this->updateDevice_CU(this->m_data, this->m_rows * this->m_cols, deviceID, accessMode);
@@ -628,6 +628,13 @@ namespace skepu
 			proxy.rows = this->m_rows;
 			proxy.cols = this->m_cols;
 			return {devptr, proxy};
+		}
+
+		// A slice argument of a kernel: the proxy of a slice (its data is set by the kernel) with the fields that select it
+		template<typename Tag, typename Ignore, std::enable_if_t<is_slice_tag<Tag>::value, int> = 0>
+		auto cudaProxy(size_t deviceID, AccessMode accessMode, Tag tag, Ignore) const
+		{
+			return backend::cuda_slice_proxy(*this, this->updateDevice_CU(this->m_data, this->size(), deviceID, accessMode), tag);
 		}
 	#endif
 

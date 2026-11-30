@@ -610,9 +610,6 @@ UserFunction::RandomAccessParam::RandomAccessParam(const ParmVarDecl *p)
 	}
 	else if (templateName == "Slice1D" || templateName == "Slice2D" || templateName == "Slice3D")
 	{
-		// slices along the leading axes of a container: the CUDA backend does not have them
-		if (GenCUDA)
-			SkePUAbort("ERROR: " + templateName + ": slice proxies are not supported by the CUDA backend yet");
 		this->containerType = templateName == "Slice1D" ? ContainerType::Slice1D : templateName == "Slice2D" ? ContainerType::Slice2D : ContainerType::Slice3D;
 		SkePULog() << templateName << " of " << this->resolvedTypeName << "\n";
 	}

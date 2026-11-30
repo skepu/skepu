@@ -63,7 +63,8 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CU(
 	bool &first,
 	bool elementIndexIsLinear,
 	std::string const &rowNumber,
-	std::string const &colNumber
+	std::string const &colNumber,
+	SliceChoice slices
 )
 {
 	RandomAccessAndScalarsResult res;
@@ -73,12 +74,25 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CU(
 	for (UserFunction::RandomAccessParam& param : func.anyContainerParams)
 	{
 		if (!first) { SSMapFuncArgs << ", "; }
-		SSKernelParamList << param.unqualifiedFullTypeName << " " << param.name << ", ";
-		SSMapFuncArgs << param.name;
-		SSProxiesInit << "auto skepu_" << param.name << "_base = " << param.name << ".data;\n";
+		const bool isSlice = param.containerType == ContainerType::Slice1D || param.containerType == ContainerType::Slice2D || param.containerType == ContainerType::Slice3D;
+		// a slice is a proxy with the fields that select it (skepu::backend::SliceArg_CU), and its data is that of the slice that the kernel has
+		const std::string proxy = isSlice ? param.name + ".slice" : param.name;
+		SSKernelParamList << (isSlice ? "skepu::backend::SliceArg_CU<" + param.unqualifiedFullTypeName + ">" : param.unqualifiedFullTypeName) << " " << param.name << ", ";
+		SSMapFuncArgs << proxy;
+		SSProxiesInit << "auto skepu_" << param.name << "_base = " << proxy << ".data;\n";
 		first = false;
 		switch (param.containerType)
 		{
+			case ContainerType::Slice1D:
+			case ContainerType::Slice2D:
+			case ContainerType::Slice3D:
+			{
+				const std::string number = slices == SliceChoice::LocalNumber ? "skepu_i" : "(skepu_base + skepu_i)";
+				const SliceSelection slice = selectSlice(func, param, slices, number, [&](const std::string &field) { return param.name + ".shape." + field; });
+				SSProxiesUpdate << slice.declaration << proxy << ".data = skepu_" << param.name << "_base + " << slice.offset << ";\n";
+				break;
+			}
+
 			case ContainerType::MatRow:
 				if (!rowNumber.empty())
 					SSProxiesUpdate << param.name << ".data = skepu_" << param.name << "_base + (" << rowNumber << ") * " << param.name << ".cols;\n";

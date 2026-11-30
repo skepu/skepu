@@ -765,6 +765,8 @@ std::string createMapOverlapKernelProgramHelper_CU(SkeletonInstance &instance, U
 	handleRandomParam_CU(mapOverlapFunc, SSMapOverlapFuncArgs, SSKernelParamList, first);
 	if (!first) { SSMapOverlapFuncArgs << ", "; }
 	first = false;
+	// (the arguments before the region: an index and a random stream)
+	const size_t argsPrefixLength = SSMapOverlapFuncArgs.str().size();
 
     std::string indexInit = "";
     if (mapOverlapFunc.indexed1D)
@@ -838,11 +840,20 @@ std::string createMapOverlapKernelProgramHelper_CU(SkeletonInstance &instance, U
    }
 	
 	SSKernelParamList << mapOverlapFunc.regionParam->templateInstantiationType() << " *skepu_input, ";
+	const size_t argsRegionEnd = SSMapOverlapFuncArgs.str().size();
 	
 	auto argsInfo = handleRandomAccessAndUniforms_CU(mapOverlapFunc, SSMapOverlapFuncArgs, SSKernelParamList, first);
 
 	if (!mapOverlapFunc.regionParam->isPool)
 		ss_perfect_mappool_args << SSMapOverlapFuncArgs.str();
+	else if (dim > 1)
+	{
+		// the call of a pool that reads its input directly has the same other arguments as the one that reads the shared memory: those before the region
+		// (the index, the random stream) and those after it (the proxies and the uniforms)
+		const std::string all = SSMapOverlapFuncArgs.str(), region = ss_perfect_mappool_args.str();
+		ss_perfect_mappool_args.str("");
+		ss_perfect_mappool_args << all.substr(0, argsPrefixLength) << region << all.substr(argsRegionEnd);
+	}
 	
 	const std::string kernelName = instance + "_" + transformToCXXIdentifier(ResultName) + "_" + kernelTag + "_" + mapOverlapFunc.uniqueName;
 	std::ofstream FSOutFile {dir + "/" + kernelName + ".cu"};

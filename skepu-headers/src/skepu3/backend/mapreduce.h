@@ -25,13 +25,13 @@ namespace skepu
 		*  the mapping function uses (one, two or three). There are also variants which takes iterators as inputs and those that
 		*  takes whole containers (vectors, matrices).
 		*/
-		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CLKernel>
+		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CUDAPartialKernels, typename CLKernel>
 		class MapReduce : public SkeletonBase
 		{
 		public:
 			SKEPU_CHAIN_SKELETON_SETTERS(SkeletonBase)
-			MapReduce(std::string label, CUDAKernel mapreduce, CUDAReduceKernel reduce)
-			: SkeletonBase{label}, m_cuda_kernel(mapreduce), m_cuda_reduce_kernel(reduce)
+			MapReduce(std::string label, CUDAKernel mapreduce, CUDAReduceKernel reduce, CUDAPartialKernels partial)
+			: SkeletonBase{label}, m_cuda_kernel(mapreduce), m_cuda_reduce_kernel(reduce), m_cuda_partial_kernels(partial)
 			{
 #ifdef SKEPU_OPENCL
 				this->template prepareOpenCL<CLKernel>(any_uf_requires_double<MapFunc, ReduceFunc>::value);
@@ -51,6 +51,7 @@ namespace skepu
 		private:
 			CUDAKernel m_cuda_kernel;
 			CUDAReduceKernel m_cuda_reduce_kernel;
+			CUDAPartialKernels m_cuda_partial_kernels; // the kernels of the reduction over slices into containers (skepu::backend::PartialKernels_CU), or false
 			size_t default_size_i = 0;
 			size_t default_size_j = 0;
 			size_t default_size_k = 0;
@@ -369,9 +370,16 @@ namespace skepu
 					return first_out;
 #endif
 				case Backend::Type::Hybrid:
-				case Backend::Type::CUDA:
-					SKEPU_ERROR("MapReduce into containers over slices is not supported by the CUDA and Hybrid backends yet");
+					SKEPU_ERROR("MapReduce into containers over slices is not supported by the Hybrid backend yet");
 					return first_out;
+				case Backend::Type::CUDA:
+#ifdef SKEPU_CUDA
+					this->PartialCUDA(total, extent, dims, oi, ai, ci, std::forward<CallArgs>(args)...);
+					return first_out;
+#else
+					SKEPU_ERROR("MapReduce into containers over slices: this program was not built for CUDA");
+					return first_out;
+#endif
 				case Backend::Type::OpenCL:
 #ifdef SKEPU_OPENCL
 					this->PartialCL(total, extent, dims, oi, ai, ci, std::forward<CallArgs>(args)...);
@@ -608,6 +616,9 @@ namespace skepu
 			scalar_wrapper_t<Ret> mapReduceMultiStreamMultiGPU_CU(size_t useNumGPU, size_t startIdx, size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, Ret &res, CallArgs&&... args);
 
 			// the map function returns several values, which are reduced separately: one or more devices, no streams
+			template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
+			void PartialCUDA(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...>, pack_indices<AI...>, pack_indices<CI...>, CallArgs&&... args);
+
 			template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
 			scalar_wrapper_t<Ret> mapReduceMultipleValues_CU(size_t firstDevice, size_t numDevices, size_t startIdx, size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, Ret &res, CallArgs&&... args);
 

@@ -27,7 +27,7 @@ int five_point(skepu::Region2D<int> r) { return (r(-1, 0) + r(1, 0) + r(0, -1) +
 float scaled_sum(skepu::Region2D<float> r, float scale, int shift) { return scale * (r(-1, -1) + r(0, 0) + r(1, 1)) + shift; }
 int with_index_and_table(skepu::Index2D index, skepu::Region2D<int> r, const skepu::Mat<int> table) { return r(0, 0) + r(0, 1) + table(index.row % table.rows, index.col % table.cols) + (int)(index.row * 3 + index.col); }
 skepu::multiple<int, float> two_results(skepu::Region2D<int> r) { return skepu::ret(r(-1, 0) - r(1, 0), 0.5f * r(0, -1)); }
-int with_random(skepu::Random<1> &random, skepu::Region2D<int> r) { return (int)(random.get() % 100) + r(0, 0); }
+int with_random(skepu::Random<1> random, skepu::Region2D<int> r) { return (int)(random.get() % 100) + r(0, 0); }
 Cell cells(skepu::Region2D<Cell> r) { Cell c; c.a = r(-1, 0).a + r(1, 0).a; c.b = 2.0f * r(0, 0).b; return c; }
 
 int pool_sum(skepu::Pool2D<int> p)
@@ -73,7 +73,7 @@ int line_sum(skepu::Region1D<int> r)
 	return sum;
 }
 int line_with_index(skepu::Index1D index, skepu::Region1D<int> r, int scale) { return scale * r(0) + r(-1) + (int)index.i; }
-int line_with_random(skepu::Random<2> &random, skepu::Region1D<int> r) { return (int)(random.get() % 50) + r(0) + (int)(random.get() % 7); }
+int line_with_random(skepu::Random<2> random, skepu::Region1D<int> r) { return (int)(random.get() % 50) + r(0) + (int)(random.get() % 7); }
 skepu::multiple<int, float> line_two(skepu::Region1D<int> r) { return skepu::ret(r(-1) - r(1), 0.25f * r(0)); }
 int cube_sum(skepu::Region3D<int> r)
 {
@@ -84,7 +84,7 @@ int cube_sum(skepu::Region3D<int> r)
 				sum += (i + 3) * (j + 5) * (k + 7) * r(i, j, k);
 	return sum;
 }
-int cube_with_index(skepu::Index3D index, skepu::Random<1> &random, skepu::Region3D<int> r, int scale) { return scale * r(0, 0, 0) + r(0, 1, -1) + (int)(random.get() % 10) + (int)(index.i + 2 * index.j + 3 * index.k); }
+int cube_with_index(skepu::Index3D index, skepu::Random<1> random, skepu::Region3D<int> r, int scale) { return scale * r(0, 0, 0) + r(0, 1, -1) + (int)(random.get() % 10) + (int)(index.i + 2 * index.j + 3 * index.k); }
 int hyper_sum(skepu::Region4D<int> r)
 {
 	int sum = 0;

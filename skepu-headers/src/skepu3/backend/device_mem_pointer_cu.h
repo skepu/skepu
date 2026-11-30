@@ -928,6 +928,33 @@ namespace skepu
 			>;
 		};
 		
+		template<typename T>
+		struct to_proxy_cu<ProxyTag::Slice1D, T>
+		{
+			using type = std::pair<
+				typename std::remove_reference<T>::type::device_pointer_type_cu,
+				SliceArg_CU<Slice1D<typename std::remove_reference<T>::type::value_type>>
+			>;
+		};
+		
+		template<typename T>
+		struct to_proxy_cu<ProxyTag::Slice2D, T>
+		{
+			using type = std::pair<
+				typename std::remove_reference<T>::type::device_pointer_type_cu,
+				SliceArg_CU<Slice2D<typename std::remove_reference<T>::type::value_type>>
+			>;
+		};
+		
+		template<typename T>
+		struct to_proxy_cu<ProxyTag::Slice3D, T>
+		{
+			using type = std::pair<
+				typename std::remove_reference<T>::type::device_pointer_type_cu,
+				SliceArg_CU<Slice3D<typename std::remove_reference<T>::type::value_type>>
+			>;
+		};
+		
 		template<typename... Rs, typename...Ts>
 		struct to_proxy_cu<const std::tuple<Rs...>, std::tuple<Ts...>>
 		{

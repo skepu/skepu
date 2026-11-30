@@ -18,7 +18,7 @@ int row_sum(skepu::Index1D i, const skepu::MatRow<int> r)
 int row_with_elwise(int a, const skepu::MatRow<int> r, int k) { return a * k + r[(size_t)(a < 0 ? -a : a) % r.cols]; }
 int row_with_two(int a, int b, const skepu::MatRow<int> r, const skepu::MatRow<int> s) { return a - b + r[0] * 3 + s[s.cols - 1]; }
 int row_with_vec(skepu::Index1D i, const skepu::MatRow<int> r, const skepu::Vec<int> w) { return r[i.i % r.cols] + w[i.i % w.size]; }
-int row_random(skepu::Index1D i, skepu::Random<1> &rnd, const skepu::MatRow<int> r) { return r[i.i % r.cols] + (int)(rnd.get() % 100); }
+int row_random(skepu::Index1D i, skepu::Random<1> rnd, const skepu::MatRow<int> r) { return r[i.i % r.cols] + (int)(rnd.get() % 100); }
 int row_cell(skepu::Index2D i, int a, const skepu::MatRow<int> r) { return a + r[i.col % r.cols] * 2 + (int)(i.row); }
 int pair_row(skepu::Index2D i, int a, int b, const skepu::MatRow<int> r) { return a * b + r[i.col % r.cols] + (int)(i.row) * 5; }
 int pair_row_plain(int a, int b, const skepu::MatRow<int> r) { return a + b * r[r.cols - 1]; }

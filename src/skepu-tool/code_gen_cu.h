@@ -36,7 +36,8 @@ RandomAccessAndScalarsResult handleRandomAccessAndUniforms_CU(
 	bool &first,
 	bool elementIndexIsLinear = false, // Map: skepu_i is the position in the output and the kernel has skepu_base and skepu_w2, as the OpenCL kernels
 	std::string const &rowNumber = "", // the row of a MatRow and the column of a MatCol of a pair
-	std::string const &colNumber = ""
+	std::string const &colNumber = "",
+	SliceChoice slices = SliceChoice::Number // how the kernel finds the slice of a slice argument (the number of the element or slice is skepu_base + skepu_i, or skepu_i)
 );
 
 void handleRandomParam_CU(

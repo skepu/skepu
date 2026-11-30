@@ -112,7 +112,7 @@ const std::unordered_map<std::string, Skeleton> SkeletonsLookup =
 	{"MapImpl",              {"Map",                Skeleton::Type::Map,                1, 1}},
 	{"Reduce1D",             {"Reduce1D",           Skeleton::Type::Reduce1D,           1, 1}},
 	{"Reduce2D",             {"Reduce2D",           Skeleton::Type::Reduce2D,           2, 2}},
-	{"MapReduceImpl",        {"MapReduce",          Skeleton::Type::MapReduce,          2, 2}},
+	{"MapReduceImpl",        {"MapReduce",          Skeleton::Type::MapReduce,          2, 3}},
 	{"ScanImpl",             {"Scan",               Skeleton::Type::Scan,               1, 3}},
 	{"MapOverlap1D",         {"MapOverlap1D",       Skeleton::Type::MapOverlap1D,       1, 4}},
 	{"MapOverlap2D",         {"MapOverlap2D",       Skeleton::Type::MapOverlap2D,       1, 1}},

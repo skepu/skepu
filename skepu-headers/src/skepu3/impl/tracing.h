@@ -386,6 +386,21 @@ namespace skepu
 #endif
 		};
 
+		// The call of a skeleton that is timed from the function that runs it (CUDA: CudaCallScope), which is entered before the work that the other backends do
+		// before the call starts: a random stream is forwarded. Such work moves the start of the call to its end.
+		struct OpenCall
+		{
+			static EventHandle *&current() { static thread_local EventHandle *handle = nullptr; return handle; }
+			static void startsAfter([[maybe_unused]] unsigned long time)
+			{
+#ifdef SKEPU_TRACING
+				if (EventHandle *handle = current())
+					if (handle->m_time < time)
+						handle->m_time = time;
+#endif
+			}
+		};
+
 		struct Scope
 		{
 			Scope(std::string const& label SKEPU_EXTERNAL_SOURCE_LOCATION_PARAM);

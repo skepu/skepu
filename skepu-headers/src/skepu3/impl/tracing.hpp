@@ -722,6 +722,7 @@ namespace skepu
 				Key::START = start,
 				Key::END = end,
 				Key::TIME = end);
+			OpenCall::startsAfter(end);
 #endif
 		}
 

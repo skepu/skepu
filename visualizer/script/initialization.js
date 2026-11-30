@@ -4,8 +4,8 @@
 
 import { isTemporary } from './backend/memory.js';
 
-/** An event of the start of a backend. */
-export const isInitialization = d => d.type === 'external' && /initiali[sz]ation$/i.test(d.label ?? '');
+/** An event of the start of a backend: "OpenCL initialization", "CUDA initialization" and the measurement of the bandwidth that CUDA makes after it. */
+export const isInitialization = d => d.type === 'external' && /(initiali[sz]ation|bandwidth measurement)$/i.test(d.label ?? '');
 
 // An evicted event keeps its position (trace line ranges and node trace indices are positions) as an event of a type that nothing reads.
 const EVICTED = Object.freeze({ type: 'evicted' });

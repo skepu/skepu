@@ -294,7 +294,7 @@ namespace skepu
 				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(device->getDeviceID()));
 				
 				int up = 0;
-				DeviceMemPointer_CU<int> warm(&up, 1, device);
+				DeviceMemPointer_CU<int> warm(&up, 1, device, "Internal (warm-up)");
 				
 				cudaGetLastError();
 			}

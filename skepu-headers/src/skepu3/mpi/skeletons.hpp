@@ -530,10 +530,10 @@ namespace skepu
 		//   MapReduce
 		// ===================================================================================
 
-		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CLKernel>
-		class MapReduce : public ::skepu_node::backend::MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>
+		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CUDAPartialKernels, typename CLKernel>
+		class MapReduce : public ::skepu_node::backend::MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CUDAPartialKernels, CLKernel>
 		{
-			using Base = ::skepu_node::backend::MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>;
+			using Base = ::skepu_node::backend::MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CUDAPartialKernels, CLKernel>;
 			using Ret = typename MapFunc::Ret;
 
 			static constexpr size_t anyArity = std::tuple_size<typename MapFunc::ContainerArgs>::value;

@@ -336,7 +336,7 @@ Items marked *web* are present only in the web version, items marked *extension*
 | Item | Description |
 |---|---|
 | **Examples**, **Load Trace** | *Web.* See [Loading a Trace](#sec-loading). |
-| **Include Initialization Events** | Whether the backend start-up events (`OpenCL initialization`, `CUDA initialization`) are in the trace. Off (the default): all views drop them. |
+| **Include Initialization Events** | Whether the backend start-up events (`OpenCL initialization`, `CUDA initialization`, `CUDA bandwidth measurement`) are in the trace. Off (the default): all views drop them. |
 | **Include Kernel Builds** | Whether the run-time GPU kernel builds are in the trace. Off (the default): all views drop them. |
 | **Include Internal Data and Transfers** | Whether the temporaries of SkePU are in the trace: their memory, their transfers (*Internal (overlap-wrap)*, *Internal (reduce-temp)*) and states. Off (the default): all views drop them. On, they have nodes and bars as other data, with **Nodes ›** deciding which kinds. |
 

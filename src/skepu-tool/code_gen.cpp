@@ -947,7 +947,8 @@ bool transformSkeletonInvocation(const Skeleton &skeleton, std::string InstanceN
 		{
 		case Skeleton::Type::MapReduce:
 			KernelName_CU = createMapReduceKernelProgram_CU(skeletonID, *FuncArgs[0], *FuncArgs[1], arity[0], ResultDir);
-			cuKernels = {KernelName_CU, KernelName_CU + "_ReduceOnly"};
+			// the third is the pair of kernels of the reduction over slices into containers ("@": an object, not a function; "-": there is none)
+			cuKernels = {KernelName_CU, KernelName_CU + "_ReduceOnly", (FuncArgs[0]->reducesIntoContainers() && !FuncArgs[0]->randomParam) ? "@" + KernelName_CU + "_PartialKernels" : "-"};
 			break;
 
 		case Skeleton::Type::Map:
@@ -1013,12 +1014,20 @@ bool transformSkeletonInvocation(const Skeleton &skeleton, std::string InstanceN
 
 		for (size_t k = 0; k < cuKernels.size(); ++k)
 		{
-			std::string kernelType = "decltype(&" + cuKernels[k] + ")", kernelValue = cuKernels[k];
+			if (cuKernels[k] == "-")
+			{
+				SSTemplateArgs << ", bool";
+				SSCallArgs << ", false";
+				continue;
+			}
+			const bool isObject = cuKernels[k][0] == '@';
+			const std::string kernelName = isObject ? cuKernels[k].substr(1) : cuKernels[k];
+			std::string kernelType = isObject ? "std::remove_cv_t<decltype(" + kernelName + ")>" : "decltype(&" + kernelName + ")", kernelValue = kernelName;
 			if (site)
 			{
-				SSSelectorMembers << "static constexpr auto cu" << k << " = &" << cuKernels[k] << ";\n";
+				SSSelectorMembers << "static constexpr auto cu" << k << " = " << (isObject ? "" : "&") << kernelName << ";\n";
 				kernelValue = selectorUse + "::cu" + std::to_string(k);
-				kernelType = "decltype(" + kernelValue + ")";
+				kernelType = isObject ? "std::remove_cv_t<decltype(" + kernelValue + ")>" : "decltype(" + kernelValue + ")";
 			}
 			SSTemplateArgs << ", " << kernelType;
 			SSCallArgs << (k > 0 ? ", " : "") << kernelValue;

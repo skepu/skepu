@@ -25,7 +25,7 @@ float stencil2(skepu::Region2D<float> r) { return r(-r.oi, 0) + r(r.oi, 0) + r(0
 float pool2(skepu::Pool2D<float> p) { return p(0, 0) + p(p.si - 1, p.sj - 1); }
 float pair_f(float a, float b) { return a * b; }
 float pair_g(float a, float b) { return a - b; }
-float random_stencil(skepu::Random<1> &r, skepu::Region1D<float> m) { return m(0) + r.getNormalized(); }
+float random_stencil(skepu::Random<1> r, skepu::Region1D<float> m) { return m(0) + r.getNormalized(); }
 float inc_device(float a) { return a + 1.0f; }
 
 namespace

@@ -324,7 +324,7 @@ namespace skepu
 #ifdef SKEPU_CUDA
 		template<typename Ignore>
 		std::pair<device_pointer_type_cu, proxy_type>
-		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::Default, Ignore)
+		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::Default, Ignore) const
 		{
 			device_pointer_type_cu devptr = this->updateDevice_CU(this->m_data, this->size(), deviceID, accessMode);
 			// the constructor also sets the strides, which the element access uses
@@ -333,9 +333,15 @@ namespace skepu
 		}
 		
 		std::pair<device_pointer_type_cu, proxy_type>
-		cudaProxy(size_t deviceID, AccessMode accessMode)
+		cudaProxy(size_t deviceID, AccessMode accessMode) const
 		{
 			return this->cudaProxy(deviceID, accessMode, ProxyTag::Default{}, 0);
+		}
+		// A slice argument of a kernel: the proxy of a slice (its data is set by the kernel) with the fields that select it
+		template<typename Tag, typename Ignore, std::enable_if_t<is_slice_tag<Tag>::value, int> = 0>
+		auto cudaProxy(size_t deviceID, AccessMode accessMode, Tag tag, Ignore) const
+		{
+			return backend::cuda_slice_proxy(*this, this->updateDevice_CU(this->m_data, this->size(), deviceID, accessMode), tag);
 		}
 #endif // SKEPU_CUDA
 		
@@ -748,7 +754,7 @@ namespace skepu
 #ifdef SKEPU_CUDA
 		template<typename Ignore>
 		std::pair<device_pointer_type_cu, proxy_type>
-		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::Default, Ignore)
+		cudaProxy(size_t deviceID, AccessMode accessMode, ProxyTag::Default, Ignore) const
 		{
 			device_pointer_type_cu devptr = this->updateDevice_CU(this->m_data, this->size(), deviceID, accessMode);
 			// the constructor also sets the strides, which the element access uses
@@ -757,9 +763,15 @@ namespace skepu
 		}
 		
 		std::pair<device_pointer_type_cu, proxy_type>
-		cudaProxy(size_t deviceID, AccessMode accessMode)
+		cudaProxy(size_t deviceID, AccessMode accessMode) const
 		{
 			return this->cudaProxy(deviceID, accessMode, ProxyTag::Default{}, 0);
+		}
+		// A slice argument of a kernel: the proxy of a slice (its data is set by the kernel) with the fields that select it
+		template<typename Tag, typename Ignore, std::enable_if_t<is_slice_tag<Tag>::value, int> = 0>
+		auto cudaProxy(size_t deviceID, AccessMode accessMode, Tag tag, Ignore) const
+		{
+			return backend::cuda_slice_proxy(*this, this->updateDevice_CU(this->m_data, this->size(), deviceID, accessMode), tag);
 		}
 #endif // SKEPU_CUDA
 

@@ -24,6 +24,7 @@ describe('what an initialization event is', () => {
     it('is an external event of the start of a backend', () => {
         expect(isInitialization({ type: 'external', label: 'OpenCL initialization' })).toBe(true);
         expect(isInitialization({ type: 'external', label: 'CUDA initialization' })).toBe(true);
+        expect(isInitialization({ type: 'external', label: 'CUDA bandwidth measurement' })).toBe(true);
         expect(isInitialization({ type: 'external', label: 'fill' })).toBe(false);
         expect(isInitialization({ type: 'skeleton_call', label: 'initialization' })).toBe(false);
     });

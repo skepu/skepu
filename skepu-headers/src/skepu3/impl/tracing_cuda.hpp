@@ -165,6 +165,9 @@ namespace skepu
 				m_handle.m_device = std::make_shared<CudaDeviceTimer>();
 				m_handle.m_time = timestamp_now(); // the start of the call is after the timer exists: the first use of CUDA is not part of the first call
 				registerDeviceTimer(m_handle.m_device);
+				// a random stream that is forwarded in the call is forwarded before the call starts, as on the other backends
+				m_previous = OpenCall::current();
+				OpenCall::current() = &m_handle;
 			}
 
 			CudaCallScope(const CudaCallScope &) = delete;
@@ -172,6 +175,7 @@ namespace skepu
 
 			~CudaCallScope()
 			{
+				OpenCall::current() = m_previous;
 				auto timer = std::static_pointer_cast<CudaDeviceTimer>(m_handle.m_device);
 				for (int device : m_devices)
 					timer->recordEnd(device);
@@ -187,6 +191,7 @@ namespace skepu
 			std::vector<TraceID> m_elwise_outputs, m_elwise_inputs, m_proxy_inputs, m_scalar_inputs;
 			TraceID m_prng;
 			std::vector<int> m_devices;
+			EventHandle *m_previous = nullptr;
 		};
 	}
 }

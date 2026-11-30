@@ -6,8 +6,8 @@
 skepu_add_test(map ALSO opencl_multi)
 
 # a slice, a MatRow or a MatCol that the index of the output selects: refused when it has too few slices, rows or columns
-# CUDA has no slice proxies
-skepu_add_test(map_proxy_bounds EXCLUDE cuda hybrid_cuda)
+# the Hybrid backend has no slice proxies
+skepu_add_test(map_proxy_bounds EXCLUDE hybrid_cuda)
 
 # ------------------------------------------------
 #   Map with index parameter
@@ -35,5 +35,5 @@ skepu_add_test(map_stride_index EXCLUDE hybrid_opencl hybrid_cuda)
 #   Slice proxies
 # ------------------------------------------------
 
-# CUDA and MPI do not support slices yet
-skepu_add_test(map_slices BACKENDS sequential cpu openmp opencl metal)
+# the Hybrid backends do not support slices yet
+skepu_add_test(map_slices BACKENDS sequential cpu openmp opencl metal cuda)

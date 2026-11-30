@@ -23,10 +23,12 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_w2, size_t skepu_
 	size_t skepu_valid = (skepu_blockStart < skepu_n) ? ((skepu_n - skepu_blockStart < skepu_blockSize) ? skepu_n - skepu_blockStart : skepu_blockSize) : 0;
 	{{REDUCE_RESULT_TYPE}} skepu_result;
 	{{STRIDE_INIT}}
+	{{PROXIES_INIT}}
 
 	if (skepu_i < skepu_n)
 	{
 		{{INDEX_INITIALIZER}}
+		{{PROXIES_UPDATE}}
 		skepu_result = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
 		//{{OUTPUT_BINDINGS}}
 		skepu_i += skepu_gridSize;
@@ -35,6 +37,7 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_w2, size_t skepu_
 	while (skepu_i < skepu_n)
 	{
 		{{INDEX_INITIALIZER}}
+		{{PROXIES_UPDATE}}
 		auto skepu_tempMap = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
 		skepu_result = {{FUNCTION_NAME_REDUCE}}(skepu_result, skepu_tempMap);
 		skepu_i += skepu_gridSize;
@@ -193,10 +196,12 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_w2, size_t skepu_
 	size_t skepu_blockStart = blockIdx.x * skepu_blockSize;
 	size_t skepu_valid = (skepu_blockStart < skepu_n) ? ((skepu_n - skepu_blockStart < skepu_blockSize) ? skepu_n - skepu_blockStart : skepu_blockSize) : 0;
 )~~~") + results + arrays + R"~~~(	{{STRIDE_INIT}}
+	{{PROXIES_INIT}}
 
 	if (skepu_i < skepu_n)
 	{
 		{{INDEX_INITIALIZER}}
+		{{PROXIES_UPDATE}}
 		auto skepu_out_temp = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
 )~~~" + first + R"~~~(		skepu_i += skepu_gridSize;
 	}
@@ -204,6 +209,7 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_w2, size_t skepu_
 	while (skepu_i < skepu_n)
 	{
 		{{INDEX_INITIALIZER}}
+		{{PROXIES_UPDATE}}
 		auto skepu_out_temp = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
 )~~~" + next + R"~~~(		skepu_i += skepu_gridSize;
 	}
@@ -244,6 +250,70 @@ __global__ void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_w2, size_t skepu_
 	return mapReduce + reduceOnly;
 }
 
+// The reduction over the slices into the elements of the output containers (a MapReduce with slice arguments and an index): a thread for each (element of the
+// output, chunk of the slices) adds up its chunk, and a second kernel adds up the chunks of each element, with the start value. The slice that a thread
+// has is selected by the number of the slice (skepu_i) in the part of the container that the kernel has. Each returned value has its own partial results and output.
+static std::string partialKernels_CU(UserFunction &mapFunc, UserFunction &reduceFunc, const std::string &kernelName, const std::string &kernelParams,
+	const std::string &mapArgs, const std::string &indexInit, const std::string &proxiesInit, const std::string &proxiesUpdate)
+{
+	const bool multi = !mapFunc.multipleReturnTypes.empty();
+	// accumulated in the type of the output, as on the CPU
+	const std::vector<std::string> types = multi ? mapFunc.multipleReturnTypes : std::vector<std::string>{mapFunc.resolvedReturnTypeName};
+	auto each = [&](const std::function<std::string(size_t)> &text, const std::string &separator = "")
+	{
+		std::string all;
+		for (size_t k = 0; k < types.size(); ++k)
+			all += (k ? separator : "") + text(k);
+		return all;
+	};
+	auto id = [](const char *base, size_t k) { return std::string(base) + std::to_string(k); };
+	const std::string value = multi ? "skepu_temp.e" : "skepu_temp";
+
+	std::string text = "\n__global__ void " + kernelName + "_Partial(\n"
+		+ each([&](size_t k) { return "\t" + types[k] + " *" + id("skepu_partials_", k) + ",\n"; })
+		+ "\t" + kernelParams + R"~~~(
+	size_t skepu_w2, size_t skepu_w3, size_t skepu_w4,
+	size_t skepu_total,
+	size_t skepu_extent,
+	size_t skepu_chunks,
+	size_t skepu_base
+)
+{
+	size_t skepu_o = blockIdx.x * blockDim.x + threadIdx.x;
+	size_t skepu_c = blockIdx.y * blockDim.y + threadIdx.y;
+	if (skepu_o >= skepu_total || skepu_c >= skepu_extent || skepu_c >= skepu_chunks)
+		return;
+	size_t skepu_i = skepu_o;
+	)~~~" + indexInit + "\n\t" + proxiesInit + "\n"
+		+ each([&](size_t k) { return "\t" + types[k] + " " + id("skepu_result_", k) + ";\n"; })
+		+ "\tbool skepu_first = true;\n"
+		"\tfor (skepu_i = skepu_c; skepu_i < skepu_extent; skepu_i += skepu_chunks)\n\t{\n\t\t" + proxiesUpdate + "\n"
+		"\t\tauto skepu_temp = " + mapFunc.funcNameCUDA() + "(" + mapArgs + ");\n"
+		"\t\tif (skepu_first) { "
+		+ each([&](size_t k) { return id("skepu_result_", k) + " = " + value + (multi ? std::to_string(k) : "") + "; "; })
+		+ "skepu_first = false; }\n\t\telse { "
+		+ each([&](size_t k) { return id("skepu_result_", k) + " = " + reduceFunc.funcNameCUDA() + "(" + id("skepu_result_", k) + ", " + value + (multi ? std::to_string(k) : "") + "); "; })
+		+ "}\n\t}\n"
+		+ each([&](size_t k) { return "\t" + id("skepu_partials_", k) + "[skepu_c * skepu_total + skepu_o] = " + id("skepu_result_", k) + ";\n"; })
+		+ "}\n\n__global__ void " + kernelName + "_PartialCombine(\n"
+		+ each([&](size_t k) { return "\t" + types[k] + " *" + id("skepu_partials_", k) + ",\n"; })
+		+ each([&](size_t k) { return "\t" + types[k] + " *" + id("skepu_out_", k) + ",\n"; })
+		+ "\tsize_t skepu_total,\n\tsize_t skepu_chunks,\n\tint skepu_use_start"
+		+ each([&](size_t k) { return ",\n\t" + types[k] + " " + id("skepu_start_", k); })
+		+ "\n)\n{\n\tsize_t skepu_o = blockIdx.x * blockDim.x + threadIdx.x;\n\tif (skepu_o >= skepu_total)\n\t\treturn;\n"
+		"\tsize_t skepu_c0 = skepu_use_start ? 0 : 1;\n"
+		+ each([&](size_t k) { return "\t" + types[k] + " " + id("skepu_result_", k) + " = skepu_use_start ? " + id("skepu_start_", k) + " : " + id("skepu_partials_", k) + "[skepu_o];\n"; })
+		+ "\tfor (size_t skepu_c = skepu_c0; skepu_c < skepu_chunks; ++skepu_c)\n\t{\n"
+		+ each([&](size_t k) { return "\t\t" + id("skepu_result_", k) + " = " + reduceFunc.funcNameCUDA() + "(" + id("skepu_result_", k) + ", " + id("skepu_partials_", k) + "[skepu_c * skepu_total + skepu_o]);\n"; })
+		+ "\t}\n"
+		+ each([&](size_t k) { return "\t" + id("skepu_out_", k) + "[skepu_o] = " + id("skepu_result_", k) + ";\n"; })
+		+ "}\n";
+	// what the skeleton is given for them
+	text += "\nstatic constexpr skepu::backend::PartialKernels_CU<decltype(&" + kernelName + "_Partial), decltype(&" + kernelName + "_PartialCombine)> "
+		+ kernelName + "_PartialKernels = {&" + kernelName + "_Partial, &" + kernelName + "_PartialCombine};\n";
+	return text;
+}
+
 std::string createMapReduceKernelProgram_CU(SkeletonInstance &instance, UserFunction &mapFunc, UserFunction &reduceFunc, size_t arity, std::string dir)
 {
 	std::stringstream SSKernelParamList, SSMapFuncArgs, SSStrideInit, SSStrideCount;
@@ -262,7 +332,8 @@ std::string createMapReduceKernelProgram_CU(SkeletonInstance &instance, UserFunc
 		SSMapFuncArgs << param.name << "[skepu_i * skepu_strides[" << stride_counter++ << "]]";
 		first = false;
 	}
-	auto argsInfo = handleRandomAccessAndUniforms_CU(mapFunc, SSMapFuncArgs, SSKernelParamList, first);
+	// (skepu_i is the position of the element: a MatRow is the row of the element, a MatCol its column, as in the Map kernels)
+	auto argsInfo = handleRandomAccessAndUniforms_CU(mapFunc, SSMapFuncArgs, SSKernelParamList, first, true);
 
 	const std::string kernelName = instance + "_" + transformToCXXIdentifier(ResultName) + "_MapReduceKernel_" + mapFunc.uniqueName + "_" + reduceFunc.uniqueName;
 	SSStrideCount << mapFunc.elwiseParams.size();
@@ -297,6 +368,17 @@ std::string createMapReduceKernelProgram_CU(SkeletonInstance &instance, UserFunc
 			{"{{FUNCTION_NAME_REDUCE}}", reduceFunc.funcNameCUDA()},
 			{"{{SHARED_BUFFER}}",        "sdata_" + instance}
 		});
+	}
+
+	if (mapFunc.reducesIntoContainers() && !mapFunc.randomParam) // (a reduction into containers cannot use random numbers yet)
+	{
+		// the same user function arguments as for the other kernels, in a list of their own
+		std::stringstream SSKernelParamListP, SSMapFuncArgsP;
+		SSMapFuncArgsP << indexInfo.mapFuncParam;
+		bool firstP = !indexInfo.hasIndex;
+		RandomAccessAndScalarsResult argsInfoP = handleRandomAccessAndUniforms_CU(mapFunc, SSMapFuncArgsP, SSKernelParamListP, firstP, false, "", "", SliceChoice::LocalNumber);
+		FSOutFile << partialKernels_CU(mapFunc, reduceFunc, kernelName, SSKernelParamListP.str(), SSMapFuncArgsP.str(), indexInfo.indexInit,
+			argsInfoP.proxyInitializer, argsInfoP.proxyInitializerInner);
 	}
 	return kernelName;
 }

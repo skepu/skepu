@@ -8,16 +8,16 @@
 #include <skepu>
 
 int add(int a, int b) { return a + b; }
-int random_element(skepu::Index1D i, skepu::Random<2> &r) { int a = (int)(r.get() % 1000); int b = (int)(r.get() % 500); return a - b + (int)(i.i % 3); }
-int random_cell(skepu::Index2D i, skepu::Random<1> &r) { return (int)(r.get() % 100) + (int)(i.row) * 7 + (int)(i.col); }
-int random_pair(skepu::Random<1> &r, int a, int b) { return a * b + (int)(r.get() % 100); }
-int sample(skepu::Index1D, skepu::Random<2> &r)
+int random_element(skepu::Index1D i, skepu::Random<2> r) { int a = (int)(r.get() % 1000); int b = (int)(r.get() % 500); return a - b + (int)(i.i % 3); }
+int random_cell(skepu::Index2D i, skepu::Random<1> r) { return (int)(r.get() % 100) + (int)(i.row) * 7 + (int)(i.col); }
+int random_pair(skepu::Random<1> r, int a, int b) { return a * b + (int)(r.get() % 100); }
+int sample(skepu::Index1D, skepu::Random<2> r)
 {
 	int x = (int)(r.get() % 1000);
 	int y = (int)(r.get() % 1000);
 	return (x * x + y * y <= 1000000) ? 1 : 0;
 }
-int random_term(skepu::Random<1> &r, int a) { return a + (int)(r.get() % 10); }
+int random_term(skepu::Random<1> r, int a) { return a + (int)(r.get() % 10); }
 
 template<typename C>
 static unsigned long long checksum(C &c)

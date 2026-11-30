@@ -162,7 +162,8 @@ skepu_add_test(nested_includes)
 # ------------------------------------------------
 #   Kernels built for their configuration arguments
 # ------------------------------------------------
-skepu_add_test(specialization MIXED)
+# a user function with a slice argument cannot be run by the Hybrid backends
+skepu_add_test(specialization MIXED EXCLUDE hybrid_cuda)
 
 # ------------------------------------------------
 #   Scalar results that are read after their call

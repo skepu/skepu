@@ -9,9 +9,9 @@ namespace skepu
 	namespace backend
 	{
 		// the reduction of the partial results of value I and, with apply, the start value
-		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CLKernel>
+		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CUDAPartialKernels, typename CLKernel>
 		template<size_t I, typename Partial>
-		auto MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>
+		auto MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CUDAPartialKernels, CLKernel>
 		::combinePartials_MTL(const Partial *partial, size_t groups, const Ret &startValue, bool apply)
 		{
 			Partial result = partial[0];
@@ -28,9 +28,9 @@ namespace skepu
 		 *
 		 *  Kernel arguments as for Map (map_mtl.inl), with the partial results in place of the results, and the threadgroup memory of a group for each result.
 		 */
-		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CLKernel>
+		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CUDAPartialKernels, typename CLKernel>
 		template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename ...CallArgs>
-		scalar_wrapper_t<typename MapFunc::Ret> MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>
+		scalar_wrapper_t<typename MapFunc::Ret> MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CUDAPartialKernels, CLKernel>
 		::MTL(size_t size, pack_indices<OI...>, pack_indices<EI...>, pack_indices<AI...>, pack_indices<CI...>, Ret &res, CallArgs&&... args)
 		{
 			constexpr bool supported = metal::has_kernel<CLKernel>
@@ -133,9 +133,9 @@ namespace skepu
 		 *  Arguments of the first kernel: a buffer of chunks for each result, the containers of random access, the uniform arguments, the sizes of the call, the
 		 *  chunking. Of the second: those buffers, the outputs, the numbers of elements and chunks, whether to use the start values, the start values.
 		 */
-		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CLKernel>
+		template<size_t arity, typename MapFunc, typename ReduceFunc, typename CUDAKernel, typename CUDAReduceKernel, typename CUDAPartialKernels, typename CLKernel>
 		template<size_t... OI, size_t... AI, size_t... CI, typename... CallArgs>
-		void MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CLKernel>
+		void MapReduce<arity, MapFunc, ReduceFunc, CUDAKernel, CUDAReduceKernel, CUDAPartialKernels, CLKernel>
 		::PartialMTL(size_t total, size_t extent, const std::tuple<size_t, size_t, size_t, size_t> &dims, pack_indices<OI...> oi, pack_indices<AI...> ai, pack_indices<CI...> ci, CallArgs&&... args)
 		{
 			constexpr bool supported = metal::has_kernel<CLKernel>

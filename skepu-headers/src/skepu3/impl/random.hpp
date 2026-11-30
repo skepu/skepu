@@ -168,10 +168,10 @@ namespace skepu
 	};
 
 	// A copy of the stream for an element, which the stream moves on from; called by the generated CUDA kernels for the stream of each thread
+	template<size_t GetCount>
 #ifdef SKEPU_CUDA
 	__host__ __device__
 #endif
-	template<size_t GetCount>
 	Random<GetCount> next_stream(Random<GetCount> &stream)
 	{
 		Random<GetCount> element = stream;

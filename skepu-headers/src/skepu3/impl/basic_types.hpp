@@ -251,6 +251,60 @@ namespace skepu
 			return shape;
 		}
 
+		// The proxy type of a slice tag, for the element type T
+		template<typename Tag, typename T>
+		struct slice_proxy_of;
+		template<typename T> struct slice_proxy_of<ProxyTag::Slice1D, T> { using type = Slice1D<T>; };
+		template<typename T> struct slice_proxy_of<ProxyTag::Slice2D, T> { using type = Slice2D<T>; };
+		template<typename T> struct slice_proxy_of<ProxyTag::Slice3D, T> { using type = Slice3D<T>; };
+
+		// A slice argument of a CUDA kernel: the proxy, with the data of the container on the device and the dimensions of a slice, and the fields that select the
+		// slice of an element or of a number (the kernel sets the data of the proxy to that of the slice it has)
+		template<typename SliceProxy>
+		struct SliceArg_CU
+		{
+			SliceProxy slice;
+			SliceShape shape;
+		};
+
+		template<typename T> inline void set_slice_dimensions(Slice1D<T> &s, const SliceShape &shape) { s.size = shape.d0; }
+		template<typename T> inline void set_slice_dimensions(Slice2D<T> &s, const SliceShape &shape) { s.size_i = shape.d0; s.size_j = shape.d1; }
+		template<typename T> inline void set_slice_dimensions(Slice3D<T> &s, const SliceShape &shape) { s.size_i = shape.d0; s.size_j = shape.d1; s.size_k = shape.d2; }
+
+		// The slice argument for a container whose memory is `devptr` on the device (a DeviceMemPointer_CU)
+		template<typename Container, typename DevPtr, typename Tag>
+		inline std::pair<DevPtr, SliceArg_CU<typename slice_proxy_of<Tag, typename Container::value_type>::type>>
+		cuda_slice_proxy(const Container &c, DevPtr devptr, Tag tag)
+		{
+			SliceArg_CU<typename slice_proxy_of<Tag, typename Container::value_type>::type> arg;
+			arg.shape = sliceShape(c, tag);
+			arg.slice.data = devptr->getDeviceDataPointer();
+			set_slice_dimensions(arg.slice, arg.shape);
+			return {devptr, arg};
+		}
+
+		// The kernels of a reduction over slices into containers (a MapReduce with slice arguments and an index): the partial results of chunks of the slices, and their combination
+		template<typename Partial, typename Combine>
+		struct PartialKernels_CU
+		{
+			Partial partial;
+			Combine combine;
+		};
+
+		// The elements of a container that is const are uploaded to a device without being changed: the device memory is a copy
+		template<typename T>
+		inline T *cuda_unconst(const T *pointer) { return const_cast<T *>(pointer); }
+
+		// The proxy argument of a Map for a container: a slice also has the elements of the output for each slice
+		template<typename Container, typename Mode, typename Tag>
+		inline auto cuda_map_proxy(Container &c, size_t deviceID, Mode access, Tag tag, size_t outputElements, size_t outputRows)
+		{
+			auto proxy = c.cudaProxy(deviceID, access, tag, Index1D{0});
+			if constexpr (is_slice_tag<Tag>::value)
+				proxy.second.shape = sliceShape(c, tag, outputElements, outputRows);
+			return proxy;
+		}
+
 		// A partial reduction on a GPU runs a work item for each element of the output and chunk of the slices, then combines the chunks of an element one after
 		// another: 4 sqrt(slices) chunks, at most about 65536 work items and no more chunks than slices. Measured on an Apple GPU.
 		inline size_t partialReductionChunks(size_t elements, size_t slices)

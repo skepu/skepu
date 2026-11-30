@@ -6,8 +6,8 @@
 #include <iostream>
 #include <skepu>
 
-int random_overlap(skepu::Random<1> &r, skepu::Region1D<int> reg) { return reg(-1) + reg(1) + (int)(r.get() % 10); }
-int random_element(skepu::Index1D i, skepu::Random<2> &r) { int a = (int)(r.get() % 1000); int b = (int)(r.get() % 500); return a - b + (int)(i.i % 3); }
+int random_overlap(skepu::Random<1> r, skepu::Region1D<int> reg) { return reg(-1) + reg(1) + (int)(r.get() % 10); }
+int random_element(skepu::Index1D i, skepu::Random<2> r) { int a = (int)(r.get() % 1000); int b = (int)(r.get() % 500); return a - b + (int)(i.i % 3); }
 
 template<typename C>
 static unsigned long long checksum(C &c)

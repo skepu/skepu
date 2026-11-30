@@ -35,8 +35,8 @@ namespace skepu
 				size * abs(this->m_strides[OI]), deviceID,
 				(abs(this->m_strides[OI]) != 1) ? AccessMode::ReadWrite : AccessMode::Write /* upload if not unit stride */)...
 			);
-			auto elwiseMemP = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(std::get<EI-outArity>(eArgs).getAddress() + startIdx, size * abs(this->m_strides[EI]), deviceID, AccessMode::Read)...);
-			auto anyMemP    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).getParent().cudaProxy(deviceID, MapFunc::anyAccessMode[AI-arity-outArity], std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
+			auto elwiseMemP = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(cuda_unconst(std::get<EI-outArity>(eArgs).getAddress() + startIdx), size * abs(this->m_strides[EI]), deviceID, AccessMode::Read)...);
+			auto anyMemP    = std::make_tuple(cuda_map_proxy(std::get<AI-arity-outArity>(aArgs).getParent(), deviceID, MapFunc::anyAccessMode[AI-arity-outArity], std::get<AI-arity-outArity>(proxy_tags), size, std::get<0>(get<0>(std::forward<CallArgs>(args)...).getParent().size_info()))...);
 		
 			// PRNG support
 			size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);
@@ -98,7 +98,7 @@ namespace skepu
 				const size_t baseIndex = i * numElemPerSlice;
 				
 				outMemP[i] = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[OI]), deviceID, AccessMode::None, false, i)...);
-				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU((std::get<EI-outArity>(eArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[EI]), deviceID, AccessMode::None, false, i)...);
+				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(cuda_unconst((std::get<EI-outArity>(eArgs) + baseIndex).getAddress()), numElem * abs(this->m_strides[EI]), deviceID, AccessMode::None, false, i)...);
 				anyMemP[i]    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).cudaProxy(deviceID, AccessMode::None, false, i, std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
 			}
 			
@@ -114,7 +114,7 @@ namespace skepu
 					numElem * abs(this->m_strides[OI]), deviceID,
 					(abs(this->m_strides[OI]) != 1) ? AccessMode::ReadWrite : AccessMode::Write /* upload if not unit stride */, false, i
 				)...);
-				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU((std::get<EI-outArity>(eArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[EI]), deviceID, AccessMode::Read,  false, i)...);
+				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(cuda_unconst((std::get<EI-outArity>(eArgs) + baseIndex).getAddress()), numElem * abs(this->m_strides[EI]), deviceID, AccessMode::Read,  false, i)...);
 				anyMemP[i]    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).getParent().cudaProxy(deviceID, MapFunc::anyAccessMode[AI-arity-outArity], false, i, std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
 			}
 			
@@ -205,7 +205,7 @@ namespace skepu
 					const size_t baseIndex = startIdx + i * numElemPerDevice + j * numElemPerStream[i];
 					
 					outMemP[i][j] = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[OI]), i, AccessMode::None, false, j)...);
-					elwiseMemP[i][j] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU((std::get<EI-outArity>(eArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[EI]), i, AccessMode::None, false, j)...);
+					elwiseMemP[i][j] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(cuda_unconst((std::get<EI-outArity>(eArgs) + baseIndex).getAddress()), numElem * abs(this->m_strides[EI]), i, AccessMode::None, false, j)...);
 					anyMemP[i][j]    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).cudaProxy(i, AccessMode::None, false, j, std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
 				}
 			}
@@ -224,7 +224,7 @@ namespace skepu
 						numElem * abs(this->m_strides[OI]), i,
 						(abs(this->m_strides[OI]) != 1) ? AccessMode::ReadWrite : AccessMode::Write /* upload if not unit stride */, false, j
 					)...);
-					elwiseMemP[i][j] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU((std::get<EI-outArity>(eArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[EI]), i, AccessMode::Read,  false, j)...);
+					elwiseMemP[i][j] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(cuda_unconst((std::get<EI-outArity>(eArgs) + baseIndex).getAddress()), numElem * abs(this->m_strides[EI]), i, AccessMode::Read,  false, j)...);
 					anyMemP[i][j]    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).cudaProxy(i, MapFunc::anyAccessMode[AI-arity-outArity], false, j, std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
 				}
 			}
@@ -292,8 +292,8 @@ namespace skepu
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 				
 				outMemP[i] = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[OI]), i, AccessMode::None)...);
-				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU((std::get<EI-outArity>(eArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[EI]), i, AccessMode::None)...);
-				anyMemP[i]    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).cudaProxy(i, AccessMode::None, std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
+				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(cuda_unconst((std::get<EI-outArity>(eArgs) + baseIndex).getAddress()), numElem * abs(this->m_strides[EI]), i, AccessMode::None)...);
+				anyMemP[i]    = std::make_tuple(cuda_map_proxy(std::get<AI-arity-outArity>(aArgs).getParent(), i, AccessMode::None, std::get<AI-arity-outArity>(proxy_tags), size, std::get<0>(get<0>(std::forward<CallArgs>(args)...).getParent().size_info()))...);
 			}
 			
 			// Fill out argument struct with right information and start threads.
@@ -312,8 +312,8 @@ namespace skepu
 					numElem * abs(this->m_strides[OI]), i,
 					(abs(this->m_strides[OI]) != 1) ? AccessMode::ReadWrite : AccessMode::Write /* upload if not unit stride */, true
 				)...);
-				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU((std::get<EI-outArity>(eArgs) + baseIndex).getAddress(), numElem * abs(this->m_strides[EI]), i, AccessMode::Read)...);
-				anyMemP[i]    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).cudaProxy(i, MapFunc::anyAccessMode[AI-arity-outArity], std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
+				elwiseMemP[i] = std::make_tuple(std::get<EI-outArity>(eArgs).getParent().updateDevice_CU(cuda_unconst((std::get<EI-outArity>(eArgs) + baseIndex).getAddress()), numElem * abs(this->m_strides[EI]), i, AccessMode::Read)...);
+				anyMemP[i]    = std::make_tuple(cuda_map_proxy(std::get<AI-arity-outArity>(aArgs).getParent(), i, MapFunc::anyAccessMode[AI-arity-outArity], std::get<AI-arity-outArity>(proxy_tags), size, std::get<0>(get<0>(std::forward<CallArgs>(args)...).getParent().size_info()))...);
 				
 				// PRNG support
 				size_t prng_threads = std::min<size_t>(size, numBlocks * numThreads);

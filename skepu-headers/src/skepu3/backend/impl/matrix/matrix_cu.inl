@@ -289,7 +289,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
                    * if not fully overlapped then need to transfer as some data should be written back to device memory
                    * if fully overlapped then no need to update it as it is overwritten in current copy...
                    */
-                  if(it->second->doOverlapAndCoverFully(tempCopy) == false)
+                  if(tempCopy->doOverlapAndCoverFully(it->second) == false)
                   {
                      it->second->copyDeviceToHost();
                   }
@@ -327,7 +327,7 @@ typename Matrix<T>::device_pointer_type_cu Matrix<T>::updateDevice_CU(T* start, 
                      * if not fully overlapped then need to transfer as some data should be written back to device memory
                      * if fully overlapped then no need to update it as it is overwritten in current copy...
                      */
-                     if(it->second->doOverlapAndCoverFully(tempCopy) == false)
+                     if(tempCopy->doOverlapAndCoverFully(it->second) == false)
                      {
                         it->second->copyDeviceToHost();
                      }
