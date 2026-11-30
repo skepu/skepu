@@ -25,7 +25,7 @@ export const SETTING_DEFS = {
   'kernel-compiles':         { kind: 'check', default: false },   // off: kernel_compile events are dropped from the trace for all views
   'internal-data':           { kind: 'check', default: false },   // off: the events of SkePU's temporaries are dropped for all views
   'prng-forwards':           { kind: 'check', default: false },
-  'synchronizations':        { kind: 'check', default: true },
+  'synchronizations':        { kind: 'check', default: false },
   'communications':          { kind: 'check', default: true },
   'element-accesses':        { kind: 'check', default: false, override: graphOnly },
   'anti-deps':               { kind: 'check', default: false, override: graphOnly },
@@ -36,7 +36,7 @@ export const SETTING_DEFS = {
     override: s => s.get('graph-mode') === 'program-tree' ? { value: true, reason: 'Always on in Program Tree mode' }
       : inHierarchy(s) ? { value: true, reason: 'Always on in Treemap and Circle Packing mode' }
       : standsIn(s) ? { value: true, reason: 'Always on without a graph' } : null },
-  'initialization-events':   { kind: 'check', default: true },   // off: backend start-up events are dropped from the trace for all views
+  'initialization-events':   { kind: 'check', default: false },   // off: backend start-up events are dropped from the trace for all views
   'group-by':        { kind: 'select', default: 'region' },   // region | pattern | backend | file (treemap_model.js: GROUPINGS)
   'diagram-group-by': { kind: 'select', default: 'region' },   // the same for the beta page's Time-Spent Diagram (FloatingTreemap.js)
   // the rows under a leaf's name in the Treemap and Circle Packing, in this order (treemap_model.js: SECONDARY_LABELS)
@@ -44,7 +44,7 @@ export const SETTING_DEFS = {
   'label-kind':              { kind: 'check', default: false },
   'label-place':             { kind: 'check', default: false },
   // Time-Spent Diagram: the time no call accounts for; locked while no diagram is drawn (the graph mode, or the beta page's window), with the preference as the value
-  'untraced-time':           { kind: 'check', default: true,
+  'untraced-time':           { kind: 'check', default: false,
     override: s => s.get('graph-mode') !== 'treemap' && !s.get('treemap-open') ? { value: s.raw('untraced-time'), reason: 'Only in the Time-Spent Diagram' } : null },
   'fusion_analysis':         { kind: 'check', default: false, override: graphOnly },
   'fusion-ignore-regions':   { kind: 'check', default: false },
@@ -60,7 +60,7 @@ export const SETTING_DEFS = {
   'timeline-gantt':  { kind: 'check', default: true,
     override: s => standsIn(s) && !s.raw('timeline-memory') ? { value: true, reason: 'The only view' } : null },
   'timeline-memory': { kind: 'check', default: false },
-  'timeline-coherency': { kind: 'check', default: true },   // the rows of the containers on the devices, for a trace that has them
+  'timeline-coherency': { kind: 'check', default: false },   // the rows of the containers on the devices, for a trace that has them
   'timeline-threads': { kind: 'select', default: 'by-thread' },   // by-thread | by-core | off: the rows of the threads under the timeline, for a trace that has them
   'direction':       { kind: 'select', default: 'vertical' },
   'edge-width':      { kind: 'select', default: 'fixed' },
@@ -75,7 +75,7 @@ export const SETTING_DEFS = {
     'gantt-scale':      { kind: 'layout', default: 1 },   // 1 fits the trace in the pane
   'legend-open':      { kind: 'layout', default: true },
   'corner':           { kind: 'layout', default: 'source' },   // source | timeline: the view that reaches the bottom right corner of the window (corner_toggle.js)
-  'info-float':       { kind: 'layout', default: '' },   // where the info panel floats (info_float.js): "corner:br", "edge:top", "x,y"; empty: the bottom right corner
+  'info-float':       { kind: 'layout', default: 'pane' },   // where the info panel is (info_float.js): "pane" (in the source browser), "corner:br", "edge:top", "x,y"; empty: the bottom right corner
   'info-size':        { kind: 'layout', default: '' },   // "w,h" in px of the floating info panel; empty: the default
   'dock-order':       { kind: 'layout', default: '' },   // the docked views of the beta page by priority, the first keeps its place (dock_manager.js)
   'generator-open':   { kind: 'layout', default: false },   // the designer's generator window (generator_panel.js)
@@ -103,7 +103,7 @@ export const SETTING_DEFS = {
     'progress-bar':     { kind: 'layout', default: false },   // turned on when a simulation starts
   'playback-speed':   { kind: 'layout', default: 1 },   // of the simulation (simulation.js: setSpeed)
   'playback-build':   { kind: 'layout', default: false },   // the simulation builds the graph and the timeline (build_state.js)
-    'wheel-zoom':       { kind: 'layout', default: false },   // a plain wheel zooms instead of panning
+    'wheel-zoom':       { kind: 'layout', default: true },   // a plain wheel zooms instead of panning
   'color-spectrum':   { kind: 'layout', default: 'default' },
   'hljs-theme':       { kind: 'layout', default: 'default' },
   'dark-mode':        { kind: 'layout', default: false, restore: false },   // an editor's theme decides: theme_vscode.js

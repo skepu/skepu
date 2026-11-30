@@ -76,6 +76,7 @@ export function loadSettings() {
   syncSettingsMenu();
   applyToSourceView();
   applyTooltips();
+  setWheelZooms(State.settings.get('wheel-zoom'));
   if (typeof syncExternalMenuIcons === 'function') syncExternalMenuIcons();
   if (typeof syncSpectrumMenuIcons === 'function') syncSpectrumMenuIcons();
 }

@@ -129,7 +129,7 @@ the other of the two are hidden until the handle's arrow, a drag back or `Esc` r
 | **Legend** | Drag it. Near the left edge of the window it turns vertical. | The handle on its edge sets the width. |
 | **Playback** | Drag it by its grip. | The handle on its end sets the width. |
 | **Time-Spent Diagram**, **User Guide** | Drag the heading. | The grip at a corner. |
-| **Info panel** | Drag it. Dropped on the lower part of the source browser, it becomes the bottom of the browser, with a height set by its top edge. | The grip at a corner. |
+| **Info panel** | Drag it. Its default place is the bottom of the source browser, with a height set by its top edge; dropped on the browser's lower part, it returns there. | The grip at a corner, while it floats. |
 
 The Time-Spent Diagram and the User Guide also become tabs of the source browser when dropped on its tab strip, and float again when the tab is dragged out. A selection in another view keeps such a tab shown and marks the file tab with the line; a file tab or a source link shows the code. They are hidden while the browser is closed and come back with it; asking for one, in the **View** menu, by a help link or by a pick in the memory plot, opens the browser.
 
@@ -190,8 +190,9 @@ Similarly, multiple parallel edges with the same type are grouped into one label
 
 | Action | Effect |
 |---|---|
-| **Scroll wheel** | Pan horizontally and vertically. |
-| **(Ctrl/⌘/⊞Win/Super)+Scroll wheel** | Zoom in / out at the cursor position. |
+| **Scroll wheel** | Zoom in / out at the cursor position. |
+| **Shift+Scroll wheel** | Pan horizontally. |
+| **Drag** the background | Pan. |
 | **Two-finger pinch** (trackpad) | Zoom in / out around the pinch centre. |
 | **Click empty canvas** | Deselect all and close the info panel. |
 | **Space** | Re-apply current settings and re-render the graph. |
@@ -199,7 +200,7 @@ Similarly, multiple parallel edges with the same type are grouped into one label
 **View › Reset View** (or re-applying settings) re-runs the automatic layout and
 fits the graph into the free space.
 
-**View › Scroll Behaviour** can make the wheel zoom instead of pan.
+**View › Scroll Behaviour › Pan** makes the wheel and a two-finger swipe pan, and **(Ctrl/⌘/⊞Win/Super)+Scroll wheel** zoom.
 
 **View › Save Graph Image** exports the current graph as a PNG file.
 
@@ -265,10 +266,9 @@ Two views lay out the calls by area:
 Both show the same items as the timeline's call rows: skeleton calls, external accesses, transfers, snapshots and communications,
 nested by the instrumented regions that contain them.
 
-**Area.** In the diagram an item's area is its time, and every instant of the trace is counted once: the areas add up to the time from the start to the end of the
-trace. Where items run at the same time, the instant goes to the first of these that runs: transfers and communications, skeleton calls, kernel builds, other
+**Area.** In the diagram an item's area is its time, and no instant of the trace is counted twice. Where items run at the same time, the instant goes to the first of these that runs: transfers and communications, skeleton calls, kernel builds, other
 items, external accesses. Equal ones share it. An item that runs with others can so have less area than its time, or none; its tooltip gives both. Time that no
-item has is an *untraced* block of its region, shown if **View › Time-Spent Diagram › Show Untraced Time** is on. The area of a region is that of its contents,
+item has is an *untraced* block of its region, shown if **View › Time-Spent Diagram › Show Untraced Time** is on; the areas then add up to the time from the start to the end of the trace. The area of a region is that of its contents,
 which can differ from the time that the region itself ran: a call on a device can run after its region has ended.
 In Circle Packing, **Nodes › Size** sets the area: **Total Time**, counted as in the diagram, **Fixed** (every item the same) or another measure, in which items
 without a positive value are not shown.
@@ -336,7 +336,7 @@ Items marked *web* are present only in the web version, items marked *extension*
 | Item | Description |
 |---|---|
 | **Examples**, **Load Trace** | *Web.* See [Loading a Trace](#sec-loading). |
-| **Include Initialization Events** | Whether the backend start-up events (`OpenCL initialization`, `CUDA initialization`) are in the trace. Off: all views drop them. |
+| **Include Initialization Events** | Whether the backend start-up events (`OpenCL initialization`, `CUDA initialization`) are in the trace. Off (the default): all views drop them. |
 | **Include Kernel Builds** | Whether the run-time GPU kernel builds are in the trace. Off (the default): all views drop them. |
 | **Include Internal Data and Transfers** | Whether the temporaries of SkePU are in the trace: their memory, their transfers (*Internal (overlap-wrap)*, *Internal (reduce-temp)*) and states. Off (the default): all views drop them. On, they have nodes and bars as other data, with **Nodes ›** deciding which kinds. |
 
@@ -352,7 +352,7 @@ for **Fusion Candidates** in the Nodes menu.
 | Item | Description |
 |---|---|
 | **Graph ›** | What the graph shows: the **Dependence DAG**, the **Program Tree** or **Circle Packing** (experimental, see [Time-Spent Diagram and Circle Packing](#sec-hierarchy)). A click on the title turns the graph off, and on again with the mode it had, which stays checked meanwhile. **Group By ›** nests Circle Packing by region, pattern, backend or source file. |
-| **Timeline ›** | A click on the title shows or hides the timeline pane, as `G` does. **Gantt Chart** and **Memory Pressure** are its parts (see [The Timeline](#sec-timeline)): turning both off closes the pane, and a pane opened with both off shows the Gantt chart. **Coherency** adds the [coherency rows](#sec-coherency-rows) (traces with device memory). **Threads ›** sets the thread rows of the Gantt chart: **By Thread**, **By Core** or **Off** (traces with thread runs). |
+| **Timeline ›** | A click on the title shows or hides the timeline pane, as `G` does. **Gantt Chart** and **Memory Pressure** are its parts (see [The Timeline](#sec-timeline)): turning both off closes the pane, and a pane opened with both off shows the Gantt chart. **Coherency** (off by default) adds the [coherency rows](#sec-coherency-rows) (traces with device memory). **Threads ›** sets the thread rows of the Gantt chart: **By Thread**, **By Core** or **Off** (traces with thread runs). |
 | **Source Browser ›** | *Web.* A click on the title toggles the source browser. **Source Panel** (`S`): show or hide the panel. **Code Paths** (off by default): arrows for the execution order in the source view. **Wrap Lines**: wrap long lines instead of scrolling. **Definitions**: mark where skeleton instances and user functions are defined. **Theme ›**: syntax-highlighting theme. |
 | **Time-Spent Diagram ›** | A click on the title opens or closes a window with the calls as a [treemap](#sec-hierarchy), sized by time. A click in the [memory plot](#sec-memory) shows the containers live at that time in the same window. **Group By ›** nests the diagram by region, pattern, backend or source file, independently of the graph. **Show Untraced Time** shows the time that no call accounts for; it is greyed while the window is closed. **As Source Browser Tab** docks the window as a tab, and back, as dragging it does. |
 | **User Guide ›** | A click on the title shows or hides a window with this guide (see [Help](#sec-guide-view)). **As Source Browser Tab**, as above. |
@@ -363,9 +363,10 @@ for **Fusion Candidates** in the Nodes menu.
 | **Enable Tooltips** | Whether the tooltips of the graph, Time-Spent Diagram, Circle Packing, timeline and memory plot are shown (on by default). Off hides them. |
 | **Reset View** | Re-run the layout and fit the graph into the space that the docked views leave free; settings are unchanged. In Circle Packing, return to the whole view. |
 | **Save Graph Image** | Export the graph as a PNG file. |
-| **Scroll Behaviour** | **Pan**: the wheel and a two-finger swipe pan the graph. **Zoom**: they zoom it. Shift+wheel always pans sideways; Ctrl or ⌘+wheel and pinch zoom in the pan mode. |
+| **Scroll Behaviour** | **Pan**: the wheel and a two-finger swipe pan the graph. **Zoom** (the default): they zoom it. Shift+wheel always pans sideways; Ctrl or ⌘+wheel and pinch always zoom. |
 | **Apply Settings** (`Space`) | Fetch the graph from the trace worker with the current settings and re-run the layout. |
 | **Restore Defaults** | Reset all settings to their defaults and re-render. |
+| **Clear All State and Data** | *Web.* After a confirmation, delete everything that the browser keeps for SkeVU and the Designer: settings, layouts, notes, designs and the loaded files. Then load the page anew. For corrupt state or a broken layout. Where the menus fail, add `?reset` to the address of SkeVU or the Designer. |
 
 **Right click.** A right click on a view opens its entry of this menu, with **Hide** and the view's name first, and **Help** last. The legend, the playback control and the info panel have only those two items.
 Nodes, and the legend's colour scale, have menus of their own. That of a node in the Time-Spent Diagram has its **Group By ›** below the node's items. Selected text, links and text fields keep the browser's menu.
@@ -409,7 +410,7 @@ Merges the iterations of a loop into one node that shows accumulated timing stat
 | **Snapshots** | `K` | Container snapshots. |
 | **Transfers** | `T` | Device↔host data transfers. |
 | **PRNG Forwards** | — | The advance of a random stream before each call that draws from it. The calls then depend on each other through the forwarding only. |
-| **Synchronizations** | — | Where the host waited for a device. On by default. Waits within a skeleton also need **Trace › Include Internal Data and Transfers**. |
+| **Synchronizations** | — | Where the host waited for a device. Waits within a skeleton also need **Trace › Include Internal Data and Transfers**. |
 | **Communications** | — | MPI calls (e.g. bcast, gather). Present for MPI traces. |
 | **Element Accesses** | — | Scalar element-access nodes. |
 | **Regions** | `R` | Instrumented regions as compound nodes (see [Regions](#sec-regions)). |
@@ -607,7 +608,7 @@ is set, a double-headed arrow and a value appears between the two lines,
 measuring the elapsed time between them. A bar shows its tooltip after the pointer rests on it.
 
 **Drag** pans the timeline and **Shift+drag** zooms to the dragged range.
-**Ctrl or ⌘+wheel** and pinch zoom; the vertical zoom slider (1× – 1000×) sets the
+The **wheel** (in the default [Scroll Behaviour](#sec-view-menu)), **Ctrl or ⌘+wheel** and pinch zoom; the vertical zoom slider (1× – 1000×) sets the
 scale, and a double-click on it resets to 1×. A zoomed timeline keeps its interval in view when its width changes.
 
 **Colour legend.** In **Color › Pattern** and **Backend**, hovering an entry of the legend fades the bars of the other categories in the Gantt chart; clicking the entry keeps the mark until a click on the background.
@@ -716,7 +717,7 @@ In the VS Code extension each open trace is an editor of its own, and the source
 ## The Info Panel {#sec-info}
 
 The info panel opens when a node is selected, if **View › Info Panel** is on. It shows metadata computed by the trace worker for that node.
-It floats at the bottom right of the graph until [moved](#sec-layout).
+It is at the bottom of the source browser until [moved](#sec-layout), and floats at the bottom right of the graph while the browser is closed.
 `x`, `Escape` or a click on the graph's background closes it; its **✕** turns **Info Panel** off.
 The panel is as high as its content, up to the height that you give it.
 

@@ -1,4 +1,4 @@
-// frame.js — what SkeVU and the designer do alike with their pages: the source pane and its gutter, and the folding menu bar.
+// frame.js — what SkeVU and the designer do alike with their pages: the source pane and its gutter, the folding menu bar and the scroll behaviour.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';
 import { menuClose } from './menu.js';
@@ -6,6 +6,20 @@ import { attachResizer } from './resizer.js';
 import { setPaneOpen, PANE_SLIDE_MS } from './panes.js';
 import { isAway, callUp } from './source_pins.js';
 import { filledPane, fillPane, restorePane, uncover } from './pane_fill.js';
+
+/** View › Scroll Behaviour: whether a plain wheel zooms instead of panning. */
+export function setWheelZoom(on) {
+  State.settings.set('wheel-zoom', !!on);
+  saveSettings();
+}
+
+export function markScrollMenu() {
+  const zooms = State.settings.get('wheel-zoom');
+  for (const [id, on] of [['menu-radio-scroll-pan', !zooms], ['menu-radio-scroll-zoom', zooms]]) {
+    const icon = document.getElementById(id)?.querySelector('.menu-icon');
+    if (icon) icon.textContent = on ? '✓' : '';
+  }
+}
 
 /** Panes slide only when the user opens or closes them, not for the first trace (early.js sets the class; this removes it). */
 export function enablePaneAnimation() {

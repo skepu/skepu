@@ -23,7 +23,8 @@ import { renderInspector } from './inspector.js';
 import { installMenus, menuClose } from '../script/menu.js';
 import { State } from '../script/state.js';
 import { useSettingsKey, loadSettings, saveSettings, applyStoredLayout } from '../script/settings.js';
-import { enablePaneAnimation, openSourcePane, closeSourcePane, toggleSourcePane, attachSourceGutter, initMenubar, toggleMenubar } from '../script/frame.js';
+import { enablePaneAnimation, openSourcePane, closeSourcePane, toggleSourcePane, attachSourceGutter, initMenubar, toggleMenubar, setWheelZoom, markScrollMenu } from '../script/frame.js';
+import { readWheelZoom, writeWheelZoom } from '../script/appearance.js';
 import { shortcutsOpen } from '../script/shortcuts.js';
 import { initHelp } from './help.js';
 import { setPaneOpen } from '../script/panes.js';
@@ -37,8 +38,9 @@ import { initTabScroll } from '../script/tab_scroll.js';
 function initViews() {
     useSettingsKey(LAYOUT);
     // the defaults here; a legend as wide as the window would push the fitted graph beside it
-    State.settings.update({ 'info-float': 'pane', 'info-size': '420,360', 'legend-width': 480 });
+    State.settings.update({ 'info-size': '420,360', 'legend-width': 480 });
     loadSettings();
+    State.settings.set('wheel-zoom', readWheelZoom());
     State.settings.set('dark-mode', document.documentElement.classList.contains('dark-mode'));   // the guide's window follows it
     window.openSourcePane = openSourcePane;                                                       // for a view docked as a source tab
     attachSourceGutter();
@@ -62,7 +64,12 @@ function initViews() {
     $('#menu-legend').onclick = toggleLegend;
     $('.menu-fold-title').onclick = toggleMenubar;
     for (const button of document.querySelectorAll('.edge-hide')) button.onclick = toggleSourcePane;
-    const marks = () => { for (const [id, key] of [['#menu-source', 'source-open'], ['#menu-properties', 'info-enabled'], ['#menu-legend', 'legend-open']]) setChecked($(id), State.settings.get(key)); };
+    for (const [id, on] of [['#menu-radio-scroll-pan', false], ['#menu-radio-scroll-zoom', true]])
+        $(id).onclick = () => { menuClose(); setWheelZoom(on); writeWheelZoom(on); };
+    const marks = () => {
+        for (const [id, key] of [['#menu-source', 'source-open'], ['#menu-properties', 'info-enabled'], ['#menu-legend', 'legend-open']]) setChecked($(id), State.settings.get(key));
+        markScrollMenu();
+    };
     State.settings.onChange(marks);
     marks();
 

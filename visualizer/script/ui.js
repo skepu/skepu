@@ -9,7 +9,7 @@ import { saveSettings, loadSettings, applyStoredLayout, toggleSetting } from './
 import { navigateHeatmap } from './heatmap.js';
 import { installMenus, enableMenuItem, menuClose } from './menu.js';
 import { initPaneFill, filledPane, fillPane, restorePane } from './pane_fill.js';
-import { enablePaneAnimation, openSourcePane, closeSourcePane, toggleSourcePane, attachSourceGutter, applyMenubar, toggleMenubar, initMenubar, toggleTab, toggleWindow } from './frame.js';
+import { enablePaneAnimation, openSourcePane, closeSourcePane, toggleSourcePane, attachSourceGutter, applyMenubar, toggleMenubar, initMenubar, toggleTab, toggleWindow, setWheelZoom, markScrollMenu } from './frame.js';
 import { attachResizer } from './resizer.js';
 import { setPaneOpen, PANE_SLIDE_MS } from './panes.js';
 import { reveal } from './reveal.js';
@@ -256,12 +256,6 @@ export function setProgressBar(on) {
 
 export function toggleProgressBar() { setProgressBar(!State.settings.get('progress-bar')); }
 
-/** Whether a plain wheel zooms the graph instead of panning it (View > Scroll Behaviour). */
-export function setWheelZoom(on) {
-  State.settings.set('wheel-zoom', !!on);
-  saveSettings();
-}
-
 export function setScrollPan()  { setWheelZoom(false); }
 export function setScrollZoom() { setWheelZoom(true); }
 
@@ -280,7 +274,7 @@ export function load()
 {
   // The menus (script/menu.js), and the two that are the same in the designer (script/appearance.js).
   installMenus();
-  installShortcuts();
+  installShortcuts({ wheelZooms: () => State.settings.get('wheel-zoom') });
   installTour();
   document.addEventListener('menuopen', updateNeededItems);
   buildThemeMenu(document.getElementById('hljs-theme-menu'), function(theme) { window.setHljsTheme(theme); });
@@ -575,8 +569,7 @@ export function syncExternalMenuIcons() {
   mark('menu-check-info',        State.settings.get('info-enabled'));
   mark('menu-check-info-web',    State.settings.get('info-enabled'));
   mark('menu-check-progress',    State.settings.get('progress-bar'));
-  mark('menu-radio-scroll-pan',  !State.settings.get('wheel-zoom'));
-  mark('menu-radio-scroll-zoom', State.settings.get('wheel-zoom'));
+  markScrollMenu();
   mark('menu-check-code-paths',  State.settings.get('code-paths'));
   mark('menu-check-definitions', State.settings.get('pin-definitions'));
   mark('menu-check-wrap',        State.settings.get('wrap-lines'));

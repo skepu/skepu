@@ -9,7 +9,7 @@ import { nodeGuideItems, showNodeGuideMenu } from '../script/guide_links.js';
 import { toggleTab, toggleWindow } from '../script/frame.js';
 import { isAway } from '../script/source_pins.js';
 
-const mouse = (keys, label) => ({ group: 'Mouse and trackpad', keys, label });
+const mouse = (keys, label, zoomLabel) => ({ group: 'Mouse and trackpad', keys, label, zoomLabel });
 
 /** The keys without a menu item, and the mouse. */
 const EXTRAS = [
@@ -17,7 +17,7 @@ const EXTRAS = [
     { group: 'General', keys: 'H', label: 'Hide or show the menu bar' },
     { group: 'Modes', keys: 'Esc', label: 'Explore; close dialog' },
     { group: 'Modes', keys: 'A', label: 'Add' },
-    mouse('Scroll, swipe, drag', 'Pan'), mouse('Ctrl or ⌘+scroll, pinch', 'Zoom'), mouse('Shift+drag', 'Select a box'),
+    mouse('Scroll, swipe', 'Pan', 'Zoom'), mouse('Shift+scroll', 'Pan sideways'), mouse('Drag', 'Pan'), mouse('Ctrl or ⌘+scroll, pinch', 'Zoom'), mouse('Shift+drag', 'Select a box'),
     mouse('Shift+click', 'Add to the selection'), mouse('Right-click', 'Edit the node, or add on the canvas'), mouse('Click a code line', 'Select its node'),
 ];
 
@@ -30,7 +30,7 @@ export const guideItems = (data, skeleton) => nodeGuideItems(guideData(data, ske
 export const guideMenu = (event, data) => showNodeGuideMenu(event, data);
 
 export function initHelp() {
-    installShortcuts({ extras: EXTRAS, columns: [['View'], ['Edit'], ['General', 'Modes']] });
+    installShortcuts({ extras: EXTRAS, columns: [['View'], ['Edit'], ['General', 'Modes']], wheelZooms: () => State.settings.get('wheel-zoom') });
     $('#help-shortcuts').onclick = () => { menuClose(); showShortcuts(); };
     $('.shortcuts-close').onclick = hideShortcuts;
     document.addEventListener('keydown', e => {

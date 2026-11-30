@@ -1,8 +1,9 @@
-// appearance.js — what makes the look of SkeVU and of the designer the same: the dark mode, the theme of the code, and the colour spectrum, as the
-// View and Colors menus offer them and as the browser remembers them (one entry of localStorage for both pages), and the menus themselves.
+// appearance.js — the choices that SkeVU and the designer share: the dark mode, the theme of the code, the colour spectrum and the scroll behaviour,
+// as the browser remembers them (one entry of localStorage for both pages), and the menus of the first three.
 
 import { COLOR_SPECTRUMS } from './TraceDataProvider.js';
 import { showContextMenu } from './context_menu.js';
+import { SETTING_DEFS } from './settings_model.js';
 
 /** `-beta` where `data-profile="beta"`: separate stored settings and tour state. */
 export const PROFILE_SUFFIX = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.profile)
@@ -59,15 +60,28 @@ export function readAppearance() {
   };
 }
 
-/** Remember some of them (the others, and the rest of what SkeVU remembers, stay as they are). */
-export function writeAppearance(patch) {
+function writeLayout(patch) {
   var s = readStored();
-  s.layout = s.layout || {};
-  if ('darkMode'      in patch) s.layout['dark-mode']      = !!patch.darkMode;
-  if ('hljsTheme'     in patch) s.layout['hljs-theme']     = patch.hljsTheme;
-  if ('colorSpectrum' in patch) s.layout['color-spectrum'] = patch.colorSpectrum;
+  s.layout = Object.assign(s.layout || {}, patch);
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { /* private window: it is not remembered */ }
 }
+
+/** Remember some of them (the others, and the rest of what SkeVU remembers, stay as they are). */
+export function writeAppearance(patch) {
+  var layout = {};
+  if ('darkMode'      in patch) layout['dark-mode']      = !!patch.darkMode;
+  if ('hljsTheme'     in patch) layout['hljs-theme']     = patch.hljsTheme;
+  if ('colorSpectrum' in patch) layout['color-spectrum'] = patch.colorSpectrum;
+  writeLayout(layout);
+}
+
+/** Whether a plain wheel zooms, as remembered. */
+export function readWheelZoom() {
+  var on = (readStored().layout || {})['wheel-zoom'];
+  return typeof on === 'boolean' ? on : SETTING_DEFS['wheel-zoom'].default;
+}
+
+export function writeWheelZoom(on) { writeLayout({ 'wheel-zoom': !!on }); }
 
 /** Turn the dark mode on or off in the page. */
 export function showDarkMode(on) { document.documentElement.classList.toggle('dark-mode', !!on); }

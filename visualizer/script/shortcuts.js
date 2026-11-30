@@ -14,7 +14,7 @@ export const EXTRA_SHORTCUTS = [
   { group: 'Actions', keys: 'Shift+Tab', label: 'Previous source tab', handles: [], only: 'web' },
   { group: 'Actions', keys: '←, →', label: 'Previous / next simulation step or heat map iteration', handles: ['ArrowLeft', 'ArrowRight'] },
   { group: 'Actions', keys: '+, −', label: 'Treemap: dive into / out of the selected node\'s region', handles: ['+', '-'] },
-  { group: 'Mouse and trackpad', keys: 'Scroll, swipe', label: 'Pan' },
+  { group: 'Mouse and trackpad', keys: 'Scroll, swipe', label: 'Pan', zoomLabel: 'Zoom' },
   { group: 'Mouse and trackpad', keys: 'Shift+scroll', label: 'Pan sideways' },
   { group: 'Mouse and trackpad', keys: 'Ctrl or ⌘+scroll, pinch', label: 'Zoom' },
   { group: 'Mouse and trackpad', keys: 'Drag in the timeline', label: 'Pan' },
@@ -56,6 +56,9 @@ function text(el) {
 /** The extra shortcuts of a variant of the page ('web' or 'editor') and of its profile; `page`: only that profile's menus have no item for the key. */
 export const extraShortcuts = (variant, profile) => EXTRA_SHORTCUTS.filter(e => (!e.only || e.only === variant) && (!e.page || e.page === profile));
 
+/** An entry with a `zoomLabel` has that label while the wheel zooms. */
+const asScrolled = (entries, wheelZooms) => entries.map(e => wheelZooms && e.zoomLabel ? { ...e, label: e.zoomLabel } : e);
+
 /** The shortcuts of the menus of the page (a menu is a group), and the extra ones. */
 export function collectShortcuts(root, editor) {
   const variant = (editor === undefined ? document.documentElement.classList.contains('editor') : editor) ? 'editor' : 'web';
@@ -71,13 +74,14 @@ export function collectShortcuts(root, editor) {
     if (only && only.dataset.only !== variant) return;
     items.push({ group: text(title), keys: key.textContent.trim(), label: text(button) });
   });
-  return groupShortcuts(items.concat(_page.extras ?? extraShortcuts(variant, document.documentElement.dataset.profile)));
+  const extras = _page.extras ?? extraShortcuts(variant, document.documentElement.dataset.profile);
+  return groupShortcuts(items.concat(asScrolled(extras, _page.wheelZooms?.())));
 }
 
 // ── The dialog ────────────────────────────────────────────────────────────────
 
 let _previousFocus = null;
-let _page = {};   // { extras, columns } of a page other than the viewer: its keys without a menu item, and the groups of its columns
+let _page = {};   // { wheelZooms() }, and of a page other than the viewer { extras, columns }: its keys without a menu item, and the groups of its columns
 
 /** A group of the dialog; with `rows`, each key and its label are wrapped in a row. */
 function sectionOf(g, rows) {

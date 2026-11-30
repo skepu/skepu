@@ -74,7 +74,7 @@ function ensurePlayback() { if (!State.settings.get('progress-bar')) setProgress
 export const STEPS = [
   { id: 'graph', target: '#cy', title: 'Execution graph',
     text: 'Nodes are skeleton calls and data events, edges are data dependences. Program regions group nodes.',
-    task: { text: 'Try: scroll to pan, Ctrl or ⌘ + scroll to zoom', listen: onWheel('#cy') } },
+    task: { get text() { return State.settings.get('wheel-zoom') ? 'Try: scroll to zoom, drag to pan' : 'Try: scroll to pan, Ctrl or ⌘ + scroll to zoom'; }, listen: onWheel('#cy') } },
   { id: 'legend', target: '#legend', title: 'Legend', side: 'top',
     text: 'Colors, node shapes and edge styles of the current graph.',
     prepare: async function() { closeMenus(); ensureLegend(); await wait(300); } },

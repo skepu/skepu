@@ -40,7 +40,9 @@ export function createSessionStore(idb, sid, now = Date.now) {
   let db = null;
   async function store(mode) {
     if (!db) {
-      db = await open(idb);
+      const opened = await open(idb);
+      opened.onversionchange = () => { opened.close(); db = null; };   // the database is being deleted (clear_state.js)
+      db = opened;
       // what is older than a day is not any tab's any more
       const all = db.transaction(STORE, 'readwrite').objectStore(STORE);
       const records = await request(all.getAll());

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SkeVU Designer</title>
 
+    <script src="./script/clear_state.js"></script>
     <!-- Dark mode before first paint, remembered as in index-beta.html (script/appearance.js) -->
     <script src="./script/early.js"></script>
     <link id="hljs-theme" rel="stylesheet" href="./static/highlight/styles/default.css">
@@ -41,10 +42,10 @@
                   <button class="menu-title menu-fold-title" title="Hide the menu bar (H)" aria-label="Hide the menu bar"><svg class="fold-open" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.500 4.500"/></svg><svg class="fold-closed" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.500"/></svg></button>
                 </div>
 
-                <div class="menu"><a class="menu-anfang" href="index-beta.html" title="SkeVU trace visualizer">
+                <div class="menu"><span class="menu-anfang">
                     <img src="./SkeVU logo.png" alt="SkeVU" class="logo logo-small">
                     <img src="./SkeVU logo-white.png" alt="SkeVU" class="logo logo-small logo-dark">
-                </a></div>
+                </span></div>
 
                 <div class="menu">
                     <button class="menu-title">Design</button>
@@ -72,6 +73,13 @@
                     <div class="dropdown">
                         <button class="menu-action" id="arrange">Arrange</button>
                         <button class="menu-action" id="fit">Reset View</button>
+                        <div class="submenu">
+                            <button class="submenu-title menu-action">Scroll Behaviour<span class="menu-arrow">▶</span></button>
+                            <div class="dropdown">
+                                <button class="menu-radio" id="menu-radio-scroll-pan" title="Wheel pans; Ctrl/⌘+wheel or pinch zooms; Shift+wheel pans sideways"><span class="menu-icon"></span>Pan (best for trackpads)</button>
+                                <button class="menu-radio" id="menu-radio-scroll-zoom" title="Wheel or pinch zooms; Shift+wheel pans sideways"><span class="menu-icon"></span>Zoom (best for mice)</button>
+                            </div>
+                        </div>
                         <hr class="menu-sep">
                         <button class="menu-radio" data-color="pattern"><span class="menu-icon"></span>Color by Skeleton</button>
                         <button class="menu-radio" data-color="backend"><span class="menu-icon"></span>Color by Backend</button>

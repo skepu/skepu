@@ -6,7 +6,7 @@ The reverse of tracing: draw a graph of containers and skeletons, and get the pr
 ## Editor
 
 Graph, legend and code view are those of SkeVU (`script/graph_style.js`, `LegendView`, `SourceCodeView`), and so are the menus, floating
-views, pan and zoom, and appearance settings; the layout is stored apart. Selecting in the graph scrolls the code, and the other way round.
+views, pan and zoom, appearance and scroll behaviour settings; the layout is stored apart. Selecting in the graph scrolls the code, and the other way round.
 The properties of the selected node or edge are in a panel at the foot of the source browser, which can be dragged elsewhere.
 The source browser fills the window as in SkeVU, by the arrow on its handle or a drag to the left edge; the editing keys are off meanwhile.
 

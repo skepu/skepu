@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Trace Performance Visualization Tool for SkePU</title>
+    <script data-variant="web" src="./script/clear_state.js"></script>
     <!-- Apply dark mode before first paint to prevent flash -->
     <script src="./script/early.js"></script>
 
@@ -80,10 +81,10 @@
           </div>
 
 
-          <div class="menu"><a class="menu-anfang" href=".">
+          <div class="menu"><span class="menu-anfang">
               <img src="./SkeVU logo.png" alt="SkePU logo" class="logo logo-small">
               <img src="./SkeVU logo-white.png" alt="SkePU logo" class="logo logo-small logo-dark">
-          </a></div>
+          </span></div>
 
           <div class="menu">
             <button class="menu-title">Trace</button>
@@ -216,6 +217,7 @@
               </div>
               <button class="menu-action" data-click="fetchViewDataAndRender menuClose">Apply Settings<span class="menu-key">Space</span></button>
               <button class="menu-action" data-click="menuRestoreDefaults fetchViewDataAndRender">Restore Defaults</button>
+              <button class="menu-action" data-only="web" data-click="menuClearAll menuClose" title="Reset everything that this browser keeps for SkeVU and the Designer">Clear All State and Data</button>
             </div>
           </div>
 

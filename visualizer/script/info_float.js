@@ -8,7 +8,8 @@ import { freeArea } from './float_area.js';
 import { registerDock, layoutDocks, dockLast, beginDockSizing, endDockSizing, fitDockSize } from './dock_manager.js';
 import { MIN_W, MIN_H, parseSize, sizeIn, gripCorner, lowAnchored, paneDrag, paneHeight } from './info_place.js';
 
-const DEFAULT_PLACE = { corner: 'br', vertical: false };
+const FLOATING_PLACE = { corner: 'br', vertical: false };
+const HOME_PLACE = { pane: true, vertical: false };
 const DEFAULT_SIZE = { w: 340, h: 260 };
 const DRAG_PX = 5;
 const DOCK_IN = 60, DOCK_OUT = 90;
@@ -27,7 +28,7 @@ export function initInfoFloat() {
   if (!el || !card || !head || !grip || !container) return;
 
   let size = parseSize(State.settings.get('info-size')) || DEFAULT_SIZE;
-  let current = parseDockSetting(State.settings.get('info-float')) || DEFAULT_PLACE;   // with x, y once applied
+  let current = parseDockSetting(State.settings.get('info-float')) || FLOATING_PLACE;   // with x, y once applied
   const free = () => freeArea(container);
   const page = () => ({ w: container.clientWidth - 2 * GAP, h: container.clientHeight - 2 * GAP });   // for a floating one
   let shownHeight = 0;   // of the card, when it was last open
@@ -40,7 +41,7 @@ export function initInfoFloat() {
   function place(raw) {
     const fused = raw.pane ? browser() : null;
     const asked = raw;
-    if (raw.pane) raw = fused ? raw : DEFAULT_PLACE;   // without the browser it floats at the default place, and is fused again when the browser is back
+    if (raw.pane) raw = fused ? raw : FLOATING_PLACE;   // without the browser it floats, and is fused again when the browser is back
     const area = free();
     let { w, h } = sizeIn(raw, size, area, page());
     let pos;
@@ -145,7 +146,7 @@ export function initInfoFloat() {
   head.addEventListener('dblclick', e => {
     if (e.target.closest && e.target.closest('button')) return;
     size = DEFAULT_SIZE;
-    place(DEFAULT_PLACE);
+    place(HOME_PLACE);
     save();
   });
 
@@ -275,7 +276,7 @@ export function initInfoFloat() {
   State.settings.onChange(keys => {
     if (saving || press || sizing || sizingHeight || !(keys.includes('info-float') || keys.includes('info-size'))) return;
     size = parseSize(State.settings.get('info-size')) || DEFAULT_SIZE;
-    place(parseDockSetting(State.settings.get('info-float')) || DEFAULT_PLACE);
+    place(parseDockSetting(State.settings.get('info-float')) || FLOATING_PLACE);
   });
   place(current);
 }
