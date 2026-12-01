@@ -1,4 +1,4 @@
-// note_window.js — what the notes of index-beta.html and of the designer look like: the entries of their lists and the floating editor of a note, which
+// note_window.js — what the notes of index.html and of the designer look like: the entries of their lists and the floating editor of a note, which
 // opens by what it is on, clear of the info panel. What a note is and where it is kept are the caller's.
 import { NOTE_TINTS, noteFirstLine } from './graph_style.js';
 import { enableMenuItem } from './menu.js';

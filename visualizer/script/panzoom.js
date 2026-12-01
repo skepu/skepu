@@ -119,7 +119,7 @@ export function animateFit(cy, eles, padding, done) {
   else cy.animate({ fit: { eles: eles, padding: padding } }, timing);
 }
 
-/** The floating views of index-beta.html that lie over the graph; the graph is fitted to what they leave free. */
+/** The floating views of index.html that lie over the graph; the graph is fitted to what they leave free. */
 export const FLOATING_IDS = ['menubar', 'right_pane', 'gantt-pane', 'legend'];
 const FLOAT_GAP_PX = 10;
 const COVERING_IDS = ['right_pane', 'gantt-pane', 'legend', 'legend-box', 'info_window', 'playback-box', 'treemap-box', 'guide-box', 'generator-box', 'summary-box'];

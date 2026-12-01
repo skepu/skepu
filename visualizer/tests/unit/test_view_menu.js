@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 globalThis.window = globalThis;
 const { VIEWS, inRects } = await import('../../script/view_menu.js');
 
-const page = readFileSync(new URL('../../index-beta.html', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 
 describe('the menu of a view', () => {
   it('names elements and View menu items of the page', () => {

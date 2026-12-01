@@ -1,4 +1,4 @@
-// test_profile.js — a page with data-profile="beta" (index-beta.html) keeps its settings and tour state apart from the page's.
+// test_profile.js — a page with data-profile="beta" (index.html) keeps its settings and tour state apart from the page's.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const load = async dataset => {

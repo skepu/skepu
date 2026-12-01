@@ -23,10 +23,10 @@ function getNonce() {
 	return randomBytes(24).toString('base64url');
 }
 
-/** The page of the webview: index.html of the extension, made for the webview (see webviewHtml.ts). */
+/** The page of the webview: skevu1.html of the extension, made for the webview (see webviewHtml.ts). */
 export function getHtmlForWebview(context: ExtensionContext, webview: Webview): string {
 	const uri = (...path: string[]) => webview.asWebviewUri(Uri.joinPath(context.extensionUri, ...path)).toString();
-	const indexHtml = readFileSync(Uri.joinPath(context.extensionUri, 'index.html').fsPath, 'utf8');
+	const indexHtml = readFileSync(Uri.joinPath(context.extensionUri, 'skevu1.html').fsPath, 'utf8');
 
 	return buildWebviewHtml(indexHtml, {
 		baseUri: uri(),

@@ -1,4 +1,4 @@
-// timeline_room.js — index-beta.html: the timeline is no higher than what the menu bar, and the legend in its own place under it, leave of the window.
+// timeline_room.js — index.html: the timeline is no higher than what the menu bar, and the legend in its own place under it, leave of the window.
 
 const GAP = 10;   // beta.css: --float-gap, under the timeline, above it and above the legend
 

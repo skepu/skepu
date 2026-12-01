@@ -1,4 +1,4 @@
-// legend_float.js — the legend of index-beta.html can be dragged and stays where dropped; near the left window edge it turns vertical. Setting
+// legend_float.js — the legend of index.html can be dragged and stays where dropped; near the left window edge it turns vertical. Setting
 // 'legend-float': "x,y,v" (container px, v 1: vertical) or a docked place (legend_place.js); empty: its own place, bottom left. Docked, it
 // keeps clear of the other views (dock_manager.js).
 import { State } from './state.js';

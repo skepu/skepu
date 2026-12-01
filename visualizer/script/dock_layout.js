@@ -1,4 +1,4 @@
-// dock_layout.js — where the docked views of index-beta.html lie so that none covers another. Pure: rectangles in, rectangles out.
+// dock_layout.js — where the docked views of index.html lie so that none covers another. Pure: rectangles in, rectangles out.
 //
 // An item is { id, dock, w, h, minW, minH, shrink } or { id, fixed: rect }: `dock` is { corner } | { edge } (stretched along it) | { side, at } (on a side,
 // `at` of the way along it, 0 to 1); w and h are as it lies on the page. Items come in the order of their priority: each keeps clear of those before it.

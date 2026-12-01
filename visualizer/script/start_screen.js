@@ -1,4 +1,4 @@
-// start_screen.js — index-beta.html with no trace loaded (class start-screen on <html>: early.js, worker-loader.js): files dropped on the page
+// start_screen.js — index.html with no trace loaded (class start-screen on <html>: early.js, worker-loader.js): files dropped on the page
 // or chosen are loaded as soon as a trace is among them (ready), and the tiles open examples.
 import { menuToggle } from './menu.js';
 import { placeSubmenusAt } from './menu_place.js';

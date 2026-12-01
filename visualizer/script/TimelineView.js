@@ -264,7 +264,7 @@ export class TimelineView {
 
   _applyPaneHeight(px) {
     if (this._paneEl) this._paneEl.style.setProperty('--gantt-height', px + 'px');
-    // the floating views of index-beta.html are sized by the height, and the height with the gap above
+    // the floating views of index.html are sized by the height, and the height with the gap above
     if (this._paneEl && typeof document !== 'undefined') {
       document.documentElement.style.setProperty('--gantt-height', px + 'px');
       document.documentElement.style.setProperty('--gantt-stack', px > 0 ? (px + 10) + 'px' : '0px');

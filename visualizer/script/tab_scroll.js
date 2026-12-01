@@ -1,4 +1,4 @@
-// tab_scroll.js — index-beta.html: the tab bar of the code view scrolls sideways; the two buttons beside it (shown only when it overflows) step along it, a
+// tab_scroll.js — index.html: the tab bar of the code view scrolls sideways; the two buttons beside it (shown only when it overflows) step along it, a
 // wheel over it scrolls it, and the tab that becomes active is brought into view.
 
 /** What the bar can do: whether it overflows, and whether it is at either end. */

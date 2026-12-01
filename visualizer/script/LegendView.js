@@ -15,7 +15,7 @@
 //   hoverGraph       () -> cytoscape: hovering an entry marks the nodes or edges of that kind in the graph (class legend-match, graph_style.js).
 //                    Omit it, or set HIGHLIGHT_GRAPH_ON_LEGEND_HOVER to false, for no mark.
 //   clearHighlight   () -> (): clears the page's own highlight (a node selection); called when a click locks the mark of an entry
-//   markFloating     (predicate | null) -> count: the same for the floating Treemap (index-beta.html), whatever the graph mode is
+//   markFloating     (predicate | null) -> count: the same for the floating Treemap (index.html), whatever the graph mode is
 //   markHierarchy    (predicate | null) -> count: the same for the Treemap and Circle Packing: marks the leaves whose data the predicate takes
 //   onSelect         (callback) -> (): the page calls the callback when it highlights something; that ends a locked mark
 //   onSpectrumClick  (x, y) -> (): click on the colour bar; opens the spectrum menu at the click

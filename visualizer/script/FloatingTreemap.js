@@ -1,4 +1,4 @@
-// FloatingTreemap.js — the floating Treemap of index-beta.html (treemap_float.js): a TreemapView fixed to the treemap mode and sized by time,
+// FloatingTreemap.js — the floating Treemap of index.html (treemap_float.js): a TreemapView fixed to the treemap mode and sized by time,
 // drawn only while open.
 'use strict';
 import { TreemapView } from './TreemapView.js';

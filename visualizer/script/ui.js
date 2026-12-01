@@ -193,7 +193,7 @@ export function clearAlert() {
   if (!bar) return;
   bar.classList.remove('alert-shown');
   clearTimeout(_alertTimer);
-  // the beta page's alert slides out with its text (index-beta.html)
+  // the beta page's alert slides out with its text (index.html)
   var slide = document.documentElement.dataset.profile === 'beta' && bar.textContent;
   var done = function() { bar.style.display = 'none'; bar.textContent = ''; };
   if (slide) _alertTimer = setTimeout(done, 400); else done();
@@ -597,7 +597,7 @@ export function openInfoPane() {
     infoEl.style.flex = '1 1 auto';
     return;
   }
-  infoEl.classList.add('info-open');   // the floating panel of index-beta.html shows by it
+  infoEl.classList.add('info-open');   // the floating panel of index.html shows by it
   if (State.settings.get('info-pane-ratio') > 0 && rightEl)
     infoEl.style.flex = '0 0 ' + Math.round(State.settings.get('info-pane-ratio') * rightEl.offsetHeight) + 'px';
   else

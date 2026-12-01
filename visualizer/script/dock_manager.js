@@ -1,4 +1,4 @@
-// dock_manager.js — keeps the docked views of index-beta.html off each other and the menu bar (dock_layout.js). A view places itself at its
+// dock_manager.js — keeps the docked views of index.html off each other and the menu bar (dock_layout.js). A view places itself at its
 // dock, then requests the layout. Floating views take no part.
 //
 // Setting 'dock-order': views by priority, the first keeps its place. A dragged or newly shown view goes last. A view being resized goes first,

@@ -20,12 +20,12 @@ nothing to install or build: it runs directly from the source files.
 
 ## Running SkeVU {#sec-setup}
 
-Serve the `visualizer/` directory over HTTP and open `index-beta.html` in a browser. Any static file server
+Serve the `visualizer/` directory over HTTP and open `index.html` in a browser; `skevu1.html` is the previous interface. Any static file server
 works, for instance:
 
 ```bash
 cd visualizer
-python3 -m http.server 5001     # then open http://localhost:5001/index-beta.html
+python3 -m http.server 5001     # then open http://localhost:5001/
 ```
 
 HTTP is needed because SkeVU does its graph processing and layout in Web Workers, which

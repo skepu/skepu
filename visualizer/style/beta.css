@@ -1,4 +1,4 @@
-/* index-beta.html: the graph fills the window; the menu bar, legend, source browser and timeline float over it. */
+/* index.html: the graph fills the window; the menu bar, legend, source browser and timeline float over it. */
 html[data-profile="beta"] {
   --float-gap: 10px;
   --bar-height: 31px;   /* the menu bar with the logo, and what is level with it */

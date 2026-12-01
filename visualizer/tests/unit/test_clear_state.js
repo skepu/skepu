@@ -48,7 +48,7 @@ function run({ search = '', hash = '', answer = true, blocked = false, holds = '
     const env = {
         window: {},
         confirm: () => { page.asked++; return answer; },
-        location: { pathname: '/index-beta.html', search, hash, replace: url => { page.left = url; } },
+        location: { pathname: '/index.html', search, hash, replace: url => { page.left = url; } },
         history: { state: null, replaceState: (state, title, url) => { page.address = url; } },
         localStorage: blocked ? null : page.local,
         sessionStorage: blocked ? null : page.session,
@@ -73,7 +73,7 @@ describe('?reset', () => {
         const page = run({ search: '?reset' });
         expect(keys(page.local)).toEqual(Object.keys(KEPT));
         expect(keys(page.session)).toEqual(['other']);
-        expect(page.page.address).toBe('/index-beta.html');
+        expect(page.page.address).toBe('/index.html');
     });
     it('empties the store of the kept files, without deleting the database', async () => {
         const page = run({ search: '?reset' });
@@ -82,13 +82,13 @@ describe('?reset', () => {
     });
     it('keeps everything if the question is declined', () => {
         const page = run({ search: '?reset', answer: false });
-        expect([page.page.asked, keys(page.local).length, page.emptied, page.page.address]).toEqual([1, 4, [], '/index-beta.html']);
+        expect([page.page.asked, keys(page.local).length, page.emptied, page.page.address]).toEqual([1, 4, [], '/index.html']);
     });
     it('leaves the rest of the address', () => {
-        expect(run({ search: '?example=2&reset', hash: '#x' }).page.address).toBe('/index-beta.html?example=2#x');
+        expect(run({ search: '?example=2&reset', hash: '#x' }).page.address).toBe('/index.html?example=2#x');
     });
     it('goes on where a store cannot be used', () => {
-        expect(run({ search: '?reset', blocked: true }).page.address).toBe('/index-beta.html');
+        expect(run({ search: '?reset', blocked: true }).page.address).toBe('/index.html');
     });
 });
 
@@ -96,17 +96,17 @@ describe('the menu item', () => {
     it('clears and loads the page anew', async () => {
         const page = run({ hash: '#example=horner' });
         await page.menu();
-        expect([keys(page.local), page.emptied.length, page.page.left]).toEqual([Object.keys(KEPT), 1, '/index-beta.html']);
+        expect([keys(page.local), page.emptied.length, page.page.left]).toEqual([Object.keys(KEPT), 1, '/index.html']);
     });
     it('deletes a database that lacks its store', async () => {
         const page = run({ holds: 'no-store' });
         await page.menu();
-        expect([page.deleted, page.page.left]).toEqual([[DB_NAME], '/index-beta.html']);
+        expect([page.deleted, page.page.left]).toEqual([[DB_NAME], '/index.html']);
     });
     it('makes no database where there is none', async () => {
         const page = run({ holds: 'none' });
         await page.menu();
-        expect([page.emptied, page.deleted, page.page.left]).toEqual([[], [], '/index-beta.html']);
+        expect([page.emptied, page.deleted, page.page.left]).toEqual([[], [], '/index.html']);
     });
     it('loads the page anew although the database is not answered for', async () => {
         const page = run({ holds: 'silent' });
@@ -114,7 +114,7 @@ describe('the menu item', () => {
         expect(page.page.left).toBe(null);
         page.timers.forEach(fire => fire());
         await done;
-        expect([keys(page.local), page.page.left]).toEqual([Object.keys(KEPT), '/index-beta.html']);
+        expect([keys(page.local), page.page.left]).toEqual([Object.keys(KEPT), '/index.html']);
     });
     it('does nothing if the question is declined', async () => {
         const page = run({ answer: false });
@@ -124,7 +124,7 @@ describe('the menu item', () => {
 });
 
 describe('the pages', () => {
-    it.each(['index.html', 'index-beta.html', 'designer.html'])('%s runs the script before its others', name => {
+    it.each(['index.html', 'skevu1.html', 'designer.html'])('%s runs the script before its others', name => {
         expect(read(name).match(/<script\b[^>]*\bsrc="([^"]+)"/)[1]).toBe('./script/clear_state.js');
     });
 });

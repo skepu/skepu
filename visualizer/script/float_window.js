@@ -1,4 +1,4 @@
-// float_window.js — floating window of index-beta.html (Time-Spent Diagram, user guide): dragged by its heading, docks as the legend does
+// float_window.js — floating window of index.html (Time-Spent Diagram, user guide): dragged by its heading, docks as the legend does
 // (legend_place.js), resized by the grip opposite its dock; it does not turn. Dropped on the source tab strip it becomes a tab ('tab';
 // source_pins.js): it then lies over the code area without moving in the DOM, which would reload a frame.
 import { State } from './state.js';

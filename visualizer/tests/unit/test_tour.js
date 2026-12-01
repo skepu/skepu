@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const page = readFileSync(join(ROOT, 'index.html'), 'utf8');
+const pages = ['index.html', 'skevu1.html'].map(name => [name, readFileSync(join(ROOT, name), 'utf8')]);
 const source = readFileSync(join(ROOT, 'script/tour.js'), 'utf8');
 
 // the steps are data: read them from the source, as the text between STEPS = [ and the closing ];
@@ -13,6 +13,7 @@ const block = source.slice(source.indexOf('export const STEPS = ['), source.inde
 const ids = [...block.matchAll(/\{ id: '([^']+)'/g)].map(m => m[1]);
 const selectors = [...block.matchAll(/target: '([^']+)'/g)].map(m => m[1]);
 const menus = [...block.matchAll(/dropdownOf\('([^']+)'\)/g)].map(m => m[1]);
+const PREVIOUS_ONLY = ['Actions'];   // the menus of steps that the new page does not show
 const texts = [...block.matchAll(/\n\s{4}text: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1]);
 const tasks = [...block.matchAll(/task: \{ text: '((?:[^'\\]|\\.)*)', listen: (\w+)\(/g)].map(m => ({ text: m[1], listen: m[2] }));
 
@@ -32,18 +33,19 @@ describe('the steps of the tour', () => {
       expect(['onSelect', 'onWheel']).toContain(t.listen);
     }
   });
-  it('point at ids and classes that the page has', () => {
+  it.each(pages)('point at ids and classes that %s has', (name, page) => {
     for (const s of selectors) {
       const name = s.slice(1);
       const pattern = s[0] === '#' ? new RegExp(`id="${name}"`) : new RegExp(`class="[^"]*\\b${name}\\b`);
-      expect(pattern.test(page), `${s} is not in index.html`).toBe(true);
+      expect(pattern.test(page), `${s} is not in ${name}`).toBe(true);
     }
   });
-  it('open menus that the page has', () => {
+  it.each(pages)('open menus that %s has', (name, page) => {
     expect(menus.length).toBeGreaterThan(0);
-    for (const m of menus) expect(page.includes(`<button class="menu-title">${m}</button>`), `no menu ${m}`).toBe(true);
+    const shown = menus.filter(m => name !== 'index.html' || !PREVIOUS_ONLY.includes(m));
+    for (const m of shown) expect(page.includes(`<button class="menu-title">${m}</button>`), `no menu ${m}`).toBe(true);
   });
-  it('have an action in the markup that starts them', () => {
-    expect(page).toContain('data-click="startTour"');
+  it.each(pages)('have an action in the markup of %s that starts them', (name, page) => {
+    expect(page).toMatch(/data-click="[^"]*\bstartTour"/);
   });
 });

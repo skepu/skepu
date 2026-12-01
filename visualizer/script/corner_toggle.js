@@ -1,4 +1,4 @@
-// corner_toggle.js — index-beta.html: a button where the source browser and the timeline meet picks which reaches the bottom right corner.
+// corner_toggle.js — index.html: a button where the source browser and the timeline meet picks which reaches the bottom right corner.
 // Setting 'corner': source | timeline.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';

@@ -1,4 +1,4 @@
-// source_pins.js — index-beta.html: views docked as source browser tabs (float_window.js), before the file tabs. The shown one lies over the code,
+// source_pins.js — index.html: views docked as source browser tabs (float_window.js), before the file tabs. The shown one lies over the code,
 // whose selected line's tab is marked. Setting 'source-pin' names the shown view. The views close and reopen with the browser.
 
 let settings = null, save = () => {}, openBrowser = () => {};   // keepPin: this module is also loaded where there are no settings

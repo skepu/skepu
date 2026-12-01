@@ -1,4 +1,4 @@
-// view_menu.js — index-beta.html: a right click on a view opens its View menu entry: the view's items for that place, the entry's submenu (moved
+// view_menu.js — index.html: a right click on a view opens its View menu entry: the view's items for that place, the entry's submenu (moved
 // into the popup and back, keeping ids, checks, locks and actions) or a Hide item, then the guide section.
 import { State } from './state.js';
 import { menuClose } from './menu.js';

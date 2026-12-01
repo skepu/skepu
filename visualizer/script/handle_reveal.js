@@ -1,4 +1,4 @@
-// handle_reveal.js — index-beta.html: edge handles (.edge-tab, .edge-line) and the corner button show only near the pointer (class `near`) and
+// handle_reveal.js — index.html: edge handles (.edge-tab, .edge-line) and the corner button show only near the pointer (class `near`) and
 // during a drag.
 
 /** Whether a point is within `reach` of a rectangle ({ left, right, top, bottom }). */

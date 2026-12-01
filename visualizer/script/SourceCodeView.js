@@ -677,7 +677,7 @@ export class SourceCodeView {
     if (typeof document === 'undefined') return view;
     var info = document.getElementById('info_window'), column = document.getElementById('right_pane');
     if (!info || !column || !column.contains(pane)) return view;
-    // on index-beta.html the info panel covers code only when fused to the column's bottom
+    // on index.html the info panel covers code only when fused to the column's bottom
     var fused = info.dataset.dock === 'pane';
     if (!fused && !column.contains(info)) return view;
     var height = fused ? parseFloat(info.style.height) || null : flexBasisPx(info.style.flex, parseFloat(getComputedStyle(info).fontSize));

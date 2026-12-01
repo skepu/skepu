@@ -1,5 +1,5 @@
 // initialization.js — the events that the Trace menu can leave out: the backend start-up events ("OpenCL initialization"), the kernel builds and, on
-// index-beta.html, the temporaries of SkePU. No DOM.
+// index.html, the temporaries of SkePU. No DOM.
 'use strict';
 
 import { isTemporary } from './backend/memory.js';

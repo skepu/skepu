@@ -1,4 +1,4 @@
-// test_page_parity.js — an item that index.html and index-beta.html both have is the same item.
+// test_page_parity.js — an item that skevu1.html and index.html both have is the same item.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
@@ -18,7 +18,7 @@ const items = name => {
 const OWN = ['renderImage menuClose', 'toggleMenubar', 'toggleProgressBar menuClose menu-check-progress'];
 
 describe('the menu items of both pages', () => {
-    const page = items('index.html'), beta = items('index-beta.html');
+    const page = items('skevu1.html'), beta = items('index.html');
     const shared = [...page.keys()].filter(key => beta.has(key));
 
     it('are found', () => expect(shared.length).toBeGreaterThan(100));

@@ -1,4 +1,4 @@
-// pane_fill.js — index-beta.html and the designer: the source browser or the timeline fills the window under the menu bar; the other one, the graph and the
+// pane_fill.js — index.html and the designer: the source browser or the timeline fills the window under the menu bar; the other one, the graph and the
 // floating views are hidden (beta.css). Not stored.
 import { State } from './state.js';
 import { holdViews } from './panzoom.js';

@@ -1,4 +1,4 @@
-// test_webview_html.js — an editor webview page is index.html adapted by src/webviewHtml.ts: the content security policy, the extension folder as the
+// test_webview_html.js — an editor webview page is skevu1.html adapted by src/webviewHtml.ts: the content security policy, the extension folder as the
 // URL base, a nonce on every script, the viewer script, and no browser-only parts.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { buildWebviewHtml, contentSecurityPolicy } from '../../src/webviewHtml.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const index = readFileSync(join(ROOT, 'index.html'), 'utf8');
+const index = readFileSync(join(ROOT, 'skevu1.html'), 'utf8');
 const page = { baseUri: 'https://file+.vscode-resource.vscode-cdn.net/ext', cspSource: 'https://*.vscode-cdn.net', nonce: 'N0nce',
                entryScript: 'dist/skevu.js', skevu: { dagreWorker: 'https://x/dagre-worker.js', elkWorker: 'https://x/elk.js' } };
 const html = buildWebviewHtml(index, page);

@@ -87,7 +87,7 @@ clean-guide:
 VSIX := skepu-visualizer.vsix
 
 # What the extension is made of (see .vscodeignore): the sources of the viewer and of the extension, the files of the package, the library headers and the guide
-VSIX_SOURCES := $(shell find src script static style -type f ! -name '.*' 2>/dev/null) index.html package.json esbuild.js tsconfig.json README.vscode.md icon.png .vscodeignore
+VSIX_SOURCES := $(shell find src script static style -type f ! -name '.*' 2>/dev/null) skevu1.html package.json esbuild.js tsconfig.json README.vscode.md icon.png .vscodeignore
 GUIDE_SOURCES := $(shell find $(GUIDE_SRC)/src -type f 2>/dev/null) $(wildcard $(GUIDE_SRC)/_quarto*.yml)
 
 vsix: $(VSIX)

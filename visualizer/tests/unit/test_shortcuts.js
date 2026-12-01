@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { groupShortcuts, arrangeShortcuts, EXTRA_SHORTCUTS, extraShortcuts } from '../../script/shortcuts.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const page = readFileSync(join(ROOT, 'index.html'), 'utf8');
-const beta = readFileSync(join(ROOT, 'index-beta.html'), 'utf8');
+const page = readFileSync(join(ROOT, 'skevu1.html'), 'utf8');
+const beta = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const ui = readFileSync(join(ROOT, 'script/ui.js'), 'utf8');
 
 const keysIn = html => [...html.matchAll(/<span class="menu-key">([^<]+)<\/span>/g)].map(m => m[1]);

@@ -53,6 +53,7 @@ from the **Trace** menu.
 
 ```
 index.html              the viewer
+skevu1.html             the previous interface; the page of the VS Code extension
 designer.html           the Designer
 
 script/
@@ -166,7 +167,7 @@ codium --install-extension skepu-visualizer.vsix  # or in the editor: Extensions
 ```
 
 To try it without installing, start an editor with it as a development extension (this is a window of its own, and the only one that has the
-extension): `codium --extensionDevelopmentPath=$PWD <folder>`, or *Run Extension* (F5) in this folder. The page of the webview is made from `index.html` (src/webviewHtml.ts): the same markup as the
+extension): `codium --extensionDevelopmentPath=$PWD <folder>`, or *Run Extension* (F5) in this folder. The page of the webview is made from `skevu1.html` (src/webviewHtml.ts): the same markup as the
 browser page, with a content security policy that runs only scripts with a nonce, so the controls are `data-click` / `data-input` (script/actions.js)
 and not inline handlers (tests/unit/test_markup_csp.js checks it). What differs from the browser is in `script/*_vscode.js` and `skevu.js` (the
 messages to and from the extension). The library headers (`static/skepu-lib`) are made by `make`, as for the browser page.

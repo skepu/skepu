@@ -1,6 +1,6 @@
 // worker-loader.js — Static-mode initialisation.
 //
-// Loaded as a <script type="module"> in the static frontend/index.html page
+// Loaded as a <script type="module"> in the static pages
 // BEFORE ui.js.  Performs three jobs:
 //
 //  1. Spawns the visualizer Web Worker and registers it with transport.js.

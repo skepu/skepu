@@ -1,6 +1,6 @@
 // editor.js — the designer page: a graph editor for a design (model.js) beside its program (codegen.js).
 // The graph uses the style of SkeVU (script/graph_style.js), the code the source view of SkeVU (script/SourceCodeView.js); the legend, menus, hover and
-// floating views are those of index-beta.html. The design is the only state (state.js); everything else is derived from it on change. Modules:
+// floating views are those of index.html. The design is the only state (state.js); everything else is derived from it on change. Modules:
 //   state.js      the design, derived data, helpers, `changed`
 //   graphview.js  graph nodes, edges, style, legend, hover, selection
 //   codeview.js   programs and trace in the source view
@@ -34,7 +34,7 @@ import { initHandleReveal } from '../script/handle_reveal.js';
 import { initPaneFill } from '../script/pane_fill.js';
 import { initTabScroll } from '../script/tab_scroll.js';
 
-/** The floating views of index-beta.html, with a stored layout of the designer's own. */
+/** The floating views of index.html, with a stored layout of the designer's own. */
 function initViews() {
     useSettingsKey(LAYOUT);
     // the defaults here; a legend as wide as the window would push the fitted graph beside it

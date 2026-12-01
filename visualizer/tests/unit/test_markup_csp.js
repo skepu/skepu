@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { ACTIONS } from '../../script/actions.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const page = readFileSync(join(ROOT, 'index.html'), 'utf8');
+const page = readFileSync(join(ROOT, 'skevu1.html'), 'utf8');
 
 function scripts(dir) {
     return readdirSync(dir).flatMap(f => {

@@ -1,4 +1,4 @@
-// skevu.js — the viewer's entry in an editor webview (bundled by esbuild.js into dist/skevu.js, which the page made by src/webviewHtml.ts from index.html
+// skevu.js — the viewer's entry in an editor webview (bundled by esbuild.js into dist/skevu.js, which the page made by src/webviewHtml.ts from skevu1.html
 // runs). The page, controls and menus are the browser page's (script/ui.js, script/actions.js); this adds the editor parts: the trace arrives as a
 // message from the extension, and the viewer's selections go back as messages (script/graph_vscode.js).
 import './script/util_vscode.js';

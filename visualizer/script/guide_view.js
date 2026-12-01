@@ -1,4 +1,4 @@
-// guide_view.js — View › User Guide of index-beta.html: the simple guide edition (`make guide`, in guide/) in a floating window. Without it
+// guide_view.js — View › User Guide of index.html: the simple guide edition (`make guide`, in guide/) in a floating window. Without it
 // there is no menu item or link.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';

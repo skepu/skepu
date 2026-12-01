@@ -1,4 +1,4 @@
-// The webview page: index.html (the browser's page, the single source of the viewer's markup) adapted for an editor.
+// The webview page: skevu1.html (the browser's page, the single source of the viewer's markup) adapted for an editor.
 // Pure text to text, testable without an editor (tests/unit/test_webview_html.js).
 
 export interface WebviewPage {

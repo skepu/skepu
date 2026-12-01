@@ -66,7 +66,7 @@ describe('appearance', () => {
 
 describe('the pages', () => {
     // every script, stylesheet and image that a page names must be there (a library that was taken away is found here)
-    for (const page of ['index.html', 'designer.html', 'embed-test.html']) {
+    for (const page of ['index.html', 'skevu1.html', 'designer.html', 'embed-test.html']) {
         it(`${page} loads files that exist`, () => {
             const html = readFileSync(join(root, page), 'utf8');
             const files = [...html.matchAll(/(?:src|href)="(\.\/[^"#?]+)"/g)].map(m => m[1]).filter(f => !f.endsWith('.html'));
@@ -75,7 +75,7 @@ describe('the pages', () => {
         });
     }
     it('do not load jQuery any more, and no script uses it', () => {
-        for (const page of ['index.html', 'designer.html', 'embed-test.html']) expect(readFileSync(join(root, page), 'utf8')).not.toMatch(/jquery/i);
+        for (const page of ['index.html', 'skevu1.html', 'designer.html', 'embed-test.html']) expect(readFileSync(join(root, page), 'utf8')).not.toMatch(/jquery/i);
         for (const file of ['SourceCodeView.js', 'InfoView.js', 'GraphView.js', 'TimelineView.js', 'ui.js', 'graph.js']) expect(readFileSync(join(root, 'script', file), 'utf8'), file).not.toMatch(/jQuery|(^|[^.\w])\$\(|\)\.scrollTo\(/m);          // cy.$() is Cytoscape's
     });
 });

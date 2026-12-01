@@ -16,8 +16,8 @@
 # the user guide: the simple edition of ../user-guide, put in guide/ by `make vsix` while it packages (a build without Quarto has none); shown in a panel (src/guide.ts)
 !guide/**
 
-# the page of the webview is made from index.html; it loads these (see src/webviewHtml.ts)
-!index.html
+# the page of the webview is made from skevu1.html; it loads these (see src/webviewHtml.ts)
+!skevu1.html
 !style/*.css
 !script/early.js
 # the sections of the guide that the extension links to, and the style of its pages (src/guideLinks.ts imports them)

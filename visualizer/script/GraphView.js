@@ -642,7 +642,7 @@ export class GraphView {
     var gated = false;
     requestAnimationFrame(function start() {
       if (mySeq !== self._renderSeq) return;
-      // lets the first load's sliding timeline (index-beta.html) start its animation before this blocks the thread
+      // lets the first load's sliding timeline (index.html) start its animation before this blocks the thread
       if (!gated && typeof document !== 'undefined' && /\benter-timeline\b/.test(document.documentElement.className)) {
         gated = true;
         requestAnimationFrame(function() { requestAnimationFrame(start); });

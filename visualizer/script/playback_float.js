@@ -1,4 +1,4 @@
-// playback_float.js — playback control of index-beta.html (simulation.js): dragged by its grip or body, docks as the legend (legend_place.js),
+// playback_float.js — playback control of index.html (simulation.js): dragged by its grip or body, docks as the legend (legend_place.js),
 // width set by the handle on the end away from its dock; it does not turn. Settings 'playback-float', 'playback-width'; 'progress-bar' shows it.
 import { State } from './state.js';
 import { saveSettings } from './settings.js';

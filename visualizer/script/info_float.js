@@ -1,4 +1,4 @@
-// info_float.js — floating info panel of index-beta.html: dragged and docked as the legend (legend_place.js), resized by the grip opposite its
+// info_float.js — floating info panel of index.html: dragged and docked as the legend (legend_place.js), resized by the grip opposite its
 // dock; it does not turn. Settings 'info-float' and 'info-size'; the size is a maximum, as #info-card fits its content. Dragged over the lower
 // part of the source browser it fuses to its bottom ('pane'), at the browser's width and a height set by its top bar.
 import { State } from './state.js';
