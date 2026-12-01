@@ -121,6 +121,9 @@
   transition: background 0.1s;
 }
 
+/* A position outside the input; a highlight replaces the background */
+.cell.outside { background: #f3f5f9; outline: 1px dashed #9aa5b8; outline-offset: -3px; }
+
 /* Highlights; the same three colours everywhere */
 .cell.output-hover { background: #378ADD; color: #fff; }
 .cell.highlight-primary, .cell.highlight-vert, .cell.highlight-pool, .cell.hl-vert { background: #B5D4F4; color: #0C447C; }
@@ -128,7 +131,7 @@
 .cell.highlight-proxy { background: #DCD3F2; color: #3d2a73; }
 .cell.highlight-uniform { background: #F6D5C6; color: #7a3414; }
 .cell.hl-inter { background: #FAEBC4; color: #6B4F00; }
-.cell.out-of-pool { opacity: 0.35; }
+.cell.out-of-pool, .cell.unused { opacity: 0.35; }
 
 .viz-stack { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 18px; }
 .viz-row { display: flex; align-items: flex-start; gap: 18px; }
@@ -146,6 +149,7 @@
 .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; }
 .legend-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--viz-muted); }
 .legend-swatch { width: 10px; height: 10px; border: 0.5px solid; border-radius: 2px; flex-shrink: 0; }
+.legend-swatch.outside { border: 1px dashed; }
 
 .viz-code {
   max-height: 220px;

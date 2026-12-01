@@ -5,7 +5,9 @@
  *   name          — label of the tab and the section
  *   desc          — string, or function(params) => string for text that depends on a mode
  *   legend        — [{bg, border, label}]
- *   extraControls — [{type: "number", id, label, min, max, default} | {type: "toggle", id, label, options, default}], beyond rows and cols
+ *   extraControls — [{type: "number", id, label, min, max, default} | {type: "toggle", id, label, options, default}], beyond rows and cols;
+ *                   with `when(params)`, shown only while it is true
+ *   normalize     — optional: (params) => params within the limits that depend on other values; the controls show them
  *   defaults      — {rows, cols, ...values of the extra controls}
  *   codeGen(params), render(areaEl, params) — the listing and the drawing; render rebuilds its DOM each call
  *
@@ -103,39 +105,96 @@ SkePUSkeletons.map = {
 };
 
 /* ---- MapOverlap --------------------------------------------------------- */
+const wrap = (i, n) => ((i % n) + n) % n;
+const clamp = (i, n) => Math.min(Math.max(i, 0), n - 1);
+
 SkePUSkeletons.mapoverlap = {
   name: "MapOverlap",
   operands: true, outputs: true,
+  /* The input of the call and what its elements are at any position. `offset` is the input position of output element 0, and `pad` is
+   * the number of positions outside the input that are read at each end. */
+  model({ rows, cols, rowRadius = 1, colRadius = 1, edge = "duplicate", noneInput = "larger", rowMargin = 0, colMargin = 0 }) {
+    const is1D = rows === 1;
+    const radius = [is1D ? 0 : rowRadius, colRadius];
+    const margin = edge === "none" ? radius.map(r => noneInput === "larger" ? r : 0) : is1D ? [0, 0] : [rowMargin, colMargin];
+    const out = [rows, cols];
+    const size = out.map((n, d) => n + 2 * margin[d]);
+    const pad = radius.map((r, d) => edge === "none" ? 0 : Math.max(0, r - margin[d]));
+    const mirror = edge === "none" && noneInput === "mirror";
+    const inside = (a, d) => a >= 0 && a < size[d];
+    return {
+      is1D, radius, size, pad, offset: margin,
+      /* the element [row, col] that position (a, b) holds, or null for the pad value */
+      source(a, b) {
+        if (inside(a, 0) && inside(b, 1)) return [a, b];
+        if (edge === "pad") return null;
+        const at = edge === "cyclic" ? wrap : clamp;
+        return [at(a, size[0]), at(b, size[1])];
+      },
+      /* whether the call computes output element (i, j): in mirror mode only those with their whole region in the input */
+      computed: (i, j) => !mirror || [i, j].every((v, d) => v >= radius[d] && v < out[d] - radius[d]),
+    };
+  },
+  /* the input has at least one element in each dimension, and a matrix two rows */
+  normalize(p) {
+    const atLeast = (margin, n, min) => Math.max(margin, Math.ceil((min - n) / 2)) + 0;   // no -0
+    return { ...p, rowMargin: atLeast(p.rowMargin ?? 0, p.rows, Math.min(p.rows, 2)), colMargin: atLeast(p.colMargin ?? 0, p.cols, 1) };
+  },
   codeGen(p) {
-    const { rows, cols } = p;
+    const { rows, cols, edge = "duplicate" } = p;
     const o = operandCode(p);
-    const is1D   = rows === 1;
+    const { is1D, radius, size } = this.model(p);
     const region = is1D ? "skepu::Region1D<int>" : "skepu::Region2D<int>";
     const center = is1D ? "r(0)" : "r(0, 0)";
+    const mode = { cyclic: "Cyclic", pad: "Pad", none: "None" }[edge];
     return [
       `${o.ret} f(${[`${region} r`, ...o.params].join(", ")}) { return ${o.retExpr(center)}; }`,
       "",
       "auto skel = skepu::MapOverlap(f);",
+      `skel.setOverlap(${(is1D ? radius.slice(1) : radius).join(", ")});`,
+      ...(mode ? [`skel.setEdgeMode(skepu::Edge::${mode});`] : []),
+      ...(edge === "pad" ? ["skel.setPad(0);"] : []),
       "",
       ...o.outNames.map(name => containerDecl(name, rows, cols)),
-      containerDecl("in", rows, cols),
+      containerDecl("in", size[0], size[1]),
       ...o.decls,
       "",
       `skel(${[...o.outNames, "in", ...o.args].join(", ")});`,
     ].join("\n");
   },
-  desc: "Each output cell reads its input cell plus a surrounding halo. Row and column overlap radii are configurable independently; a radius of 0 disables overlap in that dimension.",
+  desc({ rows, edge = "duplicate", noneInput = "larger" } = {}) {
+    const base = "Each output cell reads the input cells within the overlap radius of its position. ";
+    if (edge === "none") return base + (noneInput === "larger"
+      ? "The input extends past the output by the radius at each end."
+      : "The input has the size of the output. Only the output cells with their whole region in the input are computed.");
+    const taken = edge === "pad" ? "hold the pad value, P" : "show the input element that they take";
+    return base + (rows === 1 ? "" : "The input can be larger or smaller than the output, and the output is centered on it. ")
+      + `Dashed cells lie outside the input and ${taken}.`;
+  },
   legend: [
     { bg: "#378ADD", border: "#185FA5", label: "Hovered output cell" },
-    { bg: "#B5D4F4", border: "#378ADD", label: "Direct read (same index)" },
-    { bg: "#C0DD97", border: "#639922", label: "Halo read (overlap region)" },
+    { bg: "#B5D4F4", border: "#378ADD", label: "Center of the region" },
+    { bg: "#C0DD97", border: "#639922", label: "Rest of the region" },
+    { bg: "#F3F5F9", border: "#9AA5B8", dashed: true, label: "Outside the input" },
+    { bg: "#E4E7ED", border: "#E4E7ED", label: "Faded: not read or not computed" },
   ],
   extraControls: [
-    { type: "number", id: "rowRadius", label: "Row overlap", min: 0, max: 3, default: 1 },
+    { type: "number", id: "rowRadius", label: "Row overlap", min: 0, max: 3, default: 1, when: p => p.rows > 1 },
     { type: "number", id: "colRadius", label: "Col overlap", min: 0, max: 3, default: 1 },
+    { type: "toggle", id: "edge", label: "Edge", default: "duplicate",
+      options: [{ value: "duplicate", label: "Duplicate" }, { value: "cyclic", label: "Cyclic" }, { value: "pad", label: "Pad" },
+                { value: "none", label: "None" }] },
+    { type: "toggle", id: "noneInput", label: "Input", default: "larger", when: p => p.edge === "none",
+      options: [{ value: "larger", label: "Output + overlap" }, { value: "mirror", label: "Output size" }] },
+    // elements that the input has more than the output at each end
+    { type: "number", id: "rowMargin", label: "Input row margin", min: -3, max: 3, default: 0, when: p => p.edge !== "none" && p.rows > 1 },
+    { type: "number", id: "colMargin", label: "Input col margin", min: -3, max: 3, default: 0, when: p => p.edge !== "none" && p.rows > 1 },
   ],
-  defaults: { rows: 4, cols: 6, rowRadius: 1, colRadius: 1 },
-  render(areaEl, { rows, cols, rowRadius = 1, colRadius = 1 }) {
+  defaults: { rows: 4, cols: 6, rowRadius: 1, colRadius: 1, edge: "duplicate", noneInput: "larger", rowMargin: 0, colMargin: 0 },
+  render(areaEl, p) {
+    const { rows, cols } = p;
+    const m = this.model(p);
+    const [padR, padC] = m.pad, [offR, offC] = m.offset, [radR, radC] = m.radius;
     let inputCells = [], outputCells = [];
 
     function clearHighlights() {
@@ -145,21 +204,36 @@ SkePUSkeletons.mapoverlap = {
     }
     function onOutputHover(outR, outC) {
       clearHighlights();
+      if (!m.computed(outR, outC)) return;
       outputCells[outR][outC].classList.add("output-hover");
-      for (let dr = -rowRadius; dr <= rowRadius; dr++) {
-        for (let dc = -colRadius; dc <= colRadius; dc++) {
-          const nr = outR + dr, nc = outC + dc;
-          if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-          inputCells[nr][nc].classList.add(
+      for (let dr = -radR; dr <= radR; dr++) {
+        for (let dc = -radC; dc <= radC; dc++) {
+          inputCells[outR + offR + dr + padR][outC + offC + dc + padC].classList.add(
             dr === 0 && dc === 0 ? "highlight-primary" : "highlight-halo");
         }
       }
     }
 
+    const label = (r, c) => {
+      const from = m.source(r - padR, c - padC);
+      return from === null ? "P" : m.is1D ? String(from[1]) : from.join(",");
+    };
     const { group: inGroup, mat: inEl }   = makeMatrixGroup("IN");
     const { group: outGroup, mat: outEl } = makeMatrixGroup("OUT");
-    inputCells  = buildMatrix(inEl,  rows, cols, null, null, null);
+    inputCells  = buildMatrix(inEl,  m.size[0] + 2 * padR, m.size[1] + 2 * padC, label, null, null);
     outputCells = buildMatrix(outEl, rows, cols, null, onOutputHover, clearHighlights);
+
+    const read = new Set();
+    outputCells.forEach((row, i) => row.forEach((cell, j) => {
+      if (!m.computed(i, j)) { cell.classList.add("unused"); return; }
+      for (let dr = -radR; dr <= radR; dr++)
+        for (let dc = -radC; dc <= radC; dc++) read.add(inputCells[i + offR + dr + padR][j + offC + dc + padC]);
+    }));
+    inputCells.forEach((row, r) => row.forEach((cell, c) => {
+      const a = r - padR, b = c - padC;
+      if (a < 0 || a >= m.size[0] || b < 0 || b >= m.size[1]) cell.classList.add("outside");
+      else if (!read.has(cell)) cell.classList.add("unused");
+    }));
 
     stack(areaEl, [outGroup, inGroup]);
   },

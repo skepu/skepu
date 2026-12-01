@@ -11,8 +11,8 @@ export const guidePage = (page, anchor) => `src/${page}.html#${anchor}`;
 /** The section that explains a skeleton. */
 export const skeletonConcept = name => guidePage('architecture', 'sec-' + name.toLowerCase());
 
-/** The dimensions that have an API reference of their own. MapPool has no other. */
-const BY_DIMS = { MapOverlap: [1, 2, 3, 4], MapPool: [2, 3, 4] };
+/** The dimensions that have an API reference of their own. MapPool has no general one. */
+const BY_DIMS = { MapOverlap: [1, 2, 3, 4], MapPool: [1, 2, 3, 4] };
 
 /** The API reference of a skeleton, of `dims` dimensions if that has one: { page, title }; null if there is none. */
 export function skeletonReference(name, dims = null) {

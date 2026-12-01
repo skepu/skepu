@@ -83,3 +83,86 @@ int main()
 ```{.text .output}
 8
 ```
+
+### `setStartValue(T)`
+Sets the start value of the reduction. By default it is set to `T{}`, the default initialization of the type.
+
+```{.cpp .run}
+#include <skepu>
+#include <skepu-lib/io.hpp>
+
+int mult(int a, int b)
+{
+    return a * b;
+}
+
+int sum(int a, int b)
+{
+    return a + b;
+}
+
+int main()
+{
+    skepu::Vector<int> a{1, 2, 3, 4}, b{4, 3, 2, 1};
+
+    auto dotproduct = skepu::MapReduce(mult, sum);
+    dotproduct.setStartValue(100);
+    skepu::io::cout << dotproduct(a, b) << "\n";
+}
+```
+
+```{.text .output}
+120
+```
+
+### `setDefaultSize(size_t i, size_t j, size_t k, size_t l)`
+Sets the size of a `MapReduce` without element-wise inputs. A user function with an `Index2D`, `Index3D` or `Index4D` parameter takes one argument for each dimension. All sizes are 0 by default.
+
+```{.cpp .run}
+#include <skepu>
+#include <skepu-lib/io.hpp>
+
+int position(skepu::Index1D index)
+{
+    return index.i;
+}
+
+int sum(int a, int b)
+{
+    return a + b;
+}
+
+int main()
+{
+    auto triangle = skepu::MapReduce<0>(position, sum);
+    triangle.setDefaultSize(5);
+    skepu::io::cout << triangle() << "\n";
+}
+```
+
+```{.text .output}
+10
+```
+
+### `setReduceMode(ReduceMode)`
+Applies to calls with a `SparseMatrix` input and an output `Vector`, which reduce each row (@sec-sparse). `ReduceMode::RowWise`, the default, is the only supported mode.
+
+```cpp
+#include <skepu>
+
+int mult(int a, int b)
+{
+    return a * b;
+}
+
+int sum(int a, int b)
+{
+    return a + b;
+}
+
+int main()
+{
+    auto dotproduct = skepu::MapReduce(mult, sum);
+    dotproduct.setReduceMode(skepu::ReduceMode::RowWise);
+}
+```

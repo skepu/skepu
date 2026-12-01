@@ -106,7 +106,7 @@ Backend
     combination with the required target-specific toolchains, e.g.,
     target compilers) to use when executing a skeleton instance on that
     type of target processing element. SkePU supports multiple backends
-    (sequential CPU, OpenMP, CUDA, OpenCL, multi-GPU etc.)
+    (sequential CPU, OpenMP, OpenCL, CUDA, Metal and hybrid CPU--GPU execution)
 
 Backend specification
 
@@ -129,7 +129,7 @@ Execution plan
 Source-to-source translator / precompiler (`skepu-tool`)
 
 :   Clang-based tool which transforms SkePU programs for parallel
-    execution. Accepts C++ code up to an including C++20 as input and produces precompiled C++ code, as well as kernel code for the CUDA and OpenCL backends if they are enabled.
+    execution. Accepts C++ code up to an including C++20 as input and produces precompiled C++ code, as well as kernel code for the CUDA, OpenCL and Metal backends if they are enabled.
 
 Host compiler
 
@@ -216,7 +216,7 @@ T mvmult_f(skepu::Index1D row, const skepu::Mat<T> m, const skepu::Vec<T> v)
 
 skepu::Vector<float> y(height), x(width);
 skepu::Matrix<float> A(height, width);
-auto mvmult = skepu::Map(mvmult_f);
+auto mvmult = skepu::Map(mvmult_f<float>);
 mvmult(y, A, x);
 ```
 Matrix-vector multiply in the SkePU 2 style, without `MatRow`.
@@ -394,8 +394,8 @@ Vector[2]: 7 12
 Vector[2]: 7.03333 7.2
 ```
 
-Multi-valued return statements are available in the skeletons which
-follow the typical map pattern: `Map`, `MapPairs`, and `MapOverlap`.
+Multi-valued return is available in all skeletons except `Reduce` and
+`Scan`.
 
 ### Index-dependent computations {#sec-index}
 
@@ -469,7 +469,7 @@ features to show similarities and differences between them.
 ::: {#tbl-featuretable}
   **Feature**       **Skeleton:**   `Map`          `MapPairs`    `MapOverlap`     `MapPool`      `Reduce`   `Scan`       `MapReduce`   `MapPairsReduce`
   --------------------------------- -------------- ------------- ---------------- -------------- ---------- ---------- ------------- ------------------
-  Elwise dimension in               1--4           1             1--4             1--4           1--4\*     1-4\*\*    1--2          1
+  Elwise dimension in               1--4           1             1--4             1--4           1--4\*     1-4\*\*    1--4\*       1
   Elwise dimension out              Same as *in*   2             Same as *in*     Same as *in*   0--1       1-4\*\*    0             1
   Indexed                           Yes            Yes           Yes              Yes            --         --         Yes           Yes
   Multi-return                      Yes            Yes           Yes              Yes            --         --         Yes           Yes
@@ -477,9 +477,9 @@ features to show similarities and differences between them.
   Full proxy parameters             Variadic       Variadic      Variadic         Variadic       --         --         Variadic      Variadic
   Uniform parameters                Variadic       Variadic      Variadic         Variadic       --         --         Variadic      Variadic
   Region/pool proxy                 --             --            `RegionND`   `PoolND`   --         --         --            --
-  MatRow/MatCol proxy               Yes            Yes           --               --             --         --         Yes           Yes
-  PRNG stream arg.                  Yes            Yes           --               --             --         --         Yes           Yes
-  Element strides                   Variadic 1D    --            Dimensional      Dimensional    --         --         --            --
+  MatRow/MatCol proxy               Yes            Yes           --               --             --         --         `MatRow`      Yes
+  PRNG stream arg.                  Yes            Yes           Yes              Yes            --         --         Yes           Yes
+  Element strides                   Variadic 1D    --            Dimensional      Dimensional    --         --         Variadic 1D   --
 
   : Skeleton Feature Matrix  (adapted from Ernstsson
   [@Ernstsson2022PhD])
@@ -637,11 +637,11 @@ spec.setCPUChunkSize(/*int*/);
 // CUDA + OpenCL
 spec.setType(skepu::Backend::Type::CUDA);
 spec.setType(skepu::Backend::Type::OpenCL);
-spec.setDevices(/*int*/); // number of GPUs to use (default: all)
+spec.setDevices(/*int*/); // number of GPUs to use (default: up to 4)
 spec.setGPUThreads(/*int*/);
 spec.setGPUBlocks(/*int*/);
 
-// Hybrid
+// Hybrid (experimental)
 spec.setType(skepu::Backend::Type::Hybrid);
 spec.setCPUPartitionRatio(/*float*/); // CPU fraction, range [0, 1]
 ```
@@ -1002,9 +1002,8 @@ Example usage of the `Scan` skeleton.
 `MapOverlap` is a stencil operation. It is similar to `Map`, but instead
 of a single input element, a region of input elements is available in
 the user function, see
-@fig-diag-mapoverlap. The region is (for CPU backends)
-passed as a pointer to the center element, see
-@fig-diag-mapoverlap.
+@fig-diag-mapoverlap. The region is passed as a
+`RegionND` proxy object, indexed relative to the center element.
 
 A `MapOverlap` instance can either be one-dimensional, working on
 vectors or matrices (the latter with separable filter computations in 1D
@@ -1053,13 +1052,9 @@ types:
 
   - `Matrix` containers with
 
-    - row-wise overlap,
+    - row-wise overlap, or
 
-    - column-wise overlap,
-
-    - row-wise overlap followed by column-wise overlap (two passes), or
-
-    - column-wise overlap followed by row-wise overlap (two passes).
+    - column-wise overlap.
 
 - **2D MapOverlap**\
   On `Matrix` containers.
@@ -1164,8 +1159,10 @@ overlap in the input) is computed, and the other output elements
 keep their values. The index passed to the user function is the
 index in the output, as in the other modes.
 
-In all other modes, the input container can be any size regardless of the size of the
-output container so long as the difference between their sizes in each dimension is even.
+In the other modes, the input of a 1D `MapOverlap` has the size of the output. 2D to 4D
+instances also accept an input that is larger or smaller than the output by any even number
+of elements in each dimension, regardless of the overlap radius; the output is then centered
+on the input.
 In the cases where the overlap region intersects the input
 container boundaries, SkePU synthesizes virtual elements for
 out-of-bounds accesses. The properties of each mode is visualized in
@@ -1184,8 +1181,8 @@ region may be either pre-allocated or synthesized lazily upon access.
 The parameter list for a user function to `MapOverlap` is rather unique. As opposed to
 other skeletons, it has a `RegionND<T>` as the type for the *element-wise* input parameter rather than simply `T`.
 Furthermore, the way the code behaves within the user function is affected by configurations of the `MapOverlap` skeleton.
-For example, if we look at @lst-skepu-sobel-example. Performing `MapOverlap` with this user function, without defining the proper
-overlap radius (1 in both dimensions in this example) will lead to undefined behavior.
+The overlap radius, 1 in each dimension by default, has to cover the offsets that the user
+function accesses, as it does for @lst-skepu-sobel-example.
 
 :::{#lst-skepu-sobel-example}
 ```cpp
@@ -1239,10 +1236,8 @@ dimensions of the `MapOverlap` instance.
 `instance.setOverlapMode(`*`mode`*`)`
 
 :   For 1D MapOverlap: Sets the mode to use for operations on matrices.
-    Allowed values are `Overlap::RowWise` (default), `Overlap::ColWise`,
-    `Overlap::RowColWise`, or `Overlap::ColRowWise`. The latter two are
-    for separable 2D operations, implemented as two passes of 1D
-    MapOverlap.
+    Allowed values are `Overlap::RowWise` (default) and
+    `Overlap::ColWise`.
 
 `instance.setPad(`*`pad`*`)`
 
@@ -1274,12 +1269,11 @@ dimensions of the `MapOverlap` instance.
 
 The `MapPool` skeleton was added to SkePU in 2025 in combination
 with the introduction of SkePU-DNN as part of the SkePU standard library
-[@SkePU-DNN2025]. It represents the *pooling* pattern, a partial, 2D
-blockwise reduction of a 2D, 3D or 4D input data container modeling an
-image (set) processed in convolutional neural networks. Pooling results
-in an output container of same dimensionality as the input container,
-but with accordingly lower extents in the two pooled dimensions. A
-common reduction operator used in CNN pooling layers is maximum
+[@SkePU-DNN2025]. It represents the *pooling* pattern, a blockwise
+reduction of a 1D to 4D input data-container, common in convolutional
+neural networks. The output container has the dimensionality of the input
+container, with lower extents in the pooled dimensions. A common
+reduction operator used in CNN pooling layers is maximum
 (\"max-pooling\").
 
 ::: {#fig-Pool layout-ncol=2}
@@ -1287,7 +1281,7 @@ common reduction operator used in CNN pooling layers is maximum
 
 ![Pool<T>: a 4 by 4 grid of indices from (0,0) to (3,3), with the extents py and px marked.](../figures/fig-pool.png)
 
-Left: A 2D `Region` proxy container object, for use with `MapOverlap`. --- Right: A 2D `Pool` proxy container object, for use with `MapPool`. The output container after pooling will have by a factor of at least [*py* × *px*]{.math .inline} fewer elements than the input container.
+Left: A 2D `Region` proxy container object, for use with `MapOverlap`. --- Right: A 2D `Pool` proxy container object, for use with `MapPool`. With a stride equal to the pool size, the output container has [*py* × *px*]{.math .inline} times fewer elements than the input container; *py* and *px* are the members `si` and `sj` of `Pool2D`.
 :::
 
 The block of elements on which the partial multidimensional reduction is
@@ -1306,7 +1300,8 @@ occur, see also @fig-Pool and the examples in
 Like `Region`, a `Pool` proxy container object is generic in the
 coefficient element type it contains. The pool's elements refer to the
 corresponding input container elements being block-reduced to a single
-value.
+value. The pool size and the stride are set separately and are 1 by
+default; `setPoolSizeAndStride` sets both.
 
 :::{#lst-mappool-example-maxpooling}
 ```cpp
@@ -1322,7 +1317,7 @@ float max_pooling_uf(skepu::Pool4D<float> pool) {
 auto skel_pool_max = skepu::MapPool(max_pooling_uf);
 
 // input, output are of type skepu::Tensor4<float>
-skel_pool_max.setPoolSize(1, 2, 2, 1);
+skel_pool_max.setPoolSizeAndStride(1, 2, 2, 1);
 skel_pool_max(output, input);
 ```
 $2\times 2$ max-pooling computation with `MapPool` skeleton along dimensions 2 and 3 over 4D tensor input and output containers.
@@ -1354,8 +1349,8 @@ skeleton represents a Cartesian product-style pattern, operating on two
 distinct sets of *element-wise* container inputs. Each vector set may
 contain an arbitrary number of vector containers, similar to the
 variadicity of `Map`. All of the vectors in a set are expected to be of
-the same size. The arities in both directions are always present in the
-skeleton construction as explicit template arguments.
+the same size. The arities in the two
+directions are template arguments, `MapPairs<V, H>`, both 1 by default.
 
 Each Cartesian combination of vector set indices generates one user
 function invocation, the result of which is an element in a `Matrix`. As
@@ -1505,8 +1500,8 @@ any point.
 
 ## Strided Access to Data-Containers
 
-Strided access to elementwise accessed container operands with non-unit
-strided is supported for all Map-based skeletons since 2025. An example
+Strided access to *element-wise* accessed container operands is supported
+by `Map`, `MapReduce`, `MapOverlap` and `MapPool` since 2025. An example
 can be found in
 @lst-strided, resulting in the access pattern of
 @fig-strided.
@@ -1552,15 +1547,14 @@ width="98%"}
 
 ## Manual Backend Selection and Default Settings
 
-In SkePU 3 it is possible to set a global backend specification, either
-externally or at runtime by calling the function
-` setGlobalBackendSpec`. This specification will be used by default for
+In SkePU 3 it is possible to set a global backend specification at
+runtime by calling the function `setGlobalBackendSpec`. This specification will be used by default for
 all skeleton instances. Overriding can be done on an instance basis
 using the member function `setBackend`, see the example in
 @lst-globalbackendspec.
 
 ```{#lst-globalbackendspec .cpp lst-cap="API Mechanisms for manual backend selection in SkePU."}
-skepu::BackendSpec spec{/*string or SkePU::Backend::Type enum*/};
+skepu::BackendSpec spec{/*string or skepu::Backend::Type enum*/};
 
 skepu::setGlobalBackendSpec(spec);
 
@@ -1708,12 +1702,9 @@ be used in user-function code, such as `Vec` and `Mat`. These proxy
 types do not provide the full smart data-container functionality and are
 rather used with a C-style interface for better portability to
 accelerator system platforms not supporting full C++, such as OpenCL.
-Elements are retrieved using *`proxycontainer`*`.data[`*`index`*`]`
-member, and `size`, `rows`, `cols` etc. are members and not member
-functions. By default, the arguments are read/writeable and will encur
-copy operations both up and down from GPUs; by adding the `const`
-qualifier, the copy-down is eliminated. Similarily, a `[[skepu::out]]`
-attribute will turn them into output parameters.
+Elements are retrieved with *`proxycontainer`*`(`*`index`*`)` or through the
+`data` member, and `size`, `rows`, `cols` etc. are members and not member
+functions. Proxies are read-only (@sec-const-proxies).
 
 ### Tensor Usage {#sec-tensorusage}
 
@@ -1757,8 +1748,8 @@ The syntax is as follows:
 - `Tensor3` --- `container(i, j, k)`
 - `Tensor4` --- `container(i, j, k, l)`
 
-This change means that there is no interface for 1D indexing of
-higher-dimensionality containers.
+Single-index access to higher-dimensionality containers is not part of this
+interface; the form `m(i)` of `Matrix` is deprecated.
 
 `container.at(...)`, with the same indices, is the element access that
 keeps the data coherent: a read downloads the data first, and after an
@@ -1767,13 +1758,6 @@ coherence state at every access. A write through a reference taken from it,
 such as `int &r = v.at(0)`, does not reach the devices. `Tensor3` and
 `Tensor4` also take one index, and the containers of the MPI backend have no
 `at`.
-
-For correctness debugging purposes, there is a macro to enable explicit
-flush of a container upon access,
-
-`-DSKEPU_ALWAYS_UPDATE_HOST_ON_CPU_ELEMENT_ACCESS [0,1]`,
-
-but note that this has serious performance implications.
 
 #### Memory Coherency {#sec-coherency}
 
@@ -1904,8 +1888,8 @@ eliminate unnecessary data transfers in distributed (e.g., multi-GPU or
 cluster) execution [@ernstsson2021ijpp].
 
 Matrix-row user function proxy containers are available in user
-functions for `Map` and `MapReduce` skeleton instances
-that satisfy the above requirements.
+functions for `Map`, `MapReduce`, `MapPairs` and `MapPairsReduce`
+skeleton instances (@sec-const-proxies).
 
 Accordingly, SkePU also provides the single-column access proxy
 container object `MatCol`. However, differently from `MatRow`, the
@@ -1947,12 +1931,9 @@ function evaluation. Inside the user function, side effects are not
 allowed and therefore random memory reads are disabled, and the
 coherency model is straightforward.
 
-There is no longer a coherency-satisfying single-element access
-mechanism to SkePU smart data-containers except inside user function
-proxy objects (`Vec`, `Mat`, etc). However, optional runtime
-checks outside user functions can be activated for parenthesis accesses
-to container elements (such as `a(i)`) by setting a compiler flag, e.g.,
-for debugging purposes.
+Outside user functions, parenthesis access to container elements (such as
+`a(i)`) is not kept coherent with device memory, whereas `at` is
+(@sec-containeraccess).
 
 A common pattern in SkePU applications is that smart data-containers are
 used for a computationally intensive part of the application, and the
@@ -2138,8 +2119,7 @@ whitespace.
 
     skepu-tool  -fnames "sin cos"
 
-[^1]: The version of SkePU documented here is the forthcoming official
-    release of SkePU 3.3 of late 2025.
+[^1]: This document describes SkePU 3.3.
 
 [^2]: SkePU user functions may be defined as lambda expressions, which
     can act as lexical closures in C++, but SkePU treats them strictly

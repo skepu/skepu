@@ -17,7 +17,7 @@ SkePU-BLAS, showing equivalence to one or several CBLAS functions in
 each case.
 
 All SkePU-BLAS functions below are namespaced under `skepu::blas`, and
-signatures are defined in header `skepu-lib/blas`.
+signatures are defined in the header `<skepu-lib/blas.hpp>`.
 
 An example of using SkePU-BLAS, Conjugate Gradient computing, is given
 in @sec-CG.
@@ -317,7 +317,7 @@ CBLAS functions: SGEMV, DGEMV, CGEMV, ZGEMV
 template<typename TA, typename TX, typename TY,
          typename TS = scalar_type<TA, TX, TY>>
 void gemv(
- blas::Op
+ blas::Op trans,
  size_type m,
  size_type n,
  TS alpha,

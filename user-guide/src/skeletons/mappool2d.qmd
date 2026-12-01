@@ -1,9 +1,5 @@
 ## MapPool2D {#sec-mappool2d-documentation}
 
-::: {.content-visible when-format="html"}
-{{< skeleton-viz mappool >}}
-:::
-
 ### `MapPool(UF(Pool2D))`
 Creates a `MapPool2D` instance with the supplied user function.
 ```cpp

@@ -80,8 +80,8 @@ The program must be linked with the flags in the Makefile (`MODULARIZE`, `EXPORT
 ## Editing
 
 Chapters are static Quarto Markdown (no code execution). Citations are `[@key]` from
-`bibliography.bib`; a listing with a caption is a fenced block `{#lst:name .cpp}` preceded by a
-`{.listing-caption}` div.
+`bibliography.bib`. A listing with a caption is a fenced block `{#lst-name .cpp lst-cap="..."}`, or a div
+`:::{#lst-name}` around the block, with the caption as its last paragraph.
 
 ## Publishing
 

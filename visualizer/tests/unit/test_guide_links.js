@@ -30,7 +30,8 @@ describe('the links of the nodes', () => {
     expect(nodeLinks({ type: 'skeleton_call', pattern: 'MapOverlap 2D' }).map(l => l.label)).toEqual(['Guide: MapOverlap', 'API: MapOverlap 2D']);
     expect(nodeLinks({ type: 'skeleton_call', pattern: 'MapOverlap RowWise' })[1].label).toBe('API: MapOverlap 1D');
     expect(nodeLinks({ type: 'skeleton_call', pattern: 'Reduce 1D-Full' })[1].label).toBe('API: Reduce');
-    expect(nodeLinks({ type: 'skeleton_call', pattern: 'MapPool 1D' }).map(l => l.label)).toEqual(['Guide: MapPool']);
+    expect(nodeLinks({ type: 'skeleton_call', pattern: 'MapPool 1D' }).map(l => l.label)).toEqual(['Guide: MapPool', 'API: MapPool 1D']);
+    expect(nodeLinks({ type: 'skeleton_call', pattern: 'MapPool' }).map(l => l.label)).toEqual(['Guide: MapPool']);
   });
   it('are none for what is no node', () => {
     expect(nodeLinks(undefined)).toEqual([]);

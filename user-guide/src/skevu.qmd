@@ -20,12 +20,12 @@ nothing to install or build: it runs directly from the source files.
 
 ## Running SkeVU {#sec-setup}
 
-Serve the `visualizer/` directory over HTTP and open it in a browser. Any static file server
+Serve the `visualizer/` directory over HTTP and open `index-beta.html` in a browser. Any static file server
 works, for instance:
 
 ```bash
 cd visualizer
-python3 -m http.server 5001     # then open http://localhost:5001
+python3 -m http.server 5001     # then open http://localhost:5001/index-beta.html
 ```
 
 HTTP is needed because SkeVU does its graph processing and layout in Web Workers, which
@@ -69,7 +69,7 @@ Container allocation and deallocation events carry the number of elements, the s
 
 A skeleton whose user function draws random numbers advances its stream before the call, which the trace records with the number of
 substreams ([PRNG Forwards](#sec-nodes-menu)). On the OpenCL and CUDA backends the trace also has the memory of each device: every buffer,
-with its size and its coherency state.
+with its size and its coherency state. The Metal backend uses the memory of the host: its traces have no device memory and no transfers.
 
 Traces carry the file name and line of each call. For the source browser, load the source files
 of the program together with the trace.
@@ -159,7 +159,7 @@ events, and directed edges represent data dependencies between them.
 | **Snapshot** | A snapshot of the data in a container at a point in time. | ![](../figures/skevu/snapshot_node.png){#snapshot-node fig-alt="Image of a snapshot node." width=50%} |
 | **Kernel Build** | Run-time GPU kernel builds. | ![](../figures/skevu/kernel_build.png){#kernel-build fig-alt="Kernel Build." width=50%} |
 | **PRNG Forward** | The advance of a random stream before a call that draws from it. A violet rhomboid. | |
-| **Synchronization** | The host waited for a device, which had then done all its work. A gray star between the data that the wait was for and what uses it: the result of a call, a download or an upload. A wait without data, as `skepu::benchmark` makes around a timed call, has no edges. OpenCL only. | |
+| **Synchronization** | The host waited for a device, which had then done all its work. A gray star between the data that the wait was for and what uses it: the result of a call, a download or an upload. A wait without data, as `skepu::benchmark` makes around a timed call, has no edges. OpenCL; Metal records the waits for results. | |
 | **MPI Communication** | MPI calls for communication. | ![](../figures/skevu/mpi_communication_node.png){#mpi-communication-node fig-alt="MPI communication node." width=50%} |
 | **Scalar** | A scalar value, e.g. produced by `Reduce`. | ![](../figures/skevu/scalar_node.png){#scalar-node fig-alt="Image of a scalar node." width=50%} |
 | **Region** | An instrumented code region (e.g. a loop body or function). Acts as a compound container for the nodes inside it; can be collapsed and expanded (see [Regions](#sec-regions)). | ![](../figures/skevu/skevu_region.png){#skevu-region fig-alt="SkeVU Region." width=100%} |
@@ -214,6 +214,10 @@ fits the graph into the free space.
 - Highlights the corresponding **source line** in the source browser (or the
   corresponding entry in the trace JSON tab) and switches to the correct file tab.
 - Opens the **info panel** with metadata about the node.
+
+**Shift+click** on a call in the graph also shows its skeleton instance in the source browser, and **Alt+click** a user function; a repeated click
+shows the next one. The menu of a call has **Show call**, **Show instance** and **Show user function**. The latter two require a trace that records
+the definitions.
 
 ### Regions {#sec-regions}
 
@@ -442,7 +446,7 @@ The metric mapped to the colour of skeleton-call and external-access nodes. Tran
 | **DAG Depth** | Longest-path depth in the dependence graph. |
 | **Program Sequence** | Position in the execution order of the trace. |
 | **Pattern** | Skeleton pattern (Map, Reduce, …) and, for the other kinds of node present in the trace, External, Initialization, Transfer, Communication and Snapshot. Each category present has a colour of its own, taken from the selected spectrum, the patterns first. Applies to the graph, the timeline, the Time-Spent Diagram and Circle Packing. |
-| **Backend** | Execution backend (CPU, OpenMP, CUDA, OpenCL); each backend has a fixed colour. |
+| **Backend** | Execution backend (CPU, OpenMP, OpenCL, CUDA, Hybrid, Metal); each backend has a fixed colour. |
 
 #### Size
 
@@ -503,6 +507,10 @@ The colour scale for nodes and Gantt bars (see [Color](#sec-nodes-color)).
 | **Critical Path** | Edges on the critical path are thick or opaque, the others thin or faded. |
 | **Cross-Backend** | Edges that cross a backend boundary (e.g. CPU → OpenCL) are thick or opaque, the others thin or faded. |
 
+### Notes menu
+
+See [Notes](#sec-notes).
+
 ### ? Help menu
 
 **Keyboard Shortcuts** (`?`) lists the keys, **Guided Tour** shows the parts of SkeVU one at a time, and **User Guide** opens [this guide](#sec-guide-view) at this chapter, where SkeVU has it.
@@ -514,7 +522,7 @@ The colour scale for nodes and Gantt bars (see [Color](#sec-nodes-color)).
 Trace statistics for the loaded graph:
 
 - Number of trace events, graph nodes, edges, timeline bars and snapshot files.
-- Server-side analysis time, client-side rendering time and total response time.
+- Analysis time, rendering time and total response time.
 
 While the graph is being laid out, a **Rendering…** indicator beside the menu bar offers **Stop rendering**.
 
@@ -535,35 +543,26 @@ enclosing their member skeleton calls. The same groups are collapsed and expande
 
 ### Kinds of fusion
 
-**Parallel fusion** — two or more Map skeleton calls that operate on the same
-domain and have no ordering constraint between them.  Because they access data
-independently they can be merged into a single pass over the data.  The info panel
-for a parallel fusion node shows the element sizes of the participating Maps and
-whether they all share the same domain (Uniform elements: yes / no).  Non-uniform
-sizes can still be fused but may require size specialisation in the generated code.
+**Serial fusion** — a call and the calls that consume its output element by element are made one call, which does not write and read the
+intermediate container. Groups are chains or trees.
 
-**Serial fusion** — a chain of skeleton calls where each call's output is consumed
-element-wise by the next with no other consumers.  The chain can be fused into a
-single kernel that avoids writing and re-reading the intermediate containers.
-Supported chain patterns:
-
-| Pattern | Description |
+| Producer | Consumer |
 |---|---|
-| **Map → Map → …** | Arbitrary-length chain of Maps. |
-| **Map → Reduce** | One or more Maps feeding a Reduce; fused into a MapReduce-style kernel. |
-| **Map → MapReduce** | Maps feeding a combined map-reduce stage. |
-| **Map → MapOverlap** | Maps feeding a stencil stage. |
+| **Map**, **MapPairs** | **Map**, **Reduce**, **MapReduce** |
+| **Map** | **MapOverlap**, **MapPool**, **MapPairs**, **MapPairsReduce**. The function of the Map is computed once for each use of an element. |
 
-The **Fusion pattern** shown in the info panel for a serial fusion node is the
-pattern of the *sink* (final) skeleton in the chain and indicates what type of
-fused kernel would be generated.
+A pair is fused if:
 
-### Fan-out prevention
+- the consumer is the only reader of the output: no other call, host access, transfer or snapshot reads it;
+- the consumer reads it element-wise, not through a proxy;
+- both calls run on the same backend, over matching element counts, without strides and without a shared random stream;
+- no event between the calls conflicts with moving one of them to the other.
 
-A skeleton whose output is consumed by **more than one** downstream skeleton cannot
-be included in a fusion chain — the intermediate result must be materialised so
-both consumers can read it.  The analysis detects this automatically and excludes
-the shared producer from any fusion group.
+**Parallel fusion** — independent calls of the same pattern (**Map**, **Reduce** or **MapPairs**), over the same elements and on the same
+backend, without a shared random stream, none of which reads or writes what another writes. Calls that belong to a serial group are not included.
+
+The info panel of a **Fusion** node shows the kind, the calls, the containers that are neither written nor read, the number of launches saved
+and any recomputation.
 
 ### Interpretation
 
@@ -729,7 +728,7 @@ Displayed fields depend on node type and may include:
 |---|---|
 | **Label** | Container or skeleton name. |
 | **Duration** | Total execution time (formatted as µs / ms / s). |
-| **Backend** | Execution backend (CPU, OpenMP, CUDA, OpenCL). |
+| **Backend** | Execution backend (CPU, OpenMP, OpenCL, CUDA, Hybrid, Metal). |
 | **Pattern** | SkePU skeleton pattern (Map, Reduce, MapOverlap, …). |
 | **Elements** | Data dimensions processed. |
 | **File / Line** | Source location. |
@@ -739,7 +738,7 @@ Displayed fields depend on node type and may include:
 | **Direction** | Transfer direction (device-to-host / host-to-device). |
 | **Instance** | The location of the skeleton instance construction. |
 | **User function** | The location of the user funtion(s) used in the skeleton. |
-| **Fusion pattern** | The skeleton pattern of the sink stage in a fusion group (Map, Reduce, MapReduce, or MapOverlap). Shown on Fusion nodes when **Fusion Candidates** is enabled. |
+| **Fusion pattern** | The skeleton pattern of the last call of a fusion group. Shown on Fusion nodes when **Fusion Candidates** is enabled. |
 
 ### Memory {#sec-info-memory}
 
@@ -774,6 +773,27 @@ point in the execution.
 - For nodes with multiple snapshots (multiple iterations), an **iteration bar**
   at the bottom selects which snapshot to view.
 - `←` / `→` on the keyboard or in the visualizer (see figure above) to navigate between slices or snapshots while the heatmap is active.
+
+---
+
+## Notes {#sec-notes}
+
+*Web.* A note is a comment of the user on a node of the trace, or on the program. **Add Note** is in the menu of a node in the graph, the Gantt
+chart and Circle Packing. A note on a region is placed inside it.
+
+The window of a note holds its text and a colour tag, and has a button that deletes the note. A click elsewhere, other than on the info panel,
+closes it. A click on a note node, or on the icon of a note in the Gantt chart or Circle Packing, opens it. The first line of the text labels the
+note, and the info panel of a node lists its notes.
+
+| Notes menu item | Description |
+|---|---|
+| **Add Note** | Add a note to the selected node, or to the program if no node is selected. |
+| **Delete Note** | Delete the selected note. |
+| **Save Trace with Notes** | Download the trace with the notes in it. They are read back when it is loaded. |
+| **Save as Markdown** | Download the notes as a Markdown document, with sections that follow the regions. |
+
+The menu also lists the notes; a click on one shows it. The browser keeps changed notes for each trace file, identified by its contents, and
+applies them when the file is loaded again.
 
 ---
 
@@ -912,3 +932,27 @@ While the trace worker is processing a request or the layout engine is running, 
 reveals a **Stop rendering** button, which cancels the in-flight request and
 layout computation. The same button is also accessible as an overlay on the graph
 canvas during layout.
+
+---
+
+## SkeVU Designer {#sec-designer}
+
+The Designer, `designer.html`, is an experimental editor in which a program is drawn as a graph of data-containers and skeletons, from which the
+code is generated. It is served as SkeVU is. Its graph, legend, source browser, floating views and appearance settings behave as in SkeVU, and its
+layout is stored separately.
+
+| Task | Controls |
+|---|---|
+| Add nodes | Choose a type in the **Add** menu and click the canvas (`A`): containers, random streams, skeletons, External (host code), I/O and Region. |
+| Connect nodes | **Connect** (`C`): data to a skeleton input, a skeleton to data, a skeleton to a skeleton, or data to data for updates of one object. `Esc` leaves the mode. |
+| Set properties | The panel of the selected node or edge, at the foot of the source browser. |
+| Edit | **Edit** menu: **Undo**, **Redo**, **Duplicate** (`D`), **Group Nodes** (`G`), **Loop Around** (`L`), **Ungroup**, **Delete**. |
+| Lay out the graph | **View › Arrange**. |
+| Make a random design | The die beside the menu bar: size, arity, shape and seed. |
+| Load and save | **Design** menu: **New**, **Examples**, **Open…**, **Save as JSON**, **Copy Tab**, **Download Tab**. |
+
+A data node is one state of an object: a call that writes the object makes a new node, and nodes with the same name are one object. Calls are
+ordered by the data flow and, where that leaves a choice, by vertical position.
+
+The source browser has the program in C++ (SkePU) and in Python (SkePY), and a trace that the program could produce, made from a model rather than
+a run. The button after the tabs sets the code style. Selecting a node marks its lines, and a click on a line selects its node.

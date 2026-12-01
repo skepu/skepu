@@ -85,3 +85,40 @@ describe('the outputs, proxies and uniforms', () => {
     }
 });
 
+
+describe('the inputs of MapOverlap', () => {
+    const sk = SkePUSkeletons.mapoverlap;
+    const of = changes => sk.model({ ...sk.defaults, ...changes });
+
+    it('have the output centered on them', () => {
+        expect(of({ rows: 4, cols: 6, rowMargin: 2, colMargin: -1 })).toMatchObject({ size: [8, 4], offset: [2, -1], pad: [0, 2] });
+    });
+
+    it('have no edge handling with the overlap around the output, or the size of the output', () => {
+        expect(of({ edge: 'none', rowRadius: 2, rowMargin: -1 })).toMatchObject({ size: [8, 8], offset: [2, 1], pad: [0, 0] });
+        const mirror = of({ edge: 'none', noneInput: 'mirror' });
+        expect(mirror).toMatchObject({ size: [4, 6], offset: [0, 0], pad: [0, 0] });
+        expect([mirror.computed(0, 1), mirror.computed(1, 1), mirror.computed(2, 5)]).toEqual([false, true, false]);
+    });
+
+    it('have the size of the output in one dimension, unless there is no edge handling', () => {
+        expect(of({ rows: 1, colMargin: 2 })).toMatchObject({ size: [1, 6], pad: [0, 1] });
+        expect(of({ rows: 1, edge: 'none' })).toMatchObject({ size: [1, 8] });
+    });
+
+    it('give the element of a position outside by the edge mode', () => {
+        const at = edge => of({ rows: 4, cols: 6, edge }).source(-1, 7);
+        expect([at('duplicate'), at('cyclic'), at('pad')]).toEqual([[0, 5], [3, 1], null]);
+        expect(of({ rows: 5, rowMargin: -1, rowRadius: 3, edge: 'cyclic' }).source(-4, 0)).toEqual([2, 0]);
+    });
+
+    it('keep a matrix of two rows and a column', () => {
+        expect(sk.normalize({ ...sk.defaults, rows: 5, cols: 2, rowMargin: -3, colMargin: -3 })).toMatchObject({ rowMargin: -1, colMargin: 0 });
+    });
+
+    it('are in the listing', () => {
+        const code = sk.codeGen({ ...sk.defaults, edge: 'pad', rowMargin: 1 });
+        for (const line of ['skel.setOverlap(1, 1);', 'skel.setEdgeMode(skepu::Edge::Pad);', 'skepu::Matrix<int> in(6, 6);']) expect(code).toContain(line);
+        expect(sk.codeGen({ ...sk.defaults, rows: 1 })).toContain('skel.setOverlap(1);');
+    });
+});

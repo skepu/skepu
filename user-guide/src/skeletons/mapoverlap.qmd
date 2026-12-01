@@ -95,3 +95,43 @@ int main()
     int pad = regionSum.getPad();
 }
 ```
+
+### `setUpdateMode(UpdateMode)`
+Sets the elements that a call updates, and their order. Can be `UpdateMode::Normal`, `UpdateMode::RedBlack`, `UpdateMode::Red` or `UpdateMode::Black` (@sec-mapoverlap). Is set to `UpdateMode::Normal` by default.
+```cpp
+#include <skepu>
+
+int sum(skepu::Region1D<int> r)
+{
+    int val = 0;
+    for (int i = -r.oi; i <= r.oi; ++i)
+        val += r(i);
+    return val;
+}
+
+int main()
+{
+    auto regionSum = skepu::MapOverlap(sum);
+    regionSum.setUpdateMode(skepu::UpdateMode::RedBlack);
+}
+```
+
+### `getUpdateMode() -> UpdateMode`
+Returns the current `UpdateMode` of the `MapOverlap` instance.
+```cpp
+#include <skepu>
+
+int sum(skepu::Region1D<int> r)
+{
+    int val = 0;
+    for (int i = -r.oi; i <= r.oi; ++i)
+        val += r(i);
+    return val;
+}
+
+int main()
+{
+    auto regionSum = skepu::MapOverlap(sum);
+    skepu::UpdateMode mode = regionSum.getUpdateMode();
+}
+```

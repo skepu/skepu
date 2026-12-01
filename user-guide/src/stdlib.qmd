@@ -14,6 +14,7 @@ namespace.
 | Pseudorandom numbers | `<skepu>` | `skepu` |
 | Utility functions | `<skepu-lib/util.hpp>` | `skepu::util` |
 | Container fills | `<skepu-lib/fill.hpp>` | `skepu::fill` |
+| Random fills | `<skepu-lib/randomize.hpp>` | `skepu::randomize` |
 | Complex numbers | `<skepu-lib/complex.hpp>` | `skepu::complex` |
 | Linear algebra | `<skepu-lib/blas.hpp>` | `skepu::blas` |
 | Image filtering | `<skepu-lib/filter.hpp>` | `skepu::filter` |
@@ -50,7 +51,7 @@ passes one stream through the elements, and then requires that every invocation 
 `SKEPU_ALLOW_RANDOM_REFERENCE` defined before the SkePU headers silences the warning.
 
 The random numbers are a function of the seed and the position of the element, not of how
-the work is divided, so the CPU, OpenMP and OpenCL backends produce the same numbers
+the work is divided, so all backends produce the same numbers
 (`examples/dnn/dnn_artificial.cpp` generates its whole data set this way, and `examples/coulombic.cpp`
 its atoms).
 
@@ -150,6 +151,33 @@ Matrix[3×3]:
 1 0 0
 0 1 0
 0 0 1
+```
+
+## Random Fills {#sec-randomize}
+
+`skepu::randomize` fills a `Vector`, `Matrix`, `Tensor3` or `Tensor4` with random numbers by skeleton
+calls. The values depend on the state of the random stream and the size of the container, and not on the
+backend, the number of threads or the number of processes.
+
+| Call | Element types | Distribution |
+|---|---|---|
+| `uniform(c, max)`, `uniform(c, min, max)` | Integer | Uniform from 0, or `min`, to `max`, both included |
+| `uniform(c)`, `uniform(c, min, max)` | Floating-point | Uniform from `min` (0) up to `max` (1) |
+| `normal(c, mean, deviation)` | Floating-point | Normal, by default with mean 0 and standard deviation 1 |
+| `bernoulli(c, p)` | Numeric | 1 with probability `p`, otherwise 0 |
+| `poisson(c, lambda)` | Numeric | Poisson with mean `lambda`, at most 50 |
+
+The fills draw from the global stream, `skepu::getGlobalPRNG()`. `set_prng(stream)` selects another stream
+and `reset_prng()` restores the global one. A `randomize::Scope` object selects a stream for its lifetime.
+
+```cpp
+skepu::Vector<float> weights(100);
+skepu::Vector<int> dice(100);
+
+skepu::PRNG prng(42);
+skepu::randomize::Scope scope(prng);
+skepu::randomize::uniform(weights, -1.f, 1.f);
+skepu::randomize::uniform(dice, 1, 6);
 ```
 
 ## Complex Numbers

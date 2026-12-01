@@ -1,0 +1,161 @@
+## MapPool1D {#sec-mappool1d-documentation}
+
+::: {.content-visible when-format="html"}
+{{< skeleton-viz mappool >}}
+:::
+
+### `MapPool(UF(Pool1D))`
+Creates a `MapPool1D` instance with the supplied user function.
+```cpp
+#include <skepu>
+
+int sum(skepu::Pool1D<int> p)
+{
+    int val = 0;
+    for (int i = 0; i < p.si; ++i)
+        val += p(i);
+    return val;
+}
+
+int main()
+{
+    auto poolSum = skepu::MapPool(sum);
+}
+```
+
+### `operator()`
+Calls the `MapPool1D` instance on an input `Vector` and stores the result in the output `Vector`. For *n* output elements, the input has at least pool size + stride × (*n* − 1) elements.
+
+```{.cpp .run}
+#include <skepu>
+#include <skepu-lib/io.hpp>
+
+int sum(skepu::Pool1D<int> p)
+{
+    int val = 0;
+    for (int i = 0; i < p.si; ++i)
+        val += p(i);
+    return val;
+}
+
+int main()
+{
+    skepu::Vector<int> in{1, 2, 3, 4, 5, 6}, out(3);
+
+    auto poolSum = skepu::MapPool(sum);
+    poolSum.setPoolSizeAndStride(2);
+
+    poolSum(out, in);
+    skepu::io::cout << out << "\n";
+}
+```
+
+```{.text .output}
+Vector[3]: 3 7 11
+```
+
+### `setPoolSize(int p)`
+Sets the pool size for the `MapPool1D` instance. Is set to 1 by default. Cannot be less than 0.
+
+```cpp
+#include <skepu>
+
+int sum(skepu::Pool1D<int> p)
+{
+    int val = 0;
+    for (int i = 0; i < p.si; ++i)
+        val += p(i);
+    return val;
+}
+
+int main()
+{
+    auto poolSum = skepu::MapPool(sum);
+    poolSum.setPoolSize(2);
+}
+```
+
+### `getPoolSize() -> int`
+Returns the current pool size of the `MapPool1D` instance.
+
+```cpp
+#include <skepu>
+
+int sum(skepu::Pool1D<int> p)
+{
+    int val = 0;
+    for (int i = 0; i < p.si; ++i)
+        val += p(i);
+    return val;
+}
+
+int main()
+{
+    auto poolSum = skepu::MapPool(sum);
+    poolSum.setPoolSize(2);
+    int poolSize = poolSum.getPoolSize();
+}
+```
+
+### `setStride(int s)`
+Sets the stride for the `MapPool1D` instance. Is set to 1 by default. Cannot be less than 0.
+
+```cpp
+#include <skepu>
+
+int sum(skepu::Pool1D<int> p)
+{
+    int val = 0;
+    for (int i = 0; i < p.si; ++i)
+        val += p(i);
+    return val;
+}
+
+int main()
+{
+    auto poolSum = skepu::MapPool(sum);
+    poolSum.setStride(2);
+}
+```
+
+### `getStride() -> int`
+Returns the current stride of the `MapPool1D` instance.
+
+```cpp
+#include <skepu>
+
+int sum(skepu::Pool1D<int> p)
+{
+    int val = 0;
+    for (int i = 0; i < p.si; ++i)
+        val += p(i);
+    return val;
+}
+
+int main()
+{
+    auto poolSum = skepu::MapPool(sum);
+    int stride = poolSum.getStride();
+}
+```
+
+### `setPoolSizeAndStride(int p)`
+Calls `setPoolSize(p)` and `setStride(p)`.
+
+```cpp
+#include <skepu>
+
+int sum(skepu::Pool1D<int> p)
+{
+    int val = 0;
+    for (int i = 0; i < p.si; ++i)
+        val += p(i);
+    return val;
+}
+
+int main()
+{
+    auto poolSum = skepu::MapPool(sum);
+    poolSum.setPoolSizeAndStride(2);
+}
+```

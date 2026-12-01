@@ -55,14 +55,14 @@ window.VizUtils = (function () {
     areaEl.appendChild(container);
   }
 
-  /* entries: [{ bg, border, label }] */
+  /* entries: [{ bg, border, label, dashed }] */
   function buildLegend(entries, el) {
     el.innerHTML = "";
-    (entries || []).forEach(({ bg, border, label }) => {
+    (entries || []).forEach(({ bg, border, label, dashed }) => {
       const item = document.createElement("div");
       item.className = "legend-item";
       const swatch = document.createElement("div");
-      swatch.className = "legend-swatch";
+      swatch.className = "legend-swatch" + (dashed ? " outside" : "");
       swatch.style.background = bg;
       swatch.style.borderColor = border;
       item.appendChild(swatch);
@@ -156,7 +156,9 @@ window.VizUtils = (function () {
         const mat = element("div", "matrix");
         mat.dataset.clone = "1";
         mat.dataset.role = "out";
-        const cells = buildMatrix(mat, +primary.dataset.rows, +primary.dataset.cols, (r, c) => primary.children[r * primary.dataset.cols + c].textContent);
+        const original = (r, c) => primary.children[r * primary.dataset.cols + c];
+        const cells = buildMatrix(mat, +primary.dataset.rows, +primary.dataset.cols, (r, c) => original(r, c).textContent);
+        cells.forEach((row, r) => row.forEach((cell, c) => cell.classList.toggle("unused", original(r, c).classList.contains("unused"))));
         primary.parentElement.append(lbl, mat);
         ops.clones.push(cells);
       }
@@ -190,7 +192,7 @@ window.VizUtils = (function () {
   function hover(areaEl, cell, on) {
     const ops = areaEl._ops;
     const mat = cell.parentElement;
-    if (!ops || !mat.dataset.role) return;
+    if (!ops || !mat.dataset.role || cell.classList.contains("unused")) return;
     const r = +cell.dataset.r, c = +cell.dataset.c;
     ops.clones.forEach(cells => cells[r][c].classList.toggle("output-hover", on));
     if (mat.dataset.clone) {
@@ -247,7 +249,13 @@ window.VizUtils = (function () {
 
     function draw() {
       const sk = SkePUSkeletons[key];
-      const p = params();
+      let p = params();
+      if (sk.normalize) p = sk.normalize(p);
+      for (const ctrl of controlsOf(sk)) {
+        const el = extras[ctrl.id];
+        if (ctrl.type === "number") el.value = p[ctrl.id];
+        el.parentElement.style.display = !ctrl.when || ctrl.when(p) ? "" : "none";
+      }
       main.titleEl.textContent = sk.name;
       descEl.innerHTML = typeof sk.desc === "function" ? sk.desc(p) : sk.desc;
       sk.render(areaEl, p);

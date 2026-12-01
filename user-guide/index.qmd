@@ -14,8 +14,9 @@ built on top of Clang libraries, and thus requires the LLVM and Clang
 source when building the compiler driver.
 
 All user-facing types and functions in the SkePU API are defined in the
-`skepu` namespace. Nested namespaces are not part of the API and should
-be considered implementation-specific. The `skepu::` qualifier is
+`skepu` namespace and, for the standard library (@sec-stdlib), in
+namespaces such as `skepu::io`. Other nested namespaces are
+implementation-specific unless documented in this guide. The `skepu::` qualifier is
 implicit for all symbols in this document.
 
 ## Initial Example {#sec-example}

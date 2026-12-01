@@ -42,6 +42,8 @@ int main()
 
 {{< include skeletons/scan.qmd >}}
 
+{{< include skeletons/mappool1d.qmd >}}
+
 {{< include skeletons/mappool2d.qmd >}}
 
 {{< include skeletons/mappool3d.qmd >}}
