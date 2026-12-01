@@ -1152,3 +1152,275 @@ TEST_CASE("mapoverlap_in_place_error: an output that is an input is an error in 
 	blur_skeleton_2d.setUpdateMode(skepu::UpdateMode::Normal);
 }
 }
+
+
+// ======== mapoverlap_small_input ========
+
+namespace mapoverlap_small_input_part
+{
+// Edge modes with inputs that are small against the overlap or the output: a line shorter than twice the overlap in one dimension, reads more
+// than one input size beyond an edge in two to four.
+unsigned hash_1d(skepu::Region1D<unsigned> r)
+{
+	unsigned v = 0;
+	for (int i = -r.oi; i <= r.oi; ++i)
+		v = 31u * v + r(i);
+	return v;
+}
+
+unsigned hash_2d(skepu::Region2D<unsigned> r)
+{
+	unsigned v = 0;
+	for (int i = -r.oi; i <= r.oi; ++i)
+		for (int j = -r.oj; j <= r.oj; ++j)
+			v = 31u * v + r(i, j);
+	return v;
+}
+
+unsigned hash_3d(skepu::Region3D<unsigned> r)
+{
+	unsigned v = 0;
+	for (int i = -r.oi; i <= r.oi; ++i)
+		for (int j = -r.oj; j <= r.oj; ++j)
+			for (int k = -r.ok; k <= r.ok; ++k)
+				v = 31u * v + r(i, j, k);
+	return v;
+}
+
+unsigned hash_4d(skepu::Region4D<unsigned> r)
+{
+	unsigned v = 0;
+	for (int i = -r.oi; i <= r.oi; ++i)
+		for (int j = -r.oj; j <= r.oj; ++j)
+			for (int k = -r.ok; k <= r.ok; ++k)
+				for (int l = -r.ol; l <= r.ol; ++l)
+					v = 31u * v + r(i, j, k, l);
+	return v;
+}
+
+unsigned random_1d(skepu::Random<1> rnd, skepu::Region1D<unsigned> r) { return (unsigned)(rnd.get() % 1000) + 0u * r(0); }
+unsigned random_element(skepu::Random<1> rnd) { return (unsigned)(rnd.get() % 1000); }
+
+auto skeleton_1d = skepu::MapOverlap(hash_1d);
+auto skeleton_2d = skepu::MapOverlap(hash_2d);
+auto skeleton_3d = skepu::MapOverlap(hash_3d);
+auto skeleton_4d = skepu::MapOverlap(hash_4d);
+auto random_skeleton = skepu::MapOverlap(random_1d);
+auto random_map = skepu::Map<0>(random_element);
+
+const unsigned pad_value = 7;
+const skepu::Edge edges[] = {skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
+
+using Extent = std::array<long, 4>;
+
+// The expected element of the output at `at`: `in` has the extents `size`, the output is centered on it, and `out_size` and `radius` are
+// those of the call. Unused dimensions have the extent 1 and the radius 0.
+static unsigned expected(const std::vector<unsigned> &in, Extent size, Extent out_size, Extent radius, skepu::Edge edge, Extent at)
+{
+	unsigned v = 0;
+	Extent d;
+	for (d[0] = -radius[0]; d[0] <= radius[0]; ++d[0])
+		for (d[1] = -radius[1]; d[1] <= radius[1]; ++d[1])
+			for (d[2] = -radius[2]; d[2] <= radius[2]; ++d[2])
+				for (d[3] = -radius[3]; d[3] <= radius[3]; ++d[3])
+				{
+					long index = 0;
+					bool padded = false;
+					for (int k = 0; k < 4; ++k)
+					{
+						long g = at[k] + (size[k] - out_size[k]) / 2 + d[k];
+						if (g < 0 || g >= size[k])
+						{
+							if (edge == skepu::Edge::Pad)
+								padded = true;
+							else if (edge == skepu::Edge::Cyclic)
+								g = ((g % size[k]) + size[k]) % size[k];
+							else
+								g = g < 0 ? 0 : size[k] - 1;
+						}
+						index = index * size[k] + g;
+					}
+					v = 31u * v + (padded ? pad_value : in[index]);
+				}
+	return v;
+}
+
+static std::vector<unsigned> input_values(long count)
+{
+	std::vector<unsigned> values(count);
+	for (long i = 0; i < count; ++i)
+		values[i] = 3 * i + 1;
+	return values;
+}
+
+template<typename Container>
+static void fill(Container &c, const std::vector<unsigned> &values)
+{
+	for (size_t i = 0; i < values.size(); ++i)
+		c.getAddress()[i] = values[i];
+	c.invalidateDeviceData();
+}
+
+TEST_CASE("mapoverlap_small_input: MapOverlap 1D on vectors that are short against the overlap")
+{
+	for (long n : {1, 2, 3, 4, 5, 7, 8, 11})
+		for (long radius : {1, 2, 3, 4, 6, 9})
+			for (skepu::Edge edge : edges)
+			{
+				const std::vector<unsigned> values = input_values(n);
+				skepu::Vector<unsigned> in(n), out(n, 0u);
+				fill(in, values);
+				skeleton_1d.setOverlap(radius);
+				skeleton_1d.setEdgeMode(edge);
+				skeleton_1d.setPad(pad_value);
+				skeleton_1d(out, in);
+				out.updateHost();
+				size_t wrong = 0;
+				for (long i = 0; i < n; ++i)
+					wrong += out(i) != expected(values, {n, 1, 1, 1}, {n, 1, 1, 1}, {radius, 0, 0, 0}, edge, {i, 0, 0, 0});
+				INFO("length " << n << ", overlap " << radius << ", " << skepu::to_string(edge));
+				CHECK(wrong == 0);
+			}
+}
+
+TEST_CASE("mapoverlap_small_input: MapOverlap 1D on matrices with lines that are short against the overlap")
+{
+	// fewer lines than threads, and more
+	for (long lines : {2, 19})
+		for (long n : {1, 2, 3, 5, 8})
+			for (long radius : {1, 2, 3, 6})
+				for (skepu::Edge edge : edges)
+					for (skepu::Overlap direction : {skepu::Overlap::RowWise, skepu::Overlap::ColWise})
+					{
+						const bool by_row = direction == skepu::Overlap::RowWise;
+						const long rows = by_row ? lines : n, cols = by_row ? n : lines;
+						const std::vector<unsigned> values = input_values(rows * cols);
+						skepu::Matrix<unsigned> in(rows, cols), out(rows, cols, 0u);
+						fill(in, values);
+						skeleton_1d.setOverlap(radius);
+						skeleton_1d.setEdgeMode(edge);
+						skeleton_1d.setPad(pad_value);
+						skeleton_1d.setOverlapMode(direction);
+						skeleton_1d(out, in);
+						out.updateHost();
+						size_t wrong = 0;
+						for (long line = 0; line < lines; ++line)
+						{
+							std::vector<unsigned> elements(n);
+							for (long i = 0; i < n; ++i)
+								elements[i] = values[by_row ? line * cols + i : i * cols + line];
+							for (long i = 0; i < n; ++i)
+								wrong += out(by_row ? line : i, by_row ? i : line)
+									!= expected(elements, {n, 1, 1, 1}, {n, 1, 1, 1}, {radius, 0, 0, 0}, edge, {i, 0, 0, 0});
+						}
+						INFO((by_row ? "row-wise, " : "column-wise, ") << rows << "x" << cols << ", overlap " << radius << ", " << skepu::to_string(edge));
+						CHECK(wrong == 0);
+					}
+	skeleton_1d.setOverlapMode(skepu::Overlap::RowWise);
+}
+
+TEST_CASE("mapoverlap_small_input: the random numbers of MapOverlap 1D on short inputs are numbered as those of a Map")
+{
+	for (long n : {1, 3, 5, 12})
+		for (long radius : {1, 4, 9})
+		{
+			skepu::PRNG prng(11), reference(11);
+			random_skeleton.setPRNG(prng);
+			random_map.setPRNG(reference);
+			random_skeleton.setOverlap(radius);
+			random_skeleton.setEdgeMode(skepu::Edge::Duplicate);
+			// the second call: the stream has advanced by the same number
+			for (int call = 0; call < 2; ++call)
+			{
+				skepu::Vector<unsigned> in(n, 0u), out(n, 0u), numbers(n, 0u);
+				random_skeleton(out, in);
+				random_map(numbers);
+				out.updateHost();
+				numbers.updateHost();
+				size_t wrong = 0;
+				for (long i = 0; i < n; ++i)
+					wrong += out(i) != numbers(i);
+				INFO("length " << n << ", overlap " << radius << ", call " << call);
+				CHECK(wrong == 0);
+			}
+		}
+}
+
+// output and input extents, and the radius
+struct Case { Extent out, in, radius; };
+
+TEST_CASE("mapoverlap_small_input: MapOverlap 2D with reads far beyond a small input")
+{
+	for (Case c : {Case{{5, 6}, {3, 2}, {3, 3}}, Case{{5, 3}, {3, 3}, {3, 1}}, Case{{7, 7}, {3, 3}, {2, 4}}, Case{{3, 5}, {3, 5}, {4, 7}},
+		Case{{4, 4}, {2, 2}, {5, 5}}})
+		for (skepu::Edge edge : edges)
+		{
+			const Extent out_size{c.out[0], c.out[1], 1, 1}, in_size{c.in[0], c.in[1], 1, 1}, radius{c.radius[0], c.radius[1], 0, 0};
+			const std::vector<unsigned> values = input_values(in_size[0] * in_size[1]);
+			skepu::Matrix<unsigned> in(in_size[0], in_size[1]), out(out_size[0], out_size[1], 0u);
+			fill(in, values);
+			skeleton_2d.setOverlap(radius[0], radius[1]);
+			skeleton_2d.setEdgeMode(edge);
+			skeleton_2d.setPad(pad_value);
+			skeleton_2d(out, in);
+			out.updateHost();
+			size_t wrong = 0;
+			for (long i = 0; i < out_size[0]; ++i)
+				for (long j = 0; j < out_size[1]; ++j)
+					wrong += out(i, j) != expected(values, in_size, out_size, radius, edge, {i, j, 0, 0});
+			INFO("output " << out_size[0] << "x" << out_size[1] << ", input " << in_size[0] << "x" << in_size[1] << ", overlap " << radius[0] << ","
+				<< radius[1] << ", " << skepu::to_string(edge));
+			CHECK(wrong == 0);
+		}
+}
+
+TEST_CASE("mapoverlap_small_input: MapOverlap 3D with reads far beyond a small input")
+{
+	for (Case c : {Case{{5, 4, 4}, {3, 2, 2}, {3, 2, 2}}, Case{{4, 5, 3}, {4, 3, 3}, {1, 3, 1}}, Case{{2, 3, 4}, {2, 3, 4}, {3, 4, 5}}})
+		for (skepu::Edge edge : edges)
+		{
+			const Extent out_size{c.out[0], c.out[1], c.out[2], 1}, in_size{c.in[0], c.in[1], c.in[2], 1}, radius{c.radius[0], c.radius[1], c.radius[2], 0};
+			const std::vector<unsigned> values = input_values(in_size[0] * in_size[1] * in_size[2]);
+			skepu::Tensor3<unsigned> in(in_size[0], in_size[1], in_size[2]), out(out_size[0], out_size[1], out_size[2]);
+			fill(in, values);
+			skeleton_3d.setOverlap(radius[0], radius[1], radius[2]);
+			skeleton_3d.setEdgeMode(edge);
+			skeleton_3d.setPad(pad_value);
+			skeleton_3d(out, in);
+			out.updateHost();
+			size_t wrong = 0;
+			for (long i = 0; i < out_size[0]; ++i)
+				for (long j = 0; j < out_size[1]; ++j)
+					for (long k = 0; k < out_size[2]; ++k)
+						wrong += out(i, j, k) != expected(values, in_size, out_size, radius, edge, {i, j, k, 0});
+			INFO("output " << out_size[0] << "x" << out_size[1] << "x" << out_size[2] << ", input " << in_size[0] << "x" << in_size[1] << "x" << in_size[2]
+				<< ", " << skepu::to_string(edge));
+			CHECK(wrong == 0);
+		}
+}
+
+TEST_CASE("mapoverlap_small_input: MapOverlap 4D with reads far beyond a small input")
+{
+	for (Case c : {Case{{5, 4, 4, 4}, {3, 2, 2, 2}, {3, 2, 2, 2}}, Case{{2, 3, 2, 3}, {2, 3, 2, 3}, {3, 4, 3, 4}}})
+		for (skepu::Edge edge : edges)
+		{
+			const Extent out_size = c.out, in_size = c.in, radius = c.radius;
+			const std::vector<unsigned> values = input_values(in_size[0] * in_size[1] * in_size[2] * in_size[3]);
+			skepu::Tensor4<unsigned> in(in_size[0], in_size[1], in_size[2], in_size[3]), out(out_size[0], out_size[1], out_size[2], out_size[3]);
+			fill(in, values);
+			skeleton_4d.setOverlap(radius[0], radius[1], radius[2], radius[3]);
+			skeleton_4d.setEdgeMode(edge);
+			skeleton_4d.setPad(pad_value);
+			skeleton_4d(out, in);
+			out.updateHost();
+			size_t wrong = 0;
+			for (long i = 0; i < out_size[0]; ++i)
+				for (long j = 0; j < out_size[1]; ++j)
+					for (long k = 0; k < out_size[2]; ++k)
+						for (long l = 0; l < out_size[3]; ++l)
+							wrong += out(i, j, k, l) != expected(values, in_size, out_size, radius, edge, {i, j, k, l});
+			INFO("output " << out_size[0] << "x" << out_size[1] << "x" << out_size[2] << "x" << out_size[3] << ", " << skepu::to_string(edge));
+			CHECK(wrong == 0);
+		}
+}
+}

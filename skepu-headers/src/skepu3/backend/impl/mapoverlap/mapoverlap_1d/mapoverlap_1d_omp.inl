@@ -33,10 +33,14 @@ namespace skepu
 			const size_t size = arg.size();
 			const size_t stride = 1;
 			auto forwarding = this->template forwardRandom<MapOverlapFunc::randomCount>();
-			auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
-			size_t threads = std::min<size_t>(size - 2*overlap, omp_get_max_threads());
-			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(size - 2*overlap, threads);
-			auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+			// a line can be shorter than twice the overlap
+			const size_t head = std::min<size_t>(overlap, size), tail = std::max<size_t>(head, size - head);
+			const bool edges = this->m_edge != Edge::None;
+			const size_t interior = edges ? tail - head : size - 2*overlap;
+			auto random_pre = this->template prepareRandom<MapOverlapFunc::randomCount>(edges ? head : 0);
+			size_t threads = std::min<size_t>(interior, omp_get_max_threads());
+			auto random = this->template prepareRandom<MapOverlapFunc::randomCount>(interior, threads);
+			auto random_post = this->template prepareRandom<MapOverlapFunc::randomCount>(edges ? size - tail : 0);
 			if (this->m_mirror_mode) // mirror mode: the elements near the edges are not computed: their numbers are skipped
 				this->template skipRandom<MapOverlapFunc::randomCount>(2 * overlap);
 			forwarding.finish();
@@ -46,35 +50,10 @@ namespace skepu
 			{
 				std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 
-#pragma omp parallel for schedule(runtime)
-				for (size_t i = 0; i < overlap; ++i)
-				{
-					switch (this->m_edge)
-					{
-					case Edge::Cyclic:
-						start[i] = arg(size + i  - overlap);
-						end[3*overlap-1 - i] = arg(overlap-i-1);
-						break;
-					case Edge::Duplicate:
-						start[i] = arg(0);
-						end[3*overlap-1 - i] = arg(size-1);
-						break;
-					case Edge::Pad:
-						start[i] = this->m_pad;
-						end[3*overlap-1 - i] = this->m_pad;
-						break;
-					default:
-						break;
-					}
-				}
+				skepu::impl::overlap_edge_buffers(&start[0], &end[0], size, overlap, this->m_edge, this->m_pad,
+					[&](long i) { return arg(i); });
 				
-				for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
-					start[i] = arg(j);
-				
-				for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
-					end[i] = arg(j + size - 2*overlap);
-				
-				for (size_t i = 0; i < overlap; ++i)
+				for (size_t i = 0; i < head; ++i)
 				{
 					if (p == Parity::None || index_parity(p, i))
 					{
@@ -85,7 +64,7 @@ namespace skepu
 				}
 					
 #pragma omp parallel for schedule(runtime)
-				for (size_t i = overlap; i < size - overlap; ++i)
+				for (size_t i = head; i < tail; ++i)
 				{
 					if (p == Parity::None || index_parity(p, i))
 					{
@@ -95,7 +74,7 @@ namespace skepu
 					}
 				}
 					
-				for (size_t i = size - overlap; i < size; ++i)
+				for (size_t i = tail; i < size; ++i)
 				{
 					if (p == Parity::None || index_parity(p, i))
 					{
@@ -158,6 +137,8 @@ namespace skepu
 			
 			const T *input = arg.getAddress();
 			
+			// a line can be shorter than twice the overlap
+			const size_t head = std::min<size_t>(overlap, rowWidth), tail = std::max<size_t>(head, rowWidth - head);
 			// parallel over the rows; within each one only if there are fewer than threads
 			const size_t max_threads = omp_get_max_threads();
 			const bool parallel_lines = colWidth >= max_threads;
@@ -165,10 +146,12 @@ namespace skepu
 			// all rows' substreams, in row order, before the call starts
 			auto make_random = [&]
 			{
-				auto pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
-				const size_t threads = std::min<size_t>(rowWidth - 2*overlap, parallel_lines ? 1 : max_threads);
-				auto interior = this->template prepareRandom<MapOverlapFunc::randomCount>(rowWidth - 2*overlap, threads);
-				auto post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				const bool edges = this->m_edge != Edge::None;
+				const size_t inner = edges ? tail - head : rowWidth - 2*overlap;
+				auto pre = this->template prepareRandom<MapOverlapFunc::randomCount>(edges ? head : 0);
+				const size_t threads = std::min<size_t>(inner, parallel_lines ? 1 : max_threads);
+				auto interior = this->template prepareRandom<MapOverlapFunc::randomCount>(inner, threads);
+				auto post = this->template prepareRandom<MapOverlapFunc::randomCount>(edges ? rowWidth - tail : 0);
 				return std::make_tuple(std::move(pre), std::move(interior), std::move(post));
 			};
 			std::vector<decltype(make_random())> randoms;
@@ -190,38 +173,13 @@ namespace skepu
 				
 				T *end = start + 3*overlap;
 				const T *inputBegin = input + row * rowWidth;
-				const T *inputEnd = inputBegin + rowWidth;
 				
 				if (this->m_edge != Edge::None)
 				{
-					for (size_t i = 0; i < overlap; ++i)
-					{
-						switch (this->m_edge)
-						{
-						case Edge::Cyclic:
-							start[i] = inputEnd[i  - overlap];
-							end[3*overlap-1 - i] = inputBegin[overlap-i-1];
-							break;
-						case Edge::Duplicate:
-							start[i] = inputBegin[0];
-							end[3*overlap-1 - i] = inputEnd[-1];
-							break;
-						case Edge::Pad:
-							start[i] = this->m_pad;
-							end[3*overlap-1 - i] = this->m_pad;
-							break;
-						default:
-							break;
-						}
-					}
+					skepu::impl::overlap_edge_buffers(start, end, rowWidth, overlap, this->m_edge, this->m_pad,
+						[&](long i) { return inputBegin[i]; });
 					
-					for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
-						start[i] = inputBegin[j];
-					
-					for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
-						end[i] = inputEnd[j - 2*overlap];
-					
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < head; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -231,7 +189,7 @@ namespace skepu
 					}
 						
 #pragma omp parallel for schedule(runtime) if(!parallel_lines)
-					for (size_t i = overlap; i < rowWidth - overlap; ++i)
+					for (size_t i = head; i < tail; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -240,7 +198,7 @@ namespace skepu
 						}
 					}
 						
-					for (size_t i = rowWidth - overlap; i < rowWidth; ++i)
+					for (size_t i = tail; i < rowWidth; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -316,6 +274,8 @@ namespace skepu
 			
 			const T *input = arg.getAddress();
 
+			// a line can be shorter than twice the overlap
+			const size_t head = std::min<size_t>(overlap, colWidth), tail = std::max<size_t>(head, colWidth - head);
 			// parallel over the columns; within each one only if there are fewer than threads
 			const size_t max_threads = omp_get_max_threads();
 			const bool parallel_lines = rowWidth >= max_threads;
@@ -323,10 +283,12 @@ namespace skepu
 			// all columns' substreams, in column order, before the call starts
 			auto make_random = [&]
 			{
-				auto pre = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
-				const size_t threads = std::min<size_t>(colWidth - 2*overlap, parallel_lines ? 1 : max_threads);
-				auto interior = this->template prepareRandom<MapOverlapFunc::randomCount>(colWidth - 2*overlap, threads);
-				auto post = this->template prepareRandom<MapOverlapFunc::randomCount>(this->m_edge != Edge::None ? overlap : 0);
+				const bool edges = this->m_edge != Edge::None;
+				const size_t inner = edges ? tail - head : colWidth - 2*overlap;
+				auto pre = this->template prepareRandom<MapOverlapFunc::randomCount>(edges ? head : 0);
+				const size_t threads = std::min<size_t>(inner, parallel_lines ? 1 : max_threads);
+				auto interior = this->template prepareRandom<MapOverlapFunc::randomCount>(inner, threads);
+				auto post = this->template prepareRandom<MapOverlapFunc::randomCount>(edges ? colWidth - tail : 0);
 				return std::make_tuple(std::move(pre), std::move(interior), std::move(post));
 			};
 			std::vector<decltype(make_random())> randoms;
@@ -348,38 +310,13 @@ namespace skepu
 				
 				T *end = start + 3*overlap;
 				const T *inputBegin = input + col;
-				const T *inputEnd = inputBegin + (rowWidth * (colWidth-1));
 				
 				if (this->m_edge != Edge::None)
 				{
-					for (size_t i = 0; i < overlap; ++i)
-					{
-						switch (this->m_edge)
-						{
-						case Edge::Cyclic:
-							start[i] = inputEnd[(i+1-overlap)*stride];
-							end[3*overlap-1 - i] = inputBegin[(overlap-i-1)*stride];
-							break;
-						case Edge::Duplicate:
-							start[i] = inputBegin[0];
-							end[3*overlap-1 - i] = inputEnd[0]; // hmmm...
-							break;
-						case Edge::Pad:
-							start[i] = this->m_pad;
-							end[3*overlap-1 - i] = this->m_pad;
-							break;
-						default:
-							break;
-						}
-					}
+					skepu::impl::overlap_edge_buffers(start, end, colWidth, overlap, this->m_edge, this->m_pad,
+						[&](long i) { return inputBegin[i*stride]; });
 					
-					for (size_t i = overlap, j = 0; i < 3*overlap; ++i, ++j)
-						start[i] = inputBegin[j*stride];
-					
-					for (size_t i = 0, j = 0; i < 2*overlap; ++i, ++j)
-						end[i] = inputEnd[(j - 2*overlap + 1)*stride];
-					
-					for (size_t i = 0; i < overlap; ++i)
+					for (size_t i = 0; i < head; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -390,7 +327,7 @@ namespace skepu
 					}
 						
 #pragma omp parallel for schedule(runtime) if(!parallel_lines)
-					for (size_t i = overlap; i < colWidth - overlap; ++i)
+					for (size_t i = head; i < tail; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -400,7 +337,7 @@ namespace skepu
 						}
 					}
 						
-					for (size_t i = colWidth - overlap; i < colWidth; ++i)
+					for (size_t i = tail; i < colWidth; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{

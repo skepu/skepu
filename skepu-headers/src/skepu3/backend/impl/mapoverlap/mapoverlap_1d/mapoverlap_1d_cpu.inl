@@ -36,35 +36,13 @@ namespace skepu
 			if (this->m_edge != Edge::None)
 			{
 				std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
+				// a line can be shorter than twice the overlap
+				const size_t head = std::min<size_t>(overlap, size), tail = std::max<size_t>(head, size - head);
 				
-				for (size_t i = 0; i < size_t(overlap); ++i)
-				{
-					switch (this->m_edge)
-					{
-					case Edge::Cyclic:
-						start[i] = arg[size + i  - overlap];
-						end[3*overlap-1 - i] = arg[overlap-i-1];
-						break;
-					case Edge::Duplicate:
-						start[i] = arg[0];
-						end[3*overlap-1 - i] = arg[size-1];
-						break;
-					case Edge::Pad:
-						start[i] = this->m_pad;
-						end[3*overlap-1 - i] = this->m_pad;
-						break;
-					default:
-						break;
-					}
-				}
+				skepu::impl::overlap_edge_buffers(&start[0], &end[0], size, overlap, this->m_edge, this->m_pad,
+					[&](long i) { return arg(i); });
 				
-				for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
-					start[i] = arg(j);
-				
-				for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
-					end[i] = arg(j + size - 2*overlap);
-				
-				for (size_t i = 0; i < size_t(overlap); ++i)
+				for (size_t i = 0; i < head; ++i)
 				{
 					if (p == Parity::None || index_parity(p, i))
 					{
@@ -73,7 +51,7 @@ namespace skepu
 					}
 				}
 				
-				for (size_t i = overlap; i < size - overlap; ++i)
+				for (size_t i = head; i < tail; ++i)
 				{
 					if (p == Parity::None || index_parity(p, i))
 					{
@@ -82,7 +60,7 @@ namespace skepu
 					}
 				}
 				
-				for (size_t i = size - overlap; i < size; ++i)
+				for (size_t i = tail; i < size; ++i)
 				{
 					if (p == Parity::None || index_parity(p, i))
 					{
@@ -132,15 +110,15 @@ namespace skepu
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
 			
 			const int overlap = this->m_overlap[0];
-			const size_t size = arg.size();
 			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			const size_t rowWidth = arg.total_cols();
 			const size_t colWidth = arg.total_rows();
 			const size_t stride = rowWidth;
+			// a line can be shorter than twice the overlap
+			const size_t head = std::min<size_t>(overlap, colWidth), tail = std::max<size_t>(head, colWidth - head);
 			
 			const T *inputBegin = arg.getAddress();
-			const T *inputEnd = inputBegin + size;
 			
 			// one number for each element of the output; in mirror mode the elements near the edges are not computed and their numbers are skipped
 			const size_t out_total = get<0>(std::forward<CallArgs>(args)...).total_rows() * get<0>(std::forward<CallArgs>(args)...).total_cols();
@@ -154,38 +132,13 @@ namespace skepu
 			
 			for (size_t col = 0; col < arg.total_cols(); ++col)
 			{
-				inputEnd = inputBegin + rowWidth * (colWidth - 1);
 				
 				if (this->m_edge != Edge::None)
 				{
-					for (size_t i = 0; i < size_t(overlap); ++i)
-					{
-						switch (this->m_edge)
-						{
-						case Edge::Cyclic:
-							start[i] = inputEnd[(i+1-overlap)*stride];
-							end[3*overlap-1 - i] = inputBegin[(overlap-i-1)*stride];
-							break;
-						case Edge::Duplicate:
-							start[i] = inputBegin[0];
-							end[3*overlap-1 - i] = inputEnd[0]; // hmmm...
-							break;
-						case Edge::Pad:
-							start[i] = this->m_pad;
-							end[3*overlap-1 - i] = this->m_pad;
-							break;
-						default:
-							break;
-						}
-					}
+					skepu::impl::overlap_edge_buffers(&start[0], &end[0], colWidth, overlap, this->m_edge, this->m_pad,
+						[&](long i) { return inputBegin[i*stride]; });
 					
-					for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
-						start[i] = inputBegin[j*stride];
-					
-					for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
-						end[i] = inputEnd[(j - 2*overlap + 1)*stride];
-					
-					for (size_t i = 0; i < size_t(overlap); ++i)
+					for (size_t i = 0; i < head; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -195,7 +148,7 @@ namespace skepu
 						}
 					}
 						
-					for (size_t i = overlap; i < colWidth - overlap; ++i)
+					for (size_t i = head; i < tail; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -205,7 +158,7 @@ namespace skepu
 						}
 					}
 						
-					for (size_t i = colWidth - overlap; i < colWidth; ++i)
+					for (size_t i = tail; i < colWidth; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -260,15 +213,15 @@ namespace skepu
 			SKEPU_EXPAND(get<OI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData());
 			
 			const int overlap = this->m_overlap[0];
-			size_t size = arg.size();
 			std::unique_ptr<T[]> start(new T[3*overlap]), end(new T[3*overlap]);
 			
 			size_t rowWidth = arg.total_cols();
 			[[maybe_unused]] size_t colWidth = arg.total_rows();
 			size_t stride = 1;
+			// a line can be shorter than twice the overlap
+			const size_t head = std::min<size_t>(overlap, rowWidth), tail = std::max<size_t>(head, rowWidth - head);
 			
 			const T *inputBegin = arg.getAddress();
-			const T *inputEnd = inputBegin + size;
 			
 			// (one number for each element of the output: with the edge mode None its rows are shorter than those of the input; in mirror mode
 			// the elements near the edges are not computed and their numbers are skipped)
@@ -283,38 +236,13 @@ namespace skepu
 			
 			for (size_t row = 0; row < arg.total_rows(); ++row)
 			{
-				inputEnd = inputBegin + rowWidth;
 				
 				if (this->m_edge != Edge::None)
 				{
-					for (size_t i = 0; i < size_t(overlap); ++i)
-					{
-						switch (this->m_edge)
-						{
-						case Edge::Cyclic:
-							start[i] = inputEnd[i  - overlap];
-							end[3*overlap-1 - i] = inputBegin[overlap-i-1];
-							break;
-						case Edge::Duplicate:
-							start[i] = inputBegin[0];
-							end[3*overlap-1 - i] = inputEnd[-1];
-							break;
-						case Edge::Pad:
-							start[i] = this->m_pad;
-							end[3*overlap-1 - i] = this->m_pad;
-							break;
-						default:
-							break;
-						}
-					}
+					skepu::impl::overlap_edge_buffers(&start[0], &end[0], rowWidth, overlap, this->m_edge, this->m_pad,
+						[&](long i) { return inputBegin[i]; });
 					
-					for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
-						start[i] = inputBegin[j];
-					
-					for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
-						end[i] = inputEnd[j - 2*overlap];
-					
-					for (size_t i = 0; i < size_t(overlap); ++i)
+					for (size_t i = 0; i < head; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -324,7 +252,7 @@ namespace skepu
 						}
 					}
 						
-					for (size_t i = overlap; i < rowWidth - overlap; ++i)
+					for (size_t i = head; i < tail; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -334,7 +262,7 @@ namespace skepu
 						}
 					}
 						
-					for (size_t i = rowWidth - overlap; i < rowWidth; ++i)
+					for (size_t i = tail; i < rowWidth; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{

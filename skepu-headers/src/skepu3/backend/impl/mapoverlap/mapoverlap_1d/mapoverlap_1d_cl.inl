@@ -48,8 +48,8 @@ namespace skepu
 				arg.updateHostAndInvalidateDevice();
 				for (size_t i = 0; i < overlap; ++i)
 				{
-					wrap[i] = arg.end()(i - overlap);
-					wrap[overlap+i] = arg(i);
+					wrap[i] = arg(meta::wrap((long)i - (long)overlap, arg.size()));
+					wrap[overlap+i] = arg(i % arg.size());
 				}
 				wrap_mem_p.reset(new DeviceMemPointer_CL<T>(&wrap[0], wrap.size(), device, "Internal (overlap-wrap)", {}, true));
 			}
@@ -375,11 +375,10 @@ namespace skepu
 				
 				for (size_t row = 0; row < numrows; row++)
 				{
-					auto inputEndTemp = inputBeginTemp + rowWidth;
 					for (size_t i = 0; i < overlap; ++i)
 					{
-						wrap[i + row * overlap * 2] = inputEndTemp(i - overlap);// inputEndMinusOverlap(i);
-						wrap[i + row * overlap * 2 + overlap] = inputBeginTemp(i);
+						wrap[i + row * overlap * 2] = inputBeginTemp(meta::wrap((long)i - (long)overlap, rowWidth));
+						wrap[i + row * overlap * 2 + overlap] = inputBeginTemp(i % rowWidth);
 					}
 					inputBeginTemp += rowWidth;
 				}
@@ -497,11 +496,10 @@ namespace skepu
 				
 				for (size_t row = 0; row < numrows; row++)
 				{
-					auto inputEndTemp = inputBeginTemp+rowWidth;
 					for (size_t i = 0; i < overlap; ++i)
 					{
-						wrap[i + row * overlap * 2] = inputEndTemp(i - overlap);// inputEndMinusOverlap(i);
-						wrap[overlap + i + row * overlap * 2] = inputBeginTemp(i);
+						wrap[i + row * overlap * 2] = inputBeginTemp(meta::wrap((long)i - (long)overlap, rowWidth));
+						wrap[overlap + i + row * overlap * 2] = inputBeginTemp(i % rowWidth);
 					}
 					inputBeginTemp += rowWidth;
 				}
@@ -671,13 +669,10 @@ namespace skepu
 				
 				for (size_t col=0; col< numcols; col++)
 				{
-					auto inputEndTemp = inputBeginTemp + numcols * (colWidth - 1);
-					auto inputEndMinusOverlap = (inputEndTemp - (overlap - 1) * numcols);
-					
 					for (size_t i = 0; i < overlap; ++i)
 					{
-						wrap[i + col * overlap * 2] = inputEndMinusOverlap(i * numcols);
-						wrap[overlap + i + col * overlap * 2] = inputBeginTemp(i * numcols);
+						wrap[i + col * overlap * 2] = inputBeginTemp(meta::wrap((long)i - (long)overlap, colWidth) * numcols);
+						wrap[overlap + i + col * overlap * 2] = inputBeginTemp((i % colWidth) * numcols);
 					}
 					inputBeginTemp++;
 				}

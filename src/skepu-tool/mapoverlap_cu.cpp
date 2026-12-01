@@ -47,7 +47,7 @@ __global__ void {{KERNEL_NAME}}_MapOverlapKernel_CU({{KERNEL_PARAMS}}
 			else if (edgeMode == skepu::Edge::Pad)
 				value = pad;
 			else if (edgeMode == skepu::Edge::Cyclic)
-				value = (p < 0) ? wrap[p + (long)overlap] : wrap[overlap + (size_t)p - n];
+				value = (p < 0) ? wrap[p + (long)overlap] : (size_t)p - n < overlap ? wrap[overlap + (size_t)p - n] : pad; // (the tile can reach past the wrap array)
 			else
 				value = skepu_input[(p < 0) ? 0 : n - 1]; // (Duplicate, mirror mode; the edge mode None only outside of the tile that is computed)
 			{{SHARED_BUFFER}}[k] = value;
@@ -440,8 +440,8 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_2D_kernel({{KERNEL_PARAMS}}
 					else if (skepu_edge == skepu::Edge::Cyclic)
 					{
 						{{SHARED_BUFFER}}[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[
-							((skepu_global_y + skepu_in_rows) % skepu_in_rows) * skepu_in_cols +
-							((skepu_global_x + skepu_in_cols) % skepu_in_cols)];
+							((skepu_global_y % (long)skepu_in_rows + (long)skepu_in_rows) % (long)skepu_in_rows) * skepu_in_cols +
+							((skepu_global_x % (long)skepu_in_cols + (long)skepu_in_cols) % (long)skepu_in_cols)];
 					}
 				}
 				
@@ -552,9 +552,9 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_3D_kernel({{KERNEL_PARAMS}}
 						else if (skepu_edge == skepu::Edge::Cyclic)
 						{
 							{{SHARED_BUFFER}}[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[
-								((skepu_global_i + skepu_in_size_i) % skepu_in_size_i) * skepu_in_size_j * skepu_in_size_k +
-								((skepu_global_j + skepu_in_size_j) % skepu_in_size_j) * skepu_in_size_k +
-								((skepu_global_k + skepu_in_size_k) % skepu_in_size_k)];
+								((skepu_global_i % (long)skepu_in_size_i + (long)skepu_in_size_i) % (long)skepu_in_size_i) * skepu_in_size_j * skepu_in_size_k +
+								((skepu_global_j % (long)skepu_in_size_j + (long)skepu_in_size_j) % (long)skepu_in_size_j) * skepu_in_size_k +
+								((skepu_global_k % (long)skepu_in_size_k + (long)skepu_in_size_k) % (long)skepu_in_size_k)];
 						}
 					}
 					
@@ -708,10 +708,10 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_4D_kernel({{KERNEL_PARAMS}}
 						   else if (skepu_edge == skepu::Edge::Cyclic)
 						   {
 							   {{SHARED_BUFFER}}[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[
-								   ((skepu_global_i + skepu_in_size_i) % skepu_in_size_i) * skepu_in_size_j * skepu_in_size_k * skepu_in_size_l +
-								   ((skepu_global_j + skepu_in_size_j) % skepu_in_size_j) * skepu_in_size_k * skepu_in_size_l +
-								   ((skepu_global_k + skepu_in_size_k) % skepu_in_size_k) * skepu_in_size_l +
-                           ((skepu_global_l + skepu_in_size_l) % skepu_in_size_l)];
+								   ((skepu_global_i % (long)skepu_in_size_i + (long)skepu_in_size_i) % (long)skepu_in_size_i) * skepu_in_size_j * skepu_in_size_k * skepu_in_size_l +
+								   ((skepu_global_j % (long)skepu_in_size_j + (long)skepu_in_size_j) % (long)skepu_in_size_j) * skepu_in_size_k * skepu_in_size_l +
+								   ((skepu_global_k % (long)skepu_in_size_k + (long)skepu_in_size_k) % (long)skepu_in_size_k) * skepu_in_size_l +
+                           ((skepu_global_l % (long)skepu_in_size_l + (long)skepu_in_size_l) % (long)skepu_in_size_l)];
 						   }
 					   }
                   

@@ -668,6 +668,13 @@ static ulong skepu_jump(ulong state, ulong steps)
 	return (total_a * state + total_c) & mask;
 }
 
+// i modulo n, for any i
+static size_t skepu_wrap_index(int i, size_t n)
+{
+	const long m = (long)i % (long)n;
+	return (size_t)(m < 0 ? m + (long)n : m);
+}
+
 namespace skepu {
 	struct Index1D { size_t i; };
 	struct Index2D { size_t row, col; };
@@ -801,7 +808,6 @@ namespace skepu {
 		int edge;
 		T pad;
 
-		// the expressions and types of the other backends: the unsigned arithmetic matters for an input smaller than the overlap
 		T operator()(int i, int j) const
 		{
 			const int ii = (int)(idx.row + (size_t)i);
@@ -811,7 +817,7 @@ namespace skepu {
 			switch (edge)
 			{
 			case 1: // cyclic
-				offset = ((ii + size_i) % size_i) * stride + ((jj + size_j) % size_j);
+				offset = skepu_wrap_index(ii, size_i) * stride + skepu_wrap_index(jj, size_j);
 				return data[offset];
 			case 3: // pad
 				if ((0 <= ii && ii < size_i) && (0 <= jj && jj < size_j))
@@ -885,7 +891,7 @@ namespace skepu {
 			switch (edge)
 			{
 			case 1: // cyclic
-				offset = ((ii + size_i) % size_i) * stride1 + ((jj + size_j) % size_j) * stride2 + ((kk + size_k) % size_k);
+				offset = skepu_wrap_index(ii, size_i) * stride1 + skepu_wrap_index(jj, size_j) * stride2 + skepu_wrap_index(kk, size_k);
 				return data[offset];
 			case 3: // pad
 				if ((0 <= ii && ii < size_i) && (0 <= jj && jj < size_j) && (0 <= kk && kk < size_k))
@@ -921,7 +927,7 @@ namespace skepu {
 			switch (edge)
 			{
 			case 1: // cyclic
-				offset = ((ii + size_i) % size_i) * stride1 + ((jj + size_j) % size_j) * stride2 + ((kk + size_k) % size_k) * stride3 + ((ll + size_l) % size_l);
+				offset = skepu_wrap_index(ii, size_i) * stride1 + skepu_wrap_index(jj, size_j) * stride2 + skepu_wrap_index(kk, size_k) * stride3 + skepu_wrap_index(ll, size_l);
 				return data[offset];
 			case 3: // pad; an unsigned comparison checks both bounds
 				if ((size_t)ii < size_i && (size_t)jj < size_j && (size_t)kk < size_k && (size_t)ll < size_l)

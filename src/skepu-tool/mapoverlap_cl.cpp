@@ -27,8 +27,8 @@ __kernel void {{KERNEL_NAME}}_Vector({{KERNEL_PARAMS}}
 	size_t skepu_i = get_group_id(0) * get_local_size(0) + get_local_id(0);
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
-	// cyclic element k: from the wrap buffer (the last skepu_overlap elements, then the first), else from the input
-#define SKEPU_WRAPPED(k) (skepu_wrap ? skepu_wrap[k] : {{INPUT_PARAM_NAME}}[(k) < skepu_overlap ? skepu_n - skepu_overlap + (k) : (k) - skepu_overlap])
+	// cyclic element k: from the wrap buffer (the skepu_overlap elements before the input, then those after it), else from the input
+#define SKEPU_WRAPPED(k) (skepu_wrap ? skepu_wrap[k] : {{INPUT_PARAM_NAME}}[(((long)(k) - (long)skepu_overlap) % (long)skepu_n + (long)skepu_n) % (long)skepu_n])
 
 	// The tile holds the elements [block * size - overlap, block * size + size + overlap) of the input (with the edge mode None, [block * size, block * size + size + 2 * overlap):
 	// the region of an output element begins at the element of its index). The threads load the tile in turns, so that the overlap is not limited by the block.
@@ -107,56 +107,26 @@ __kernel void {{KERNEL_NAME}}_MatRowWise({{KERNEL_PARAMS}}
 	size_t out_rowWidth = skepu_poly == SKEPU_EDGE_NONE ? rowWidth - skepu_overlap * 2 : rowWidth;
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
-#define SKEPU_WRAPPED(k) (skepu_wrap ? skepu_wrap[(k) + wrapIndex] : {{INPUT_PARAM_NAME}}[skepu_tmp2 * rowWidth + ((k) < skepu_overlap ? rowWidth - skepu_overlap + (k) : (k) - skepu_overlap)])
-
-	if (skepu_poly == SKEPU_EDGE_NONE)
+	// The tile holds the elements [block * size - overlap, block * size + size + overlap) of the line, with the edge handling applied (mirror mode
+	// and the edge mode None compute no element whose region leaves the line). The threads load it in turns: the overlap can exceed the block and the
+	// line. A cyclic element beyond the line comes from the wrap buffer (the elements before the line, then those after it) if there is one.
+	for (size_t skepu_s = skepu_tid; skepu_s < get_local_size(0) + 2 * skepu_overlap; skepu_s += get_local_size(0))
 	{
-		// (the thread of an input element; the output elements are those that have the whole overlap in the row)
-		sdata[skepu_overlap + skepu_tid] = {{INPUT_PARAM_NAME}}[skepu_i];
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? {{INPUT_PARAM_NAME}}[skepu_tmp2 * rowWidth] : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
-
-		if (skepu_tid >= (get_local_size(0) - skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (skepu_tmp != (blocksPerRow - 1)) ? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : {{INPUT_PARAM_NAME}}[(skepu_tmp2 + 1) * rowWidth - 1];
-	}
-
-	else if (skepu_poly == SKEPU_EDGE_PAD)
-	{
-		sdata[skepu_overlap + skepu_tid] = (skepu_i < skepu_n) ? {{INPUT_PARAM_NAME}}[skepu_i] : skepu_pad;
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? skepu_pad : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
-
-		if (skepu_tid >= (get_local_size(0) - skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0)-1) && (skepu_i + skepu_overlap < skepu_n) && skepu_tmp != (blocksPerRow - 1)) ? {{INPUT_PARAM_NAME}}[skepu_i+skepu_overlap] : skepu_pad;
-	}
-	else if (skepu_poly == SKEPU_EDGE_CYCLIC)
-	{
-		if (skepu_i < skepu_n)
-			sdata[skepu_overlap + skepu_tid] = {{INPUT_PARAM_NAME}}[skepu_i];
-		else if (skepu_i-skepu_n < skepu_overlap)
-			sdata[skepu_overlap + skepu_tid] = SKEPU_WRAPPED(skepu_overlap + (skepu_i - skepu_n));
+		long skepu_g = (long)(skepu_tmp * get_local_size(0) + skepu_s) - (long)skepu_overlap;
+		const bool skepu_inside = skepu_g >= 0 && skepu_g < (long)rowWidth;
+		if (!skepu_inside && skepu_poly == SKEPU_EDGE_PAD)
+			sdata[skepu_s] = skepu_pad;
+		else if (!skepu_inside && skepu_poly == SKEPU_EDGE_CYCLIC && skepu_wrap)
+			sdata[skepu_s] = skepu_wrap[wrapIndex + (size_t)(skepu_g < 0 ? skepu_g + (long)skepu_overlap : skepu_g - (long)rowWidth + (long)skepu_overlap)];
 		else
-			sdata[skepu_overlap + skepu_tid] = skepu_pad;
-
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? SKEPU_WRAPPED(skepu_tid) : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
-
-		if (skepu_tid >= (get_local_size(0)-skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0) - 1) && skepu_i+skepu_overlap < skepu_n && skepu_tmp != (blocksPerRow - 1))
-				? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : SKEPU_WRAPPED(skepu_overlap + (skepu_tid + skepu_overlap - get_local_size(0)));
+		{
+			if (!skepu_inside && skepu_poly == SKEPU_EDGE_CYCLIC)
+				skepu_g = (skepu_g % (long)rowWidth + (long)rowWidth) % (long)rowWidth;
+			else if (!skepu_inside)
+				skepu_g = skepu_g < 0 ? 0 : (long)rowWidth - 1;
+			sdata[skepu_s] = {{INPUT_PARAM_NAME}}[skepu_tmp2 * rowWidth + (size_t)skepu_g];
+		}
 	}
-	else if (skepu_poly == SKEPU_EDGE_DUPLICATE || skepu_poly == SKEPU_EDGE_MIRROR)
-	{
-		sdata[skepu_overlap + skepu_tid] = (skepu_i < skepu_n) ? {{INPUT_PARAM_NAME}}[skepu_i] : {{INPUT_PARAM_NAME}}[skepu_n - 1];
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? {{INPUT_PARAM_NAME}}[skepu_tmp2 * rowWidth] : {{INPUT_PARAM_NAME}}[skepu_i - skepu_overlap];
-
-		if (skepu_tid >= (get_local_size(0) - skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0) - 1) && (skepu_i + skepu_overlap < skepu_n) && (skepu_tmp != (blocksPerRow - 1)))
-				? {{INPUT_PARAM_NAME}}[skepu_i + skepu_overlap] : {{INPUT_PARAM_NAME}}[(skepu_tmp2 + 1)*rowWidth - 1];
-	}
-
-#undef SKEPU_WRAPPED
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 	// The column of the input row of this thread (a row can be in several blocks), and of the output row (with the edge
@@ -213,57 +183,26 @@ __kernel void {{KERNEL_NAME}}_MatColWise({{KERNEL_PARAMS}}
 	size_t arrInd = (skepu_tid + skepu_tmp * get_local_size(0)) * rowWidth + skepu_tmp2;
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
-#define SKEPU_WRAPPED(k) (skepu_wrap ? skepu_wrap[(k) + wrapIndex] : {{INPUT_PARAM_NAME}}[((k) < skepu_overlap ? colWidth - skepu_overlap + (k) : (k) - skepu_overlap) * rowWidth + skepu_tmp2])
-
-	if (skepu_poly == SKEPU_EDGE_NONE)
+	// The tile holds the elements [block * size - overlap, block * size + size + overlap) of the line, with the edge handling applied (mirror mode
+	// and the edge mode None compute no element whose region leaves the line). The threads load it in turns: the overlap can exceed the block and the
+	// line. A cyclic element beyond the line comes from the wrap buffer (the elements before the line, then those after it) if there is one.
+	for (size_t skepu_s = skepu_tid; skepu_s < get_local_size(0) + 2 * skepu_overlap; skepu_s += get_local_size(0))
 	{
-		// (the thread of an input element; the output elements are those that have the whole overlap in the column)
-		sdata[skepu_overlap+skepu_tid] = {{INPUT_PARAM_NAME}}[arrInd];
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? {{INPUT_PARAM_NAME}}[skepu_tmp2] : {{INPUT_PARAM_NAME}}[(arrInd - (skepu_overlap * rowWidth))];
-
-		if (skepu_tid >= (get_local_size(0) - skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (skepu_tmp != (blocksPerCol - 1))
-				? {{INPUT_PARAM_NAME}}[(arrInd + (skepu_overlap * rowWidth))] : {{INPUT_PARAM_NAME}}[skepu_tmp2 + (colWidth - 1) * rowWidth];
-	}
-
-	else if (skepu_poly == SKEPU_EDGE_PAD)
-	{
-		sdata[skepu_overlap+skepu_tid] = (skepu_i < skepu_n) ? {{INPUT_PARAM_NAME}}[arrInd] : skepu_pad;
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? skepu_pad : {{INPUT_PARAM_NAME}}[(arrInd-(skepu_overlap*rowWidth))];
-
-		if (skepu_tid >= (get_local_size(0)-skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0)-1) && (arrInd + (skepu_overlap * rowWidth)) < skepu_n && (skepu_tmp != (blocksPerCol - 1))) ? {{INPUT_PARAM_NAME}}[(arrInd+(skepu_overlap*rowWidth))] : skepu_pad;
-	}
-	else if (skepu_poly == SKEPU_EDGE_CYCLIC)
-	{
-		if (skepu_i < skepu_n)
-			sdata[skepu_overlap + skepu_tid] = {{INPUT_PARAM_NAME}}[arrInd];
-		else if (skepu_i-skepu_n < skepu_overlap)
-			sdata[skepu_overlap+skepu_tid] = SKEPU_WRAPPED(skepu_overlap + (skepu_i - skepu_n));
+		long skepu_g = (long)(skepu_tmp * get_local_size(0) + skepu_s) - (long)skepu_overlap;
+		const bool skepu_inside = skepu_g >= 0 && skepu_g < (long)colWidth;
+		if (!skepu_inside && skepu_poly == SKEPU_EDGE_PAD)
+			sdata[skepu_s] = skepu_pad;
+		else if (!skepu_inside && skepu_poly == SKEPU_EDGE_CYCLIC && skepu_wrap)
+			sdata[skepu_s] = skepu_wrap[wrapIndex + (size_t)(skepu_g < 0 ? skepu_g + (long)skepu_overlap : skepu_g - (long)colWidth + (long)skepu_overlap)];
 		else
-			sdata[skepu_overlap+skepu_tid] = skepu_pad;
-
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? SKEPU_WRAPPED(skepu_tid) : {{INPUT_PARAM_NAME}}[(arrInd - (skepu_overlap * rowWidth))];
-
-		if (skepu_tid >= (get_local_size(0)-skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0) - 1) && (arrInd+(skepu_overlap * rowWidth)) < skepu_n && (skepu_tmp != (blocksPerCol - 1)))
-				? {{INPUT_PARAM_NAME}}[(arrInd + (skepu_overlap * rowWidth))] : SKEPU_WRAPPED(skepu_overlap + (skepu_tid + skepu_overlap - get_local_size(0)));
+		{
+			if (!skepu_inside && skepu_poly == SKEPU_EDGE_CYCLIC)
+				skepu_g = (skepu_g % (long)colWidth + (long)colWidth) % (long)colWidth;
+			else if (!skepu_inside)
+				skepu_g = skepu_g < 0 ? 0 : (long)colWidth - 1;
+			sdata[skepu_s] = {{INPUT_PARAM_NAME}}[(size_t)skepu_g * rowWidth + skepu_tmp2];
+		}
 	}
-	else if (skepu_poly == SKEPU_EDGE_DUPLICATE || skepu_poly == SKEPU_EDGE_MIRROR)
-	{
-		sdata[skepu_overlap+skepu_tid] = (skepu_i < skepu_n) ? {{INPUT_PARAM_NAME}}[arrInd] : {{INPUT_PARAM_NAME}}[skepu_n - 1];
-		if (skepu_tid < skepu_overlap)
-			sdata[skepu_tid] = (skepu_tmp == 0) ? {{INPUT_PARAM_NAME}}[skepu_tmp2] : {{INPUT_PARAM_NAME}}[(arrInd - (skepu_overlap * rowWidth))];
-
-		if (skepu_tid >= (get_local_size(0) - skepu_overlap))
-			sdata[skepu_tid + 2 * skepu_overlap] = (get_group_id(0) != (get_num_groups(0)-1) && (arrInd + (skepu_overlap * rowWidth)) < skepu_n && (skepu_tmp != (blocksPerCol - 1)))
-				? {{INPUT_PARAM_NAME}}[(arrInd + (skepu_overlap * rowWidth))] : {{INPUT_PARAM_NAME}}[skepu_tmp2 + (colWidth - 1) * rowWidth];
-	}
-
-#undef SKEPU_WRAPPED
 
 	barrier(CLK_LOCAL_MEM_FENCE);
 	// The row of the input column of this thread (a column can be in several blocks); with the edge mode None the output column
@@ -716,8 +655,8 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 					else if (skepu_edge == SKEPU_EDGE_CYCLIC)
 					{
 						skepu_sdata[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[
-							((skepu_global_y + skepu_in_rows) % skepu_in_rows) * skepu_in_cols +
-							((skepu_global_x + skepu_in_cols) % skepu_in_cols)];
+							((skepu_global_y % (long)skepu_in_rows + (long)skepu_in_rows) % (long)skepu_in_rows) * skepu_in_cols +
+							((skepu_global_x % (long)skepu_in_cols + (long)skepu_in_cols) % (long)skepu_in_cols)];
 					}
 				}
 				
@@ -1019,9 +958,9 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 						else if (skepu_edge == SKEPU_EDGE_CYCLIC)
 						{
 							skepu_sdata[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[
-								((skepu_global_i + skepu_in_size_i) % skepu_in_size_i) * skepu_in_size_j * skepu_in_size_k +
-								((skepu_global_j + skepu_in_size_j) % skepu_in_size_j) * skepu_in_size_k +
-								((skepu_global_k + skepu_in_size_k) % skepu_in_size_k)];
+								((skepu_global_i % (long)skepu_in_size_i + (long)skepu_in_size_i) % (long)skepu_in_size_i) * skepu_in_size_j * skepu_in_size_k +
+								((skepu_global_j % (long)skepu_in_size_j + (long)skepu_in_size_j) % (long)skepu_in_size_j) * skepu_in_size_k +
+								((skepu_global_k % (long)skepu_in_size_k + (long)skepu_in_size_k) % (long)skepu_in_size_k)];
 						}
 					}
 					
@@ -1408,10 +1347,10 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 							else if (skepu_edge == SKEPU_EDGE_CYCLIC)
 							{
 								skepu_sdata[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[
-									((skepu_global_i + skepu_in_size_i) % skepu_in_size_i) * skepu_in_size_l * skepu_in_size_k * skepu_in_size_j +
-									((skepu_global_j + skepu_in_size_j) % skepu_in_size_j) * skepu_in_size_l * skepu_in_size_k +
-									((skepu_global_k + skepu_in_size_k) % skepu_in_size_k) * skepu_in_size_l +
-									((skepu_global_l + skepu_in_size_l) % skepu_in_size_l)];
+									((skepu_global_i % (long)skepu_in_size_i + (long)skepu_in_size_i) % (long)skepu_in_size_i) * skepu_in_size_l * skepu_in_size_k * skepu_in_size_j +
+									((skepu_global_j % (long)skepu_in_size_j + (long)skepu_in_size_j) % (long)skepu_in_size_j) * skepu_in_size_l * skepu_in_size_k +
+									((skepu_global_k % (long)skepu_in_size_k + (long)skepu_in_size_k) % (long)skepu_in_size_k) * skepu_in_size_l +
+									((skepu_global_l % (long)skepu_in_size_l + (long)skepu_in_size_l) % (long)skepu_in_size_l)];
 							}
 						}
 						

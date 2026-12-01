@@ -139,13 +139,15 @@ namespace skepu
 				}
 
 
-				size_t edge_prng_size = (this->m_edge != Edge::None) ? overlap : 0;
-				auto random_pre = this->template prepareRandom<randomCount>(edge_prng_size);
-				size_t random_size = size - 2 * overlap;
+				// a line can be shorter than twice the overlap
+				const size_t head = std::min<size_t>(overlap, size), tail = std::max<size_t>(head, size - head);
+				const bool edges = this->m_edge != Edge::None;
+				auto random_pre = this->template prepareRandom<randomCount>(edges ? head : 0);
+				size_t random_size = edges ? tail - head : size - 2 * overlap;
 				if (p != Parity::None) random_size /= 2;
 				if (p == Parity::Odd && size % 2 == 1) random_size += 1;
 				auto random = this->template prepareRandom<randomCount>(random_size);
-				auto random_post = this->template prepareRandom<randomCount>(edge_prng_size);
+				auto random_post = this->template prepareRandom<randomCount>(edges ? size - tail : 0);
 				if (this->m_mirror_mode) // the elements near the edges are not computed: their numbers are skipped
 					this->template prepareRandom<randomCount>(2 * overlap);
 
@@ -153,34 +155,10 @@ namespace skepu
 				{
 					std::vector<T> start(3*overlap), end(3*overlap);
 
-					for (size_t i = 0; i < size_t(overlap); ++i)
-					{
-						switch (this->m_edge)
-						{
-						case Edge::Cyclic:
-							start[i] = arg[size + i  - overlap];
-							end[3*overlap-1 - i] = arg[overlap-i-1];
-							break;
-						case Edge::Duplicate:
-							start[i] = arg[0];
-							end[3*overlap-1 - i] = arg[size-1];
-							break;
-						case Edge::Pad:
-							start[i] = this->m_pad;
-							end[3*overlap-1 - i] = this->m_pad;
-							break;
-						default:
-							break;
-						}
-					}
+					skepu::impl::overlap_edge_buffers(&start[0], &end[0], size, overlap, this->m_edge, this->m_pad,
+						[&](long i) { return arg[i]; });
 
-					for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
-						start[i] = arg[j];
-
-					for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
-						end[i] = arg[j + size - 2*overlap];
-
-					for (size_t i = 0; i < size_t(overlap); ++i)
+					for (size_t i = 0; i < head; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -189,7 +167,7 @@ namespace skepu
 						}
 					}
 					
-					for (size_t i = overlap; i < size - overlap; ++i)
+					for (size_t i = head; i < tail; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -198,7 +176,7 @@ namespace skepu
 						}
 					}
 
-					for (size_t i = size - overlap; i < size; ++i)
+					for (size_t i = tail; i < size; ++i)
 					{
 						if (p == Parity::None || index_parity(p, i))
 						{
@@ -329,7 +307,6 @@ namespace skepu
 				}
 
 				const int overlap = this->m_overlap[0];
-				size_t size = arg.size();
 				std::vector<T> start(3*overlap), end(3*overlap);
 
 				size_t rowWidth = arg.total_cols();
@@ -337,52 +314,25 @@ namespace skepu
 				size_t stride = rowWidth;
 
 				const T *inputBegin = arg.getAddress();
-				const T *inputEnd = inputBegin + size;
 
 				for(size_t col = 0; col < arg.total_cols(); ++col)
 				{
-					size_t edge_prng_size = (this->m_edge != Edge::None) ? overlap : 0;
-					auto random_pre = this->template prepareRandom<randomCount>(edge_prng_size);
-					size_t random_size = colWidth - 2 * overlap;;
+					// a line can be shorter than twice the overlap
+					const size_t head = std::min<size_t>(overlap, colWidth), tail = std::max<size_t>(head, colWidth - head);
+					const bool edges = this->m_edge != Edge::None;
+					auto random_pre = this->template prepareRandom<randomCount>(edges ? head : 0);
+					size_t random_size = edges ? tail - head : colWidth - 2 * overlap;
 					if (p != Parity::None) random_size /= 2;
 					if (p == Parity::Odd && colWidth % 2 == 1) random_size += 1;
 					auto random = this->template prepareRandom<randomCount>(random_size);
-					auto random_post = this->template prepareRandom<randomCount>(edge_prng_size);
-
-					inputEnd = inputBegin + (rowWidth * (colWidth-1));
-
-					
+					auto random_post = this->template prepareRandom<randomCount>(edges ? colWidth - tail : 0);
 
 					if (this->m_edge != Edge::None)
 					{
-						for (size_t i = 0; i < size_t(overlap); ++i)
-						{
-							switch (this->m_edge)
-							{
-							case Edge::Cyclic:
-								start[i] = inputEnd[(i+1-overlap)*stride];
-								end[3*overlap-1 - i] = inputBegin[(overlap-i-1)*stride];
-								break;
-							case Edge::Duplicate:
-								start[i] = inputBegin[0];
-								end[3*overlap-1 - i] = inputEnd[0]; // hmmm...
-								break;
-							case Edge::Pad:
-								start[i] = this->m_pad;
-								end[3*overlap-1 - i] = this->m_pad;
-								break;
-							default:
-								break;
-							}
-						}
+						skepu::impl::overlap_edge_buffers(&start[0], &end[0], colWidth, overlap, this->m_edge, this->m_pad,
+							[&](long i) { return inputBegin[i*stride]; });
 
-						for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
-							start[i] = inputBegin[j*stride];
-
-						for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
-							end[i] = inputEnd[(j - 2*overlap + 1)*stride];
-
-						for (size_t i = 0; i < size_t(overlap); ++i)
+						for (size_t i = 0; i < head; ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{
@@ -392,7 +342,7 @@ namespace skepu
 							}
 						}
 
-						for (size_t i = overlap; i < colWidth - overlap; ++i)
+						for (size_t i = head; i < tail; ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{
@@ -402,7 +352,7 @@ namespace skepu
 							}
 						}
 
-						for (size_t i = colWidth - overlap; i < colWidth; ++i)
+						for (size_t i = tail; i < colWidth; ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{
@@ -468,52 +418,25 @@ namespace skepu
 				size_t stride = 1;
 
 				const T *inputBegin = arg.getAddress();
-				const T *inputEnd;
 
 				for (size_t row = 0; row < arg.total_rows(); ++row)
 				{
-					size_t edge_prng_size = (this->m_edge != Edge::None) ? overlap : 0;
-					auto random_pre = this->template prepareRandom<randomCount>(edge_prng_size);
-					size_t random_size = rowWidth - 2 * overlap;;
+					// a line can be shorter than twice the overlap
+					const size_t head = std::min<size_t>(overlap, rowWidth), tail = std::max<size_t>(head, rowWidth - head);
+					const bool edges = this->m_edge != Edge::None;
+					auto random_pre = this->template prepareRandom<randomCount>(edges ? head : 0);
+					size_t random_size = edges ? tail - head : rowWidth - 2 * overlap;
 					if (p != Parity::None) random_size /= 2;
 					if (p == Parity::Odd && rowWidth % 2 == 1) random_size += 1;
 					auto random = this->template prepareRandom<randomCount>(random_size);
-					auto random_post = this->template prepareRandom<randomCount>(edge_prng_size);
-
-					inputEnd = inputBegin + rowWidth;
-
-					
+					auto random_post = this->template prepareRandom<randomCount>(edges ? rowWidth - tail : 0);
 
 					if (this->m_edge != Edge::None)
 					{
-						for (size_t i = 0; i < size_t(overlap); ++i)
-						{
-							switch (this->m_edge)
-							{
-							case Edge::Cyclic:
-								start[i] = inputEnd[i  - overlap];
-								end[3*overlap-1 - i] = inputBegin[overlap-i-1];
-								break;
-							case Edge::Duplicate:
-								start[i] = inputBegin[0];
-								end[3*overlap-1 - i] = inputEnd[-1];
-								break;
-							case Edge::Pad:
-								start[i] = this->m_pad;
-								end[3*overlap-1 - i] = this->m_pad;
-								break;
-							default:
-								break;
-							}
-						}
+						skepu::impl::overlap_edge_buffers(&start[0], &end[0], rowWidth, overlap, this->m_edge, this->m_pad,
+							[&](long i) { return inputBegin[i]; });
 
-						for (size_t i = overlap, j = 0; i < size_t(3*overlap); ++i, ++j)
-							start[i] = inputBegin[j];
-
-						for (size_t i = 0, j = 0; i < size_t(2*overlap); ++i, ++j)
-							end[i] = inputEnd[j - 2*overlap];
-
-						for (size_t i = 0; i < size_t(overlap); ++i)
+						for (size_t i = 0; i < head; ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{
@@ -522,7 +445,7 @@ namespace skepu
 							}
 						}
 
-						for (size_t i = overlap; i < rowWidth - overlap; ++i)
+						for (size_t i = head; i < tail; ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{
@@ -531,7 +454,7 @@ namespace skepu
 							}
 						}
 
-						for (size_t i = rowWidth - overlap; i < rowWidth; ++i)
+						for (size_t i = tail; i < rowWidth; ++i)
 						{
 							if (p == Parity::None || index_parity(p, i))
 							{

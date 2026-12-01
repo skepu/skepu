@@ -11,6 +11,16 @@ namespace skepu::meta
 	{
 		return (v < lo) ? lo : (hi < v) ? hi : v;
 	}
+
+	// i modulo n, for any i
+	#ifdef SKEPU_CUDA
+		__host__ __device__
+	#endif
+	inline size_t wrap(long i, size_t n)
+	{
+		const long m = i % (long)n;
+		return m < 0 ? m + n : m;
+	}
 }
 
 namespace skepu
@@ -65,8 +75,8 @@ namespace skepu
 			{
 			case Edge::Cyclic:
 				offset =
-					((ii + this->size_i) % this->size_i) * this->stride +
-					((jj + this->size_j) % this->size_j);
+					meta::wrap(ii, this->size_i) * this->stride +
+					meta::wrap(jj, this->size_j);
 				return data[offset];
 			case Edge::Pad:
 				if ((0 <= ii && size_t(ii) < size_i) && (0 <= jj && size_t(jj) < size_j))
@@ -143,9 +153,9 @@ namespace skepu
 			{
 			case Edge::Cyclic:
 				offset =
-					((ii + this->size_i) % this->size_i) * this->stride1 +
-					((jj + this->size_j) % this->size_j) * this->stride2 +
-					((kk + this->size_k) % this->size_k);
+					meta::wrap(ii, this->size_i) * this->stride1 +
+					meta::wrap(jj, this->size_j) * this->stride2 +
+					meta::wrap(kk, this->size_k);
 				return data[offset];
 			case Edge::Pad:
 				if ((0 <= ii && size_t(ii) < size_i) && (0 <= jj && size_t(jj) < size_j) &&
@@ -249,10 +259,10 @@ namespace skepu
 			{
 			case Edge::Cyclic:
 				offset =
-					((ii + this->size_i) % this->size_i) * this->stride1 +
-					((jj + this->size_j) % this->size_j) * this->stride2 +
-					((kk + this->size_k) % this->size_k) * this->stride3 +
-					((ll + this->size_l) % this->size_l);
+					meta::wrap(ii, this->size_i) * this->stride1 +
+					meta::wrap(jj, this->size_j) * this->stride2 +
+					meta::wrap(kk, this->size_k) * this->stride3 +
+					meta::wrap(ll, this->size_l);
 				return data[offset];
 			case Edge::Pad:
 				// Unsigned comparison covers both ii < 0 and ii >= size

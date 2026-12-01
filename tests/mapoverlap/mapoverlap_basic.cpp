@@ -148,8 +148,8 @@ std::vector<std::vector<int>> generateExpected(skepu::Matrix<int>& input, int ou
                                 jj = std::clamp(jj, 0, static_cast<int>(input.size_j() - 1));
                                 break;
                             case skepu::Edge::Cyclic:
-                                ii = (ii + input.size_i()) % input.size_i();
-                                jj = (jj + input.size_j()) % input.size_j();
+                                ii = (ii % (int)input.size_i() + (int)input.size_i()) % (int)input.size_i();
+                                jj = (jj % (int)input.size_j() + (int)input.size_j()) % (int)input.size_j();
                                 break;
                             case skepu::Edge::Pad:
                                 ii = -1;
@@ -382,10 +382,10 @@ std::vector<std::vector<std::vector<std::vector<int>>>> generateExpected(skepu::
                                                 ll = std::clamp(ll, 0, static_cast<int>(input.size_l() - 1));
                                                 break;
                                             case skepu::Edge::Cyclic:
-                                                ii = (ii + input.size_i()) % input.size_i();
-                                                jj = (jj + input.size_j()) % input.size_j();
-                                                kk = (kk + input.size_k()) % input.size_k();
-                                                ll = (ll + input.size_l()) % input.size_l();
+                                                ii = (ii % (int)input.size_i() + (int)input.size_i()) % (int)input.size_i();
+                                                jj = (jj % (int)input.size_j() + (int)input.size_j()) % (int)input.size_j();
+                                                kk = (kk % (int)input.size_k() + (int)input.size_k()) % (int)input.size_k();
+                                                ll = (ll % (int)input.size_l() + (int)input.size_l()) % (int)input.size_l();
                                                 break;
                                             case skepu::Edge::Pad:
                                                 ii = -1;

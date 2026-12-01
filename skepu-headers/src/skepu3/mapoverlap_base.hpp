@@ -8,6 +8,30 @@ namespace skepu
 {
     namespace impl
     {
+		// The edge buffers of a line of n elements of a 1D MapOverlap, of any length against the overlap: `start` gets the positions
+		// [-overlap, 2 * overlap) and `end` [n - 2 * overlap, n + overlap) of the line, with the edge handling applied. `read(i)` gives element i.
+		template<typename T, typename Read>
+		void overlap_edge_buffers(T *start, T *end, long n, long overlap, Edge edge, T const &pad, Read read)
+		{
+			if (n <= 0 || edge == Edge::None)
+				return;
+			auto at = [&](long i) -> T
+			{
+				if (i >= 0 && i < n)
+					return read(i);
+				if (edge == Edge::Cyclic)
+					return read(((i % n) + n) % n);
+				if (edge == Edge::Duplicate)
+					return read(i < 0 ? 0 : n - 1);
+				return pad;
+			};
+			for (long k = 0; k < 3 * overlap; ++k)
+			{
+				start[k] = at(k - overlap);
+				end[k] = at(n - 2 * overlap + k);
+			}
+		}
+
         template<typename T>
 		class MapOverlapBase
 		{

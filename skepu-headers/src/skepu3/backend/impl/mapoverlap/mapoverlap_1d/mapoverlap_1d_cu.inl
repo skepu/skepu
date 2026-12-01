@@ -41,7 +41,6 @@ namespace skepu
 				out_numelements = numElem - overlap * 2;
 			
 			// Constructs a wrap vector, which is used if cyclic edge policy is specified.
-			auto inputEndMinusOverlap = arg.end() - overlap;
 			std::vector<T> wrap(2 * overlap);
 			
 			DeviceMemPointer_CU<T> *wrapMemP = NULL;
@@ -53,8 +52,8 @@ namespace skepu
 				
 				for (size_t i = 0; i < overlap; ++i)
 				{
-					wrap[i] = inputEndMinusOverlap(i);
-					wrap[overlap+i] = arg(i);
+					wrap[i] = arg(meta::wrap((long)i - (long)overlap, arg.size()));
+					wrap[overlap+i] = arg(i % arg.size());
 				}
 				// Copy wrap vector to device only if is is cyclic policy as otherwise it is not used.
 				wrapMemP = new DeviceMemPointer_CU<T>(&wrap[0], wrap.size(), this->m_environment->m_devices_CU.at(deviceID), "Internal (overlap-wrap)");
@@ -746,12 +745,10 @@ namespace skepu
 			
 				for (size_t row=0; row< numrows; row++)
 				{
-					auto inputEndTemp = inputBeginTemp + rowWidth;
-					
 					for (size_t i = 0; i < overlap; ++i)
 					{
-						wrap[i+(row * 2 * overlap)] = inputEndTemp(i - overlap);// inputEndMinusOverlap(i);
-						wrap[(overlap+i)+(row * 2 * overlap)] = inputBeginTemp(i);
+						wrap[i+(row * 2 * overlap)] = inputBeginTemp(meta::wrap((long)i - (long)overlap, rowWidth));
+						wrap[(overlap+i)+(row * 2 * overlap)] = inputBeginTemp(i % rowWidth);
 					}
 					inputBeginTemp += rowWidth;
 				}

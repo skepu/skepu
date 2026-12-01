@@ -13,8 +13,8 @@ skepu_add_test(mapoverlap_basic)
 skepu_add_test(mapoverlap_new)
 
 # ------------------------------------------------
-#   The mirror mode (edge mode None, input of the size of the output) of MapOverlap 1D to 4D, the edge modes of 2D, the update modes and the
-#   in place calls
+#   The mirror mode (edge mode None, input of the size of the output) of MapOverlap 1D to 4D, the edge modes of 2D, the update modes, the in
+#   place calls and the edge modes on inputs that are small against the overlap or the output
 # ------------------------------------------------
 
 # The mirror mode is not implemented for the hybrid backends (the call stops with an error). MapOverlap2D is not implemented for the
