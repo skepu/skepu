@@ -92,6 +92,8 @@ html.dark-mode #menubar.menubar-collapsed:hover { background-color: #4a4860; }
   display: block;
   background: none;
   border: none;
+  color: inherit;   /* not the browser's color for buttons, which differs between systems */
+  appearance: none;
   padding: 0.1em 0.7em;
   cursor: pointer;
   font-family: inherit;
@@ -145,6 +147,8 @@ html.dark-mode #menubar.menubar-collapsed:hover { background-color: #4a4860; }
   width: 100%;
   background: none;
   border: none;
+  color: inherit;
+  appearance: none;
   padding: 0.35em 0.75em;
   cursor: pointer;
   font-family: inherit;

@@ -76,7 +76,15 @@ of the program together with the trace.
 
 ## Loading a Trace {#sec-loading}
 
-Open the **Trace** menu in the menu bar.
+With no trace loaded, the page shows a start screen. It takes a trace, and optionally its source files and a snapshot archive: drop them on the page,
+click **Traces**, **Sources** or **Snapshots** to choose files of that kind, or click beside the three to choose any of them. The files load as soon as a trace
+is among them; sources and snapshots given before wait for it. A trace chosen with **Traces** before any sources waits for them, or for **Load**. Give the
+trace files of all processes of an MPI program at once. A tile below loads an example and opens the view that it pictures; **All Examples** opens the **Examples** menu.
+
+The **Trace** menu in the menu bar loads other files at any time.
+
+Each loaded trace is a step in the browser's history, so **Back** returns to the trace before it, or to the start screen. Of the uploaded traces, only the
+last one can be returned to.
 
 | Field | Description |
 |---|---|

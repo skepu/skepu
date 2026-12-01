@@ -111,6 +111,12 @@ export function toggleTreemap() {
 export function toggleTreemapTab() { toggleTab('treemap'); }
 export function toggleGuideTab() { toggleTab('guide'); }
 
+/** Opens the timeline or a floating window ('treemap'), if it is not in sight already. */
+export function openView(name) {
+  if (name === 'timeline') { enablePaneAnimation(); openGanttPane(); saveSettings(); }
+  else if (!State.settings.get(name + '-open') || isAway(name)) toggleWindow(name);
+}
+
 export function recenterGraph() {
   if (State.settings.get('graph-mode') === 'none') return;
   if (State.treemapView && State.treemapView.active) State.treemapView.resetView();
@@ -121,6 +127,7 @@ export function recenterGraph() {
 window.openGanttPane               = openGanttPane;
 window.closeGanttPane              = closeGanttPane;
 window.toggleGanttPane             = toggleGanttPane;
+window.openView                    = openView;
 window.recenterGraph               = recenterGraph;
 
 // ── graph.js exposes render() via State.graphView; this local helper is used

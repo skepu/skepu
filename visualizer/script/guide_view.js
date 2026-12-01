@@ -51,12 +51,14 @@ export function initGuideView() {
   }
 
   window.openSkevuGuide = () => show(HOME);
+  window.openSkevuTracing = () => show(guidePage('skevu', 'sec-tracing'));
 
   exists(GUIDE + HOME.split('#')[0]).then(found => {
     if (!found) return;
     available = true;
     item.hidden = false;
     document.getElementById('menu-help-guide')?.removeAttribute('hidden');
+    document.querySelector('.start-guide')?.removeAttribute('hidden');
     setGuideOpener(show);
     view?.refresh();
     exists(FULL + HOME.split('#')[0]).then(there => { if (full) full.hidden = !there; });

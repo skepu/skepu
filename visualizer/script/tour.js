@@ -314,7 +314,7 @@ export async function startTour() {
   restorePane();   // the tour points at views that a filling pane hides
   hideShortcuts();
   hideOffer();
-  if (!State._traceLoaded) {
+  if (!State._traceLoaded || document.documentElement.classList.contains('start-screen')) {   // there is no trace in sight
     if (typeof window.loadTourExample !== 'function' || !(await window.loadTourExample())) return false;
   }
   let stored = null;
@@ -352,6 +352,7 @@ function offer() {
 /** Once the page is made: the offer after the first trace that is drawn, and the action for the markup. */
 export function installTour() {
   window.startTour = startTour;
+  window.endTour = endTour;
   if (readStorage()) return;
   if (State.provider) {
     let offered = false;

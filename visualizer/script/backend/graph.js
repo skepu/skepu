@@ -639,6 +639,7 @@ export class DirectedGraph {
                 if (node.forwardCounts) can.forwardCounts.push(...node.forwardCounts);
                 if (node.intervals) can.intervals.push(...node.intervals);
                 if (node.copies) can.copies.push(...node.copies);
+                if (node.moved) can.moved.push(...node.moved);
                 if (node.hostDurations) (can.hostDurations ??= []).push(...node.hostDurations);
                 if (node.timestamps) can.timestamps.push(...node.timestamps);
                 if (node.rankDatas) can.rankDatas.push(...node.rankDatas);

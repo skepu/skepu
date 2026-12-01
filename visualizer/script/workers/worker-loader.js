@@ -18,6 +18,7 @@ import { holdForReveal } from '../reveal.js';
 import { headerSourceFiles } from '../backend/trace.js';
 import { createSessionStore, sessionId, noteStore } from '../session_store.js';
 import { exampleSlug, findExample, encodePermalink, decodePermalink } from '../permalink.js';
+import { START, sameEntry, isNewEntry } from '../trace_history.js';
 import { LANGUAGE_LABELS, exampleLanguages, examplesOfLanguage, initialLanguage, hasSnapshots } from '../examples_list.js';
 
 // ── 2. Build examples menu + welcome panel ────────────────────────────────────
@@ -62,18 +63,73 @@ var _examples    = null;
 function _showSplash() {
     if (window.skevu?.vscode || typeof acquireVsCodeApi === 'function') return;   // an editor has never a blank session: no splash
     document.documentElement.classList.remove('no-splash', 'curtain-held', 'hold-timeline', 'hold-source');
+    // the beta page: its start screen, unless a trace is shown already
+    if (document.documentElement.dataset.profile === 'beta' && !State._traceLoaded) {
+        document.documentElement.classList.add('start-screen');
+        try { history.replaceState(START, '', window.location.pathname + window.location.search); } catch (e) { /* a page that may not change its address */ }
+    }
     try { sessionStorage.removeItem('skevu-upload-kept'); } catch (e) { /* no storage */ }
 }
 var _initialHash = window.location.hash;
 // A link named an example: if it cannot be loaded there is a splash after all (a page that is restoring files has no link)
 var _exampleNamed = /[#&]example=/.test(window.location.hash) || /[?&]example=/.test(window.location.search);
 
-/** Puts the example (null: a trace of files) in the address, without a history entry. */
-function _setLink(slug, backend) {
+// ── History (trace_history.js) ────────────────────────────────────────────────
+// The beta page adds an entry for each trace that is loaded; the others, and a page in a frame, which shares the history of the page around it,
+// change the one they are on.
+
+var _shown      = null;   // the entry of the trace that is loaded
+var _lastUpload = null;   // the files of the last upload, which an entry can ask for again
+var _moves      = 0;      // steps through the history: a load that one is made during does not write the entry
+
+var _hasHistory = document.documentElement.dataset.profile === 'beta' && window.self === window.top;
+
+/** Puts the entry of a loaded trace in the history, with the example (a link: permalink.js) in the address. */
+function _writeEntry(entry) {
     if (window.skevu?.vscode || typeof acquireVsCodeApi === 'function') return;   // an editor's page has no address of its own: replaceState throws there
-    var hash = encodePermalink({ slug: slug, backend: backend });
-    try { history.replaceState(null, '', window.location.pathname + window.location.search + hash); } catch (e) { /* a page that may not change its address */ }
+    var url = window.location.pathname + window.location.search + (entry.view === 'example' ? encodePermalink(entry) : '');
+    var method = _hasHistory && isNewEntry(history.state, entry) ? 'pushState' : 'replaceState';
+    try { history[method](entry, '', url); } catch (e) { /* a page that may not change its address */ }
 }
+
+/** A trace has been loaded, which was asked for after `moves` steps. */
+function _loaded(entry, moves) {
+    _shown = entry;
+    if (moves === _moves) _writeEntry(entry); else _goTo(history.state);
+}
+
+/** The start screen over the loaded views, which stay as they are; off: the views again. */
+function _cover(on) {
+    document.documentElement.classList.toggle('start-screen', on);
+    if (!on) return;
+    window.closePopup?.();
+    State.notes?.close();
+    window.endTour?.(false);   // it points at views that are not there
+}
+
+/** The start screen, as a step in the history: Back returns to the trace, which stays loaded. */
+window.showStartScreen = function showStartScreen() {
+    if (!_hasHistory || document.documentElement.classList.contains('start-screen')) return;
+    _moves++;
+    try { history.pushState(START, '', window.location.pathname + window.location.search); } catch (e) { /* a page that may not change its address */ }
+    _cover(true);
+};
+
+/** Shows what an entry of the history says. A trace that is no longer there to load leaves the start screen. */
+function _goTo(entry) {
+    if (!entry?.view) return;
+    if (sameEntry(entry, _shown)) _cover(false);
+    else if (entry.view === 'example') window.loadExampleBySlug(entry.slug, entry.backend);
+    else if (entry.view === 'files' && _lastUpload?.id === entry.id) window.loadFiles(null, null, _lastUpload);
+    else _cover(true);
+}
+
+if (_hasHistory) window.addEventListener('popstate', function(event) {
+    _moves++;
+    if (event.state?.view) { _goTo(event.state); return; }
+    var link = decodePermalink(window.location.hash);   // an address that was typed or followed within the page
+    if (link) window.loadExampleBySlug(link.slug, link.backend);
+});
 
 function _openFromHash() {
     var state = decodePermalink(_initialHash);
@@ -90,7 +146,7 @@ function _buildExamplesMenu(examples) {
     var placeholder = document.getElementById('examples-submenu-placeholder');
     if (!placeholder) return;
 
-    var html = '<div class="submenu">';
+    var html = '<div class="submenu" id="menu-examples">';
     html    += '<div class="submenu-title">Examples<span class="menu-arrow">▸</span></div>';
     html    += '<div class="dropdown">';
 
@@ -106,7 +162,8 @@ function _buildExamplesMenu(examples) {
                  +  '</button>';
         } else {
             html += '<div class="submenu">';
-            html += '<div class="submenu-title">' + _esc(ex.title)
+            // a click on the title loads the first of the variants
+            html += '<div class="submenu-title" data-click="loadExample menuClose" data-example="' + idx + '" data-backend="' + _esc(backends[0]) + '">' + _esc(ex.title)
                  +  '<span class="menu-arrow">▸</span></div>';
             html += '<div class="dropdown">';
             backends.forEach(function(b) {
@@ -274,6 +331,13 @@ function _forgetUploads() {
     if (!_sessionStore) { _showSplash(); return; }
     var saved = await _sessionStore.restore();
     if (!saved || !saved.trace) { _showSplash(); return; }
+    // a reload shows what its entry of the history says
+    var entry = _hasHistory ? history.state : null;
+    if (entry?.view === 'start' || (entry?.view === 'files' && entry.id !== saved.id)) {
+        _lastUpload = { id: saved.id, trace: saved.trace, cpp: saved.cpp, zip: saved.zip };
+        if (entry.view === 'files') _showSplash();
+        return;
+    }
     // After the page has made itself (as for a link).
     var open = function() { setTimeout(function() { window.loadFiles(null, saved); }, 0); };
     if (document.readyState === 'complete') open(); else window.addEventListener('load', open, { once: true });
@@ -287,13 +351,14 @@ function _forgetUploads() {
  * Called from the examples menu onclick handlers.
  */
 window.loadExample = async function loadExample(index, backend) {
+    var moves = _moves;
     _setLoadingState(true);
     try {
         var result = await workerCall('loadExample', { index: index, backend: backend });
         await _restoreNotes(result);
         _applyLoadResult(result);
         _forgetUploads();
-        if (_examples && _examples[index]) _setLink(exampleSlug(_examples[index].title), backend);
+        if (_examples && _examples[index]) _loaded({ view: 'example', slug: exampleSlug(_examples[index].title), backend: backend }, moves);
 
         if (result.snapshotArchiveUrl) {
             // Fetch, extract, and forward snapshot files to the worker.
@@ -307,6 +372,13 @@ window.loadExample = async function loadExample(index, backend) {
         _showSplash();
         if (typeof showAlert === 'function') showAlert('Failed to load example: ' + e.message);
     }
+};
+
+/** Loads the example of a slug (permalink.js), as a click on it in the menu does. */
+window.loadExampleBySlug = async function loadExampleBySlug(slug, backend) {
+    var idx = findExample(_examples, slug);
+    if (idx < 0) { if (typeof showAlert === 'function') showAlert('The examples are not available.'); return; }
+    await window.loadExample(idx, backend);
 };
 
 /**
@@ -335,26 +407,29 @@ window.loadTourExample = async function loadTourExample() {
 };
 
 /**
- * Handle the file-picker form submission.
- * Called from the static page's "Load Trace" button onclick.
+ * Loads the trace `data` (an editor), the files `saved` that the tab kept, the files `chosen` on the start screen, or those of the Trace menu.
+ * `trace` of saved and chosen files: a File, or the Files of the processes of an MPI program.
  */
-export async function loadFiles(data, saved) {
+export async function loadFiles(data, saved, chosen) {
     var traceInput    = document.getElementById('trace-file-input');
     var cppInput      = document.getElementById('cpp-files-input');
     var zipInput      = document.getElementById('snapshot-zip-input');
 
     // The files of the form, or the ones that this tab had before it was reloaded (see the session store, below).
-    var picked = saved ?? { trace: traceInput?.files?.[0], cpp: cppInput ? Array.from(cppInput.files) : [], zip: zipInput?.files?.[0] };
-    var traceFile = data ?? picked.trace;
+    var picked = saved ?? chosen ?? { trace: traceInput?.files?.[0], cpp: cppInput ? Array.from(cppInput.files) : [], zip: zipInput?.files?.[0] };
+    var traces = [].concat(data ?? picked.trace ?? []);
+    var traceFile = traces[0];
     if (!traceFile) {
         if (typeof showAlert === 'function') showAlert('Please select a trace JSON file.');
         return;
     }
 
+    var moves = _moves;
     _setLoadingState(true);
 
     try {
         var traceJson = data ?? await _readText(traceFile);
+        var traceFiles = traces.length > 1 ? await Promise.all(traces.map(async function(f) { return { name: f.name, text: await _readText(f) }; })) : null;
         var cppFiles  = {};
 
         if (window.skevu?.vscode && data) {
@@ -388,6 +463,7 @@ export async function loadFiles(data, saved) {
         var result = await workerCall('load', {
             traceJson:     traceJson,
             traceFilename: traceFile.name ?? 'trace.json',
+            traceFiles:    traceFiles,
             cppFiles:      cppFiles,
             snapshotFiles: snapshotFiles,
         });
@@ -401,8 +477,12 @@ export async function loadFiles(data, saved) {
 
         await _restoreNotes(result);
         _applyLoadResult(result);
-        _setLink(null);
-        if (!data && !saved) _keepUploads(picked);
+        if (!data) {   // not an editor's, which has no history
+            var id = picked.id ?? crypto.randomUUID();
+            _lastUpload = { id: id, trace: picked.trace, cpp: picked.cpp, zip: picked.zip };
+            if (!saved) _keepUploads(_lastUpload);
+            _loaded({ view: 'files', id: id }, moves);
+        }
     } catch (e) {
         _setLoadingState(false);
         if (saved) { _forgetUploads(); _showSplash(); }   // what is kept does not load: it is not tried again at each reload
@@ -436,7 +516,13 @@ function _applyLoadResult(result) {
     var wp = document.getElementById('welcome-panel');
     var held = holdForReveal(document.documentElement, wp, document.body);
     document.body.classList.remove('welcome-mode');
-    if (!wp && !State._traceLoaded) document.documentElement.classList.add('curtain-held', 'hold-timeline', 'hold-source');   // the beta page: ui.js releases them
+    var fromStart = document.documentElement.classList.contains('start-screen');
+    document.documentElement.classList.remove('start-screen');
+    // the beta page: the views slide in as the first trace is drawn, and when a trace follows the start screen (ui.js releases them)
+    if (!wp && (!State._traceLoaded || fromStart)) {
+        document.documentElement.classList.add('curtain-held', 'hold-timeline', 'hold-source');
+        if (State._traceLoaded) setTimeout(function() { document.documentElement.classList.remove('curtain-held', 'hold-timeline', 'hold-source'); }, 8000);   // a render that never settles
+    }
     if (!held && wp) wp.classList.add('hidden');
 
     // Mark trace as loaded so the menubar render indicator activates.

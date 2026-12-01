@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../../script/early.js', import.meta.url), 'utf8');
 
-function run({ hash = '', search = '', kept = null, editor = false } = {}) {
+function run({ hash = '', search = '', kept = null, editor = false, dataset, state = null } = {}) {
   const classes = new Set();
   const env = {
-    document: { documentElement: { classList: { add: c => classes.add(c) } } },
+    document: { documentElement: { dataset, classList: { add: c => classes.add(c) } } },
     location: { hash, search },
+    history: { state },
     sessionStorage: { getItem: k => (k === 'skevu-upload-kept' ? kept : null) },
     localStorage: { getItem: () => null },
   };
@@ -34,6 +35,19 @@ describe('the splash of a page', () => {
   });
   it('is never there in an editor', () => {
     expect(run({ editor: true }).has('no-splash')).toBe(true);
+  });
+  it('is the start screen on the beta page, for a blank session only', () => {
+    const beta = { profile: 'beta' };
+    expect(run({ dataset: beta }).has('start-screen')).toBe(true);
+    expect(run({ dataset: beta, kept: '1' }).has('start-screen')).toBe(false);
+    expect(run({ dataset: beta, hash: '#example=horner' }).has('start-screen')).toBe(false);
+    expect(run({ dataset: { profile: 'beta', page: 'designer' } }).has('start-screen')).toBe(false);
+    expect(run({ dataset: {} }).has('start-screen')).toBe(false);
+  });
+  it('is the start screen again where it is reloaded, though the tab kept files', () => {
+    const beta = { profile: 'beta' };
+    expect(run({ dataset: beta, kept: '1', state: { view: 'start' } }).has('start-screen')).toBe(true);
+    expect(run({ dataset: beta, kept: '1', state: { view: 'files', id: 'a' } }).has('start-screen')).toBe(false);
   });
   it('does not stop for a storage that cannot be read', () => {
     const classes = new Set();

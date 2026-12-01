@@ -249,6 +249,22 @@ describe('a transfer that the device timed', () => {
     });
 });
 
+describe('the elements of a transfer', () => {
+    const move = (time, elements) => ({ type: 'transfer', object_id: 1, label: 'v', direction: 'device-to-host', backend: 'OpenCL', elements, start: time, end: time + 10, time: time + 10 });
+    const rows = (counts, options = {}) => buildDisplayGraph(trace([builder().alloc(1, 'v'), ...counts.map((n, i) => move(10 + 20 * i, n))]), { container_transfers: true, ...options })
+        .graph.getAllNodes().filter(n => n.type === 'transfer').map(n => { const info = n.infoData(); return [info['Elements'], info['Total elements']]; });
+
+    it('are in the info panel', () => {
+        expect(rows([100, 1])).toEqual([[100, undefined], [1, undefined]]);
+        expect(rows([undefined])).toEqual([[undefined, undefined]]);
+    });
+
+    it('add up over merged iterations', () => {
+        expect(rows([100, 100, 100], { collapse_iteration: true })).toEqual([[100, 300]]);
+        expect(rows([100, 1], { collapse_iteration: true })).toEqual([['1–100', 101]]);
+    });
+});
+
 describe('the forwarding of a random stream', () => {
     const b = builder();
     const advance = () => ({ type: 'prng_forward', object_id: 1, label: 'noise', instance: 7, substreams: 4, steps: 100, start: 1, end: 2, time: 2 });

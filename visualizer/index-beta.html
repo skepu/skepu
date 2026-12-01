@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="./style/source.css"/>
     <link rel="stylesheet" href="./style/treemap.css"/>
     <link rel="stylesheet" href="./style/beta.css"/>
+    <link rel="stylesheet" href="./style/start_screen.css"/>
 
 
     <script src="./static/cytoscape/cytoscape.min.js"></script>
@@ -51,11 +52,40 @@
 
     <script type="module" data-variant="web" src="./script/ui.js"></script>
 
+    <script type="module" data-variant="web" src="./script/start_screen.js"></script>
+
     <!-- Binds the controls (data-click) and starts the page. -->
     <script type="module" data-variant="web" src="./script/main_web.js"></script>
 </head>
 <body>
     <div id="load-curtain"></div>
+
+    <!-- Shown while no trace is loaded (script/start_screen.js) -->
+    <div id="start-screen">
+      <div class="start-column">
+        <img src="./SkeVU logo.png" alt="SkeVU" class="logo start-logo" width="3147" height="934">
+        <img src="./SkeVU logo-white.png" alt="SkeVU" class="logo logo-dark start-logo" width="3147" height="934">
+        <div class="start-command" title="Without make: compile with -DSKEPU_TRACING">
+          <span class="start-prompt">$</span><code>make TRACE=1 run/<var>program</var></code><svg class="start-arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9.500 4.500 13 8l-3.500 3.500"/></svg><code>trace/*.json</code>
+          <button type="button" id="start-copy" title="Copy" aria-label="Copy the command"><svg class="start-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.500 5.500h8v8h-8zM3 10.500V3h7.500"/></svg><svg class="start-check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500 6.500 12 13 4.500"/></svg></button>
+        </div>
+        <svg class="start-flow" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4.500 9.500 8 13l3.500-3.500"/></svg>
+        <div id="start-drop">
+          <button type="button" class="start-kind" data-kind="trace" title=".json, .skevu; all files of an MPI run"><svg class="start-icon" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path class="start-stack" d="M5.800 1.800V.600h5.500l3.500 3.500V13H13"/><path d="M4 1.8h5.5L13 5.3v8.9H4zM9.3 2v3.6h3.5M7.500 7.500c-.700 0-1 .300-1 1v.800c0 .500-.300.800-.800.800.500 0 .800.300.800.800v.800c0 .700.300 1 1 1M9.500 7.500c.700 0 1 .300 1 1v.800c0 .500.300.800.800.800-.500 0-.800.300-.800.800v.800c0 .700-.300 1-1 1"/></svg><svg class="start-check" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500 6.500 12 13 4.500"/></svg><span class="start-label">Traces</span></button>
+          <button type="button" class="start-kind" data-kind="cpp" title=".cpp, .hpp, .py"><svg class="start-icon" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path class="start-stack" d="M5.800 1.800V.600h5.500l3.500 3.500V13H13"/><path d="M4 1.8h5.5L13 5.3v8.9H4zM9.3 2v3.6h3.5M7.400 8.200 6 9.800l1.400 1.600M9.600 8.200 11 9.800l-1.400 1.600"/></svg><svg class="start-check" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500 6.500 12 13 4.500"/></svg><span class="start-label">Sources</span></button>
+          <button type="button" class="start-kind optional" data-kind="zip" title=".zip, optional"><svg class="start-icon" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.8h5.5L13 5.3v8.9H4zM9.3 2v3.6h3.5M6.500 3v1M6.500 5.500v1M6.500 8v1M5.800 10.500h1.400v2H5.800z"/></svg><svg class="start-check" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500 6.500 12 13 4.500"/></svg><span class="start-label">Snapshots</span></button>
+          <span class="start-load-row" hidden><button type="button" id="start-load">Load</button></span>
+        </div>
+        <input type="file" id="start-files" hidden>
+        <button type="button" class="start-guide" data-click="openSkevuTracing" title="Generating Execution Traces" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M8 4.200C6.500 3 4 2.600 1.800 3v9.600c2.200-.400 4.700 0 6.200 1.200 1.500-1.200 4-1.600 6.200-1.200V3c-2.200-.400-4.700 0-6.200 1.200zv9.600"/></svg>User Guide</button>
+        <div class="start-examples">
+          <button type="button" class="start-tile" data-example="horner" data-backend="opencl" title="Graph"><svg viewBox="0 0 80 48" width="80" height="48" aria-hidden="true"><path d="M34 6 20 18M34 6 44 18M56 10 44 18M56 10 44 28M44 18v27M34 6 44 28" stroke="#888" fill="none"/><circle cx="34" cy="6" r="4" fill="#61d836"/><path d="M54 5.5h4l2.500 2.500v4l-2.500 2.500h-4l-2.500-2.500v-4z" fill="#61d836"/><path d="M18 15.5h4l2.500 2.500v4l-2.500 2.500h-4l-2.500-2.500v-4z" fill="#ee220c"/><circle cx="44" cy="18" r="4" fill="#61d836"/><circle cx="44" cy="27" r="4" fill="#61d836"/><circle cx="44" cy="35" r="4" fill="#61d836"/><path d="M42 39.0h4l2.500 2.500v4l-2.500 2.500h-4l-2.500-2.500v-4z" fill="#ee220c"/></svg><span>Horner</span></button>
+          <button type="button" class="start-tile" data-example="conjugate-gradient" data-backend="openmp" data-view="timeline" title="Timeline"><svg viewBox="0 0 80 48" width="80" height="48" aria-hidden="true"><path d="M4 4v40h74" stroke="#888" fill="none"/><rect x="8" y="8" width="26" height="7" fill="#61d836"/><rect x="22" y="19" width="12" height="7" fill="#378add"/><rect x="36" y="19" width="12" height="7" fill="#d41876"/><rect x="50" y="30" width="22" height="7" fill="#ee220c"/></svg><span>Conjugate Gradient</span></button>
+          <button type="button" class="start-tile" data-example="dnn-mnist" data-backend="opencl" data-view="treemap" title="Time-Spent Diagram"><svg viewBox="0 0 80 48" width="80" height="48" aria-hidden="true"><rect x="4" y="4" width="40" height="40" fill="#ee220c"/><rect x="46" y="4" width="30" height="22" fill="#ef9f27"/><rect x="46" y="28" width="17" height="16" fill="#61d836"/><rect x="65" y="28" width="11" height="16" fill="#61d836"/></svg><span>DNN MNIST</span></button>
+          <button type="button" class="start-tile" id="start-all"><svg viewBox="0 0 80 48" width="60" height="48" aria-hidden="true" fill="currentColor"><circle cx="30" cy="24" r="3"/><circle cx="40" cy="24" r="3"/><circle cx="50" cy="24" r="3"/></svg><span>All Examples</span></button>
+        </div>
+      </div>
+    </div>
 
     <div class="outer_container">
       <div id="left_pane">
@@ -81,7 +111,7 @@
           </div>
 
 
-          <div class="menu"><span class="menu-anfang">
+          <div class="menu"><span class="menu-anfang" role="button" data-click="showStartScreen" title="Start screen">
               <img src="./SkeVU logo.png" alt="SkePU logo" class="logo logo-small">
               <img src="./SkeVU logo-white.png" alt="SkePU logo" class="logo logo-small logo-dark">
           </span></div>
@@ -121,7 +151,7 @@
             </div>
           </div>
 
-          <div class="menu">
+          <div class="menu" data-trace-menu>
             <button class="menu-title">View</button>
             <div class="dropdown">
               <div class="submenu">
@@ -221,7 +251,7 @@
             </div>
           </div>
 
-          <div class="menu">
+          <div class="menu" data-trace-menu>
             <button class="menu-title">Nodes</button>
             <div class="dropdown">
               <div class="submenu" data-lock="dag-features">
@@ -339,7 +369,7 @@
             </div>
           </div>
 
-          <div class="menu" data-lock="dag-features">
+          <div class="menu" data-lock="dag-features" data-trace-menu>
             <button class="menu-title">Edges</button>
             <div class="dropdown">
               <button class="menu-check" data-ctrl="anti-deps"           data-click="menuToggleCheck"><span class="menu-icon"></span>Anti-Dependences<span class="menu-key">N</span></button>
@@ -379,7 +409,7 @@
           </div>
 
           <!-- Notes menu: the list is filled when the menu opens (script/note_view.js) -->
-          <div class="menu menu-notes-btn" id="menu-notes">
+          <div class="menu menu-notes-btn" id="menu-notes" data-trace-menu>
             <button class="menu-title menu-notes-title" title="Notes" aria-label="Notes"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.8H3.2a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h7.2a1 1 0 0 0 1-1v-2.1M4.4 1.6v2.4M7.2 1.6v2.4M4.6 7.2h2.8M4.6 9.6h1.4M4.6 12h3.8M13.1 3.4a1.15 1.15 0 0 1 1.65 1.65L9.9 9.9l-2.1.5.5-2.1z"/></svg></button>
             <div class="dropdown">
               <button id="menu-note-add"    class="menu-action">Add Note</button>
@@ -393,7 +423,7 @@
           </div>
 
           <!-- Help menu; the guide's item is shown where there is a guide (script/guide_view.js) -->
-          <div class="menu menu-help-btn">
+          <div class="menu menu-help-btn" data-trace-menu>
             <button class="menu-title menu-help-title" title="Help" aria-label="Help"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M6.1 6.3a1.95 1.95 0 1 1 2.75 1.8c-.55.27-.85.65-.85 1.25v.25"/><circle cx="8" cy="11.6" r=".9" fill="currentColor" stroke="none"/></svg></button>
             <div class="dropdown">
               <button class="menu-action" data-click="menuClose showShortcuts">Keyboard Shortcuts<span class="menu-key">?</span></button>
@@ -402,7 +432,7 @@
             </div>
           </div>
 
-          <div class="menu menu-info-btn">
+          <div class="menu menu-info-btn" data-trace-menu>
             <button class="menu-title menu-info-title" title="Trace statistics" aria-label="Trace statistics"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.4v4"/><circle cx="8" cy="4.8" r=".9" fill="currentColor" stroke="none"/></svg></button>
             <div class="dropdown dropdown-info">
               <h2>Trace statistics</h2>
@@ -479,7 +509,6 @@
           </div>
           <div id="cpp_tab_panes">
             <div class="cpp-tab-pane active">
-              <pre style="color:#888;padding:1em">Load a trace or an example from the Trace menu.</pre>
             </div>
           </div>
         </div>

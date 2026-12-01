@@ -15,6 +15,16 @@ function _stddev(values, mean) {
     return Math.sqrt(variance);
 }
 
+/** The detail rows for the elements that the iterations of a transfer moved; none where the trace does not say. */
+function _elementRows(counts) {
+    if (counts.some(n => n == null)) return {};
+    const min = Math.min(...counts), max = Math.max(...counts);
+    return {
+        'Elements': min === max ? min : `${min}–${max}`,
+        ...(counts.length > 1 ? { 'Total elements': counts.reduce((a, b) => a + b, 0) } : {}),
+    };
+}
+
 function _durationCV(durations) {
     if (durations.length < 2) return 0.0;
     const mean = durations.reduce((s, d) => s + d, 0) / durations.length;
@@ -1052,6 +1062,7 @@ export class TransferNode extends DataNode {
         this.duration  = this.end - this.start;
         this.durations = [this.duration];          // coalesced iterations append theirs
         this.intervals = [[this.start, this.end]];
+        this.moved     = [jsonData.elements ?? null];   // this.elements is the extent of the producer
         // when the device copied within the interval of the host, null where the trace does not say; one for each iteration, as intervals
         this.copies    = [jsonData.copy_start != null ? [jsonData.copy_start, jsonData.copy_end] : null];
         // with the setting copyTimes, the time of a transfer is that of its copy, where the trace has it, and the host's call is apart
@@ -1128,6 +1139,7 @@ export class TransferNode extends DataNode {
         return {
             ...super.infoData(),
             Direction: this.direction,
+            ..._elementRows(this.moved),
             Duration:  this.duration,
             ...(this.hostDurations ? { 'Host call': this.hostDurations[0] } : this.copies[0] ? { 'Copy time': this.copies[0][1] - this.copies[0][0] } : {}),
             Backend:   this.backend,
