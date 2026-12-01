@@ -13,4 +13,5 @@
 #METAL_CFLAGS = -O2 -fobjc-arc
 #METAL_LDFLAGS = -framework Metal -framework Foundation
 
-# Detected when unset: OPENCL_FLAGS and SKEPU_TOOL_USER_FLAGS (on a Mac, from the active toolchain).
+# Detected when unset: OPENCL_FLAGS (on a Mac).
+#SKEPU_TOOL_USER_FLAGS =

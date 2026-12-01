@@ -14,7 +14,7 @@
 #                     in visualizer/ (which needs npm install, and builds it only if a source is newer); it is not built unless asked for
 #   --name NAME       package name, also the directory inside it (default: skepu-lab-<version>)
 #   --output DIR      where the tar file is written (default: the current directory)
-#   --no-test         skip unpacking the package and building with it
+#   --no-test         skip unpacking the package and testing it
 #
 # Without an overlay the package has template/, a small program to start from, and the test builds and runs it. With an overlay it has the overlay's
 # programs instead, and the test builds those.
@@ -146,6 +146,11 @@ if [ $TEST = 1 ]; then
 			break
 		done
 		[ $tested = 1 ] || echo "warning: no Makefile in the root or in programs/ of the overlay: nothing was tested" >&2
+	fi
+	if [ -x "$CHECK/$NAME/bin/clangd" ]; then
+		echo "== testing: the language server of the unpacked package"
+		bash "$ROOT/tests/lsp/check_language_server.sh" "$CHECK/$NAME/bin/clangd" "$CHECK/$NAME/include" || exit 1
+		echo "   no errors, and the skeleton instance was found"
 	fi
 fi
 ( cd "$OUTPUT" && { shasum -a 256 "$NAME.tar.gz" 2>/dev/null || sha256sum "$NAME.tar.gz"; } )

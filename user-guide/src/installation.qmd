@@ -1,7 +1,5 @@
 # Getting Started {#sec-installation}
 
-This chapter gives installation and usage guidelines for SkePU.
-
 ## License {#sec-license}
 
 SkePU is distributed as open source and licensed under a modified BSD
@@ -28,329 +26,246 @@ August Ernstsson[^1] is the current maintainer of SkePU.
 
 ## Dependencies and Requirements {#sec-requirements}
 
-The current version of SkePU is fundamentally structured around C++11 features and thus
-requires a mature C++ compiler. Do note, however, that SkePU also supports C++ versions up to C++20[^2]. It has been tested with relatively
-recent versions of Clang and GCC, and NVCC version 9.
+SkePU programs require an ISO C++17 compiler; C++20 is also supported. SkePU has been tested with recent versions of Clang and GCC, and with
+`libstdc++` and `libc++`. The header library has no further dependencies, apart from those of the selected backends:
 
-It also uses the STL, including C++11 additions such as templates. It has been tested with
-`libstdc++` and `libc++`. SkePU does not depend on other libraries.
+| Backend | Requirement |
+|---|---|
+| OpenMP | A compiler with OpenMP support |
+| OpenCL | An OpenCL implementation |
+| CUDA | NVCC 11 or later |
+| Metal | A Mac with Apple silicon |
+| MPI | An MPI-3.1 library (tested with Open MPI) and its compiler wrapper |
 
-SkePU requires the LLVM and Clang source when building the
-source-to-source translator. The translator produces valid C++, OpenCL
-and/or CUDA source code and can thus be used on a separate system than
-the target if necessary (\"cross-precompilation\").
-
-The MPI backend requires an MPI library (MPI-3.1; tested with Open MPI)
-and an MPI compiler wrapper for the C++ compiler that is used for the
-other backends.
+Building the precompiler, `skepu-tool`, requires Git, CMake 3.20 or later, GNU Make and Python 3.8 or later. The precompiler generates
+source code, so precompilation may take place on a system other than the target system.
 
 ## Installation {#sec-install}
 
-This section explains how to build and install the clang-based version
-of the SkePU pre-compiler: `skepu-tool`.
-
-[]{#sec-clanginst label="subsec:clanginst"}
-
-There are three steps to do when building `skepu-tool` from source:
-
-- Getting the source
-
-- Build `skepu-tool`
-
-- Install `skepu-tool`
-
 #### Getting the source {#getting-the-source .unnumbered}
 
-The public SkePU source code repository is available on GitHub:
-<https://github.com/skepu/skepu.git>. Clone the main repository to your
-local system with `git clone`.
+The LLVM and Clang sources are included as a Git submodule, which is large:
 
-The main SkePU repository has one Git submodule, and one directory to know about.
+```bash
+git clone https://github.com/skepu/skepu.git
+cd skepu
+git submodule update --init
+```
 
-- `llvm`: This is an external dependency to the LLVM project. It is used
-  only for building the SkePU precompiler tool. This submodule
-  repository is patched as part of the initialization process of SkePU,
-  and should not be touched by a SkePU user, or even a SkePU contributor
-  who does not need to make in-depth modifications to the precompiler.
-
-- `skepu-headers/`: This directory of the repository holds the SkePU
-  run-time system, i.e. the template header library (`skepu-headers/src`
-  is the include path of SkePU programs). Most SkePU contributors would
-  make changes here.
-
-Enter the cloned main repository and fetch the submodule by running
-`git submodule update --init`. This process can take a while, as the
-LLVM repository is large.
+The header library is located in `skepu-headers/src`, which is the include path of SkePU programs. The submodule `llvm` is patched by the build and
+is only edited in work on the precompiler.
 
 #### Building skepu-tool {#building-skepu-tool .unnumbered}
 
-`skepu-tool` uses a CMake-based build procedure. The CMake scripts
-requires CMake version 3.13 or later. Best practice is to create an out
-of source build folder. In the following code snippet, we will use
-<*skepu\_root*>/build. The following commands will build `skepu-tool`:
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 8
+```
 
-    	mkdir build && cd build
-    	cmake -DCMAKE_BUILD_TYPE=Release ..
-    	make
+The precompiler is written to `build/llvm/bin/skepu-tool`. The first build, which includes parts of LLVM, takes considerably longer than later
+builds. CMake detects the available backends. The build type is `Debug` unless specified.
 
-The available backends (CUDA, OpenCL, Metal, OpenMP, and MPI) are detected by CMake.
-Some notable build options:
-
-| Option name | Default value | Description |
+| Option | Default | Description |
 |---|---|---|
-| `SKEPU_ENABLE_TESTING` | `OFF` (Release), `ON` (Debug) | Enables the test suite. |
-| `SKEPU_BUILD_EXAMPLES` | `OFF` | Enables building the SkePU examples. |
-| `SKEPU_EXAMPLES_SEQ` | `ON` | With examples: build the sequential examples. |
-| `SKEPU_EXAMPLES_PAR` | `ON` if CUDA, OpenCL, Metal or OpenMP is found | With examples: build the parallel examples. |
-| `SKEPU_EXAMPLES_MPI` | `ON` if MPI is found | With examples: build the MPI examples. |
-| `SKEPU_EXAMPLES_TRACING` | `OFF` | With examples: build the parallel examples with tracing (see @sec-tracing). |
-| `SKEPU_EXAMPLES_TRACING_SNAPSHOTS` | `OFF` | With examples and tracing: the examples also take snapshots of containers, which can be large and slow the programs down (see @sec-tracing). |
-| `SKEPU_ENABLE_METAL` | `ON` on a Mac with Apple silicon | Build the Metal backend (see @sec-metal). |
-| `SKEPU_LSP` | `OFF` | Also build the SkePU language server (see @sec-lsp). |
+| `SKEPU_ENABLE_TESTING` | `ON` in `Debug` builds | Build the test suite. |
+| `SKEPU_BUILD_EXAMPLES` | `OFF` | Build the example programs. |
+| `SKEPU_EXAMPLES_SEQ` | `ON` | Sequential examples. |
+| `SKEPU_EXAMPLES_PAR` | `ON` if a parallel backend is found | Parallel examples. |
+| `SKEPU_EXAMPLES_MPI` | `ON` if MPI is found | MPI examples. |
+| `SKEPU_EXAMPLES_TRACING` | `OFF` | Tracing in the parallel examples (@sec-tracing). |
+| `SKEPU_EXAMPLES_TRACING_SNAPSHOTS` | `OFF` | Container snapshots in the traced examples; traces become large and execution slower. |
+| `SKEPU_ENABLE_OPENMP`, `_OPENCL`, `_CUDA`, `_MPI` | `ON` | `OFF` excludes the backend from the tests and examples. |
+| `SKEPU_ENABLE_METAL` | `ON` on Apple silicon | Metal backend (@sec-metal). |
+| `SKEPU_LSP` | `OFF` | Language server (@sec-lsp). |
 
-For more build options, run `cmake -LAH`.
+All options are listed by `cmake -LAH build`.
+
+#### Running the tests {.unnumbered}
+
+```bash
+cmake -S . -B build -DSKEPU_ENABLE_TESTING=ON
+cmake --build build --parallel 8
+ctest --test-dir build
+```
+
+Tests that require unavailable hardware are reported as skipped. `ctest -R <regular expression>` selects tests by name.
+
+#### Installing {.unnumbered}
+
+```bash
+cmake --install build --prefix <prefix>
+```
+
+| Path in the prefix | Contents |
+|---|---|
+| `bin/skepu-tool` | The precompiler. |
+| `include/` | The SkePU headers. |
+| `lib/clang/` | The headers of Clang, used by the precompiler. |
+| `lib/cmake/SkePU/` | The CMake package (see [Building with CMake](#sec-cmake)). |
+| `lib/libMetalRuntime.a` | The Metal runtime, if the backend is built. |
+
+A dedicated prefix is recommended, since it receives the headers of Clang.
+
+#### Packages {#sec-packages .unnumbered}
+
+A package is an archive of SkePU for users who do not build it, such as the participants of a course. It is made from a completed build:
+
+```bash
+packaging/make-package.sh --name <name> --output <directory>
+```
+
+It contains the precompiler, the headers, the language server if built, `skepu.mk` with the settings of the building computer, and a template
+program, and is unpacked and used in place. The option `--overlay <directory>` adds further files, such as course material, and `--vsix auto` adds
+the SkeVU extension. The script tests the unpacked package. A Linux package is intended for computers configured like the one that built it. Further
+details are given in `packaging/README.md`.
 
 ## Usage
 
-The source-to-source translator tool `skepu-tool` accepts as arguments:
+A SkePU program includes the header `<skepu>`. Compiled directly, without precompilation, it uses the sequential implementation. The parallel
+backends require the source to be translated by `skepu-tool`:
 
-- input file path: `-name <filename>`,
+```bash
+skepu-tool -openmp -name program_precompiled -dir out program.cpp -- -std=c++17 -I <skepu>/skepu-headers/src
+```
 
-- output directory: `-dir <directory>`,
+| Argument | Description |
+|---|---|
+| `program.cpp` | Input source file. |
+| `-name <name>` | Name of the output file, without extension. |
+| `-dir <directory>` | Output directory, which must exist. |
+| `-openmp`, `-opencl`, `-cuda`, `-metal`, `-mpi` | Backends to generate. The sequential backend is always generated. |
 
-- output file name: `<filename>` (without file extension),
+All options are listed by `skepu-tool -help`. The output file, `.cu` with `-cuda` and `.cpp` otherwise, is compiled with the compiler of the target
+system, here for the OpenMP backend:
 
-- any combination of backends to be generated: `-cuda -opencl -metal -openmp`.
+```bash
+g++ -std=c++17 -fopenmp -I <skepu>/skepu-headers/src out/program_precompiled.cpp -o program
+```
 
-A complete list of supported flags, and further instructions, can be
-found by running `skepu-tool -help` on the clang based `skepu-tool`.
+#### Arguments to Clang {.unnumbered}
 
-Note that code for the sequential backend is always generated.
+The arguments after `--` are passed to Clang: the language standard, the SkePU include path, and any further flags required to compile the program.
+`skepu-tool` locates the headers of Clang, of the C++ standard library and of the system automatically: on Linux those of the installed GCC, on
+macOS those of the active Xcode or Command Line Tools, or of `SDKROOT`.
 
-SkePU programs (source files) are written as if a sequential
-implementation, without source translation, was targeted. In fact,
-such an implementation exists and is automatically selected if
-non-transformed source files are compiled directly. Make sure to
-`#include` header `skepu`, which contains all of the SkePU library[^3].
+### Building with Make
 
-We recommend to take a look at the included example SkePU programs and
-`Makefile`s to get an idea of how everything works in practice.
+The rules in `make/skepu.mk` precompile, build and run programs. A Makefile lists the programs and includes the rules. In a source tree,
+`make/repo.mk`, which sets the paths of the build, is included first:
 
-#### Include directories
+```make
+PROGS    = program
+BACKENDS = -openmp
+RUN_CWD  = .
 
-The Clang based `skepu-tool` uses Clang libraries and will perform an
-actual parse to be able to properly analyze and transform the source
-code; still, it is not a fully-featured compiler as you would get with a
-pre-configured package of, e.g., Clang or GCC. This has consequences
-when it comes to locating platform and system-specific include
-directories, as these have to be specified explicitly.
+include <skepu>/make/repo.mk
+include <skepu>/make/skepu.mk
+```
 
-By adding the `--` token to the arguments list, you signal that any
-remaining arguments should be passed directly to the underlying Clang
-engine. These arguments are formatted as standard Clang arguments. The
-required arguments are as follows:
+In a package, the two `include` lines are replaced by one for the `skepu.mk` of the package. `PROGS` names the programs, each built from
+`<name>.cpp`, and `RUN_CWD` the directory in which they run.
 
-- the language standard used for the program, e.g. `-std=c++17`;
+| Command | Effect |
+|---|---|
+| `make` | Builds all programs into `bin/`. |
+| `make run/program` | Builds and runs `program`. |
+| `make compile-commands` | Writes the compilation database for the language server (@sec-lsp). |
 
-- include path to Clang's compiler-specific C++ headers: the resource directory of the
-  Clang that built `skepu-tool`, `-I <path_to_skepu>/build/llvm/lib/clang/<version>/include`
-  (`lib/SkePU/clang-headers` in an installation or a package). It is the only directory of Clang
-  headers to pass: not `llvm/clang/lib/Headers` (the source directory lacks the headers that Clang
-  generates, such as `arm_neon.h`), and not the headers of another Clang, such as that of the
-  system;
+Further targets and settings are documented at the head of `skepu.mk`. Settings specific to a computer are placed in `local.mk` beside that file
+(template: `make/local.mk.template`) and take precedence over those of the Makefile.
 
-- include path to the SkePU header library:
-  `-I <path_to_skepu>/skepu-headers/src/`;
+### Building with CMake {#sec-cmake}
 
-- include path(s) to the C++ standard library and the system headers,
-  platform-specific;
+The CMake package of SkePU provides functions that add the precompilation step. The following project builds a library and a program that uses it:
 
-- additional flags as necessary for the particular application, as if it
-  was being compiled.
+```cmake
+cmake_minimum_required(VERSION 3.18)
+project(example LANGUAGES CXX)
 
-The `Makefile` of the examples and the CMake function below set these up;
-on macOS they derive the system include paths (the SDK, not Clang's headers) from the installed Xcode
-or Command Line Tools (`xcrun`), on other systems they can be given
-explicitly (`SKEPU_TOOL_USER_FLAGS` in `make/local.mk` for the examples; `make/local.mk.template` is the one to copy).
+find_package(SkePU REQUIRED)
 
-With the Makefiles (`make/skepu.mk`), `-metal` in `BACKENDS` builds the Metal backend, on a Mac with Apple silicon and not together with CUDA, and
-makes it the default backend of the examples (`RUN_BACKEND`). `METAL_CC` (`xcrun clang`), `METAL_CFLAGS` and `METAL_LDFLAGS`, which `make/local.mk` can set,
-build the runtime `bin/metal_api.o` and link it into the programs.
+skepu_add_library(kernels STATIC OpenMP
+  SKEPUSRC kernels.cpp
+  PRECOMPILE_OPTIONS -DSCALE=2)
+target_compile_definitions(kernels PRIVATE SCALE=2)
 
-#### Debugging
+skepu_add_executable(program OpenMP SKEPUSRC program.cpp)
+target_link_libraries(program PRIVATE kernels)
+```
 
-Standard debuggers can be used with SkePU. Per default, SkePU does not
-use or require exceptions, and reports internal fatal errors to `stderr`
-and terminates. For facilitating debugging, defining the
-`SKEPU_ENABLE_EXCEPTIONS` macro will instead cause SkePU to report these
-errors by throwing exceptions. This should *not* be used for error
-recovery in release builds, as the internal state of SkePU is not
-consistent after an error. (The types of errors reported this way are
-mostly related to GPU management.)
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH=<prefix>
+cmake --build build
+```
+
+The functions correspond to `add_executable` and `add_library`:
+
+```cmake
+skepu_add_executable(<name> [EXCLUDE_FROM_ALL] [<backend>...]
+  SKEPUSRC <source>... [SRC <source>...] [PRECOMPILE_OPTIONS <option>...])
+
+skepu_add_library(<name> [STATIC | SHARED | MODULE] [EXCLUDE_FROM_ALL] [<backend>...]
+  SKEPUSRC <source>... [SRC <source>...] [PRECOMPILE_OPTIONS <option>...])
+```
+
+| Argument | Description |
+|---|---|
+| `<backend>` | `OpenMP`, `OpenCL`, `CUDA`, `Metal` or `MPI`. `CUDA` requires `enable_language(CUDA)`; `MPI` implies OpenMP. |
+| `SKEPUSRC` | Sources to be precompiled. |
+| `SRC` | Further sources, compiled directly. |
+| `PRECOMPILE_OPTIONS` | Options passed to `skepu-tool` only, such as definitions. |
+
+Include directories added with `target_include_directories` or `target_link_libraries` apply to both precompilation and compilation. Definitions
+needed by both steps are given in `PRECOMPILE_OPTIONS` and with `target_compile_definitions`. The `Metal` backend links the runtime
+`SkePU::MetalRuntime` (@sec-metal).
 
 ### MPI
 
-To use the MPI backend, precompile the source with the flag `-mpi`,
-combined with the flags of the backends to use on each node (`-openmp`,
-`-opencl`, `-metal`), compile the result with an MPI compiler, and run it with
-`mpirun`. The source does not change: a program written for one node
-gives the same result on any number of processes. See
-`skepu-headers/src/skepu3/mpi/README.md` for the design.
+A program for the MPI backend is precompiled with `-mpi` and the backends to be used on each node (`-openmp`, `-opencl`, `-metal`), compiled with
+an MPI compiler, and started with `mpirun`. The source is unchanged, and the result is independent of the number of processes.
 
-Every process runs `main` and makes the same skeleton calls. The
-`skepu::external` function makes a region of code safe to run in this
-setting: it runs on the first process only, with the containers it lists
-gathered and scattered. Writing to a file is one example of code that
-must not be run by all processes.
+Every process executes `main` and performs the same skeleton calls. Code that must be executed once, such as output to a file, is placed in
+`skepu::external`, which runs it on the first process only and gathers and scatters the containers listed. The design is described in
+`skepu-headers/src/skepu3/mpi/README.md`.
 
-### Clang-based skepu-tool and CMake
+### Debugging
 
-The clang-based `skepu-tool` offers a CMake function to automatically configure
-the precompilation step. The syntax is as follows:
-
-    skepu_add_executable(<name> [EXCLUDE_FROM_ALL]
-      [[[CUDA] [OpenCL] [Metal] [OpenMP]] | [MPI]]
-      SKEPUSRC ssrc1 [ssrc2 ...]
-      [SRC src1 [src2 ...])
-
-The function is a wrapper around `add_executable` that will generate
-precompilation targets for the SkePU sources listed as argument. Any
-include directories added via `target_include_directory` or
-`target_link_library` will propagate to the precompilation targets as
-well. The MPI backend option to `skepu_add_executable` implies OpenMP. The
-Metal option links the runtime of the Metal backend, `SkePU::MetalRuntime`
-(see @sec-metal).
-
-To be able to use the function, add `find_package(SkePU)` to the
-CMakeLists.txt file. If SkePU is not installed in a path that CMake is
-aware of, one adds the argument `HINTS <skepu_prefix>` to find_package.
+SkePU reports fatal internal errors on `stderr` and terminates. If the macro `SKEPU_ENABLE_EXCEPTIONS` is defined, errors are instead thrown as
+`std::string` exceptions. This facility is intended for debugging only, since the internal state of SkePU is inconsistent after an error.
 
 ## Limitations {#sec-limits}
 
-### SkePU general
+### General
 
-Do not use `const` with SkePU. SkePU is not
-`const`-correct, due to technical issues.
+- The OpenCL code generation of `MapPool` does not support global random-access use of a `Pool1D` container.
 
-Known limitations:
+- The OpenMP backend of `Scan` ignores the scheduling mode.
 
-- The OpenCL code generation of `MapPool` does not support global
-  random-access use of a `Pool1D` container.
+- SkePU-DNN has only been used with `float`.
 
-- Only `float` has been tried in the SkePU-DNN library.
-
-Reported for earlier releases and not re-checked for this one:
-
-- MapPairsReduce code generation is disabled for CUDA and OpenCL
-  (@sec-mappairsreduce).
-
-- Scan is missing OpenMP backend selection parameters (thread count,
-  scheduling mode).
-
-### MPI skeleton backend
-
-The following are known limitations of the MPI backend:
+### MPI backend
 
 - The CUDA backend cannot be combined with MPI.
 
-- MapOverlap with update modes other than Normal, and strides, are not
-  supported on distributed containers.
+- Strides, calls of skeletons with iterators, and the construction of a `Matrix` from an initializer list are not supported.
 
-- Tracing and calls of skeletons with iterators are not supported.
+- `MapOverlap` with random numbers is not supported with the edge mode `None` and an input of the size of the output.
 
-- Random access arguments other than `MatRow` (`Vec`, `Mat`, `MatCol`, ...)
-  are gathered to every process.
-
-### Clang SkePU tool
-
-In addition, not all combinations of skeleton features are
-currently implemented/tested.
+- Random-access arguments other than `MatRow` are gathered to every process.
 
 ## Example programs included in the SkePU repository {#sec-examplecollection}
 
-The SkePU distribution comes with a selection of example programs:
+The directory `examples/` contains the following programs. A program is built and run with `make run/<name>` in that directory; the arguments are
+given in `examples/programs.txt`.
 
-- **A tour of SkePU-BLAS: a call of each routine, in labelled trace scopes** (`blas_tour`; the CPU and OpenMP backends)
-
-- **Cellular automaton** (`cellular_automaton`)
-
-- **Cumulative moving average** (`cma`)
-
-- **Conjugate gradient solver** (`conjugate_gradient`)
-
-- **Conjugate gradient solver for a sparse matrix** (`conjugate_gradient_sparse`; the CPU and OpenMP backends)
-
-- **Coulombic potential** (`coulombic`)
-
-- **Dot product** (`dotproduct`)
-
-- **Heat diffusion** (`heat_diffusion`): relaxation to the steady state in 1 to 4 dimensions, with a
-  double-buffered (Jacobi) or an in-place red-black (Gauss--Seidel) update, selected on the command line
-  (`heat_diffusion dim size iterations backend [--mode normal|redblack] [--tolerance T]`); it prints the largest change per
-  iteration to compare their convergence
-
-- **Horner** (`horner`)
-
-- **Image processing** (`image_manip`)
-
-- **Mandelbrot fractal generator** (`mandelbrot`)
-
-- **Maximum-minimum** (`maxmin`)
-
-- **Miller-Rabin primality test** (`miller_rabin`)
-
-- **Matrix-matrix multiplication** (`mmmult`, and variant `mmmult_row_col`)
-
-- **Monte-Carlo pi calculation** (`montecarlo`)
-
-- **Matrix-vector multiplication, variant A** (`mvmult`)
-
-- **Matrix-vector multiplication, variant B** (`mvmult_row`)
-
-- **N-body simulation, variant A** (`nbody`)
-
-- **N-body simulation, variant B** (`nbody_mappairs`)
-
-- **Reaction-diffusion equation, adaptive Runge-Kutta** (`ode_fisher`)
-
-- **Lorenz system ensemble, RK4 integration** (`ode_lorenz`)
-
-- **Ozaki scheme, a matrix product of more than double precision from integer products** (`ozaki_gemm`)
-
-- **Perlin noise** (`perlin`): textures, or frames that change smoothly (`--frames N`), of octaves of gradient noise;
-  a `Map` with random numbers fills the grids of gradients and a `Map` reads them to render the noise
-  (`perlin height width persistence octaves base_frequency seed [backend] [--frames N] [--out PREFIX]`, see
-  `--help`; it reads its command line with `skepu-lib/args.hpp`)
-
-- **Pearson product-movement coefficient** (`ppmcc`)
-
-- **Particle swarm optimization** (`pso`): a swarm in a `Matrix`, moved by a `Map` with random numbers, evaluated on a
-  test function by a `Map` with a `MatRow`, with the best particle found by a `Reduce` and a `MapReduce`
-  (`pso particles dimensions iterations [backend] [--function NAME] [--seed N] [--tolerance X]`)
-
-- **Peak signal-to-noise ratio** (`psnr`)
-
-- **Riemann sum** (`riemann_sum`)
-
-- **Taylor series** (`taylor`)
-
-- **Dot product with the BLAS module** (`dotproduct_blas`)
-
-- **Image processing with PNG files** (`edgedetect`, `median`)
-
-- **MapPool** (`mappool`)
-
-- **A program of several source files** (`multifile/`)
-
-- **SkePU-DNN** (in `dnn/`: `dnn_binary`, `dnn_mnist10`, `dnn_cifar10`, `dnn_signals1d`, `dnn_artificial`),
-  see @sec-stdlib
-
-The directory has further programs (e.g., `fusion` and `sde`) and the data sets that the
-DNN examples read.
+| Subject | Programs |
+|---|---|
+| Maps and reductions | `cma`, `dotproduct`, `horner`, `maxmin`, `miller_rabin`, `montecarlo`, `ppmcc`, `psnr`, `riemann_sum`, `taylor` |
+| Linear algebra | `blas_tour`, `conjugate_gradient`, `conjugate_gradient_sparse`, `mmmult`, `mmmult_row_col`, `mvmult`, `mvmult_row`, `ozaki_gemm` |
+| Stencils, pooling and images | `cellular_automaton`, `edgedetect`, `haar_transform`, `heat_diffusion`, `image_manip`, `mandelbrot`, `median`, `perlin`, `sde` |
+| Simulation and optimization | `coulombic`, `nbody`, `nbody_mappairs`, `ode_fisher`, `ode_lorenz`, `pso` |
+| SkeVU | `backend_switching`, `fusion_patterns` |
+| SkePU-DNN (@sec-stdlib), in `dnn/` | `dnn_artificial`, `dnn_binary`, `dnn_cifar10`, `dnn_mnist10`, `dnn_signals1d` |
+| Several source files | `multifile/` |
 
 [^1]: august.ernstsson@liu.se
-
-[^2]: SkePU will likely not work for C++14 specifically.
-
-[^3]: Almost everything in SkePU is templates, so there is no penalty
-    from including skeletons etc., which are not used.

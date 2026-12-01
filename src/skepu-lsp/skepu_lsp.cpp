@@ -190,6 +190,8 @@ std::shared_ptr<const SkepuInfo> analyze(llvm::StringRef File, std::vector<std::
 		Info->Failed = true;
 		log("SkePU: the parse of {0} had errors and the analysis found no skeletons", File);
 	}
+	else
+		log("SkePU: {0} skeleton instances in {1}", Info->Skeletons.size(), File);
 	return Info;
 }
 

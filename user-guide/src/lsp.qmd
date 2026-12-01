@@ -1,87 +1,65 @@
 # SkePU Language Server {#sec-lsp}
 
-The SkePU language server (SkePU-LSP) puts what the SkePU precompiler knows about a program into
-the code editor. It is a build of `clangd`, the language server of the Clang project, with SkePU
-additions, so it does everything that `clangd` does (diagnostics, completion, go to definition,
-rename, and so on) and in addition understands the skeletons, user functions and constants of a
-SkePU program. Any editor that speaks the Language Server Protocol can use it, for instance
-Visual Studio Code, Zed and Neovim.
+The SkePU language server, SkePU-LSP, is a build of `clangd`, the language server of the Clang project, extended with the program analysis of
+`skepu-tool`. In addition to the functions of `clangd`, it provides information on the skeletons, user functions and user constants of a SkePU
+program. It can be used with any editor that supports the Language Server Protocol.
 
-The SkePU-specific functionality is in four places:
-
-| Where | What the editor shows |
+| Feature | Information |
 |---|---|
-| Outline of a file | The skeleton instances, user functions, user constants and user types of the program, in groups |
-| Hover on a skeleton instance | What the instance takes and returns, in terms of SkePU |
-| Signature help in a call of a skeleton instance | The parameters of the call: output and input containers, random-access containers, scalars |
-| Signature help when a skeleton is created | The user functions that the skeleton takes |
+| Outline | Skeleton instances, user functions, user constants and user types, in groups |
+| Hover on a skeleton instance | Return type and parameters of a call, and a description of the skeleton |
+| Signature help in a call of an instance | Output, element-wise and random-access containers, and scalars |
+| Signature help at the creation of a skeleton | The user functions of the skeleton |
 
-@sec-lsp-usecases goes through them with an example of each.
+## Setup {#sec-lsp-setup}
 
-## Setting up {#sec-lsp-setup}
-
-#### Building the language server {#lsp-build .unnumbered}
-
-The language server is built in the same LLVM build tree as `skepu-tool`, so it shares the compiled
-LLVM and Clang libraries with it. Configure SkePU with the option `SKEPU_LSP` and build the target
-`clangd`:
+#### Building {#lsp-build .unnumbered}
 
 ```bash
-cd build
-cmake -DCMAKE_BUILD_TYPE=Release -DSKEPU_LSP=ON ..
-make -j8 clangd
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSKEPU_LSP=ON
+cmake --build build --target clangd --parallel 8
 ```
 
-The first configuration applies `clangd.patch` to the `llvm` submodule (a few lines that add the
-SkePU files to clangd and call them) and adds `clang-tools-extra` to the LLVM projects. With
-`SKEPU_LSP` on, a plain `make` builds `skepu-tool` and the language server together. The result is
-`build/llvm/bin/clangd`.
+The server is written to `build/llvm/bin/clangd`; in a SkePU package it is `bin/clangd`. It locates the headers of SkePU and Clang relative to its
+executable and must therefore remain in its build tree or package. With `SKEPU_LSP` enabled, the default build target includes the server.
 
-The language server finds the headers of SkePU from the location of its own executable, by looking
-upward for `skepu-headers/src/skepu` and the resource directory of Clang (`lib/clang/<version>/include`
-in the LLVM build), or, in a package, `include/skepu` and `lib/SkePU/clang-headers`. It must therefore stay
-where it is built or in its package; to use it from elsewhere, point the editor at it there. If it is
-started from somewhere else, everything of `clangd` works but the SkePU-specific parts are empty.
+#### Editor configuration {#lsp-editor .unnumbered}
 
-#### Telling the editor about it {#lsp-editor .unnumbered}
+The editor is configured to use this `clangd`.
 
-Point the editor's `clangd` setting to `build/llvm/bin/clangd`:
+* **Visual Studio Code** with the clangd extension, setting `clangd.path`:
 
-* **Visual Studio Code**, with the clangd extension: the setting `clangd.path`:
   ```json
   "clangd.path": "/path/to/skepu/build/llvm/bin/clangd"
   ```
-  or in the GUI:
-    
-  ![](../figures/lsp/clangd_path.png){#clangd-path fig-alt="Clangd path." width=50%}
-* **Zed**, in `settings.json`:
+
+* **Zed**, `settings.json`:
 
   ```json
   { "lsp": { "clangd": { "binary": { "path": "/path/to/skepu/build/llvm/bin/clangd" } } } }
   ```
 
-* **Neovim**, with `nvim-lspconfig`: `require('lspconfig').clangd.setup{ cmd = { '/path/to/skepu/build/llvm/bin/clangd' } }`.
+* **Neovim** 0.11 or later:
 
-#### Compile flags {#lsp-flags .unnumbered}
+  ```lua
+  vim.lsp.config('clangd', { cmd = { '/path/to/skepu/build/llvm/bin/clangd' } })
+  vim.lsp.enable('clangd')
+  ```
 
-Like any `clangd`, the language server needs a compilation database,
-`compile_commands.json`, to know how the files of a project are compiled (most importantly, where
-the SkePU headers are). The examples directory of SkePU makes one with its Makefile:
+#### Compilation database {#lsp-flags .unnumbered}
 
-```bash
-cd examples
-make compile-commands
-```
+The server reads the compiler flags from a compilation database, `compile_commands.json`. The flags required for SkePU are the include path
+`<skepu>/skepu-headers/src` and C++17 or later. The editor or the server is restarted after the database has been generated.
 
-The programs in subdirectories of the examples (`dnn/`, `multifile/`) have a Makefile of their own,
-that makes the database of their directory in the same way. For a project of your own, make the
-database with the build system of the project (`cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`) or a tool
-such as `bear -- make`. The flags needed are only `-I <skepu>/skepu-headers/src` and a C++ standard of
-17 or later. Restart the editor, or the language server, after the database is made.
+| Build system | Generation |
+|---|---|
+| Makefiles using `skepu.mk`, including those of the examples | `make compile-commands` |
+| CMake | Configure with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`, using a build directory named `build` |
+| Other | A tool such as `bear -- make` |
 
-## What it does {#sec-lsp-usecases}
+## Features {#sec-lsp-usecases}
 
-All examples use this program (a sum of squares, a three-point average, and a prefix sum):
+The following program is used in the examples.
 
 ```cpp
 #include <skepu>
@@ -104,10 +82,10 @@ float add(float a, float b)
 
 unsigned char toGrayscale(Pixel in)
 {
-    int red = ((int)in.r);
-	int green = ((int)in.g);
-	int blue = ((int)in.b);
-	return (unsigned char)(0.2126 * red + 0.7152 * green + 0.0727 * blue);
+    int red = (int)in.r;
+    int green = (int)in.g;
+    int blue = (int)in.b;
+    return (unsigned char)(0.2126 * red + 0.7152 * green + 0.0727 * blue);
 }
 
 float average(skepu::Region1D<float> r, float scale)
@@ -121,8 +99,7 @@ int main()
     auto sum    = skepu::Reduce(add);
     auto smooth = skepu::MapOverlap(average);
     auto scan   = skepu::Scan(add);
-    auto map = skepu::Map(toGrayscale);
-    
+    auto map    = skepu::Map(toGrayscale);
 
     skepu::Vector<float> v(100), w(100);
     float s = sumsq(v);
@@ -132,79 +109,61 @@ int main()
 }
 ```
 
-### Finding your way around a program {#sec-lsp-outline}
+### Outline {#sec-lsp-outline}
 
-*Scenario:* you open a SkePU program of a few hundred lines that you did not write, and want to see
-which skeletons it has and which functions are user functions, without reading all of it.
-
-The outline view of the editor (the symbol list of a file) groups the symbols by their role in the
-program (a group that would be empty is not shown):
+The document outline groups the symbols of a program by their role. The group *Various* is always present; other groups are omitted when empty.
 
 ![](../figures/lsp/lsp_outline.png){#lsp-outline fig-alt="SkePU-LSP Outline." width=30%}
 
 ::: {.list-table tbl-colwidths="[20,45,35]"}
 - - Group
-  - Contains
+  - Contents
   - In the example
 
 - - Skeletons
-  - The skeleton instances, with the skeleton and the types of its user functions
+  - Skeleton instances, with the skeleton and the types of its user functions
   - `sumsq` (`MapReduce(float, float)`)
 
     `sum` (`Reduce1D(float)`)
 
     `smooth` (`MapOverlap1D(float)`)
-    
+
     `scan` (`Scan(float)`)
 
     `map` (`Map(unsigned char)`)
 
 - - User Constants
-  - The constants declared with `[[skepu::userconstant]]`
+  - Constants declared `[[skepu::userconstant]]`
   - `SCALE`
 
 - - Userfunctions
-  - The functions that are used as user functions, with their signatures
-  - `square`, `add`, `average`, `toGreyscale`
+  - Functions used as user functions, with their signatures
+  - `square`, `add`, `toGrayscale`, `average`
 
 - - User Types
-  - The structures used by user functions
+  - Structures used by user functions
   - `Pixel`
 
 - - Various
-  - Everything else
+  - Other symbols
   - `main`
 :::
 
-Selecting a symbol goes to it. A file always has the group *Various*, also when it has no
-skeletons.
+### Hover information {#sec-lsp-hover}
 
-### Seeing what a skeleton instance takes {#sec-lsp-hover}
-
-*Scenario:* you want to call `sumsq` and need to know what it takes and gives.
-
-Hovering over the name of a skeleton instance, `sumsq` in `auto sumsq = …` or at a call, shows the
-return type and the parameters, derived from the user functions, and what the skeleton is:
+Hovering over the name of a skeleton instance shows the return type and parameters of a call, derived from the user functions, and a description of
+the skeleton.
 
 ![](../figures/lsp/sumsq_hover.png){#sumsq-hover fig-alt="sumsq hover info." width=50%}
 
-The parameter is that of the *call* of the instance, not of the user functions: the `x` of
-`square` is one element of the container that the call takes. A `Map`, `MapPairs`,
-`MapPairsReduce` or `MapOverlap` instance has its output containers first
-(`Return: float& Return0 | (Can be skepu container)`), a reduction returns a value. Containers of
-random access and scalars of the user function follow the elementwise parameters.
+The parameters are those of the call: the parameter `x` of `square` corresponds to the elements of a container passed to `sumsq`. Instances of
+`Map`, `MapPairs`, `MapPairsReduce` and `MapOverlap` list the output containers first, and reductions return a value. Random-access containers and
+scalars follow the element-wise parameters. Hovering over the name of a skeleton, such as `skepu::MapReduce`, shows its description and the user
+functions that it takes.
 
-Hovering over the name of the skeleton itself, as in `skepu::MapReduce`, shows its description and
-the user functions that it takes (`map` and `red`). Only the declaration of the instance has the
-description of the skeleton: a variable of the same name elsewhere gets the usual hover.
+### Signature help for calls {#sec-lsp-calls}
 
-### Writing a call of a skeleton instance {#sec-lsp-calls}
-
-*Scenario:* you are typing the arguments of `smooth(w, v, SCALE)` and have forgotten the order.
-
-Signature help (in most editors it opens when you type `(` or `,`, or with a key such as
-`Ctrl+Shift+Space`) shows the parameters of the call, with the one you are on highlighted. The text is
-in terms of SkePU: containers instead of the elements of the user function.
+Signature help, typically opened by typing `(` or `,`, shows the parameters of a call in terms of containers and highlights the current one.
 
 | Call | Signature help |
 |---|---|
@@ -213,52 +172,25 @@ in terms of SkePU: containers instead of the elements of the user function.
 | `sum(` | ![](../figures/lsp/sum_call_1.png){#sum-call-1 fig-alt="sum call signature info option 1." width=100%} ![](../figures/lsp/sum_call_2.png){#sum-call-2 fig-alt="sum call signature info option 2." width=100%} |
 | `scan(` | ![](../figures/lsp/scan_call_1.png){#scan-call-1 fig-alt="scan call signature info option 1." width=100%} ![](../figures/lsp/scan_call_2.png){#scan-call-2 fig-alt="scan call signature info option 2." width=100%} |
 
-When a skeleton has more than one form of call, as the reduction of a `Vector` or of the rows of a
-`Matrix` and the scan of containers or iterators, the forms are listed as overloads, and the editor
-lets you step between them. `skepu::container` represents either `skepu::Vector`, `skepu::Matrix`, `skepu::Tensor3`, or `skepu::Tensor4`
-if more than one fits within the skeleton call (e.g. `Map`, which can take any of the four containers). If the index is specified in the user function, or where
-there only is one option (e.g. `MapOverlap2D`), it will show the specific containers rather than the generic `skepu::container`.
+Alternative forms of a call are listed as overloads. The type `skepu::container` denotes any of `Vector`, `Matrix`, `Tensor3` and `Tensor4`; a
+specific container is shown where only one applies, as for `MapOverlap2D` or a user function with an index parameter.
 
-### Creating a skeleton {#sec-lsp-create}
+### Signature help for skeleton creation {#sec-lsp-create}
 
-*Scenario:* you write `auto sumsq = skepu::MapReduce(` and want to remember what goes in it.
-
-Signature help for the creation of a skeleton shows how many user functions it takes, and what it is:
+At the creation of a `Map`, `MapReduce`, `Scan`, `MapPairs` or `MapPairsReduce` instance, signature help shows the user functions of the skeleton and
+a description, and highlights the current argument. Other skeletons show the signatures of `clangd`.
 
 ![](../figures/lsp/map_reduce_signature.png){#map-reduce-signature fig-alt="MapReduce signature." width=70%}
 
-The highlighted parameter follows the argument that you are on (map function, then reduction
-function). This functionality has been implemented for `skepu::Map`, `skepu::MapReduce`, `skepu::Scan`, `skepu::MapPairs` and
-`skepu::MapPairsReduce`; for the other skeletons, the usual `clangd` signatures of the creation
-function are shown.
+### Functions of clangd {#sec-lsp-clangd}
 
-### The rest of clangd {#sec-lsp-clangd}
+Diagnostics, completion, navigation, reference search and renaming apply to the program and to the SkePU headers.
 
-Since the language server is `clangd`, the checks and help for the C++ code of the program work as
-usual, with the SkePU headers in view:
+## Limitations {#sec-lsp-limits}
 
-* Errors and warnings are shown in the file as they are typed. A call with arguments of the wrong
-  type, for example, is reported by the compiler's diagnostics at the call.
-* *Go to definition* and *find references* work in the program and into the SkePU headers (from
-  `smooth` to `MapOverlap1D`, for example).
-* Completion lists the members of the instance, as in `smooth.setOverlap(1)` and
-  `sumsq.setBackend(spec)`, and the functions and containers in scope.
-* *Rename* of a user function, instance or container changes all its uses.
-
-## Things to know {#sec-lsp-limits}
-
-* **Save to refresh.** The SkePU-specific information (outline groups, hover and signature help of
-  skeletons) is made from the file *as saved*, by the same analysis that `skepu-tool` makes, and is
-  made again when the file has changed on the disk. The ordinary `clangd` functions follow the
-  text in the editor. After a change of a skeleton or a user function, save the file to see it in
-  the outline and hover. A change of an included file is seen when the main file is saved.
-* **Instances are variables.** A skeleton that is created and called in one expression, without a
-  variable, is not an instance of the file, and is not listed in the outline.
-* **Constants need the attribute.** A constant is listed under *User Constants* when it has
-  `[[skepu::userconstant]]`, as SkePU requires for it to be used in user functions.
-* **The standard is fixed.** The SkePU analysis is made with C++20 and the headers of the SkePU tree
-  the language server is in, whatever flags are in the compilation database; the rest of `clangd` uses
-  the flags of the database.
-* **Where it is.** If the SkePU-specific parts are empty (the outline has only *Various*), check that
-  `clangd` was started from the build tree of SkePU (see "Building the language server" above) and that the file is saved.
-  The log of the language server (`--log=verbose`) says more.
+* The SkePU information (outline groups, and hover and signature help of skeletons) is derived from the saved file. Changes in included files take
+  effect when the main file is saved.
+* Only skeletons bound to a variable are listed as instances.
+* The SkePU analysis uses C++20 and the SkePU headers of the server's build tree or package, independently of the compilation database.
+* If the outline contains only *Various*, verify that the file is saved and that `clangd` runs from its build tree or package. The server log
+  (`--log=verbose`) provides details.

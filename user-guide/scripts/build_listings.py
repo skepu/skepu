@@ -82,18 +82,16 @@ def annotate():
 def missing_tools():
     """What the build needs and is not there: the SkePU build system has to be configured (precompiler, headers) and Emscripten installed."""
     p = subprocess.run(["make", "-s", "-C", str(STAGE), "print-tools"], capture_output=True, text=True)
-    if p.returncode or len(p.stdout.split("\n")) < 4:
+    if p.returncode or len(p.stdout.split("\n")) < 3:
         return ["the SkePU build system (make failed in listings/)"]
     # make prints paths relative to its directory
-    tool, include, clang_headers = (STAGE / x for x in p.stdout.split("\n")[:3])
-    em = p.stdout.split("\n")[3]
+    tool, include = (STAGE / x for x in p.stdout.split("\n")[:2])
+    em = p.stdout.split("\n")[2]
     missing = []
     if not os.access(tool, os.X_OK):
         missing.append(f"the SkePU precompiler ({tool})")
     if not Path(include).is_dir():
         missing.append(f"the SkePU headers ({include})")
-    if not Path(clang_headers).is_dir():
-        missing.append(f"the Clang headers ({clang_headers})")
     if shutil.which(em) is None:
         missing.append(f"Emscripten ({em})")
     return missing

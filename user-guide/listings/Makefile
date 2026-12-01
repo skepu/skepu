@@ -6,4 +6,4 @@ include $(dir $(lastword $(MAKEFILE_LIST)))../../examples/Makefile
 
 # the tools of the build, as the build system has them: scripts/build_listings.py checks that they are there
 print-tools:
-	@echo "$(SKEPU_TOOL)"; echo "$(SKEPU_INCLUDE)"; echo "$(CLANG_HEADERS)"; echo "$(EM_CXX)"
+	@echo "$(SKEPU_TOOL)"; echo "$(SKEPU_INCLUDE)"; echo "$(EM_CXX)"

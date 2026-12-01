@@ -382,10 +382,7 @@ set_tests_properties(tracing_scalar_values PROPERTIES
 # run the tool on a source and check its status and its message; needs the tool to be built
 # ------------------------------------------------
 
-# Clang's headers go between the C++ library headers and the SDK headers, as in skepu_precompile
-set(_tool_error_flag_list ${SKEPU_TOOL_SYSTEM_INCLUDE_FLAGS} -I ${SKEPU_CLANG_RESOURCE_HEADERS} ${SKEPU_TOOL_SYSTEM_INCLUDE_FLAGS_AFTER_CLANG})
-list(JOIN _tool_error_flag_list "|" _tool_error_flags)
-set(_tool_error_flags "${_tool_error_flags}|-I|${CMAKE_SOURCE_DIR}/skepu-headers/src")
+set(_tool_error_flags "-I|${CMAKE_SOURCE_DIR}/skepu-headers/src")
 
 function(skepu_add_tool_error_test name source expected)
 	set(_options "${ARGN}")

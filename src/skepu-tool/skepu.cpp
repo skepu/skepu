@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include "globals.h"
 #include "visitor.h"
@@ -366,45 +368,27 @@ bool SkepuMatcher::runMatcher()
 {
 	std::filesystem::path p(File.str());
 
-	// The headers are found from the location of this program (clangd), by looking upward for them. Two layouts:
-	// a build directory of SkePU (skepu-headers/src/skepu in the repository, and the resource directory of Clang, lib/clang/<version>/include, in the LLVM build)
-	// and a package made by packaging/make-package.sh (include/skepu and lib/SkePU/clang-headers). The Clang headers are the resource directory, not
-	// llvm/clang/lib/Headers, which lacks the headers that Clang generates.
+	// The SkePU headers are above this program (clangd): in skepu-headers/src of a source tree, in include/ of a package
 	static int anchor;
 	const std::string executable = llvm::sys::fs::getMainExecutable(nullptr, &anchor);
 	if (executable.empty())
 		return false;
 
-	std::string headerPath, skepuSrcPath;
+	std::string skepuSrcPath;
 	for (std::filesystem::path dir = std::filesystem::path(executable).parent_path(); !dir.empty(); )
 	{
 		std::error_code ec;
-		if (skepuSrcPath.empty())
-		{
-			if (std::filesystem::is_regular_file(dir / "skepu-headers" / "src" / "skepu", ec))
-				skepuSrcPath = (dir / "skepu-headers" / "src").string();
-			else if (std::filesystem::is_regular_file(dir / "include" / "skepu", ec))
-				skepuSrcPath = (dir / "include").string();
-		}
-		if (headerPath.empty())
-		{
-			if (std::filesystem::is_directory(dir / "lib" / "SkePU" / "clang-headers", ec))
-				headerPath = (dir / "lib" / "SkePU" / "clang-headers").string();
-			else if (std::filesystem::is_directory(dir / "lib" / "clang", ec))
-				for (const auto &version : std::filesystem::directory_iterator(dir / "lib" / "clang", ec))
-					if (std::filesystem::is_directory(version.path() / "include", ec))
-					{
-						headerPath = (version.path() / "include").string();
-						break;
-					}
-		}
+		if (std::filesystem::is_regular_file(dir / "skepu-headers" / "src" / "skepu", ec))
+			skepuSrcPath = (dir / "skepu-headers" / "src").string();
+		else if (std::filesystem::is_regular_file(dir / "include" / "skepu", ec))
+			skepuSrcPath = (dir / "include").string();
 
 		std::filesystem::path parent = dir.parent_path();
-		if (parent == dir)
+		if (!skepuSrcPath.empty() || parent == dir)
 			break;
 		dir = parent;
 	}
-	if (headerPath.empty() || skepuSrcPath.empty())
+	if (skepuSrcPath.empty())
 		return false;
 
 	std::string filePath = p.parent_path().string() +"/"+ p.filename().string();
@@ -417,14 +401,11 @@ bool SkepuMatcher::runMatcher()
 	std::vector<std::string> flags = {
 		"-std=c++20",
 		"-Wno-expansion-to-defined",
-		"-I" + headerPath, // Clang's own headers: stdarg.h and others of the system headers need them, and a program that is not next to a lib/clang does not find them itself
 		argIncludeSkepu,
 		argSkepu
 	};
 
-	// Where the system headers are (the standard library: <memory> is in skepu). The editor knows, from the file's compile command; the matcher does not
-	// search for them itself, since a parse that cannot find <memory> stops and finds nothing (an editor started from a desktop lacks the terminal's
-	// environment, SDKROOT for one).
+	// Clang's and the system headers, as the editor's parse of the file found them
 	flags.insert(flags.end(), SystemFlags.begin(), SystemFlags.end());
 
 	clang::tooling::FixedCompilationDatabase Compilations(".", flags);
@@ -468,6 +449,35 @@ bool SkepuMatcher::runMatcher()
 	return true;
 }
 #else
+#ifdef __APPLE__
+/// Gives Clang the macOS SDK of the active developer directory, unless the flags or SDKROOT name one, and /usr/local/include as the last directory
+static clang::tooling::ArgumentsAdjuster systemHeadersOfThisMac()
+{
+	std::string sdk;
+	if (!std::getenv("SDKROOT"))
+		if (FILE *xcrun = popen("xcrun --show-sdk-path", "r"))
+		{
+			char line[4096];
+			if (std::fgets(line, sizeof line, xcrun))
+				sdk = llvm::StringRef(line).trim().str();
+			pclose(xcrun);
+		}
+
+	return [sdk](const clang::tooling::CommandLineArguments &args, llvm::StringRef)
+	{
+		const bool named = std::any_of(args.begin(), args.end(), [](const std::string &arg)
+			{ return arg.rfind("-isysroot", 0) == 0 || arg.rfind("--sysroot", 0) == 0; });
+		clang::tooling::CommandLineArguments extra = {"-idirafter", "/usr/local/include"};
+		if (!named && !sdk.empty())
+			extra.insert(extra.end(), {"-isysroot", sdk});
+
+		clang::tooling::CommandLineArguments result = args;
+		result.insert(result.begin() + 1, extra.begin(), extra.end());   // after the name of the program
+		return result;
+	};
+}
+#endif
+
 int main(int argc, const char **argv)
 {
     auto expectedParser = clang::tooling::CommonOptionsParser::create(argc, argv, SkePUCategory);
@@ -482,6 +492,9 @@ int main(int argc, const char **argv)
 
 	clang::tooling::CommonOptionsParser& op = expectedParser.get();
 	clang::tooling::ClangTool Tool(op.getCompilations(), op.getSourcePathList());
+#ifdef __APPLE__
+	Tool.appendArgumentsAdjuster(systemHeadersOfThisMac());
+#endif
 
 	if (ResultName == "")
 		ResultName = op.getSourcePathList()[0];

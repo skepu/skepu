@@ -9,7 +9,7 @@ and used in place; nothing is installed. The options are listed by `make-package
 | --- | --- |
 | `bin/skepu-tool` | The precompiler. |
 | `bin/clangd` | The language server, if SkePU was configured with `-DSKEPU_LSP=ON`. |
-| `include/`, `lib/` | The SkePU headers, the Clang headers that `skepu-tool` uses, and the CMake export files. |
+| `include/`, `lib/` | The headers of SkePU and Clang, and the CMake export files. |
 | `skepu.mk` | The build rules (`make/skepu.mk`): OpenMP, CUDA and OpenCL by default. |
 | `local.mk` | The settings of the computer that made the package (`make/local.mk`: compiler, backends); the template (`make/local.mk.template`) if there is none. |
 | `template/` | A small program with a Makefile to start from (without an overlay; with one, the overlay's programs take its place). |
@@ -43,17 +43,16 @@ built already: the extension is plain JavaScript, so it can be built on any comp
 
 ## Test
 
-After writing the tar file, the script unpacks it in a temporary directory and, with the package's `skepu.mk`:
+After writing the tar file, the script unpacks it in a temporary directory and tests it:
 
-- without an overlay: builds and runs `template/`;
-- with an overlay: runs `make` in the overlay's Makefile directory (its root, or `programs/`); the programs are built, not run. An overlay without a Makefile there is not tested.
+- the language server, if the package has one, parses a program and finds its skeleton;
+- without an overlay, `template/` is built and run with the package's `skepu.mk`;
+- with an overlay, the programs are built by the Makefile in the overlay's root or `programs/`.
 
 The environment variables `TEST_CXX` (default `g++`) and `TEST_BACKENDS` (default none: the sequential backend, which needs no OpenMP, OpenCL or CUDA) select the compiler and the backends. `--no-test` skips the test.
 
-## Known issue
-
-On macOS, `skepu-tool` finds the system headers through the active toolchain. With `CPATH` (and `SDKROOT`) set in the environment, the precompiler did not find the C++ library's
-`stddef.h` and the test failed. The variables were exported by Apple's Command Line Tools Python launcher; running the script from a shell without them is fine.
+The test suite of SkePU (`ctest`) includes this as the test `package`. The test `package_backends` then builds the template of that package through CMake,
+with the parallel backends of the build and with MPI, and runs it on the backends that the computer has a device for.
 
 ## Files
 

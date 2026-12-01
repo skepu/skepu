@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.18)
-find_package(Patch REQUIRED)
+find_package(Git REQUIRED)
 
 project(SkePU VERSION 3.0.0.1
 	DESCRIPTION
-		"A C++11/CUDA/OpenCL skeleton framework with smart containers"
+		"A C++17/CUDA/OpenCL skeleton framework with smart containers"
 	LANGUAGES CXX)
 
 
@@ -21,9 +21,7 @@ include(skepu-options)
 include(skepu-metal)
 include(SkePUHelpers)
 
-# The skepu-tool sources are shared with the LLVM tree by symbolic links. They are made here and not by the patches,
-# since a patch cannot be relied on to create symbolic links (some versions of patch write them as text files).
-# A link is replaced when something else than a link is where it should be.
+# The skepu-tool sources are shared with the LLVM tree by symbolic links. A link replaces anything else found at its place.
 function(skepu_link link target)
 	if(NOT IS_SYMLINK "${link}")
 		file(REMOVE_RECURSE "${link}")
@@ -45,48 +43,34 @@ function(skepu_patched file marker result)
 	endif()
 endfunction()
 
-# Applies the SkePU patches to the llvm work tree, if they are not applied yet.
-skepu_patched(${CMAKE_CURRENT_LIST_DIR}/llvm/clang/tools/CMakeLists.txt "skepu-tool" SkePU_LLVM_PATCHED)
-if(NOT SkePU_LLVM_PATCHED)
-	message(STATUS "[SkePU] Patching llvm")
-	set(SkePU_LLVM_PATCH_RESULT 0)
-	execute_process(
-		COMMAND
-			${Patch_EXECUTABLE} -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/llvm.patch
-		WORKING_DIRECTORY
-			${CMAKE_CURRENT_LIST_DIR}/llvm
-		RESULT_VARIABLE
-			SkePU_LLVM_PATCH_RESULT)
-	if(NOT SkePU_LLVM_PATCH_RESULT EQUAL 0)
-		message(FATAL_ERROR "[SkePU] Patching llvm failed")
+# Applies a patch to the llvm work tree, unless `file` already has `marker`, a text that the patch adds.
+function(skepu_apply_patch patch file marker)
+	set(llvm ${CMAKE_CURRENT_LIST_DIR}/llvm)
+	skepu_patched(${llvm}/${file} ${marker} patched)
+	if(patched)
+		message(STATUS "[SkePU] ${patch} is applied")
+		return()
 	endif()
-	unset(SkePU_LLVM_PATCH_RESULT)
-else()
-	message(STATUS "[SkePU] LLVM patched and ready")
-endif()
+	message(STATUS "[SkePU] Applying ${patch}")
+	# The ceiling keeps git to llvm: inside a surrounding repository, git apply would skip the files. -C1 tolerates changes in LLVM near the patched lines.
+	execute_process(
+		COMMAND ${CMAKE_COMMAND} -E env GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_LIST_DIR}
+			${GIT_EXECUTABLE} apply -C1 ${CMAKE_CURRENT_LIST_DIR}/${patch}
+		WORKING_DIRECTORY ${llvm}
+		RESULT_VARIABLE result)
+	skepu_patched(${llvm}/${file} ${marker} patched)
+	if(NOT result EQUAL 0 OR NOT patched)
+		message(FATAL_ERROR "[SkePU] Applying ${patch} failed")
+	endif()
+endfunction()
+
+skepu_apply_patch(llvm.patch clang/tools/CMakeLists.txt "skepu-tool")
 skepu_link(${CMAKE_CURRENT_LIST_DIR}/llvm/clang/tools/skepu-tool ../../../src/skepu-tool)
 
 # The language server (a clangd with SkePU support, README.md) shares the LLVM build tree with skepu-tool. It is a separate target (clangd): tests and
 # examples depend on skepu-tool-llvm, which is the precompiler and Clang's resource headers only.
 if(SKEPU_LSP)
-	skepu_patched(${CMAKE_CURRENT_LIST_DIR}/llvm/clang-tools-extra/clangd/CMakeLists.txt "skepu.cpp" SkePU_CLANGD_PATCHED)
-	if(NOT SkePU_CLANGD_PATCHED)
-		message(STATUS "[SkePU] Patching clangd")
-		set(SkePU_CLANGD_PATCH_RESULT 0)
-		execute_process(
-			COMMAND
-				${Patch_EXECUTABLE} -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/clangd.patch
-			WORKING_DIRECTORY
-				${CMAKE_CURRENT_LIST_DIR}/llvm
-			RESULT_VARIABLE
-				SkePU_CLANGD_PATCH_RESULT)
-		if(NOT SkePU_CLANGD_PATCH_RESULT EQUAL 0)
-			message(FATAL_ERROR "[SkePU] Patching clangd failed")
-		endif()
-		unset(SkePU_CLANGD_PATCH_RESULT)
-	else()
-		message(STATUS "[SkePU] clangd patched and ready")
-	endif()
+	skepu_apply_patch(clangd.patch clang-tools-extra/clangd/CMakeLists.txt "skepu.cpp")
 	foreach(file data_structures.cpp data_structures.h globals.h kernel_builtins.h skepu.cpp visitor.cpp visitor.h)
 		skepu_link(${CMAKE_CURRENT_LIST_DIR}/llvm/clang-tools-extra/clangd/${file} ../../../src/skepu-tool/${file})
 	endforeach()
@@ -188,31 +172,8 @@ install(CODE "
 		DESTINATION \"\${CMAKE_INSTALL_PREFIX}/lib/cmake/SkePU\")
 ")
 
-# With no llvm subproject the target name clang-headers is available. The
-# functions skepu_add_* use it.
-add_library(clang-headers INTERFACE)
-add_library(SkePU::clang-headers ALIAS clang-headers)
-install(TARGETS clang-headers
-	EXPORT clang-headersTargets
-	DESTINATION lib)
-install(EXPORT clang-headersTargets
-	DESTINATION lib/cmake/SkePU
-	NAMESPACE SkePU::)
-# Clang's resource directory (lib/clang/<major>/include in the LLVM build, from the target clang-resource-headers), not llvm/clang/lib/Headers: the source
-# directory lacks generated headers (arm_neon.h, arm_sve.h, riscv_vector.h, ...). A skepu-tool outside a lib/clang tree (package, installation) finds none,
-# so these are passed explicitly, and only these: the system's Clang headers are not for this Clang.
-file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/llvm/cmake/Modules/LLVMVersion.cmake _skepu_llvm_major_line
-	REGEX "set\\(LLVM_VERSION_MAJOR [0-9]+\\)")
-string(REGEX MATCH "[0-9]+" SKEPU_LLVM_VERSION_MAJOR "${_skepu_llvm_major_line}")
-if(NOT SKEPU_LLVM_VERSION_MAJOR)
-	message(FATAL_ERROR "[SkePU] Could not find the version of LLVM in llvm/cmake/Modules/LLVMVersion.cmake")
-endif()
-set(SKEPU_CLANG_RESOURCE_HEADERS ${SKEPU_TOOL_LLVM_DIR}/lib/clang/${SKEPU_LLVM_VERSION_MAJOR}/include)
-target_include_directories(clang-headers INTERFACE
-	$<BUILD_INTERFACE:${SKEPU_CLANG_RESOURCE_HEADERS}>
-	$<INSTALL_INTERFACE:lib/SkePU/clang-headers>)
-install(DIRECTORY ${SKEPU_CLANG_RESOURCE_HEADERS}/
-	DESTINATION lib/SkePU/clang-headers/)
+# Clang's headers: skepu-tool and the language server find them in lib/clang, beside bin/.
+install(DIRECTORY ${SKEPU_TOOL_LLVM_DIR}/lib/clang DESTINATION lib)
 # TODO: install the Clang licence in that directory.
 
 # Package for a course, lab or tutorial: skepu-tool, headers, the language server if built, and skepu.mk, by packaging/make-package.sh.
@@ -245,16 +206,7 @@ endif()
 # The SkePU headers (skepu-headers/src): a library of headers only, that everything that uses SkePU links with.
 add_library(SkePU INTERFACE)
 add_library(SkePU::SkePU ALIAS SkePU)
-target_compile_features(SkePU INTERFACE
-	cxx_attributes
-	cxx_auto_type
-	cxx_constexpr
-	cxx_decltype
-	cxx_lambdas
-	cxx_range_for
-	cxx_rvalue_references
-	cxx_variadic_templates
-	cxx_template_template_parameters)
+target_compile_features(SkePU INTERFACE cxx_std_17)
 # [[skepu::userconstant]] is read by the precompiler and unknown to the program's compiler, which warns. GCC 11 can exempt a namespace (-Wno-attributes=skepu::);
 # Clang and older GCC cannot. make/skepu.mk uses -Wno-attributes.
 target_compile_options(SkePU INTERFACE

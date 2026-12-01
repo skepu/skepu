@@ -14,8 +14,8 @@
 #     make compile-commands       write compile_commands.json
 #     make clean-skepu            delete build products (clean-run: run output; clean-wasm: browser builds)
 #
-# Paths: SKEPU_TOOL, SKEPU_INCLUDE and CLANG_HEADERS default to the package layout (relative to this file). A Makefile may set them before including this
-# file; make/repo.mk does so for a source tree.
+# Paths: SKEPU_TOOL and SKEPU_INCLUDE default to the package layout (relative to this file). A Makefile may set them before including this file;
+# make/repo.mk does so for a source tree.
 #
 # Settings: local.mk next to this file (copy make/local.mk.template), or the command line (make BACKENDS="-openmp"). Precedence, lowest first: the
 # defaults here, the including Makefile, local.mk, the command line. A program is built again when a setting that its build commands use changes (bin/.settings).
@@ -42,7 +42,7 @@
 #                       Emscripten compiler and options, extra definitions (tracing to a file in the module's virtual file system), precompiler
 #                       backends (none), output directory (wasm)
 #   PRECOMPILER_OPTIONS, SKEPU_TOOL_USER_FLAGS, SKEPU_DEBUG_LEVEL
-#                       precompiler options, headers for the precompiler (detected on a Mac), SkePU debug level
+#                       precompiler options, further compiler flags of the precompiler, SkePU debug level
 #   DBGR                prefix that runs the precompiler in a debugger (lldb --)
 #
 # Metal (-metal in BACKENDS, Apple silicon): the runtime, skepu3/backend/metal/metal_api.m, is compiled by METAL_CC to OUT_DIR/metal_api.o and linked into the
@@ -78,19 +78,9 @@ BACKEND_FLAGS ?=
 
 SKEPU_TOOL    ?= $(SKEPU_ROOT)/bin/skepu-tool
 SKEPU_INCLUDE ?= $(SKEPU_ROOT)/include
-CLANG_HEADERS ?= $(SKEPU_ROOT)/lib/SkePU/clang-headers
 
-# On a Mac the precompiler does not find the system headers: use those of the active toolchain (Xcode or the Command Line Tools).
-# Clang's headers go between the C++ library headers and the SDK headers (the SDK's stddef.h needs Clang's first).
 ifeq ($(shell uname -s),Darwin)
-SKEPU_SDK          := $(shell xcrun --show-sdk-path 2>/dev/null)
-SKEPU_DEVDIR       := $(shell xcode-select -p 2>/dev/null)
-ifneq ($(SKEPU_SDK),)
-SKEPU_TOOL_USER_FLAGS ?= -I /usr/local/include \
-	-I $(SKEPU_SDK)/usr/include/c++/v1 -I $(CLANG_HEADERS) \
-	-I $(SKEPU_SDK)/usr/include -I $(SKEPU_DEVDIR)/usr/include
 OPENCL_FLAGS ?= -framework OpenCL
-endif
 endif
 OPENCL_FLAGS ?= -lOpenCL $(if $(wildcard $(CUDA_HOME)/include),-I $(CUDA_HOME)/include) $(if $(wildcard $(CUDA_HOME)/lib64),-L $(CUDA_HOME)/lib64)
 
@@ -149,7 +139,7 @@ WASM_BUILD  = $(OUT_BASE)-wasm
 # Flags.
 # ------------------------------------------------------------------- #
 
-SKEPU_FLAGS = $(PRECOMPILER_OPTIONS) -- -std=c++17 -Wno-expansion-to-defined $(SKEPU_TOOL_USER_FLAGS) -I $(CLANG_HEADERS) -I $(SKEPU_INCLUDE) $(USER_INCLUDES)
+SKEPU_FLAGS = $(PRECOMPILER_OPTIONS) -- -std=c++17 -Wno-expansion-to-defined $(SKEPU_TOOL_USER_FLAGS) -I $(SKEPU_INCLUDE) $(USER_INCLUDES)
 SKEPU_OPTIONS += -DSKEPU_DEBUG=$(SKEPU_DEBUG_LEVEL)
 
 # Compiler of the precompiled programs: nvcc if CUDA is a backend (host compiler options are passed with -Xcompiler)
