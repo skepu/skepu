@@ -304,8 +304,7 @@ namespace skepu
 		{
 			if (owner.container != UniqueIdentifier::null())
 				m_container_id = owner.container;
-			cudaDeviceProp properties;
-			SKEPU_CHECK_CUDA_ERROR(cudaGetDeviceProperties(&properties, m_deviceID));
+			const cudaDeviceProp &properties = m_dev->getDeviceProp(); // cached: cudaGetDeviceProperties takes about 0.7 ms
 			tracing::tracer().device("CUDA", m_deviceID, properties.name, properties.totalGlobalMem);
 			m_trace.allocated("CUDA", m_deviceID, owner, m_numElements, sizeof(T), tracing::type_name<T>(), m_nameVerbose);
 		}

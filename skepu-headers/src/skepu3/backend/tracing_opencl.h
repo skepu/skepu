@@ -152,7 +152,9 @@ namespace skepu
 				return event;
 			}
 
-			// The reference of a device: the time of a marker of it that has happened, and the time of the host just after
+			// The reference of a device: the time of a marker of it that has happened, and the time of the host just after. The host notices that a marker is done a
+			// little after it was, by a delay that varies (tens of microseconds), and the whole device clock is then that much late on the host's. The delay of a
+			// sample only adds to the difference between the clocks, so the sample with the smallest difference is the nearest: a few markers, and the best one.
 			static const Anchor &anchor(backend::Device_CL *device)
 			{
 				// not destroyed: the trace is written when the program exits, after the statics of this function
@@ -162,13 +164,25 @@ namespace skepu
 				Anchor &a = anchors[device->getKey()];
 				if (!a.valid)
 				{
-					if (cl_event event = marker(device))
+					double least = 0;
+					for (int sample = 0; sample < 16; ++sample)
 					{
+						cl_event event = marker(device);
+						if (!event)
+							continue;
 						clWaitForEvents(1, &event);
-						if (clGetEventProfilingInfo(event, CL_PROFILING_COMMAND_END, sizeof(cl_ulong), &a.deviceTime, nullptr) == CL_SUCCESS)
+						cl_ulong deviceTime = 0;
+						if (clGetEventProfilingInfo(event, CL_PROFILING_COMMAND_END, sizeof(cl_ulong), &deviceTime, nullptr) == CL_SUCCESS)
 						{
-							a.hostTime = timestamp_now();
-							a.valid = true;
+							const unsigned long hostTime = timestamp_now();
+							const double difference = (double)hostTime - (double)deviceTime * nanosecondsPerTick() / 1000.0;
+							if (!a.valid || difference < least)
+							{
+								least = difference;
+								a.deviceTime = deviceTime;
+								a.hostTime = hostTime;
+								a.valid = true;
+							}
 						}
 						clReleaseEvent(event);
 					}

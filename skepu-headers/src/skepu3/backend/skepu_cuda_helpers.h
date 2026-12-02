@@ -468,7 +468,7 @@ void copyHostToDevice(T *hostPtr, T *devPtr, int numElements)
 
 
 #ifdef SKEPU_TRACING
-// Defined in device_cu.h, after the tracer: a buffer on the current device without an owning object, and its release
+// Defined in environment.inl: a buffer on the current device without an owner, and its release
 template <typename T>
 void skepuTraceRawBuffer_CU(T *pointer, size_t elements, char const *label);
 inline void skepuTraceRawRelease_CU(void const *pointer);

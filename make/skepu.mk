@@ -35,6 +35,8 @@
 #   RUN_ENV             environment for runs (OMP_NUM_THREADS=2)
 #   CPU_ONLY_PROGS      programs built for the CPU backends only
 #   CUDA_HOME           CUDA installation (/usr/local/cuda), the source of the OpenCL headers
+#   CUDA_ARCH           architecture of the CUDA code: native (default: the installed GPU), a value for nvcc -arch (sm_75), or empty for nvcc's default
+#                       (kernels are then compiled at each start)
 #   OPENCL_FLAGS        OpenCL libraries and headers (detected on a Mac)
 #   METAL_CC, METAL_CFLAGS, METAL_LDFLAGS
 #                       compiler of the Metal runtime (xcrun clang), its options (-O2 -fobjc-arc), and the frameworks that programs link (see Metal)
@@ -148,6 +150,20 @@ CXX := nvcc
 FILETYPE = cu
 NVCCPASS = -Xcompiler
 BACKEND_FLAGS += -Xcudafe "--diag_suppress=declared_but_not_referenced --diag_suppress=set_but_not_used --diag_suppress=2803"
+# Code for the installed GPU; without it the driver compiles the kernels at every start.
+# native: nvcc -arch=native (CUDA 11.5+), else the compute capability from nvidia-smi; no flag if no GPU is found.
+CUDA_ARCH ?= native
+ifeq ($(CUDA_ARCH),native)
+CUDA_ARCH_FLAG := $(shell \
+	if [ -n "$$(nvidia-smi -L 2>/dev/null)" ]; then \
+		set -- $$(nvcc --version 2>/dev/null | sed -n 's/.*release \([0-9]*\)\.\([0-9]*\).*/\1 \2/p'); \
+		if [ -n "$$1" ] && { [ "$$1" -gt 11 ] || { [ "$$1" -eq 11 ] && [ "$$2" -ge 5 ]; }; }; then echo -arch=native; \
+		else c=$$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d .); [ -n "$$c" ] && echo -arch=sm_$$c; fi; \
+	fi)
+else ifneq ($(CUDA_ARCH),)
+CUDA_ARCH_FLAG := -arch=$(CUDA_ARCH)
+endif
+BACKEND_FLAGS += $(CUDA_ARCH_FLAG)
 else
 FILETYPE = cpp
 endif

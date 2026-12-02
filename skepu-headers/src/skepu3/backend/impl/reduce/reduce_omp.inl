@@ -58,7 +58,7 @@ namespace skepu
 			arg.getParent().updateHost();
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			
-			std::vector<T> parsums(std::min<size_t>(size, omp_get_max_threads()));
+			ThreadSlots<T> parsums(std::min<size_t>(size, omp_get_max_threads()));
 			bool first = true;
 			
 #pragma omp parallel for schedule(runtime) firstprivate(first)
@@ -103,7 +103,7 @@ namespace skepu
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			
 			T *data = arg.getAddress();
-			std::vector<T> rowsums(rows);
+			ThreadSlots<T> rowsums(rows);
 			
 			// First row-wise
 #pragma omp parallel for schedule(runtime)
@@ -117,7 +117,7 @@ namespace skepu
 			}
 			
 			// Then partial col-wise
-			std::vector<T> parsums(std::min<size_t>(rows, omp_get_max_threads()));
+			ThreadSlots<T> parsums(std::min<size_t>(rows, omp_get_max_threads()));
 			bool first = true;
 #pragma omp parallel for schedule(runtime) firstprivate(first)
 			for (size_t i = 0; i < rows; ++i)

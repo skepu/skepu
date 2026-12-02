@@ -271,26 +271,6 @@ public:
 }
 }
 
-#ifdef SKEPU_TRACING
-template <typename T>
-void skepuTraceRawBuffer_CU(T *pointer, size_t elements, char const *label)
-{
-	int device = 0;
-	cudaDeviceProp properties;
-	SKEPU_CHECK_CUDA_ERROR(cudaGetDevice(&device));
-	SKEPU_CHECK_CUDA_ERROR(cudaGetDeviceProperties(&properties, device));
-	skepu::tracing::tracer().device("CUDA", device, properties.name, properties.totalGlobalMem);
-	skepu::tracing::DeviceBuffer buffer;
-	buffer.allocated("CUDA", device, {}, elements, sizeof(T), skepu::tracing::type_name<T>(), label);
-	skepu::tracing::rawDeviceBuffers().add(pointer, buffer, label);
-}
-
-inline void skepuTraceRawRelease_CU(void const *pointer)
-{
-	skepu::tracing::rawDeviceBuffers().release(pointer);
-}
-#endif
-
 #endif
 
 #endif

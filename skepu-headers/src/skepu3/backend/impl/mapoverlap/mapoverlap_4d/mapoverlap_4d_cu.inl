@@ -133,12 +133,9 @@ namespace skepu
 				(int)(this->isPool ? 1 : 0), this->m_edge, this->m_pad,
 				parity_cl(p)
 			);
-			cudaError_t syncError = cudaDeviceSynchronize();
+			// (no cudaDeviceSynchronize: an error in the execution of the kernel is found at the next wait)
 			cudaError_t kernelError = cudaGetLastError();
 
-			if (syncError != cudaSuccess)
-				SKEPU_ERROR("cudaDeviceSynchronize error when running Map" << ((this->isPool) ? "Pool" : "Overlap") << "4D: " << cudaGetErrorString(syncError));
-			
 			if (kernelError != cudaSuccess)
 				SKEPU_ERROR("Kernel launch error when running Map" << ((this->isPool) ? "Pool" : "Overlap") << "4D: " << cudaGetErrorString(kernelError));
 			

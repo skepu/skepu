@@ -23,7 +23,7 @@ namespace skepu
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().updateHost(hasReadAccess(MapFunc::anyAccessMode[AI-arity])));
 			SKEPU_EXPAND(get<AI>(std::forward<CallArgs>(args)...).getParent().invalidateDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity])));
 
-			std::vector<Ret> parsums(std::min<size_t>(size, omp_get_max_threads()));
+			ThreadSlots<Ret> parsums(std::min<size_t>(size, omp_get_max_threads()));
 			bool first = true;
 			
 			size_t threads = std::min<size_t>(size, omp_get_max_threads());
@@ -104,7 +104,7 @@ namespace skepu
 			{
 				// Fewer outputs than threads and many slices: the threads take a part of the slices each, for all the outputs, and the parts are combined in the order
 				// of the threads. (The order of the additions differs from that of the other backends.)
-				std::vector<Ret> partials(max_threads * total);
+				ThreadSlots<Ret> partials(max_threads * total);
 				size_t used = 1;
 #pragma omp parallel
 				{

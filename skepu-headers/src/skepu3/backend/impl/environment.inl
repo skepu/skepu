@@ -616,3 +616,23 @@ template <typename T>
 		
 	} // end namespace backend
 }// end namespace skepu
+
+#if defined(SKEPU_CUDA) && defined(SKEPU_TRACING)
+// Declared in skepu_cuda_helpers.h
+template <typename T>
+void skepuTraceRawBuffer_CU(T *pointer, size_t elements, char const *label)
+{
+	int device = 0;
+	SKEPU_CHECK_CUDA_ERROR(cudaGetDevice(&device));
+	const cudaDeviceProp &properties = skepu::backend::Environment<int>::getInstance()->m_devices_CU.at(device)->getDeviceProp();
+	skepu::tracing::tracer().device("CUDA", device, properties.name, properties.totalGlobalMem);
+	skepu::tracing::DeviceBuffer buffer;
+	buffer.allocated("CUDA", device, {}, elements, sizeof(T), skepu::tracing::type_name<T>(), label);
+	skepu::tracing::rawDeviceBuffers().add(pointer, buffer, label);
+}
+
+inline void skepuTraceRawRelease_CU(void const *pointer)
+{
+	skepu::tracing::rawDeviceBuffers().release(pointer);
+}
+#endif

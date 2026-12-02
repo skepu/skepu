@@ -251,6 +251,11 @@ namespace skepu
 			return shape;
 		}
 
+		// Results that threads write, one slot each. Not std::vector<bool>, which packs its elements: two threads that write neighbours write the same word, and a
+		// result is lost now and then.
+		template<typename T>
+		using ThreadSlots = std::vector<std::conditional_t<std::is_same<T, bool>::value, unsigned char, T>>;
+
 		// The proxy type of a slice tag, for the element type T
 		template<typename Tag, typename T>
 		struct slice_proxy_of;
