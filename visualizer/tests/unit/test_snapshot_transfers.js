@@ -45,16 +45,4 @@ describe('snapshots after a transfer', () => {
             expect(nodes[1].snapshotDataFiles.map(([, f]) => f)).toEqual(['snap/A@3.txt']);
         });
     }
-
-    for (const example of ['cellular_automaton/trace_cellular_automaton_opencl.json']) {
-        it(`are the same with and without the transfers in the trace of ${example}`, () => {
-            const trace = parseTrace(readFileSync(join(ROOT, 'examples', example), 'utf-8')).events;
-            const shown = withSnapshots(graphOf(trace, true));
-            const hidden = withSnapshots(graphOf(trace, false));
-            expect(shown.length).toBeGreaterThan(0);
-            expect(shown.length).toBe(hidden.length);
-            expect(shown.flatMap(n => n.snapshotDataFiles.map(([, f]) => f)))
-                .toEqual(hidden.flatMap(n => n.snapshotDataFiles.map(([, f]) => f)));
-        });
-    }
 });

@@ -285,6 +285,7 @@ void Matrix<T>::init(size_type _rows, size_type _cols)
     backend::allocateHostMemory<T>(this->m_data, this->m_rows * this->m_cols);
     this->m_allocated = true;
     this->m_deallocEnabled = true;
+    this->m_valid = true;
     SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_rows * this->m_cols, sizeof(T), skepu::tracing::type_name<T>());
 
 #ifdef SKEPU_OPENCL

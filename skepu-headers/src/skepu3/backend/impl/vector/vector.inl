@@ -250,12 +250,13 @@ namespace skepu
 			backend::allocateHostMemory<T>(this->m_data, this->m_size);
 			this->m_allocated = true;
 	    this->m_deallocEnabled = true;
+			this->m_valid = true;
 
 			SKEPU_TRACE_ALLOCATION(this->getObjectID(), this->getLabel(), __LINE__, this->m_size, sizeof(T), skepu::tracing::type_name<T>());
 		}
 		else SKEPU_ERROR("Container is already initialized");
 	}
-	
+
 	template <typename T>
 	void Vector<T>::init(size_type size, const T& val)
 	{

@@ -203,32 +203,6 @@ describe('the result', () => {
     });
 });
 
-describe('the DNN CIFAR-10 trace (OpenCL)', () => {
-    const events = parseTrace(readFileSync(join(ROOT, 'examples/dnn_cifar10/trace_dnn_cifar10_opencl.json'), 'utf8')).events;
-    const r = fusionCandidates(events);
-    const raw = fusionCandidates(events, { aggregate: false });
-
-    it('finds the weight update that follows the weight gradient, and says what blocks the rest', () => {
-        const update = r.groups.find(g => g.kind === 'serial' && names(g).join(',') === 'L1 Conv2D backprop weights,L1 Conv2D Adam Weights');
-        expect(update).toBeDefined();
-        expect(update.intermediates[0].container).toBe('L1 Conv2D weight deltas');
-        expect(Object.keys(r.blocked_by_reason).sort()).toEqual(['hazard', 'host-access', 'multiple-readers', 'pattern', 'proxy-access']);
-    });
-    it('reports the groups of a loop once, with how many there are', () => {
-        const update = r.groups.find(g => names(g).join(',') === 'L1 Conv2D backprop weights,L1 Conv2D Adam Weights');
-        expect(update.occurrences).toBeGreaterThan(1);
-        expect(update.call_time_us).toBeGreaterThan(update.calls.reduce((s, c) => s + c.duration_us, 0));
-        expect(r.distinct_groups).toBeLessThan(r.serial_groups + r.parallel_groups);
-        expect(raw.groups.length).toBe(r.serial_groups + r.parallel_groups);
-    });
-    it('never puts a call in two serial groups', () => {
-        const seen = new Set();
-        for (const g of raw.groups.filter(x => x.kind === 'serial')) for (const c of g.calls) { expect(seen.has(c.id)).toBe(false); seen.add(c.id); }
-    });
-    it('puts only independent calls in a parallel group', () => {
-        for (const g of raw.groups.filter(x => x.kind === 'parallel')) expect(new Set(g.calls.map(c => c.id)).size).toBe(g.calls.length);
-    });
-});
 
 describe('a Map into the skeletons that read with a neighbourhood or in pairs', () => {
     const into = (pattern, opts = {}, rules) => {

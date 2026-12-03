@@ -384,5 +384,41 @@
     "cpp_files": [
       "fusion_patterns/fusion_patterns.cpp"
     ]
+  },
+  {
+    "title": "Conjugate Gradient (host profile)",
+    "trace": {
+      "openmp": "conjugate_gradient/trace_conjugate_gradient_openmp_host.json"
+    },
+    "cpp_files": [
+      "conjugate_gradient/conjugate_gradient.cpp"
+    ]
+  },
+  {
+    "title": "Heat Diffusion (host profile)",
+    "trace": {
+      "openmp": "heat_diffusion/trace_heat_diffusion_openmp_host.json"
+    },
+    "cpp_files": [
+      "heat_diffusion/heat_diffusion.cpp"
+    ]
+  },
+  {
+    "title": "DNN MNIST (host profile)",
+    "trace": {
+      "openmp": "dnn_mnist10/trace_dnn_mnist10_openmp_host.json"
+    },
+    "cpp_files": [
+      "dnn_mnist10/dnn_mnist10.cpp"
+    ]
+  },
+  {
+    "title": "Taylor (4 simulated devices)",
+    "trace": {
+      "opencl": "taylor/trace_taylor_opencl_4devices.json"
+    },
+    "cpp_files": [
+      "taylor/taylor.cpp"
+    ]
   }
 ]
