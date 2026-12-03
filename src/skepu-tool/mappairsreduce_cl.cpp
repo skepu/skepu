@@ -25,13 +25,12 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_maj
 	size_t skepu_thread_major = get_group_id(0);
 	size_t skepu_thread_minor = get_local_id(0);
 	
-	size_t skepu_global_prng_id = get_group_id(0) * skepu_minorSize + get_local_id(0);//get_global_id(0);
-	
 	size_t skepu_lookup_V = (skepu_transposed == 0) ? skepu_thread_major : skepu_thread_minor;
 	size_t skepu_lookup_H = (skepu_transposed == 0) ? skepu_thread_minor : skepu_thread_major;
 	
 	if (skepu_thread_minor < skepu_minorSize)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 #if !{{USE_MULTIRETURN}}
@@ -49,6 +48,7 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_maj
 	
 	while (skepu_thread_minor < skepu_minorSize)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 #if !{{USE_MULTIRETURN}}
@@ -184,7 +184,11 @@ std::string createMapPairsReduceKernelProgram_CL(SkeletonInstance &instance, Use
 		SSOutputStore << "if (skepu_apply_start)\n" << output << "[skepu_thread_major] = " << reduceFunc.uniqueName << "(" << start << ", " << reduced << ");\n"
 			<< "else\n" << output << "[skepu_thread_major] = " << reduced << ";\n";
 	}
-	handleRandomParam_CL(mapPairsFunc, sourceStream, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
+	std::string randomInit;
+	handleRandomParam_CL(mapPairsFunc, sourceStream, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, &randomInit);
+	// a stream for each element, numbered along the major dimension as the other backends do
+	if (!randomInit.empty())
+		randomInit = "size_t skepu_global_prng_id = skepu_thread_major * skepu_minorSize + skepu_thread_minor; " + randomInit;
 	
 	size_t ctr = 0;
 	for (UserFunction::Param& param : mapPairsFunc.elwiseParams)
@@ -230,6 +234,7 @@ std::string createMapPairsReduceKernelProgram_CL(SkeletonInstance &instance, Use
 		{"{{HOST_KERNEL_PARAMS}}",      SSHostKernelParamList.str()},
 		{"{{MAPPAIRS_ARGS}}",           SSMapPairsFuncArgs.str()},
 		{"{{INDEX_INITIALIZER}}",       indexInit},
+		{"{{RANDOM_INIT}}",             randomInit},
 		{"{{KERNEL_CLASS}}",            "CLWrapperClass_" + kernelName},
 		{"{{KERNEL_ARGS}}",             SSKernelArgs.str()},
 		{"{{KERNEL_ARG_COUNT}}",        SSKernelArgCount.str()},

@@ -45,10 +45,10 @@ float cell4(skepu::Index4D index, float x) { return x + index.i * 1000 + index.j
 float sum4(skepu::Index1D index, const skepu::Ten4<float> t) { return t[index.i] * 2.0f; }
 float scaled(float x, float a) { return a * x; }
 
-int dice(skepu::Random<1> &random) { return (int)(random.get() % 6); }
-skepu::multiple<int, int> two_dice(skepu::Index1D index, skepu::Random<2> &random) { int a = (int)(random.get() % 6), b = (int)(random.get() % 100); return skepu::ret(a + (int)(index.i % 3), b); }
-int dice_added(skepu::Random<1> &random, int x) { return x + (int)(random.get() % 6); }
-float unit(skepu::Random<1> &random) { return random.getNormalized(); }
+int dice(skepu::Random<1>random) { return (int)(random.get() % 6); }
+skepu::multiple<int, int> two_dice(skepu::Index1D index, skepu::Random<2>random) { int a = (int)(random.get() % 6), b = (int)(random.get() % 100); return skepu::ret(a + (int)(index.i % 3), b); }
+int dice_added(skepu::Random<1>random, int x) { return x + (int)(random.get() % 6); }
+float unit(skepu::Random<1>random) { return random.getNormalized(); }
 
 int iadd(int a, int b) { return a + b; }
 float plus(float a, float b) { return a + b; }

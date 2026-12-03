@@ -16,7 +16,7 @@ struct Particle { float x; int id; Particle &operator+=(const Particle &other) {
 float outer(float a, float b) { return a * b; }
 float with_index(skepu::Index2D index, float a, float b) { return a * b + index.row * 1000 + index.col; }
 float with_proxies(float a, float b, const skepu::MatRow<float> row, const skepu::MatCol<float> column) { return a * row(1) + b * column(2); }
-int pair_random(skepu::Random<1> &random, int a, int b) { return (int)(random.get() % 10) + a * b; }
+int pair_random(skepu::Random<1>random, int a, int b) { return (int)(random.get() % 10) + a * b; }
 skepu::multiple<float, int> two_results(float a, float b) { return skepu::ret(a - b, (int)(a + b)); }
 float with_uniform(float a, float b, float scale, int shift) { return scale * (a + b) + shift; }
 Particle make_pair_particle(float a, float b) { Particle p; p.x = a + b; p.id = (int)(a * b); return p; }

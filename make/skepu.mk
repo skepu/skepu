@@ -20,7 +20,7 @@
 # Settings: local.mk next to this file (copy make/local.mk.template), or the command line (make BACKENDS="-openmp"). Precedence, lowest first: the
 # defaults here, the including Makefile, local.mk, the command line. A program is built again when a setting that its build commands use changes (bin/.settings).
 #   BACKENDS            backends to build: -openmp -opencl -cuda (default); -metal (Apple silicon): see Metal; -mpi: see MPI
-#   CXX                 compiler (g++; nvcc if CUDA is a backend)
+#   CXX                 compiler (g++; NVCC if CUDA is a backend)
 #   SEQ_CXX             compiler for sequential builds and compile_commands.json (g++)
 #   OPT, SKEPU_OPTIONS  optimization level (-O3); compiler options (-std=c++17 -g $(OPT))
 #   TRACE               1: programs write trace/trace_<program>.json under RUN_CWD; 0: no tracing (for example to measure its cost)
@@ -35,6 +35,7 @@
 #   RUN_ENV             environment for runs (OMP_NUM_THREADS=2)
 #   CPU_ONLY_PROGS      programs built for the CPU backends only
 #   CUDA_HOME           CUDA installation (/usr/local/cuda), the source of the OpenCL headers
+#   NVCC                CUDA compiler ($(CUDA_HOME)/bin/nvcc if that exists, else nvcc from PATH)
 #   CUDA_ARCH           architecture of the CUDA code: native (default: the installed GPU), a value for nvcc -arch (sm_75), or empty for nvcc's default
 #                       (kernels are then compiled at each start)
 #   OPENCL_FLAGS        OpenCL libraries and headers (detected on a Mac)
@@ -146,7 +147,8 @@ SKEPU_OPTIONS += -DSKEPU_DEBUG=$(SKEPU_DEBUG_LEVEL)
 
 # Compiler of the precompiled programs: nvcc if CUDA is a backend (host compiler options are passed with -Xcompiler)
 ifneq (,$(findstring cuda,$(BACKENDS)))
-CXX := nvcc
+NVCC ?= $(if $(wildcard $(CUDA_HOME)/bin/nvcc),$(CUDA_HOME)/bin/nvcc,nvcc)
+CXX := $(NVCC)
 FILETYPE = cu
 NVCCPASS = -Xcompiler
 BACKEND_FLAGS += -Xcudafe "--diag_suppress=declared_but_not_referenced --diag_suppress=set_but_not_used --diag_suppress=2803"
@@ -156,7 +158,7 @@ CUDA_ARCH ?= native
 ifeq ($(CUDA_ARCH),native)
 CUDA_ARCH_FLAG := $(shell \
 	if [ -n "$$(nvidia-smi -L 2>/dev/null)" ]; then \
-		set -- $$(nvcc --version 2>/dev/null | sed -n 's/.*release \([0-9]*\)\.\([0-9]*\).*/\1 \2/p'); \
+		set -- $$($(NVCC) --version 2>/dev/null | sed -n 's/.*release \([0-9]*\)\.\([0-9]*\).*/\1 \2/p'); \
 		if [ -n "$$1" ] && { [ "$$1" -gt 11 ] || { [ "$$1" -eq 11 ] && [ "$$2" -ge 5 ]; }; }; then echo -arch=native; \
 		else c=$$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d .); [ -n "$$c" ] && echo -arch=sm_$$c; fi; \
 	fi)

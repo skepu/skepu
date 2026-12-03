@@ -43,16 +43,15 @@ namespace skepu
 			std::get<0>(outMemP)->m_container_id = UniqueIdentifier::generate();
 #endif
 			
-			size_t threads = std::min<size_t>(size, numBlocks * numThreads);
-			auto random = this->template prepareRandom_CL<MapFunc::randomCount>(size, threads);
-			auto randomMemP = random.updateDevice_CL(random.getAddress(), threads, device, true);
+			// the kernel gives each element its own stream
+			auto random = this->template prepareSplit_CL<MapFunc::randomCount>(size, size);
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
 			
 			CLKernel::mapReduce (
 				deviceID, numThreads, numBlocks * numThreads,
 				std::get<OI>(outMemP)...,
-				randomMemP,
+				random,
 				device_mem_pointer_const_cast(std::get<EI>(elwiseMemP))...,
 				cl_helpers::kernelProxyArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-arity>(anyMemP), std::tuple_element_t<AI-arity, typename MapFunc::ProxyTags>{})...,
 				get<CI>(std::forward<CallArgs>(args)...)...,
@@ -136,10 +135,11 @@ namespace skepu
 				return std::make_tuple(numElem, numThreads, numBlocks, threads);
 			};
 			// the slice of each device: its numbers follow those of the previous devices
-			auto random = this->template prepareDeviceRandom_CL<MapFunc::randomCount>(numDevices, [&](size_t i)
+			// the kernel gives each element its own stream
+			auto random = this->template prepareDeviceSplit_CL<MapFunc::randomCount>(numDevices, [&](size_t i)
 			{
-				const auto sizes = geometry(i);
-				return std::make_pair(std::get<0>(sizes), std::get<3>(sizes));
+				const size_t elements = std::get<0>(geometry(i));
+				return std::make_pair(elements, elements);
 			});
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
@@ -164,12 +164,10 @@ namespace skepu
 				SKEPU_EXPAND(std::get<OI>(outMemP.back())->m_container_id = UniqueIdentifier::generate());
 #endif
 
-				auto randomMemP = random[i].updateDevice_CL(random[i].getAddress(), threads, device, true);
-				
 				CLKernel::mapReduce (
 					i, numThreads, numBlocks * numThreads,
 					std::get<OI>(outMemP[i]).get()...,
-					randomMemP,
+					random[i],
 					device_mem_pointer_const_cast(std::get<EI>(elwiseMemP))...,
 					cl_helpers::kernelProxyArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), std::get<AI-arity>(anyMemP), std::tuple_element_t<AI-arity, typename MapFunc::ProxyTags>{})...,
 					get<CI>(std::forward<CallArgs>(args)...)...,

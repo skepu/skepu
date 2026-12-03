@@ -11,13 +11,13 @@ const char *MapPairsKernelTemplate_CL = R"~~~(
 #define skepu_w2 skepu_Hsize
 __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} size_t skepu_n, size_t skepu_Vsize, size_t skepu_Hsize, size_t skepu_base, size_t skepu_elem_base, int skepu_in_place)
 {
-	size_t skepu_global_prng_id = get_global_id(0);
 	size_t skepu_i = get_global_id(0);
 	size_t skepu_gridSize = get_local_size(0) * get_num_groups(0);
 	{{CONTAINER_PROXIES}}
 	
 	while (skepu_i < skepu_n)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 #if !{{USE_MULTIRETURN}}
@@ -96,7 +96,11 @@ std::string createMapPairsKernelProgram_CL(SkeletonInstance &instance, UserFunct
 	bool first = !indexInfo.hasIndex;
 	SSMapPairsFuncArgs << indexInfo.mapFuncParam;
 	std::string multiOutputAssign = handleOutputs_CL(mapPairsFunc, SSHostKernelParamList, SSKernelParamList, SSKernelArgs);
-	handleRandomParam_CL(mapPairsFunc, sourceStream, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
+	std::string randomInit;
+	handleRandomParam_CL(mapPairsFunc, sourceStream, SSMapPairsFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, &randomInit);
+	// a stream for each element of the slice
+	if (!randomInit.empty())
+		randomInit = "size_t skepu_global_prng_id = skepu_i; " + randomInit;
 	
 	size_t ctr = 0;
 	for (UserFunction::Param& param : mapPairsFunc.elwiseParams)
@@ -139,6 +143,7 @@ std::string createMapPairsKernelProgram_CL(SkeletonInstance &instance, UserFunct
 		{"{{HOST_KERNEL_PARAMS}}",      SSHostKernelParamList.str()},
 		{"{{MAPPAIRS_ARGS}}",           SSMapPairsFuncArgs.str()},
 		{"{{INDEX_INITIALIZER}}",       indexInfo.indexInit},
+		{"{{RANDOM_INIT}}",             randomInit},
 		{"{{KERNEL_CLASS}}",            "CLWrapperClass_" + kernelName},
 		{"{{KERNEL_ARGS}}",             SSKernelArgs.str()},
 		{"{{CONTAINER_PROXIES}}",       argsInfo.proxyInitializer},

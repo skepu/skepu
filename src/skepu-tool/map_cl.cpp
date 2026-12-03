@@ -11,14 +11,13 @@ const char *MapKernelTemplate_CL = R"~~~(
 __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}} {{SIZE_PARAMS}} {{STRIDE_PARAMS}} size_t skepu_n, size_t skepu_base)
 {
 	size_t skepu_i = get_global_id(0);
-	size_t skepu_global_prng_id = get_global_id(0);
 	size_t skepu_gridSize = get_local_size(0) * get_num_groups(0);
-	{{RANDOM_INIT}}
 	{{CONTAINER_PROXIES}}
 	{{STRIDE_INIT}}
 
 	while (skepu_i < skepu_n)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 #if !{{USE_MULTIRETURN}}
@@ -98,6 +97,9 @@ std::string createMapKernelProgram_CL(SkeletonInstance &instance, UserFunction &
 	std::string multiOutputAssign = handleOutputs_CL(mapFunc, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, true);
 	std::string randomInit;
 	handleRandomParam_CL(mapFunc, sourceStream, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, &randomInit);
+	// a stream for each element of the slice
+	if (!randomInit.empty())
+		randomInit = "size_t skepu_global_prng_id = skepu_i; " + randomInit;
 	
 	size_t stride_counter = 0;
 	for (size_t er = 0; er < std::max<size_t>(1, mapFunc.multipleReturnTypes.size()); ++er)

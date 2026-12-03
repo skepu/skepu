@@ -18,7 +18,6 @@ __kernel void {{KERNEL_NAME}}(
 	__local {{REDUCE_RESULT_TYPE}}* skepu_sdata
 )
 {
-	size_t skepu_global_prng_id = get_global_id(0);
 	size_t skepu_blockSize = get_local_size(0);
 	size_t skepu_tid = get_local_id(0);
 	size_t skepu_global_id = get_group_id(0) * skepu_blockSize + skepu_tid;
@@ -30,6 +29,7 @@ __kernel void {{KERNEL_NAME}}(
 
 	if (skepu_i < skepu_n)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 		skepu_result = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
@@ -38,6 +38,7 @@ __kernel void {{KERNEL_NAME}}(
 
 	while (skepu_i < skepu_n)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 		{{MAP_RESULT_TYPE}} tempMap = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
@@ -383,7 +384,6 @@ __kernel void {{KERNEL_NAME}}(
 	)~~~" + localParams + R"~~~(
 )
 {
-	size_t skepu_global_prng_id = get_global_id(0);
 	size_t skepu_blockSize = get_local_size(0);
 	size_t skepu_tid = get_local_id(0);
 	size_t skepu_global_id = get_group_id(0) * skepu_blockSize + skepu_tid;
@@ -396,6 +396,7 @@ __kernel void {{KERNEL_NAME}}(
 )~~~") + results + R"~~~(
 	if (skepu_i < skepu_n)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 		{{MULTI_TYPE}} skepu_out_temp = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
@@ -405,6 +406,7 @@ __kernel void {{KERNEL_NAME}}(
 
 	while (skepu_i < skepu_n)
 	{
+		{{RANDOM_INIT}}
 		{{INDEX_INITIALIZER}}
 		{{CONTAINER_PROXIE_INNER}}
 		{{MULTI_TYPE}} skepu_out_temp = {{FUNCTION_NAME_MAP}}({{MAP_ARGS}});
@@ -471,7 +473,11 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 	
 	handleOutputs_CL(mapFunc, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, true);
 	handleOutputs_reduceOnly_CL(mapFunc, SSHostKernelParamListRO, SSKernelParamListRO, SSKernelArgsRO, true);
-	handleRandomParam_CL(mapFunc, sourceStream, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first);
+	std::string randomInit;
+	handleRandomParam_CL(mapFunc, sourceStream, SSMapFuncArgs, SSHostKernelParamList, SSKernelParamList, SSKernelArgs, first, &randomInit);
+	// a stream for each element of the slice
+	if (!randomInit.empty())
+		randomInit = "size_t skepu_global_prng_id = skepu_i; " + randomInit;
 	
 	// A function with slice arguments and an index reduces into containers: the work items go over the elements of the output and the chunks of the slices
 	const bool partial = mapFunc.reducesIntoContainers();
@@ -564,6 +570,7 @@ std::string createMapReduceKernelProgram_CL(SkeletonInstance &instance, UserFunc
 		{"{{FUNCTION_NAME_REDUCE}}",   reduceFunc.uniqueName},
 		{"{{KERNEL_NAME}}",            kernelName},
 		{"{{INDEX_INITIALIZER}}",      indexInfo.indexInit},
+		{"{{RANDOM_INIT}}",            randomInit},
 		{"{{SIZE_PARAMS}}",            indexInfo.sizeParams},
 		{"{{SIZE_ARGS}}",              indexInfo.sizeArgs},
 		{"{{SIZES_TUPLE_PARAM}}",      indexInfo.sizesTupleParam},

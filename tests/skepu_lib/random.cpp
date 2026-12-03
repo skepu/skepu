@@ -1,5 +1,3 @@
-// The reference form of the stream, deprecated, is kept working here
-#define SKEPU_ALLOW_RANDOM_REFERENCE
 // Each part is in its own namespace; its test cases are prefixed with its name.
 
 #include "../../external/catch2/catch.hpp"
@@ -24,51 +22,51 @@ namespace random_part
 // TODO: Higher random counts
 
 
-int mapfunc(skepu::Random<1> &prng, int el)
+int mapfunc(skepu::Random<1>prng, int el)
 {
   int randval = prng.get() % 100;
   return randval;
 }
 
-int mapfunc_idx(skepu::Index1D index, skepu::Random<1> &prng, int el)
+int mapfunc_idx(skepu::Index1D index, skepu::Random<1>prng, int el)
 {
   int randval = prng.get() % 100;
   return randval;
 }
 
-int mapfunc_0(skepu::Random<1> &prng)
+int mapfunc_0(skepu::Random<1>prng)
 {
   int randval = prng.get() % 100;
 //  return indirect(prng);
   return randval;
 }
 
-int mapoverlapfunc_1d(skepu::Random<1> &prng, skepu::Region1D<int> r)
+int mapoverlapfunc_1d(skepu::Random<1>prng, skepu::Region1D<int> r)
 {
   int randval = prng.get() % 100;
   return randval;
 }
 
-int mapoverlapfunc_2d(skepu::Random<1> &prng, skepu::Region2D<int> r)
+int mapoverlapfunc_2d(skepu::Random<1>prng, skepu::Region2D<int> r)
 {
   int randval = prng.get() % 100;
   return randval;
 }
 
-int mapoverlapfunc_3d(skepu::Random<1> &prng, skepu::Region3D<int> r)
+int mapoverlapfunc_3d(skepu::Random<1>prng, skepu::Region3D<int> r)
 {
   int randval = prng.get() % 100;
   return randval;
 }
 
-int mapoverlapfunc_4d(skepu::Random<1> &prng, skepu::Region4D<int> r)
+int mapoverlapfunc_4d(skepu::Random<1>prng, skepu::Region4D<int> r)
 {
   int randval = prng.get() % 100;
   return randval;
 }
 
 
-int mappairsfunc(skepu::Random<1> &prng, int v, int h)
+int mappairsfunc(skepu::Random<1>prng, int v, int h)
 {
   int randval = prng.get() % 100;
 //  return indirect(prng);
@@ -81,13 +79,13 @@ int redfunc(int a, int b) { return a + b; }
 auto mapper1 = skepu::Map(mapfunc);
 auto mapper2 = skepu::Map(mapfunc_idx);
 
-auto mapper3 = skepu::Map([](skepu::Random<1> &prng, int el)
+auto mapper3 = skepu::Map([](skepu::Random<1>prng, int el)
 {
   int randval = prng.get() % 100;
   return randval;
 });
 
-auto mapper4 = skepu::Map([](skepu::Index1D index, skepu::Random<1> &prng, int el)
+auto mapper4 = skepu::Map([](skepu::Index1D index, skepu::Random<1>prng, int el)
 {
   int randval = prng.get() % 100;
   return randval;

@@ -46,10 +46,11 @@ namespace skepu
 				const size_t threads = std::min<size_t>(numElem * minorSize, numBlocks * minorSize); // FIX
 				return std::make_tuple(numElem, numThreads, numBlocks, threads);
 			};
-			auto random = this->template prepareDeviceRandom_CL<MapPairsFunc::randomCount>(numDevices, [&](size_t i)
+			// the kernel gives each element its own stream, so there are as many substreams as elements
+			auto random = this->template prepareDeviceSplit_CL<MapPairsFunc::randomCount>(numDevices, [&](size_t i)
 			{
-				const auto sizes = geometry(i);
-				return std::make_pair(std::get<0>(sizes) * minorSize, std::get<3>(sizes));
+				const size_t elements = std::get<0>(geometry(i)) * minorSize;
+				return std::make_pair(elements, elements);
 			});
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CL(trace_handle);
@@ -73,12 +74,10 @@ namespace skepu
 				auto HelwiseMemP = std::make_tuple(get<HEI>(std::forward<CallArgs>(args)...).getParent().updateDevice_CL(get<HEI>(std::forward<CallArgs>(args)...).getAddress() + localHoffset, localHsize, device, true)...);
 				auto anyMemP = std::make_tuple(cl_helpers::randomAccessArg(get<AI>(std::forward<CallArgs>(args)...).getParent(), device, hasReadAccess(MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity]))...);
 			
-				auto randomMemP = random[i].updateDevice_CL(random[i].getAddress(), threads, device, true);
-				
 				CLKernel::mapPairsReduce(
 					i, numThreads, numBlocks * numThreads,
 					std::get<OI>(outMemP)...,
-					randomMemP,
+					random[i],
 					std::get<VEI-outArity>(VelwiseMemP)...,
 					std::get<HEI-Varity-outArity>(HelwiseMemP)...,
 					std::get<AI-Varity-Harity-outArity>(anyMemP)...,
@@ -117,8 +116,9 @@ namespace skepu
 			SKEPU_DEBUG_TEXT_LEVEL1("OpenCL MapPairsReduce: Vsize = " << Vsize << ", Hsize = " << Hsize << ", maxDevices = " << this->m_selected_spec->devices()
 				<< ", maxBlocks = " << this->m_selected_spec->GPUBlocks() << ", maxThreads = " << this->m_selected_spec->GPUThreads());
 			
-			// a device needs at least one element: no more devices than there are elements to split
-			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, Vsize * Hsize)});
+			// the rows or columns are split: a device needs at least one
+			const size_t outputs = this->m_mode == ReduceMode::RowWise ? Vsize : Hsize;
+			const size_t numDevices = std::min({this->m_selected_spec->devices(), this->m_environment->m_devices_CL.size(), std::max<size_t>(1, outputs)});
 			
 			// Same method is invoked no matter how many GPUs we use
 			this->mapPairsReduceNumDevices_CL(numDevices, startIdx, Vsize, Hsize, oi, vei, hei, ai, ci, std::forward<CallArgs>(args)...);
