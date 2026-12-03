@@ -945,12 +945,12 @@ html[data-profile="beta"].pane-fill-timeline #gantt-resizer .edge-tab { left: ma
 
 /* In the heading of a view or browser that fills the window, the menu bar is a part of that heading, with its bottom line */
 html[data-profile="beta"].pane-fill-source { --head-line: #ccc; }   /* the tab strip's */
-html[data-profile="beta"]:is(.dark-mode, :has(.float-open.filled)) { --head-line: var(--divider); }
-html[data-profile="beta"]:is(.pane-fill-source, :has(.float-open.filled)) :is(#menu-row > nav#menubar, #bar-group) {
+html[data-profile="beta"]:is(.dark-mode, .float-filled) { --head-line: var(--divider); }
+html[data-profile="beta"]:is(.pane-fill-source, .float-filled) :is(#menu-row > nav#menubar, #bar-group) {
   border-radius: var(--float-radius) 0 0 0;   /* the corner it shares with the panel */
   box-shadow: inset 0 -1px var(--head-line);   /* a line that takes no height */
 }
-html[data-profile="beta"]:is(.pane-fill-source, :has(.float-open.filled)) #bar-group > nav#menubar { border-bottom-left-radius: 0; }
+html[data-profile="beta"]:is(.pane-fill-source, .float-filled) #bar-group > nav#menubar { border-bottom-left-radius: 0; }
 
 /* The window with the text and the tint of a note (note_view.js): dragged by its heading, sized at its lower right corner; over the other floating views */
 html[data-profile="beta"] #note-box {

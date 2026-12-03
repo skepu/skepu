@@ -18,6 +18,7 @@
 #include <utility>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
 #include <skepu-lib/util.hpp>
@@ -123,16 +124,12 @@ void lorenz_ensemble(size_t size, int rounds)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 4)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " ensemble_size rounds backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Lorenz system for an ensemble of initial states");
 
-	const size_t size = atoi(argv[1]);
-	const int rounds = atoi(argv[2]);
-	auto spec = skepu::BackendSpec{argv[3]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t size = args.get<size_t>("ensemble_size");
+	const int rounds = args.get<int>("rounds");
+	args.backend().setAsGlobal();
+	args.done();
 
 	lorenz_ensemble<Real>(size, rounds);
 	return 0;

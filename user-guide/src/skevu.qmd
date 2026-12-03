@@ -615,8 +615,8 @@ is set, a double-headed arrow and a value appears between the two lines,
 measuring the elapsed time between them. A bar shows its tooltip after the pointer rests on it.
 
 **Drag** pans the timeline and **Shift+drag** zooms to the dragged range.
-The **wheel** (in the default [Scroll Behaviour](#sec-view-menu)), **Ctrl or ⌘+wheel** and pinch zoom; the vertical zoom slider (1× – 1000×) sets the
-scale, and a double-click on it resets to 1×. A zoomed timeline keeps its interval in view when its width changes.
+The **wheel** (in the default [Scroll Behaviour](#sec-view-menu)), **Ctrl or ⌘+wheel** and pinch zoom; the vertical zoom slider (×1 to ×100k) sets the
+scale, and a double-click on it resets to ×1. A zoomed timeline keeps its interval in view when its width changes.
 
 **Colour legend.** In **Color › Pattern** and **Backend**, hovering an entry of the legend fades the bars of the other categories in the Gantt chart; clicking the entry keeps the mark until a click on the background.
 Regions and thread runs are not faded.

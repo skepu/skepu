@@ -1,6 +1,7 @@
-#include <iostream>
+#include <vector>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 
 skepu::Vector<float> generate(float start, float stop, size_t samples)
@@ -37,40 +38,27 @@ skepu::Vector<float> horner_eval(skepu::Vector<float> &coeffs, skepu::Vector<flo
 
 int main(int argc, char *argv[])
 {
-	if (argc < 2)
+	skepu::args::Parser args(argc, argv, "Polynomial evaluation with Horner's scheme");
+	const int degree = args.get<int>("degree");
+	if (degree < 0)
 	{
-		std::cout << "Usage: " << argv[0] << " degree coeffs samples backend\n";
+		skepu::io::cout << "The degree must not be negative\n";
 		exit(1);
 	}
 
-	size_t argi = 1;
-	const size_t degree = atoi(argv[argi++]);
-
-	if (argc < degree + 4)
-	{
-		std::cout << "Usage: " << argv[0] << " degree coeffs samples backend\n";
-		exit(1);
-	}
+	std::vector<float> coefficients(degree + 1);
+	for (int i = degree; i >= 0; --i)
+		coefficients[i] = args.get<float>("coefficient" + std::to_string(i));
+	const size_t samples = args.get<size_t>("samples");
+	args.backend().setAsGlobal();
+	args.done();
 
 	skepu::Vector<float> coeffs(degree + 1, "Coeffs");
-	// (what changes in an skepu::external block, other than the containers, is not seen by the other processes of an MPI
-	// program: argi is advanced outside)
 	skepu::external("Read coeffs", [&]
 	{
-		size_t arg = argi;
-		for (int i = degree; i >= 0; --i)
-		{
-			coeffs(i) = atof(argv[arg++]);
-		}
+		for (int i = 0; i <= degree; ++i)
+			coeffs(i) = coefficients[i];
 	}, skepu::write(coeffs));
-	argi += degree + 1;
-
-	// Read x value
-	size_t samples = atof(argv[argi++]);
-
-	// Read backend
-	auto spec = skepu::BackendSpec{argv[argi]};
-	skepu::setGlobalBackendSpec(spec);
 
 	skepu::Vector<float> x_vals = generate(0, 10, samples);
 	skepu::io::cout << " X: " << x_vals << "\n";

@@ -17,7 +17,7 @@
 // Every few iterations the program prints the largest change of any element during the last iteration. The user function
 // returns it together with the new temperature, so it costs one reduction and no extra pass over the domain.
 //
-//   Usage: heat_diffusion dim size iterations backend [normal|redblack] [tolerance]
+//   Usage: heat_diffusion dim size iterations backend [--mode normal|redblack] [--tolerance T]
 //
 // 'iterations' is the largest number of iterations; with a tolerance the program stops when the largest change is below it.
 
@@ -29,6 +29,7 @@
 #include <utility>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/util.hpp>
 
@@ -219,43 +220,31 @@ void run4D(const Options &opt)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 5 || argc > 7)
+	skepu::args::Parser args(argc, argv, "Heat diffusion: relaxation to the steady state in 1 to 4 dimensions");
+	const int dim = args.get<int>("dim");
+	Options opt;
+	opt.size = args.get<size_t>("size");
+	opt.iterations = args.get<size_t>("iterations");
+	const std::string mode = args.named<std::string>("mode", "normal", "normal (double-buffered, Jacobi) or redblack (in place, Gauss-Seidel)");
+	opt.tolerance = args.named<float>("tolerance", 0, "stop when the largest change is below this");
+	args.backend().setAsGlobal();
+	args.done();
+
+	if (mode == "redblack" || mode == "red-black")
+		opt.red_black = true;
+	else if (mode == "normal")
+		opt.red_black = false;
+	else
 	{
-		skepu::io::cout << "Usage: " << argv[0] << " dim size iterations backend [normal|redblack] [tolerance]\n"
-			<< "  normal     double-buffered (Jacobi) update (default)\n"
-			<< "  redblack   in-place red-black (Gauss-Seidel) update\n";
+		skepu::io::cout << "Unknown update mode '" << mode << "': use normal or redblack\n";
 		exit(1);
 	}
-
-	const int dim = atoi(argv[1]);
-	Options opt;
-	opt.size = atol(argv[2]);
-	opt.iterations = atol(argv[3]);
-	opt.red_black = false;
-	opt.tolerance = 0;
-
-	if (argc > 5)
-	{
-		const std::string mode = argv[5];
-		if (mode == "redblack" || mode == "red-black")
-			opt.red_black = true;
-		else if (mode != "normal")
-		{
-			skepu::io::cout << "Unknown update mode '" << mode << "': use normal or redblack\n";
-			exit(1);
-		}
-	}
-	if (argc > 6)
-		opt.tolerance = atof(argv[6]);
 
 	if (opt.size < 3)
 	{
 		skepu::io::cout << "The size must be at least 3 (the boundary is not computed)\n";
 		exit(1);
 	}
-
-	auto spec = skepu::BackendSpec{argv[4]};
-	skepu::setGlobalBackendSpec(spec);
 
 	if (dim == 1) { run1D(opt); return 0; }
 	if (dim == 2) { run2D(opt); return 0; }

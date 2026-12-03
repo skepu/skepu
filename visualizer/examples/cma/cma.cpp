@@ -1,4 +1,5 @@
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
@@ -21,15 +22,11 @@ void cma(skepu::Vector<int> &in, skepu::Vector<float> &out)
 
 int main(int argc, char *argv[])
 {
-	if (argc < 3)
-	{
-		skepu::io::cout << "Usage: " << argv[0] << " size backend\n";
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Cumulative moving average");
 	
-	const size_t size = atoi(argv[1]);
-	auto spec = skepu::BackendSpec{argv[2]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t size = args.get<size_t>("size");
+	args.backend().setAsGlobal();
+	args.done();
 	
 	skepu::Vector<int> in(size);
 	skepu::Vector<float> out(size);

@@ -43,6 +43,7 @@ const WHEEL_SENSITIVITY = 0.0025; // a plain wheel that zooms: log of the scale 
 const WHEEL_LINE_PX = 33;         // a wheel that reports lines (Firefox): three lines are a notch
 const PIN_MS = 600;               // a bar that a gesture started on is kept this long after its last event
 const MIN_CONTENT_W = 200;
+const MIN_SPAN_US = 10;           // µs: the plot shows at least this much time
 const DRAG_THRESHOLD = 4;         // px that a press moves before it is a drag and not a click
 const MIN_RANGE_DRAG = 8;         // least width of a range that zooms, px
 const FLING_SAMPLES = 8;          // last scroll positions of a drag, for the release speed
@@ -53,6 +54,22 @@ const MAX_PANE_WINDOW = 0.8;      // of the window height: the tallest pane the 
 const MAX_PANE_FRACTION = 0.45;   // of the window height, at least MAX_PANE_FLOOR; a taller timeline scrolls
 const MAX_PANE_FLOOR = 160;
 const FAR_JUMP_VIEWPORTS = 3;     // viewports: a scroll to a bar farther away is not animated
+
+let scrollLimit = null;
+/** The widest content that the browser scrolls (it differs: 2^24 px in Chromium), measured once. */
+function maxContentPx() {
+  if (typeof document === 'undefined') return Infinity;
+  if (scrollLimit === null) {
+    const box = document.createElement('div'), inner = document.createElement('div');
+    box.style.cssText = 'position:absolute;visibility:hidden;width:10px;height:10px;overflow:scroll';
+    inner.style.cssText = 'width:1e9px;height:1px';
+    box.appendChild(inner);
+    document.body.appendChild(box);
+    scrollLimit = box.scrollWidth * 0.95;
+    box.remove();
+  }
+  return scrollLimit;
+}
 
 const svgEl = (cls) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('class', cls); return e; };
 const isDark = () => document.documentElement.classList.contains('dark-mode');
@@ -276,14 +293,22 @@ export class TimelineView {
 
   /** Zoom 1 fits the trace in the pane; the middle of the view stays. */
   setScale(val) {
-    const scale = clamp(parseFloat(val), MIN_SCALE, MAX_SCALE);
+    const scale = clamp(parseFloat(val), MIN_SCALE, this._maxScale());
     if (!(scale > 0) || scale === this._scale) return;
     this._zoomTo(scale, this._centerAnchor());
   }
 
+  /** The highest zoom: the limit of the browser's scroll width, or the plot showing MIN_SPAN_US. */
+  _maxScale() {
+    const width = Math.max(this._containerEl.clientWidth || 400, MIN_CONTENT_W);
+    let max = Math.min(MAX_SCALE, maxContentPx() / width);
+    if (this._model) max = Math.min(max, scaleToFit(this._model, width, MIN_SPAN_US));
+    return Math.max(MIN_SCALE, max);
+  }
+
   /** `anchor` { t, vx }: the time t (µs after the start of the trace) stays at x = vx of the viewport. */
   _zoomTo(scale, anchor) {
-    this._scale = clamp(scale, MIN_SCALE, MAX_SCALE);
+    this._scale = clamp(scale, MIN_SCALE, this._maxScale());
     if (this._zoomBar) this._zoomBar.setValue(this._scale);
     if (this._paneOpen && this._model) this._layout(anchor);
   }
@@ -540,6 +565,9 @@ export class TimelineView {
     this._stopFling();
     const container = this._containerEl, model = this._model;
     this._fitRows();
+    const max = this._maxScale();
+    this._scale = Math.min(this._scale, max);   // a stored scale, or a narrower pane
+    if (this._zoomBar) { this._zoomBar.setMax(max); this._zoomBar.setValue(this._scale); }
     const contentW = Math.max(container.clientWidth || 400, MIN_CONTENT_W) * this._scale;
     this._view = makeView(model, contentW);
     this._pal = palette(isDark());

@@ -5,6 +5,7 @@
       "openmp": "horner/trace_horner_openmp.json",
       "opencl": "horner/trace_horner_opencl.json",
       "cuda": "horner/trace_horner_cuda.json",
+      "metal": "horner/trace_horner_metal.json",
       "mpi": [
         "horner/mpi/trace_horner_mpi.json",
         "horner/mpi/trace_horner_mpi.rank1.json",
@@ -33,6 +34,7 @@
       "openmp": "cellular_automaton/trace_cellular_automaton_openmp.json",
       "opencl": "cellular_automaton/trace_cellular_automaton_opencl.json",
       "cuda": "cellular_automaton/trace_cellular_automaton_cuda.json",
+      "metal": "cellular_automaton/trace_cellular_automaton_metal.json",
       "mpi": [
         "cellular_automaton/mpi/trace_cellular_automaton_mpi.json",
         "cellular_automaton/mpi/trace_cellular_automaton_mpi.rank1.json",
@@ -61,6 +63,7 @@
       "openmp": "coulombic/trace_coulombic_openmp.json",
       "opencl": "coulombic/trace_coulombic_opencl.json",
       "cuda": "coulombic/trace_coulombic_cuda.json",
+      "metal": "coulombic/trace_coulombic_metal.json",
       "mpi": [
         "coulombic/mpi/trace_coulombic_mpi.json",
         "coulombic/mpi/trace_coulombic_mpi.rank1.json",
@@ -83,6 +86,7 @@
       "openmp": "dotproduct/trace_dotproduct_openmp.json",
       "opencl": "dotproduct/trace_dotproduct_opencl.json",
       "cuda": "dotproduct/trace_dotproduct_cuda.json",
+      "metal": "dotproduct/trace_dotproduct_metal.json",
       "mpi": [
         "dotproduct/mpi/trace_dotproduct_mpi.json",
         "dotproduct/mpi/trace_dotproduct_mpi.rank1.json",
@@ -100,6 +104,7 @@
       "openmp": "cma/trace_cma_openmp.json",
       "opencl": "cma/trace_cma_opencl.json",
       "cuda": "cma/trace_cma_cuda.json",
+      "metal": "cma/trace_cma_metal.json",
       "mpi": [
         "cma/mpi/trace_cma_mpi.json",
         "cma/mpi/trace_cma_mpi.rank1.json",
@@ -122,6 +127,7 @@
       "openmp": "heat_diffusion/trace_heat_diffusion_openmp.json",
       "opencl": "heat_diffusion/trace_heat_diffusion_opencl.json",
       "cuda": "heat_diffusion/trace_heat_diffusion_cuda.json",
+      "metal": "heat_diffusion/trace_heat_diffusion_metal.json",
       "mpi": [
         "heat_diffusion/mpi/trace_heat_diffusion_mpi.json",
         "heat_diffusion/mpi/trace_heat_diffusion_mpi.rank1.json",
@@ -144,6 +150,7 @@
       "openmp": "ode_lorenz/trace_ode_lorenz_openmp.json",
       "opencl": "ode_lorenz/trace_ode_lorenz_opencl.json",
       "cuda": "ode_lorenz/trace_ode_lorenz_cuda.json",
+      "metal": "ode_lorenz/trace_ode_lorenz_metal.json",
       "mpi": [
         "ode_lorenz/mpi/trace_ode_lorenz_mpi.json",
         "ode_lorenz/mpi/trace_ode_lorenz_mpi.rank1.json",
@@ -167,6 +174,7 @@
       "openmp": "ode_fisher/trace_ode_fisher_openmp.json",
       "opencl": "ode_fisher/trace_ode_fisher_opencl.json",
       "cuda": "ode_fisher/trace_ode_fisher_cuda.json",
+      "metal": "ode_fisher/trace_ode_fisher_metal.json",
       "mpi": [
         "ode_fisher/mpi/trace_ode_fisher_mpi.json",
         "ode_fisher/mpi/trace_ode_fisher_mpi.rank1.json",
@@ -188,7 +196,8 @@
     "title": "Ozaki GEMM",
     "trace": {
       "opencl": "ozaki_gemm/trace_ozaki_gemm_opencl.json",
-      "cuda": "ozaki_gemm/trace_ozaki_gemm_cuda.json"
+      "cuda": "ozaki_gemm/trace_ozaki_gemm_cuda.json",
+      "metal": "ozaki_gemm/trace_ozaki_gemm_metal.json"
     },
     "cpp_files": [
       "ozaki_gemm/ozaki_gemm.cpp"
@@ -199,7 +208,8 @@
     "trace": {
       "openmp": "sde/trace_sde_openmp.json",
       "opencl": "sde/trace_sde_opencl.json",
-      "cuda": "sde/trace_sde_cuda.json"
+      "cuda": "sde/trace_sde_cuda.json",
+      "metal": "sde/trace_sde_metal.json"
     },
     "cpp_files": [
       "sde/sde.cpp"
@@ -211,6 +221,7 @@
       "openmp": "conjugate_gradient/trace_conjugate_gradient_openmp.json",
       "opencl": "conjugate_gradient/trace_conjugate_gradient_opencl.json",
       "cuda": "conjugate_gradient/trace_conjugate_gradient_cuda.json",
+      "metal": "conjugate_gradient/trace_conjugate_gradient_metal.json",
       "mpi": [
         "conjugate_gradient/mpi/trace_conjugate_gradient_mpi.json",
         "conjugate_gradient/mpi/trace_conjugate_gradient_mpi.rank1.json",
@@ -237,6 +248,7 @@
       "openmp": "miller_rabin/trace_miller_rabin_openmp.json",
       "opencl": "miller_rabin/trace_miller_rabin_opencl.json",
       "cuda": "miller_rabin/trace_miller_rabin_cuda.json",
+      "metal": "miller_rabin/trace_miller_rabin_metal.json",
       "mpi": [
         "miller_rabin/mpi/trace_miller_rabin_mpi.json",
         "miller_rabin/mpi/trace_miller_rabin_mpi.rank1.json",
@@ -254,6 +266,7 @@
       "openmp": "perlin/trace_perlin_openmp.json",
       "opencl": "perlin/trace_perlin_opencl.json",
       "cuda": "perlin/trace_perlin_cuda.json",
+      "metal": "perlin/trace_perlin_metal.json",
       "mpi": [
         "perlin/mpi/trace_perlin_mpi.json",
         "perlin/mpi/trace_perlin_mpi.rank1.json",
@@ -277,6 +290,7 @@
       "openmp": "perlin_3d/trace_perlin_3d_openmp.json",
       "opencl": "perlin_3d/trace_perlin_3d_opencl.json",
       "cuda": "perlin_3d/trace_perlin_3d_cuda.json",
+      "metal": "perlin_3d/trace_perlin_3d_metal.json",
       "mpi": [
         "perlin_3d/mpi/trace_perlin_3d_mpi.json",
         "perlin_3d/mpi/trace_perlin_3d_mpi.rank1.json",
@@ -294,6 +308,7 @@
       "openmp": "pso/trace_pso_openmp.json",
       "opencl": "pso/trace_pso_opencl.json",
       "cuda": "pso/trace_pso_cuda.json",
+      "metal": "pso/trace_pso_metal.json",
       "mpi": [
         "pso/mpi/trace_pso_mpi.json",
         "pso/mpi/trace_pso_mpi.rank1.json",
@@ -310,7 +325,8 @@
     "trace": {
       "openmp": "dnn_cifar10/trace_dnn_cifar10_openmp.json",
       "opencl": "dnn_cifar10/trace_dnn_cifar10_opencl.json",
-      "cuda": "dnn_cifar10/trace_dnn_cifar10_cuda.json"
+      "cuda": "dnn_cifar10/trace_dnn_cifar10_cuda.json",
+      "metal": "dnn_cifar10/trace_dnn_cifar10_metal.json"
     },
     "cpp_files": [
       "dnn_cifar10/dnn_cifar10.cpp"
@@ -320,7 +336,8 @@
     "title": "DNN MNIST",
     "trace": {
       "opencl": "dnn_mnist10/trace_dnn_mnist10_opencl.json",
-      "cuda": "dnn_mnist10/trace_dnn_mnist10_cuda.json"
+      "cuda": "dnn_mnist10/trace_dnn_mnist10_cuda.json",
+      "metal": "dnn_mnist10/trace_dnn_mnist10_metal.json"
     },
     "cpp_files": [
       "dnn_mnist10/dnn_mnist10.cpp"

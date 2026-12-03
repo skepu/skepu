@@ -13,7 +13,7 @@ globalThis.window = globalThis;
 globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
 globalThis.document = {
     querySelectorAll: s => (s.startsWith('.menu-check[data-ctrl="show_regions"]') ? [regionsItem] : []),
-    querySelector: () => null, getElementById: () => element(),
+    querySelector: () => null, getElementById: id => (id === 'menu-row' ? { querySelectorAll: s => document.querySelectorAll(s) } : element()),
     documentElement: { classList: { toggle() {}, contains: () => false } },
 };
 

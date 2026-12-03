@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include <skepu>
+#include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/randomize.hpp>
 #include <skepu-lib/blas.hpp>
@@ -22,7 +23,7 @@ T symmetrize(skepu::Index2D index, const skepu::Mat<T> R, T n)
  * Returns the number of iterations: in exact arithmetic N are enough.
  */
 template<typename T>
-size_t conjugate_gradient(skepu::Matrix<T> BLAS_CONST& A, skepu::Vector<T> BLAS_CONST& b, skepu::Vector<T> &x, T tolerance)
+size_t conjugate_gradient(const skepu::Matrix<T> & A, const skepu::Vector<T> & b, skepu::Vector<T> &x, T tolerance)
 {
 	size_t N = b.size();
 	assert(A.size_i() == N && A.size_j() == N && x.size() == N);
@@ -70,15 +71,11 @@ size_t conjugate_gradient(skepu::Matrix<T> BLAS_CONST& A, skepu::Vector<T> BLAS_
 
 int main(int argc, char *argv[])
 {
-	if (argc < 3)
-	{
-		skepu::external([&]{ std::cout << "Usage: " << argv[0] << " size backend\n"; });
-		exit(1);
-	}
+	skepu::args::Parser args(argc, argv, "Conjugate gradient solver for a dense system");
 
-	const size_t n = atoi(argv[1]);
-	auto spec = skepu::BackendSpec{argv[2]};
-	skepu::setGlobalBackendSpec(spec);
+	const size_t n = args.get<size_t>("size");
+	args.backend().setAsGlobal();
+	args.done();
 
 	using T = float;
 	const size_t N = n;
@@ -87,7 +84,7 @@ int main(int argc, char *argv[])
 	skepu::Matrix<T> R(N, N, "R"), A(N, N, "A");
 	skepu::Vector<T> x(N, "x", 0);
 
-	skepu::randomize::uniform(b, 0, 10); // PRNG
+	skepu::randomize::uniform(b, 0.f, 10.f); // PRNG
 	skepu::randomize::uniform(R); // PRNG
 
 	auto make_spd = skepu::Map<0>(symmetrize<T>);

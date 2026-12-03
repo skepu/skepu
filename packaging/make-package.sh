@@ -110,8 +110,20 @@ if [ -n "$OVERLAY" ]; then
 	echo "== adding the overlay: $OVERLAY"
 	# not .git, nor what .packageignore lists (staff files, .gitignore)
 	IGNORE=(--exclude=.git --exclude=.packageignore)
-	[ -f "$OVERLAY/.packageignore" ] && IGNORE+=(--exclude-from="$OVERLAY/.packageignore")
+	# One --exclude per line without trailing slash: GNU tar does not match "dir/" against the directory "dir"
+	IGNORED=()
+	if [ -f "$OVERLAY/.packageignore" ]; then
+		while IFS= read -r pattern || [ -n "$pattern" ]; do
+			pattern=${pattern%$'\r'}; pattern=${pattern%/}
+			case $pattern in ''|'#'*) continue ;; esac
+			IGNORED+=("$pattern"); IGNORE+=(--exclude="$pattern")
+		done < "$OVERLAY/.packageignore"
+	fi
 	tar -C "$OVERLAY" "${IGNORE[@]}" -cf - . | tar -C "$PKG" -xf -
+	for pattern in "${IGNORED[@]}"; do
+		case $pattern in *[*?[]*) continue ;; esac
+		[ ! -e "$PKG/$pattern" ] || { echo "listed in .packageignore but in the package: $pattern" >&2; exit 1; }
+	done
 	printf "overlay: %s\n" "$(git -C "$OVERLAY" describe --always --dirty 2>/dev/null || basename "$OVERLAY")" >> "$PKG/VERSION.txt"
 fi
 

@@ -6,6 +6,7 @@ const store = {};
 const element = () => {
     const e = { style: {}, value: '', textContent: '', dataset: {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false } };
     e.querySelector = () => element();
+    e.querySelectorAll = () => [];
     return e;
 };
 const elements = {};   // the elements that a test gives to getElementById (the others are any element)

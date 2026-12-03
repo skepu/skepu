@@ -36,7 +36,7 @@ struct vec2 { float x, y; };
 struct vec3 { float x, y, z; };
 
 // A random direction in the plane
-vec2 gradient_2d(skepu::Random<1> &prng)
+vec2 gradient_2d(skepu::Random<1> prng)
 {
 	const float angle = prng.getNormalized() * 6.28318530718f;
 	vec2 g;
@@ -46,7 +46,7 @@ vec2 gradient_2d(skepu::Random<1> &prng)
 }
 
 // A random direction in space (uniform on the sphere)
-vec3 gradient_3d(skepu::Random<2> &prng)
+vec3 gradient_3d(skepu::Random<2> prng)
 {
 	const float z = prng.getNormalized() * 2.f - 1.f;
 	const float angle = prng.getNormalized() * 6.28318530718f;
@@ -252,7 +252,8 @@ int main(int argc, char *argv[])
 	args.get<unsigned long>("seed");   // (make_noise reads this one, and the output file, from the parser)
 	const size_t frames        = args.named<size_t>("frames", 0, "make this many frames (a Tensor3) instead of one texture");
 	args.named<std::string>("out", "", "write the texture to PREFIX.png (the frames to PREFIX0000.png, ...)");
-	args.backend();
+	args.backend().setAsGlobal();
+	args.done();
 
 	if (height < 1 || width < 1 || octaves < 1 || persistence <= 0 || base_frequency <= 0)
 	{

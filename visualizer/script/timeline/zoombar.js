@@ -2,15 +2,18 @@
 'use strict';
 
 export const MIN_SCALE = 1;
-export const MAX_SCALE = 1000;
+export const MAX_SCALE = 100000;
 const KEY_FACTOR = 1.25;
 
 /** Position on the strip (0: bottom, 1: top) of a scale, and back. */
 export const scaleToFraction = (scale, min = MIN_SCALE, max = MAX_SCALE) => Math.log(Math.min(max, Math.max(min, scale)) / min) / Math.log(max / min);
 export const fractionToScale = (f, min = MIN_SCALE, max = MAX_SCALE) => min * Math.pow(max / min, Math.min(1, Math.max(0, f)));
 
-/** The scale as text: "1.0×", "12×", "1000×". */
-export const formatScale = scale => (scale < 10 ? scale.toFixed(1) : Math.round(scale)) + '×';
+/** The scale as text: "×1.0", "×12", "×1.5k", "×100k". */
+export const formatScale = scale => {
+    const [value, unit] = scale >= 1000 ? [scale / 1000, 'k'] : [scale, ''];
+    return '×' + (value < 10 ? value.toFixed(1) : Math.round(value)) + unit;
+};
 
 export class ZoomBar {
     /** `el` gets the label (above the strip: a rounded window corner would cut it below), the track and the thumb. */
@@ -22,7 +25,7 @@ export class ZoomBar {
         el.setAttribute('aria-label', 'Timeline zoom');
         el.setAttribute('aria-valuemin', min);
         el.setAttribute('aria-valuemax', max);
-        el.title = 'Zoom (ctrl + wheel, double-click for 1×)';
+        el.title = 'Zoom (ctrl + wheel, double-click for ×1)';
         el.innerHTML = '<div class="tl-zoom-text"></div><div class="tl-zoom-track"><div class="tl-zoom-fill"></div><div class="tl-zoom-thumb"></div></div>';
         this._track = el.querySelector('.tl-zoom-track');
         this._thumb = el.querySelector('.tl-zoom-thumb');
@@ -56,6 +59,14 @@ export class ZoomBar {
     }
 
     get value() { return this._value; }
+
+    /** The scale at the top of the strip. */
+    setMax(max) {
+        if (max === this._max) return;
+        this._max = max;
+        this._el.setAttribute('aria-valuemax', max);
+        this.setValue(this._value);
+    }
 
     /** Shows `scale` without telling anyone. */
     setValue(scale) {

@@ -11,8 +11,8 @@
 #   vsix             Build the VS Code extension as skepu-visualizer.vsix (npm run package, which builds the bundles and
 #                    compiles the extension), with the library headers in it, and the user guide: the simple edition of ../user-guide, which
 #                    needs Quarto. Not built again if the file is newer than its sources (make -B vsix forces a build). Without Quarto, or if the guide cannot be built, a warning is printed and the extension is built without
-#                    the guide; GUIDE=0 leaves it out on purpose, QUARTO=/path/to/quarto names Quarto. What the guide is built in is removed
-#                    afterwards. Needs npm install first (@vscode/vsce is a dev dependency), and the Node that @vscode/vsce needs (scripts/check_node.cjs says if it is too old).
+#                    the guide; GUIDE=0 leaves it out on purpose, QUARTO=/path/to/quarto names Quarto (guide/ is kept, as is the book it was built in;
+#                    GUIDE=0 removes guide/). Needs npm install first (@vscode/vsce is a dev dependency), and the Node that @vscode/vsce needs (scripts/check_node.cjs says if it is too old).
 #                    Install it with: codium --install-extension skepu-visualizer.vsix  (or code --install-extension ...)
 #
 #   guide            The simple edition of the user guide, in guide/: the viewer shows it (View > User Guide), and the extension has it (`make vsix` builds
@@ -92,14 +92,9 @@ GUIDE_SOURCES := $(shell find $(GUIDE_SRC)/src -type f 2>/dev/null) $(wildcard $
 
 vsix: $(VSIX)
 
-# the guide is built for the package only: guide/, the book that it is made in and Quarto's cache, if there was none before, are removed after it
 $(VSIX): $(SKEPU_LIB_DST)/index.json $(VSIX_SOURCES) $(GUIDE_SOURCES)
 	@test -d node_modules || { echo "node_modules is missing: run npm install in $(CURDIR) first"; exit 1; }
 	@command -v node >/dev/null || { echo "node was not found: the extension is built with Node (nodejs.org, or brew install node)"; exit 1; }
 	@node scripts/check_node.cjs
-	@had_cache=0; test -d $(GUIDE_SRC)/.quarto && had_cache=1; \
-	if [ "$(GUIDE)" = 0 ]; then echo "guide: GUIDE=0: the extension is built without the user guide"; rm -rf $(GUIDE_DIR); else $(MAKE) --no-print-directory guide; fi; \
-	npm run package; status=$$?; \
-	rm -rf $(GUIDE_DIR) $(GUIDE_SRC)/_book-simple; \
-	[ $$had_cache = 1 ] || rm -rf $(GUIDE_SRC)/.quarto; \
-	exit $$status
+	@if [ "$(GUIDE)" = 0 ]; then echo "guide: GUIDE=0: the extension is built without the user guide"; rm -rf $(GUIDE_DIR); else $(MAKE) --no-print-directory guide; fi
+	npm run package

@@ -5,7 +5,7 @@ import { bindPanZoom, setWheelZooms, wheelAction, wheelZoomFactor, wheelPan, whe
 
 function graph(zoom = 1) {
     const calls = [];
-    return { calls, zoom(arg) { if (arg === undefined) return zoom; calls.push(['zoom', arg]); zoom = arg.level; }, panBy(d) { calls.push(['panBy', d]); } };
+    return { calls, destroyed: () => false, on() {}, off() {}, elements: () => [], renderer: () => ({ data: {}, redrawHint() {}, redraw() {} }), zoom(arg) { if (arg === undefined) return zoom; calls.push(['zoom', arg]); zoom = arg.level; }, panBy(d) { calls.push(['panBy', d]); } };
 }
 function element() {
     const listeners = {};
@@ -154,6 +154,7 @@ describe('a highlight in another view moves the graph only if the node is not cl
         return {
             calls, stops, width: () => viewSize.width, height: () => viewSize.height,
             stop: (...args) => stops.push(args),
+            destroyed: () => false, on() {}, off() {}, elements: () => [], renderer: () => ({ data: {}, redrawHint() {}, redraw() {} }),
             animate: (...args) => calls.push(args),
             eles: { renderedBoundingBox: (opts) => { calls.push(['box', opts]); return b; } },
         };

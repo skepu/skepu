@@ -94,10 +94,13 @@ State.settings.onChange(function(keys) {
   if (typeof syncExternalMenuIcons === 'function') syncExternalMenuIcons();
 });
 
+// scoped to the menu row: a query over the page takes milliseconds with a long source file, and this runs at every setting change
+const menuItems = selector => (document.getElementById('menu-row') || document).querySelectorAll(selector);
+
 /** `data-mpi` items show for MPI traces, `data-counters` items for traces that have counters and `data-threads` items for traces that have the runs of the threads; a choice already made stays shown. */
 function syncMpiItems() {
   [['[data-mpi]', function() { return State._isMpi; }], ['[data-counters]', function() { return State._hasCounters; }], ['[data-threads]', function() { return State._hasThreads; }]].forEach(function(kind) {
-    document.querySelectorAll(kind[0]).forEach(function(btn) {
+    menuItems(kind[0]).forEach(function(btn) {
       var chosen = btn.classList.contains('menu-radio') && State.settings.get(btn.dataset.ctrl) === btn.dataset.value;
       btn.hidden = !kind[1]() && !chosen;
     });
@@ -111,7 +114,7 @@ export function syncSettingsMenu() {
   syncMpiItems();
   settings.keys('check').forEach(function(id) {
     // a submenu title can toggle too, and a check can be in the submenu of its own title
-    document.querySelectorAll('.menu-check[data-ctrl="' + id + '"], .submenu-title[data-ctrl="' + id + '"]').forEach(function(btn) {
+    menuItems('.menu-check[data-ctrl="' + id + '"], .submenu-title[data-ctrl="' + id + '"]').forEach(function(btn) {
       var lock = settings.lock(id);
       btn.querySelector('.menu-icon').textContent = settings.get(id) ? '✓' : '';
       if (btn.tagName === 'BUTTON') btn.disabled = !!lock;   // a title is locked by its data-lock element
@@ -124,7 +127,7 @@ export function syncSettingsMenu() {
   var timeline = document.getElementById('menu-check-timeline');
   if (timeline) timeline.querySelector('.menu-icon').textContent = settings.get('gantt-open') && (settings.get('timeline-gantt') || settings.get('timeline-memory')) ? '✓' : '';
   settings.keys('select').forEach(function(id) {
-    var radios = Array.from(document.querySelectorAll('.menu-radio[data-ctrl="' + id + '"]')), value = settings.get(id);
+    var radios = Array.from(menuItems('.menu-radio[data-ctrl="' + id + '"]')), value = settings.get(id);
     // a graph that is off shows the mode it comes back with, where the menu has no item for None
     if (id === 'graph-mode' && value === 'none' && !radios.some(function(b) { return b.dataset.value === 'none'; })) value = lastGraphMode();
     radios.forEach(function(b) {
@@ -132,7 +135,7 @@ export function syncSettingsMenu() {
     });
   });
   // an element with `data-lock` follows that setting's lock like a check: greyed, closed, the reason as its tooltip
-  document.querySelectorAll('[data-lock]').forEach(function(el) {
+  menuItems('[data-lock]').forEach(function(el) {
     var lock = settings.lock(el.dataset.lock);
     el.classList.toggle('menu-locked', !!lock);
     var title = el.querySelector(':scope > .menu-title, :scope > .submenu-title') || el;

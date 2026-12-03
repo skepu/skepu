@@ -217,6 +217,7 @@ export class SourceCodeView {
     var panes = this._tabPanesEl.querySelectorAll('.cpp-tab-pane');
     if (panes[index]) {
       panes[index].classList.add('active');
+      if (panes[index].dataset.tracePane) this._showTracePane(panes[index]);
       if (panes[index]._scrollTop) panes[index].scrollTop = panes[index]._scrollTop;
     }
 
@@ -542,30 +543,41 @@ export class SourceCodeView {
   highlightAllBlocks(container) {
     if (!container || typeof hljs === 'undefined') return;
 
-    function _do(block) {
-      if (!block.classList.contains('hljs')) {
-        var fn = hljs.highlightElement || hljs.highlightBlock;
-        if (fn) fn.call(hljs, block);
-      }
-      if (hljs.lineNumbersBlock && !block.querySelector('table'))
-        hljs.lineNumbersBlock(block);
-      var pane = block.closest('.cpp-tab-pane');
-      if (pane) pane.classList.remove('hljs-loading');
-    }
-
-    var allBlocks   = Array.from(container.querySelectorAll('.cpp-tab-pane code'));
+    var self = this;
+    // the trace file has tens of thousands of lines: it is highlighted when its tab is shown
+    var allBlocks   = Array.from(container.querySelectorAll('.cpp-tab-pane code')).filter(function(b) { return !b.closest('[data-trace-pane]'); });
     var activeBlock = container.querySelector('.cpp-tab-pane.active code');
 
     if (activeBlock) {
-      _do(activeBlock);
+      self._highlightBlock(activeBlock);
       allBlocks = allBlocks.filter(function(b) { return b !== activeBlock; });
     }
 
     (function _next(i) {
       if (i >= allBlocks.length) return;
-      _do(allBlocks[i]);
+      self._highlightBlock(allBlocks[i]);
       setTimeout(function() { _next(i + 1); }, 0);
     })(0);
+  }
+
+  _highlightBlock(block) {
+    if (!block.classList.contains('hljs')) {
+      var fn = hljs.highlightElement || hljs.highlightBlock;
+      if (fn) fn.call(hljs, block);
+    }
+    if (hljs.lineNumbersBlock && !block.querySelector('table'))
+      hljs.lineNumbersBlock(block);
+    var pane = block.closest('.cpp-tab-pane');
+    if (pane) pane.classList.remove('hljs-loading');
+  }
+
+  /** Highlights the trace pane if it has not been, then restores what depends on its lines: the selected entry and the badges. */
+  _showTracePane(pane) {
+    var code = pane.querySelector('code');
+    if (typeof hljs === 'undefined' || !code || code.classList.contains('hljs')) return;
+    this._highlightBlock(code);
+    if (this._traceEntry != null) this.highlightTraceEntry(this._traceEntry, false);
+    if (this._lastBadgeNodes) { this._panesPending = true; this.placeBadges(this._lastBadgeNodes); }
   }
 
   // Alias used internally by rebuild() — same logic.
@@ -686,6 +698,7 @@ export class SourceCodeView {
   }
 
   clearHighlight() {
+    this._traceEntry = null;
     pointAtCode(false);
     this._tabPanesEl.querySelectorAll('.hljs-ln-line').forEach(function(el) {
       el.classList.remove('line-selected');
@@ -755,6 +768,7 @@ export class SourceCodeView {
     var lines = [];
     for (var ln = range[0]; ln <= range[1]; ln++) lines.push(ln);
     this.highlightLines(lines, { pane: tracePane, scroll: true, animate: animate });
+    this._traceEntry = traceIndex;
   }
 
   // ── Badge management ─────────────────────────────────────────────────────────
@@ -1064,12 +1078,13 @@ export class SourceCodeView {
     // JSON uses double quotes so a single-quoted attribute is safe; escape any
     // stray single quotes defensively.
     var attr = " data-badge-entries='" + entriesJson.replace(/'/g, '&#39;') + "'";
+    var cls = function(n) { return n >= 99 ? "badge badge-widest" : n >= 10 ? "badge badge-wide" : "badge"; };
     if (hiddenCount === 0)
-      return "<span class='badge'" + attr + ">" + count + "</span>";
+      return "<span class='" + cls(count) + "'" + attr + ">" + count + "</span>";
     if (visCount === 0)
-      return "<span class='badge' style='opacity:0.35'" + attr + ">" + count + "</span>";
-    return "<span class='badge'"                      + attr + ">" + visCount   + "</span>"
-         + "<span class='badge' style='opacity:0.35'" + attr + ">+" + hiddenCount + "</span>";
+      return "<span class='" + cls(count) + "' style='opacity:0.35'" + attr + ">" + count + "</span>";
+    return "<span class='" + cls(visCount) + "'"                      + attr + ">" + visCount   + "</span>"
+         + "<span class='" + cls(hiddenCount) + "' style='opacity:0.35'" + attr + ">+" + hiddenCount + "</span>";
   }
 
   _placeBadgesInDOM(badges, traceBadges, orderMap) {

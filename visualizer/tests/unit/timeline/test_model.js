@@ -273,15 +273,18 @@ describe('the axis', () => {
 });
 
 describe('the zoom strip', () => {
-    it('is logarithmic, from 1× at the bottom to 1000× at the top', () => {
+    it('is logarithmic, from ×1 at the bottom to ×100k at the top', () => {
         expect(scaleToFraction(1)).toBe(0);
-        expect(scaleToFraction(1000)).toBeCloseTo(1);
-        expect(scaleToFraction(Math.sqrt(1000))).toBeCloseTo(0.5);
-        expect(fractionToScale(0.5)).toBeCloseTo(Math.sqrt(1000));
+        expect(scaleToFraction(1e5)).toBeCloseTo(1);
+        expect(scaleToFraction(Math.sqrt(1e5))).toBeCloseTo(0.5);
+        expect(fractionToScale(0.5)).toBeCloseTo(Math.sqrt(1e5));
         expect(fractionToScale(-1)).toBe(1);
-        expect(fractionToScale(2)).toBeCloseTo(1000);
-        expect(formatScale(1)).toBe('1.0×');
-        expect(formatScale(12.4)).toBe('12×');
+        expect(fractionToScale(2)).toBeCloseTo(1e5);
+        expect(formatScale(1)).toBe('×1.0');
+        expect(formatScale(12.4)).toBe('×12');
+        expect(formatScale(1000)).toBe('×1.0k');
+        expect(formatScale(12400)).toBe('×12k');
+        expect(formatScale(100000)).toBe('×100k');
     });
 });
 

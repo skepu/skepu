@@ -26,7 +26,7 @@ import { LANGUAGE_LABELS, exampleLanguages, examplesOfLanguage, initialLanguage,
 // button list are populated from the same data.
 
 const BACKEND_NAMES = {
-    cpu: 'CPU', openmp: 'OpenMP', opencl: 'OpenCL', cuda: 'CUDA',
+    cpu: 'CPU', openmp: 'OpenMP', opencl: 'OpenCL', cuda: 'CUDA', metal: 'Metal',
     mixed: 'CPU, OpenMP, OpenCL, CUDA', mpi: 'MPI',
 };
 

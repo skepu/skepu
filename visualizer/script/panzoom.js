@@ -14,6 +14,34 @@ import { cutFree } from './free_cut.js';
 /** Options for cytoscape(): wheel zoom off (the wheel pans), zoom range, touch zoom. */
 export const PAN_ZOOM_OPTIONS = { wheelSensitivity: 0.0, minZoom: 0.01, maxZoom: 5, userZoomingEnabled: true };
 
+/** From this many visible nodes and edges, a stored image of the graph is drawn while the view moves, instead of the elements. */
+export const TEXTURE_MIN_OBJECTS = 2000;
+/** The graph is drawn sharp again this long after the last movement of the view. */
+const SETTLE_MS = 150;
+const settling = new Map();   // cy → timer of a movement under way
+
+function chooseTexture(cy) {
+  cy.renderer().textureOnViewport = cy.elements(':visible').length >= TEXTURE_MIN_OBJECTS;
+}
+
+/** Marks the view as moving, for our own wheel, pinch and animation, with the flag that Cytoscape's wheel handler sets. */
+export function viewMoving(cy, ms = SETTLE_MS) {
+  if (cy.destroyed()) return;
+  var r = cy.renderer();
+  if (!settling.has(cy)) chooseTexture(cy);
+  r.data.wheelZooming = r.textureOnViewport;
+  clearTimeout(settling.get(cy));
+  settling.set(cy, setTimeout(function() {
+    settling.delete(cy);
+    if (cy.destroyed()) return;
+    if (r.data.wheelZooming) {
+      r.data.wheelZooming = false;
+      r.redrawHint('eles', true);
+      r.redraw();
+    }
+  }, ms));
+}
+
 /** Pan per wheel unit; the sign makes it follow the fingers. */
 const PAN_SPEED = -1.5;
 /** A Safari pinch zooms by the gesture scale to this power. */
@@ -59,6 +87,7 @@ export function bindPanZoom(cy, el) {
     event.preventDefault();
     if (zooming) return;                          // during a Safari pinch the gesture zooms; its wheel events do not pan
     var rect = el.getBoundingClientRect();
+    viewMoving(cy);
     if (wheelAction(event) === 'zoom') {
       cy.zoom({
         level: cy.zoom() * wheelZoomFactor(event.deltaY, event.deltaMode, rect.height),
@@ -72,17 +101,22 @@ export function bindPanZoom(cy, el) {
   function onGestureEnd()    { zooming = false; }
   function onGestureChange(e) {
     var rect = e.target.getBoundingClientRect();
+    viewMoving(cy);
     cy.zoom({
       level: Math.pow(e.scale, PINCH_EXPONENT) * baseZoom,
       renderedPosition: { x: e.clientX - rect.left, y: e.clientY - rect.top },
     });
   }
 
+  // Cytoscape's drag-pan reads the choice
+  function onTapStart() { if (!settling.has(cy)) chooseTexture(cy); }
+  cy.on('tapstart', onTapStart);
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('gesturestart', onGestureStart);
   el.addEventListener('gestureend', onGestureEnd);
   el.addEventListener('gesturechange', onGestureChange);
   return function unbind() {
+    cy.off('tapstart', onTapStart);
     el.removeEventListener('wheel', onWheel);
     el.removeEventListener('gesturestart', onGestureStart);
     el.removeEventListener('gestureend', onGestureEnd);
@@ -113,6 +147,7 @@ export function roomAround(cy) {
   */
 export function animateFit(cy, eles, padding, done) {
   cy.stop(true);
+  viewMoving(cy, ANIM_ZOOM_MS + SETTLE_MS);
   var target = fitInto(cy, eles, padding, freeFor(cy));
   var timing = { duration: ANIM_ZOOM_MS, complete: done };
   if (target) cy.animate({ zoom: target.zoom, pan: target.pan }, timing);

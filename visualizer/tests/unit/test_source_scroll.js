@@ -8,7 +8,7 @@ const { SourceCodeView } = await import('../../script/SourceCodeView.js');
 function pane(name) {
   const classes = new Set();
   return {
-    name, classes, _scroll: 0,
+    name, classes, _scroll: 0, dataset: {},
     classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) },
     // the browser: a pane that is not shown has no scroll position
     get scrollTop() { return classes.has('active') ? this._scroll : 0; },

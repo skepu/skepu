@@ -65,10 +65,13 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
   const filler = document.getElementById(name + '-fill');
   const bar = () => document.getElementById('bar-group') ?? document.getElementById('menubar');
   const clearBar = () => el.style.setProperty('--bar-width', `${bar()?.offsetWidth ?? 0}px`);
+  // a class of the root: `:has(.float-open.filled)` there is matched again over the whole page at every DOM change
+  const markFilled = () => document.documentElement.classList.toggle('float-filled', !!document.querySelector('.float-open.filled'));
   function fill(on) {
     if (!filler) return;
     if (on) clearBar();
     el.classList.toggle('filled', on);
+    markFilled();
     filler.setAttribute('aria-pressed', String(on));
     filler.title = on ? 'Restore' : 'Fill the window';
   }
@@ -135,6 +138,7 @@ export function initFloatingWindow(name, { size: defaultSize, home, shows = () =
     const open = wanted() && !away(current);
     el.classList.toggle('float-open', open);
     if (!open) fill(false);
+    markFilled();
     if (open) place(current); else { dockPin(name, false); layoutDocks(); }   // sized before its content is drawn
     onShow(open);
     if (typeof window.syncExternalMenuIcons === 'function') window.syncExternalMenuIcons();
