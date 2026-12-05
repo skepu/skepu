@@ -12,7 +12,7 @@ const beta = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const ui = readFileSync(join(ROOT, 'script/ui.js'), 'utf8');
 
 const keysIn = html => [...html.matchAll(/<span class="menu-key">([^<]+)<\/span>/g)].map(m => m[1]);
-const menuKeys = keysIn(page);
+const menuKeys = [...keysIn(page), ...keysIn(beta)];   // a key of the page that has the item is handled for both
 const handledKeys = [...ui.matchAll(/event\.key === "([^"]+)"/g)].map(m => m[1]);
 
 describe('the groups of the dialog', () => {

@@ -270,11 +270,11 @@ describe('the forwarding of a random stream', () => {
     const advance = () => ({ type: 'prng_forward', object_id: 1, label: 'noise', instance: 7, substreams: 4, steps: 100, start: 1, end: 2, time: 2 });
     const list = trace([b.alloc(1, 'noise'), b.alloc(2, 'x'), b.alloc(3, 'y'),
         advance(), b.call('draw', { outs: [2], prng: 1 }), advance(), b.call('again', { outs: [3], prng: 1 })]);
-    const edges = options => [...buildDisplayGraph(list, { container_allocations: true, ...options }).graph._dependenceEdges]
+    const edges = options => [...buildDisplayGraph(list, options).graph._dependenceEdges]
         .filter(e => e.toCytoscape().type === 'prng-dep').map(e => e.source.label + ' > ' + e.target.label);
 
-    it('is not in the graph unless asked for: a call depends on the one before it', () => {
-        expect(edges({})).toEqual(['noise > draw', 'draw > again']);
+    it('is not in the graph unless asked for: a call depends on the one before it, and the stream is not there either', () => {
+        expect(edges({})).toEqual(['draw > again']);
     });
 
     it('is a node between the stream and its call; the calls depend on each other only through the forwarding', () => {

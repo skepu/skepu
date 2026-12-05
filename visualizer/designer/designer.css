@@ -51,29 +51,9 @@ html.dark-mode .problem:hover { background: rgba(255, 255, 255, 0.08); }
 /* the lines of the program that belong to the selected node are the ones of `.line-selected` (main.css); the lines of other nodes can be clicked */
 #cpp_tab_panes .hljs-ln-code { cursor: pointer; }
 
-/* The menu bar and the tools on one surface. The surface is the group's: the tools stay when the bar is folded. */
-#bar-group {
-    order: 1;
-    position: relative; z-index: 99;   /* the messages slide out from under it */
-    display: flex; min-width: 0; max-width: 100%;
-    border-radius: var(--float-radius); box-shadow: var(--float-shadow); background: var(--menu-bg);
-}
-html[data-profile="beta"] #bar-group > nav#menubar { border-radius: var(--float-radius) 0 0 var(--float-radius); box-shadow: none; background: none; }
-html[data-profile="beta"] #bar-group > nav#menubar.menubar-collapsed:hover { background: var(--item-hover); }
-#tools { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; padding-right: 4px; color: var(--text); }
-.tool-group { display: flex; align-items: center; gap: 3px; }
-.tool-group::before { content: ''; width: 1px; height: 19px; margin-right: 2px; background: var(--divider); }
-
-/* glyph buttons and choices; the chosen one is inverted on a backdrop of the highlight colour */
-:is(#tools, .seg, .seed) button {
-    display: flex; align-items: center; justify-content: center; min-width: 23px; height: 23px; padding: 0; border: none;
-    border-radius: calc(var(--float-radius) - 2px); background: none; color: inherit; font: inherit; cursor: pointer;
-}
 .seg button[data-shape] { width: 30px; }
-:is(#tools, .seg, .seed) button:hover:not(:disabled) { background: var(--item-hover); }
-:is(#modes, #tools .tool-group, .seg) button[aria-pressed="true"] { background: var(--highlight); color: var(--panel-bg); }
-:is(#tools, .seg, .seed, #generator-box) button:disabled { opacity: 0.35; cursor: default; }
-:is(#tools, .seg, .seed, #generator-body) button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 1px; }
+#generator-box button:disabled { opacity: 0.35; cursor: default; }
+#generator-body button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 1px; }
 
 /* a labelled option of the generator and the code drawer */
 .option { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }

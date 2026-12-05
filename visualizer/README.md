@@ -109,6 +109,16 @@ examples/               built-in example trace files (the trace files of an MPI 
 
 ---
 
+## Links to files
+
+A page opened on a hash that names traces loads them, as the start screen loads files; a program that serves traces can link to SkeVU this way:
+
+```
+index.html#trace=/t/rank0.json&trace=/t/rank1.json&source=/s/main.cpp&source=dir/util.hpp|/s/util.hpp
+```
+
+`trace` is repeated for the processes of an MPI program. `source` is a URL, or `NAME|URL` when the name that the trace has for the file is not the end of the URL. The views find a source by the last part of its name, so the tabs have that name and the order of the links. URLs of another origin need CORS headers. `script/link_files.js` has the format.
+
 ## The values of scalars
 
 The trace has the value of every scalar that a skeleton returns (the result of a reduction: an error norm, a sum, a residual; `scalar_value` in

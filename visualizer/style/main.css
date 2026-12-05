@@ -140,6 +140,7 @@ html.dark-mode #menubar.menubar-collapsed:hover { background-color: #4a4860; }
 }
 
 .dropdown button,
+.dropdown a.menu-action,
 .submenu-title
 {
   display: flex;
@@ -159,6 +160,7 @@ html.dark-mode #menubar.menubar-collapsed:hover { background-color: #4a4860; }
 }
 
 .dropdown button:hover,
+.dropdown a.menu-action:hover,
 .submenu:hover > .submenu-title,
 .dropdown button.menu-hot,
 .submenu.menu-hot > .submenu-title,
@@ -166,6 +168,9 @@ html.dark-mode #menubar.menubar-collapsed:hover { background-color: #4a4860; }
 {
   background-color: #ddeeff;
 }
+
+/* A link as a menu item */
+.dropdown a.menu-action { text-decoration: none; }
 
 /* Keyboard shortcut hint — pushed to the right edge of the menu item */
 .menu-key
@@ -1787,6 +1792,9 @@ html.editor #cpp_container, html.editor #info-resizer { display: none; }
 .legend-clickable {
   cursor: pointer;
 }
+
+/* an item for what the loaded trace does not have (data-in-trace, syncSettingsMenu): dimmed, still clickable */
+.menu-absent { opacity: 0.5; }
 
 /* a menu or submenu locked by a setting (data-lock, syncSettingsMenu): greyed, does not open */
 .menu-locked > .menu-title, .menu-locked > .submenu-title { opacity: 0.4; cursor: default; }

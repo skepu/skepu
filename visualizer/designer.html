@@ -52,7 +52,7 @@
                     <div class="dropdown">
                         <button class="menu-action" id="new">New</button>
                         <div class="submenu">
-                            <button class="submenu-title">Examples<span class="menu-arrow">▶</span></button>
+                            <button class="submenu-title">Examples<span class="menu-arrow">▸</span></button>
                             <div class="dropdown">
                                 <button class="menu-action" id="sample">Smoothing</button>
                                 <button class="menu-action" id="all-skeletons">All skeletons</button>
@@ -65,6 +65,27 @@
                         <hr class="menu-sep">
                         <button class="menu-action" id="copy-code">Copy Tab</button>
                         <button class="menu-action" id="download-code">Download Tab</button>
+                        <hr class="menu-sep">
+                        <div class="submenu menu-stats">
+                            <button class="submenu-title">Statistics<span class="menu-arrow">▸</span></button>
+                            <div class="dropdown">
+                                <dl>
+                                    <div><dt>Data</dt><dd><span id="stat-data">—</span></dd></div>
+                                    <div><dt>Random streams</dt><dd><span id="stat-streams">—</span></dd></div>
+                                    <div><dt>Skeletons</dt><dd><span id="stat-skeletons">—</span></dd></div>
+                                    <div><dt>Externals</dt><dd><span id="stat-externals">—</span></dd></div>
+                                    <div><dt>Loops</dt><dd><span id="stat-loops">—</span></dd></div>
+                                    <div><dt>Regions</dt><dd><span id="stat-regions">—</span></dd></div>
+                                    <div><dt>Edges</dt><dd><span id="stat-edges">—</span></dd></div>
+                                </dl>
+                                <h3>Checks</h3>
+                                <dl>
+                                    <div><dt>Problems</dt><dd><span id="stat-problems">—</span></dd></div>
+                                    <div><dt>Warnings</dt><dd><span id="stat-warnings">—</span></dd></div>
+                                    <div><dt>Trace events</dt><dd><span id="stat-events">—</span></dd></div>
+                                </dl>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -74,7 +95,7 @@
                         <button class="menu-action" id="arrange">Arrange</button>
                         <button class="menu-action" id="fit">Reset View</button>
                         <div class="submenu">
-                            <button class="submenu-title menu-action">Scroll Behaviour<span class="menu-arrow">▶</span></button>
+                            <button class="submenu-title menu-action">Scroll Behaviour<span class="menu-arrow">▸</span></button>
                             <div class="dropdown">
                                 <button class="menu-radio" id="menu-radio-scroll-pan" title="Wheel pans; Ctrl/⌘+wheel or pinch zooms; Shift+wheel pans sideways"><span class="menu-icon"></span>Pan (best for trackpads)</button>
                                 <button class="menu-radio" id="menu-radio-scroll-zoom" title="Wheel or pinch zooms; Shift+wheel pans sideways"><span class="menu-icon"></span>Zoom (best for mice)</button>
@@ -88,7 +109,7 @@
                         <button class="menu-check" id="menu-properties"><span class="menu-icon"></span>Properties<span class="menu-key">O</span></button>
                         <button class="menu-check" id="menu-wrap"><span class="menu-icon"></span>Wrap Lines</button>
                         <div class="submenu" id="menu-guide" hidden>
-                            <button class="submenu-title menu-check" id="menu-check-guide"><span class="menu-icon"></span>User Guide<span class="menu-arrow">▶</span></button>
+                            <button class="submenu-title menu-check" id="menu-check-guide"><span class="menu-icon"></span>User Guide<span class="menu-arrow">▸</span></button>
                             <div class="dropdown">
                                 <button class="menu-check" id="menu-check-guide-tab"><span class="menu-icon"></span>As Source Browser Tab</button>
                             </div>
@@ -98,11 +119,11 @@
                         <button class="menu-check" id="menu-paths"><span class="menu-icon"></span>Code Paths</button>
                         <hr class="menu-sep">
                         <div class="submenu">
-                            <button class="submenu-title menu-action">Color Spectrum<span class="menu-arrow">▶</span></button>
+                            <button class="submenu-title menu-action">Color Spectrum<span class="menu-arrow">▸</span></button>
                             <div class="dropdown dropdown-spectrum" id="spectrum-menu"></div>
                         </div>
                         <div class="submenu">
-                            <button class="submenu-title menu-action">Source Code Theme<span class="menu-arrow">▶</span></button>
+                            <button class="submenu-title menu-action">Source Code Theme<span class="menu-arrow">▸</span></button>
                             <div class="dropdown" id="hljs-theme-menu"></div>
                         </div>
                         <button class="menu-check" id="menu-dark"><span class="menu-icon"></span>Dark Mode<span class="menu-key">M</span></button>
@@ -140,50 +161,33 @@
 
 
 
-                <div class="menu menu-help-btn">
-                    <button class="menu-title menu-help-title" title="Help" aria-label="Help"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M6.1 6.3a1.95 1.95 0 1 1 2.75 1.8c-.55.27-.85.65-.85 1.25v.25"/><circle cx="8" cy="11.6" r=".9" fill="currentColor" stroke="none"/></svg></button>
+                <div class="menu" id="menu-help">
+                    <button class="menu-title">Help</button>
                     <div class="dropdown">
                         <button class="menu-action" id="help-shortcuts">Keyboard Shortcuts<span class="menu-key">?</span></button>
                         <button class="menu-action" id="menu-help-guide" hidden>User Guide</button>
+                        <hr class="menu-sep">
+                        <a class="menu-action" href="https://skepu.github.io" target="_blank">SkePU Website<span class="menu-key" aria-hidden="true">↗</span></a>
                     </div>
                 </div>
-                <div class="menu menu-info-btn">
-                    <button class="menu-title menu-info-title" title="Design statistics" aria-label="Design statistics"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.4v4"/><circle cx="8" cy="4.8" r=".9" fill="currentColor" stroke="none"/></svg></button>
-                    <div class="dropdown dropdown-info">
-                        <h2>Design statistics</h2>
-                        <dl>
-                            <div><dt>Data</dt><dd><span id="stat-data">—</span></dd></div>
-                            <div><dt>Random streams</dt><dd><span id="stat-streams">—</span></dd></div>
-                            <div><dt>Skeletons</dt><dd><span id="stat-skeletons">—</span></dd></div>
-                            <div><dt>Externals</dt><dd><span id="stat-externals">—</span></dd></div>
-                            <div><dt>Loops</dt><dd><span id="stat-loops">—</span></dd></div>
-                            <div><dt>Regions</dt><dd><span id="stat-regions">—</span></dd></div>
-                            <div><dt>Edges</dt><dd><span id="stat-edges">—</span></dd></div>
-                        </dl>
-                        <h3>Checks</h3>
-                        <dl>
-                            <div><dt>Problems</dt><dd><span id="stat-problems">—</span></dd></div>
-                            <div><dt>Warnings</dt><dd><span id="stat-warnings">—</span></dd></div>
-                            <div><dt>Trace events</dt><dd><span id="stat-events">—</span></dd></div>
-                        </dl>
-                        <div class="menu-sep"></div>
-                        <a href="https://skepu.github.io" target="_blank">SkePU website<span aria-hidden="true">↗</span></a>
-                    </div>
-                </div>
+
                 <input id="load-file" type="file" accept=".json,application/json" hidden>
             </nav>
             <div id="tools">
-                <div class="tool-group" role="group" aria-label="History">
-                    <button type="button" id="tool-undo" aria-label="Undo"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 3.2 2.8 6.2l3 3M3 6.2h6.4a3.6 3.6 0 0 1 0 7.2H6.4"/></svg></button>
-                    <button type="button" id="tool-redo" aria-label="Redo"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 3.2l3 3-3 3M13 6.2H6.6a3.6 3.6 0 0 0 0 7.2h3"/></svg></button>
-                </div>
-                <div id="modes" class="tool-group" role="group" aria-label="Mode">
-                    <button type="button" data-mode="explore" aria-label="Explore" aria-pressed="true"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 2.4 13.2 7.2 8.9 8.9 7.2 13.2z"/></svg></button>
-                    <button type="button" data-mode="add" aria-label="Add" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 5.1v5.8M5.1 8h5.8"/></svg></button>
-                    <button type="button" data-mode="connect" aria-label="Connect" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="3.9" cy="12.1" r="2.3"/><circle cx="12.1" cy="3.9" r="2.3"/><path d="M5.6 10.4 10.4 5.6"/></svg></button>
-                </div>
-                <div class="tool-group">
-                    <button type="button" id="tool-generator" title="Generator" aria-label="Generator" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.6"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="10.6" cy="10.6" r="1" fill="currentColor" stroke="none"/></svg></button>
+                <div class="tools-row">
+                  <div class="tool-group" role="group" aria-label="History">
+                      <button type="button" id="tool-undo" aria-label="Undo"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 3.2 2.8 6.2l3 3M3 6.2h6.4a3.6 3.6 0 0 1 0 7.2H6.4"/></svg></button>
+                      <button type="button" id="tool-redo" aria-label="Redo"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 3.2l3 3-3 3M13 6.2H6.6a3.6 3.6 0 0 0 0 7.2h3"/></svg></button>
+                  </div>
+                  <div id="modes" class="tool-group" role="group" aria-label="Mode">
+                      <button type="button" data-mode="explore" aria-label="Explore" aria-pressed="true"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 2.4 13.2 7.2 8.9 8.9 7.2 13.2z"/></svg></button>
+                      <button type="button" data-mode="add" aria-label="Add" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 5.1v5.8M5.1 8h5.8"/></svg></button>
+                      <button type="button" data-mode="connect" aria-label="Connect" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="3.9" cy="12.1" r="2.3"/><circle cx="12.1" cy="3.9" r="2.3"/><path d="M5.6 10.4 10.4 5.6"/></svg></button>
+                  </div>
+                  <div class="tool-group">
+                      <button type="button" id="tool-generator" title="Generator" aria-label="Generator" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.6"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="10.6" cy="10.6" r="1" fill="currentColor" stroke="none"/></svg></button>
+                  </div>
+            
                 </div>
             </div>
         </div>

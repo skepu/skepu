@@ -4,8 +4,7 @@
 // fires 'menuopen' when it opens, so that items can be set, and 'menuclose' when it closes.
 //
 // When the titles do not fit the bar, the ones at the right collapse into a "…" menu, each as a submenu with the same items (the items are moved, not copied, so
-// that they keep their state and their handlers). The logo, the ?, the ⓘ and the notes stay (the classes menu-anfang, menu-help-btn, menu-info-btn and
-// menu-notes-btn, and the render indicator), as does any menu that is not a title with a dropdown.
+// that they keep their state and their handlers). The logo, the ? and the ⓘ stay (the classes menu-anfang, menu-help-btn, menu-info-btn, and the render indicator), as does any menu that is not a title with a dropdown.
 
 import { installMenuPlacement, placeSubmenusAt, clearPlaces, scrolls } from './menu_place.js';
 
@@ -69,7 +68,17 @@ export function collapseCount(widths, fixed, more, available) {
   return widths.length;
 }
 
-var FIXED_MENUS = '.menu-help-btn, .menu-info-btn, .menu-notes-btn, .menu-fold-btn, #render-indicator';
+var QUICK_HYSTERESIS = 24;
+
+/**
+ * Whether the quick buttons have room beside every title of the menu bar. The buttons repeat menu items, so they yield first: before a title collapses. Once
+ * hidden they need `QUICK_HYSTERESIS` more room to come back, so that a width at the limit does not make them flicker.
+ */
+export function quickFits(menusWidth, quickWidth, available, shown) {
+  return menusWidth + quickWidth + (shown ? 0 : QUICK_HYSTERESIS) <= available;
+}
+
+var FIXED_MENUS = '.menu-help-btn, .menu-info-btn, .menu-fold-btn, #render-indicator';
 
 /** The menus of the bar that can collapse: a title with a dropdown, not the logo, a title that is a sign, or the render indicator. */
 function collapsibleMenus(nav) {
@@ -116,7 +125,9 @@ export function installMenuOverflow(nav) {
   function layout() {
     pending = false;
     // a folded or folding bar is narrower than it will be: laid out again when the fold has ended (ui.js: applyMenubar)
-    if (nav.classList && (nav.classList.contains('menubar-collapsed') || nav.classList.contains('menubar-sliding'))) return;
+    if (nav.classList && nav.classList.contains('menubar-sliding')) return;
+    // a folded bar has room for the quick buttons, which stay beside it
+    if (nav.classList && nav.classList.contains('menubar-collapsed')) { document.documentElement.classList.remove('quick-no-room'); return; }
     menuClose();
     restore();
     var shown = menus.filter(function(m) { return m.offsetWidth > 0; });   // a menu that the page leaves out (data-only) is not counted
@@ -126,6 +137,12 @@ export function installMenuOverflow(nav) {
     more.hidden = false;
     var moreWidth = more.offsetWidth;
     more.hidden = true;
+    var root = document.documentElement, quick = document.querySelector('#tools > .tools-row'), column = nav.closest('#left_pane');
+    if (quick && column) {
+      var shownNow = !root.classList.contains('quick-no-room');
+      var padding = parseFloat(getComputedStyle(nav).paddingLeft) + parseFloat(getComputedStyle(nav).paddingRight);
+      root.classList.toggle('quick-no-room', !quickFits(total + padding, quick.scrollWidth + (shownNow ? 0 : 9), column.clientWidth, shownNow));
+    }
     var n = collapseCount(widths, fixed, moreWidth, nav.clientWidth);
     // the least that the bar can be, with every title in the "…" menu: the page keeps that much room for it (beta.css: #left_pane)
     var style = getComputedStyle(nav);
@@ -151,6 +168,7 @@ export function installMenuOverflow(nav) {
     observer.observe(nav);
     var column = nav.closest('#left_pane');   // a bar that is as wide as its titles (the beta page) does not change size when there is room again, but its column does
     if (column) observer.observe(column);
+    Array.prototype.forEach.call(document.querySelectorAll('#tools .tool-group'), function(g) { observer.observe(g); });   // the trace hides and shows buttons
     Array.prototype.forEach.call(nav.querySelectorAll(FIXED_MENUS), function(m) { observer.observe(m); });
   }
   window.addEventListener('resize', schedule);

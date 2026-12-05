@@ -103,6 +103,8 @@
               <div id="alert-bar"></div>
             </div>
 
+        <!-- The menu bar and the quick buttons: one surface, so that the buttons stay when the bar is folded -->
+        <div id="bar-group">
         <nav id="menubar">
 
           <!-- Folds the menu bar into this button -->
@@ -120,23 +122,18 @@
             <button class="menu-title">Trace</button>
             <div class="dropdown">
 
-              <!-- Examples submenu — populated dynamically by worker-loader.js -->
-              <div id="examples-submenu-placeholder" data-only="web"></div>
-
-              <!-- File upload form — handled by loadFiles(data) in worker-loader.js
-                   instead of a traditional form POST. -->
+              <!-- File form — handled by loadFiles(data) in worker-loader.js instead of a traditional form POST; a tile takes a drop or a choice (script/load_tiles.js) -->
               <div data-only="web" data-click="stop">
-                <div class="menu-form-row">
-                  <label>Trace File</label>
-                  <input id="trace-file-input" type="file" accept=".json,.skevu">
-                </div>
-                <div class="menu-form-row">
-                  <label>Source File(s)</label>
-                  <input id="cpp-files-input" type="file" accept=".cpp,.hpp,.py" multiple>
-                </div>
-                <div class="menu-form-row">
-                  <label>Snapshots (zip)</label>
-                  <input id="snapshot-zip-input" type="file" accept=".zip">
+                <div class="load-kinds">
+                  <label class="start-kind load-kind" data-hint=".json, .skevu; all files of an MPI run" title=".json, .skevu; all files of an MPI run">
+                    <input id="trace-file-input" type="file" accept=".json,.skevu" hidden><svg class="start-icon" viewBox="0 0 16 16" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path class="start-stack" d="M5.800 1.800V.600h5.500l3.500 3.500V13H13"/><path d="M4 1.8h5.5L13 5.3v8.9H4zM9.3 2v3.6h3.5M7.500 7.500c-.700 0-1 .300-1 1v.800c0 .500-.300.800-.800.800.500 0 .800.300.800.800v.800c0 .700.300 1 1 1M9.500 7.500c.700 0 1 .300 1 1v.800c0 .500.300.800.800.800-.500 0-.800.300-.800.800v.800c0 .700-.300 1-1 1"/></svg><svg class="start-check" viewBox="0 0 16 16" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500 6.500 12 13 4.500"/></svg><span class="start-label">Traces</span>
+                  </label>
+                  <label class="start-kind load-kind" data-hint=".cpp, .hpp, .py" title=".cpp, .hpp, .py">
+                    <input id="cpp-files-input" type="file" accept=".cpp,.hpp,.py" multiple hidden><svg class="start-icon" viewBox="0 0 16 16" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path class="start-stack" d="M5.800 1.800V.600h5.500l3.500 3.500V13H13"/><path d="M4 1.8h5.5L13 5.3v8.9H4zM9.3 2v3.6h3.5M7.400 8.200 6 9.800l1.400 1.600M9.600 8.200 11 9.800l-1.400 1.600"/></svg><svg class="start-check" viewBox="0 0 16 16" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500 6.500 12 13 4.500"/></svg><span class="start-label">Sources</span>
+                  </label>
+                  <label class="start-kind load-kind optional" data-hint=".zip, optional" title=".zip, optional">
+                    <input id="snapshot-zip-input" type="file" accept=".zip" hidden><svg class="start-icon" viewBox="0 0 16 16" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.8h5.5L13 5.3v8.9H4zM9.3 2v3.6h3.5M6.500 3v1M6.500 5.500v1M6.500 8v1M5.800 10.500h1.400v2H5.800z"/></svg><svg class="start-check" viewBox="0 0 16 16" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500 6.500 12 13 4.500"/></svg><span class="start-label">Snapshots</span>
+                  </label>
                 </div>
                 <div class="menu-form-row">
                   <button id="load-trace-btn" data-click="loadFilesFromForm menuClose">Load Trace</button>
@@ -144,9 +141,33 @@
               </div>
 
               <div class="menu-sep" data-only="web"></div>
-              <button class="menu-check" data-ctrl="initialization-events" data-click="menuToggleCheck" title="Backend start-up events (OpenCL, CUDA). Off: dropped from all views"><span class="menu-icon"></span>Include Initialization Events</button>
-              <button class="menu-check" data-ctrl="kernel-compiles" data-click="menuToggleCheck" title="Run-time GPU kernel builds. Off: dropped from all views"><span class="menu-icon"></span>Include Kernel Builds</button>
-              <button class="menu-check" data-ctrl="internal-data" data-click="menuToggleCheck" title="Memory and transfers of SkePU's temporaries. Off: dropped from all views"><span class="menu-icon"></span>Include Internal Data and Transfers</button>
+
+              <!-- Examples submenu — populated dynamically by worker-loader.js -->
+              <div id="examples-submenu-placeholder" data-only="web"></div>
+
+              <div class="menu-sep" data-only="web"></div>
+              <button class="menu-check" data-ctrl="initialization-events" data-in-trace="initialization" data-click="menuToggleCheck" title="Backend start-up events (OpenCL, CUDA). Off: dropped from all views"><span class="menu-icon"></span>Include Initialization Events</button>
+              <button class="menu-check" data-ctrl="kernel-compiles" data-in-trace="kernel_compile" data-click="menuToggleCheck" title="Run-time GPU kernel builds. Off: dropped from all views"><span class="menu-icon"></span>Include Kernel Builds</button>
+              <button class="menu-check" data-ctrl="internal-data" data-in-trace="internal" data-click="menuToggleCheck" title="Memory and transfers of SkePU's temporaries. Off: dropped from all views"><span class="menu-icon"></span>Include Internal Data and Transfers</button>
+              <div class="menu-sep"></div>
+              <div class="submenu menu-stats" data-trace-menu>
+                <div class="submenu-title">Statistics<span class="menu-arrow">▸</span></div>
+                <div class="dropdown">
+                  <dl>
+                    <div><dt>Trace events</dt><dd><span id="event-count">—</span></dd></div>
+                    <div><dt>Nodes</dt><dd><span id="node-count">—</span></dd></div>
+                    <div><dt>Edges</dt><dd><span id="edge-count">—</span></dd></div>
+                    <div><dt>Gantt bars</dt><dd><span id="gantt-count">—</span></dd></div>
+                    <div><dt>Snapshots</dt><dd><span id="snapshot-count">—</span></dd></div>
+                  </dl>
+                  <h3>Response time</h3>
+                  <dl>
+                    <div><dt>Analysis</dt><dd><span id="modeling-time">—</span> ms</dd></div>
+                    <div><dt>Rendering</dt><dd><span id="rendering-time">—</span> ms</dd></div>
+                    <div><dt>Total</dt><dd><span id="response-time">—</span> ms</dd></div>
+                  </dl>
+                </div>
+              </div>
 
             </div>
           </div>
@@ -234,6 +255,7 @@
               <button id="menu-check-info-web" class="menu-check" data-only="web" data-click="toggleInfoPanel menuClose" title="Open on node selection"><span class="menu-icon"></span>Info Panel<span class="menu-key">O</span></button>
               <div class="menu-sep"></div>
               <button id="menu-check-dark" class="menu-check" data-only="web" data-click="toggleDarkMode menuClose"><span class="menu-icon"></span>Dark mode<span class="menu-key">M</span></button>
+              <button class="menu-check" data-ctrl="quick-buttons" data-click="menuToggleCheck" title="Buttons for the nodes in the menu bar"><span class="menu-icon"></span>Quick Buttons<span class="menu-key">Q</span></button>
               <button id="menu-check-tooltips" class="menu-check" data-click="toggleTooltips menuClose"><span class="menu-icon"></span>Enable Tooltips</button>
               <div class="menu-sep"></div>
               <button class="menu-action" data-click="recenterGraph menuClose">Reset View</button>
@@ -284,15 +306,18 @@
                 </div>
               </div>
               <div class="menu-sep"></div>
-              <button class="menu-check" data-ctrl="container-updates"      data-click="menuToggleCheck"><span class="menu-icon"></span>Updates<span class="menu-key">U</span></button>
-              <button class="menu-check" data-ctrl="container-allocations"  data-click="menuToggleCheck"><span class="menu-icon"></span>Allocations<span class="menu-key">A</span></button>
-              <button class="menu-check" data-ctrl="container-deallocations" data-click="menuToggleCheck"><span class="menu-icon"></span>Deallocations<span class="menu-key">D</span></button>
-              <button class="menu-check" data-ctrl="container-snapshots"    data-click="menuToggleCheck"><span class="menu-icon"></span>Snapshots<span class="menu-key">K</span></button>
-              <button class="menu-check" data-ctrl="container-transfers"    data-click="menuToggleCheck"><span class="menu-icon"></span>Transfers<span class="menu-key">T</span></button>
-              <button class="menu-check" data-ctrl="prng-forwards"          title="Random stream advances before calls" data-click="menuToggleCheck"><span class="menu-icon"></span>PRNG Forwards</button>
-              <button class="menu-check" data-ctrl="synchronizations"       title="Host waits for devices" data-click="menuToggleCheck"><span class="menu-icon"></span>Synchronizations</button>
-              <button data-mpi class="menu-check" data-ctrl="communications"         data-click="menuToggleCheck"><span class="menu-icon"></span>Communications</button>
-              <button class="menu-check" data-ctrl="element-accesses"       data-click="menuToggleCheck"><span class="menu-icon"></span>Element Accesses</button>
+              <button class="menu-check" data-ctrl="show_regions"           data-in-trace="region" data-click="menuToggleCheck"><span class="menu-icon"></span>Regions<span class="menu-key">R</span></button>
+              <button class="menu-check" data-ctrl="container-updates" data-in-trace="updates"      data-click="menuToggleCheck"><span class="menu-icon"></span>Updates<span class="menu-key">U</span></button>
+              <button class="menu-check" data-ctrl="element-accesses" data-in-trace="element_access"       data-click="menuToggleCheck"><span class="menu-icon"></span>Element Accesses</button>
+                  <div class="menu-sep"></div>
+              <button class="menu-check" data-ctrl="container-transfers" data-in-trace="transfer"    data-click="menuToggleCheck"><span class="menu-icon"></span>Transfers<span class="menu-key">T</span></button>
+              <button class="menu-check" data-ctrl="synchronizations" data-in-trace="synchronization"       title="Host waits for devices" data-click="menuToggleCheck"><span class="menu-icon"></span>Synchronizations</button>
+              <button class="menu-check" data-ctrl="communications" data-in-trace="communication"         data-click="menuToggleCheck"><span class="menu-icon"></span>Communications</button>
+                  <div class="menu-sep"></div>
+              <button class="menu-check" data-ctrl="container-allocations" data-in-trace="allocation"  data-click="menuToggleCheck"><span class="menu-icon"></span>Allocations<span class="menu-key">A</span></button>
+              <button class="menu-check" data-ctrl="container-deallocations" data-in-trace="deallocation" data-click="menuToggleCheck"><span class="menu-icon"></span>Deallocations<span class="menu-key">D</span></button>
+              <button class="menu-check" data-ctrl="container-snapshots" data-in-trace="snapshot"    data-click="menuToggleCheck"><span class="menu-icon"></span>Snapshots<span class="menu-key">K</span></button>
+              <button class="menu-check" data-ctrl="prng-forwards" data-in-trace="prng"          title="Random streams and their advances before calls" data-click="menuToggleCheck"><span class="menu-icon"></span>PRNG</button>
               <div class="menu-sep"></div>
               <div class="submenu">
                 <div class="submenu-title">Aggregate<span class="menu-key">I</span><span class="menu-arrow">▸</span></div>
@@ -302,7 +327,6 @@
                   <button class="menu-radio" data-ctrl="aggregate" data-value="name-location" title="Merge same-named operations from the same line" data-click="menuSelectRadio"><span class="menu-icon"></span>By Name and Location</button>
                 </div>
               </div>
-              <button class="menu-check" data-ctrl="show_regions"           data-click="menuToggleCheck"><span class="menu-icon"></span>Regions<span class="menu-key">R</span></button>
               <div class="submenu" data-lock="dag-features">
                 <div class="submenu-title" data-ctrl="fusion_analysis" data-click="menuToggleCheck"><span class="menu-icon"></span>Fusion Candidates<span class="menu-arrow">▸</span></div>
                 <div class="dropdown">
@@ -408,9 +432,9 @@
             </div>
           </div>
 
-          <!-- Notes menu: the list is filled when the menu opens (script/note_view.js) -->
-          <div class="menu menu-notes-btn" id="menu-notes" data-trace-menu>
-            <button class="menu-title menu-notes-title" title="Notes" aria-label="Notes"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.8H3.2a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h7.2a1 1 0 0 0 1-1v-2.1M4.4 1.6v2.4M7.2 1.6v2.4M4.6 7.2h2.8M4.6 9.6h1.4M4.6 12h3.8M13.1 3.4a1.15 1.15 0 0 1 1.65 1.65L9.9 9.9l-2.1.5.5-2.1z"/></svg></button>
+          <!-- Memos menu: the list is filled when the menu opens (script/note_view.js) -->
+          <div class="menu" id="menu-notes" data-trace-menu>
+            <button class="menu-title">Memos</button>
             <div class="dropdown">
               <button id="menu-note-add"    class="menu-action">Add Note</button>
               <button id="menu-note-remove" class="menu-action">Delete Note</button>
@@ -423,37 +447,44 @@
           </div>
 
           <!-- Help menu; the guide's item is shown where there is a guide (script/guide_view.js) -->
-          <div class="menu menu-help-btn" data-trace-menu>
-            <button class="menu-title menu-help-title" title="Help" aria-label="Help"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M6.1 6.3a1.95 1.95 0 1 1 2.75 1.8c-.55.27-.85.65-.85 1.25v.25"/><circle cx="8" cy="11.6" r=".9" fill="currentColor" stroke="none"/></svg></button>
+          <div class="menu" id="menu-help" data-trace-menu>
+            <button class="menu-title">Help</button>
             <div class="dropdown">
               <button class="menu-action" data-click="menuClose showShortcuts">Keyboard Shortcuts<span class="menu-key">?</span></button>
               <button class="menu-action" data-click="menuClose startTour">Guided Tour</button>
               <button id="menu-help-guide" class="menu-action" data-click="menuClose openSkevuGuide" hidden>User Guide</button>
+              <div class="menu-sep"></div>
+              <a class="menu-action" href="https://skepu.github.io" target="_blank">SkePU Website<span class="menu-key" aria-hidden="true">↗</span></a>
             </div>
           </div>
 
-          <div class="menu menu-info-btn" data-trace-menu>
-            <button class="menu-title menu-info-title" title="Trace statistics" aria-label="Trace statistics"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.4v4"/><circle cx="8" cy="4.8" r=".9" fill="currentColor" stroke="none"/></svg></button>
-            <div class="dropdown dropdown-info">
-              <h2>Trace statistics</h2>
-              <dl>
-                <div><dt>Trace events</dt><dd><span id="event-count">—</span></dd></div>
-                <div><dt>Nodes</dt><dd><span id="node-count">—</span></dd></div>
-                <div><dt>Edges</dt><dd><span id="edge-count">—</span></dd></div>
-                <div><dt>Gantt bars</dt><dd><span id="gantt-count">—</span></dd></div>
-                <div><dt>Snapshots</dt><dd><span id="snapshot-count">—</span></dd></div>
-              </dl>
-              <h3>Response time</h3>
-              <dl>
-                <div><dt>Analysis</dt><dd><span id="modeling-time">—</span> ms</dd></div>
-                <div><dt>Rendering</dt><dd><span id="rendering-time">—</span> ms</dd></div>
-                <div><dt>Total</dt><dd><span id="response-time">—</span> ms</dd></div>
-              </dl>
-              <div class="menu-sep"></div>
-              <a href="https://skepu.github.io" target="_blank">SkePU website<span aria-hidden="true">↗</span></a>
-            </div>
-          </div>
         </nav>
+        <div id="quick-tip" role="tooltip" aria-hidden="true"><span class="qt-label"></span><span class="qt-count"></span></div>
+        <div id="tools">
+            <div class="tools-row">
+              <!-- The node types of the graph: the same toggles as the Nodes menu, each for a class of nodes -->
+              <div id="node-types" class="tool-group" role="group" aria-label="Node types" data-trace-menu>
+                <button type="button" class="node-type" data-ctrl="show_regions" data-in-trace="region" data-click="menuToggleGroup" data-label="Regions" aria-label="Regions" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2" stroke-dasharray="2.2 1.8"/><rect x="5" y="5.6" width="6" height="4.8" rx="1"/></svg></button>
+                <button type="button" class="node-type" data-ctrl="container-updates element-accesses" data-in-trace="updates element_access" data-click="menuToggleGroup" data-label="Updates and Element Accesses" aria-label="Updates and Element Accesses" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="9" height="9" rx="1.5"/><path d="M5 5V3.5Q5 2 6.5 2h6Q14 2 14 3.5v6Q14 11 12.5 11H11"/></svg></button>
+                <button type="button" class="node-type" data-ctrl="container-transfers synchronizations communications" data-in-trace="transfer synchronization communication" data-click="menuToggleGroup" data-label="Transfers, Synchronizations and Communications" aria-label="Transfers, Synchronizations and Communications" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="4" width="6" height="8" rx="1"/><path d="M1.5 6h4.5M1.5 10h4.5"/></svg></button>
+                <button type="button" class="node-type" data-ctrl="container-allocations container-deallocations" data-in-trace="allocation deallocation" data-click="menuToggleGroup" data-label="Allocations and Deallocations" aria-label="Allocations and Deallocations" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h5"/><path d="M8 8 5.5 5.5M8 8l-2.5 2.5M8 8V4.5M8 8v3.5"/><circle cx="12" cy="5" r=".5"/><circle cx="13.5" cy="8.5" r=".5"/><circle cx="11.5" cy="11.5" r=".5"/></svg></button>
+                <button type="button" class="node-type" data-ctrl="container-snapshots" data-in-trace="snapshot" data-click="menuToggleGroup" data-label="Snapshots" aria-label="Snapshots" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="4.5" width="13" height="9" rx="1.5"/><circle cx="8" cy="9" r="2.5"/><path d="M5.5 4.5l1-2h3l1 2"/></svg></button>
+                <button type="button" class="node-type" data-ctrl="prng-forwards" data-in-trace="prng" data-click="menuToggleGroup" data-label="PRNG" aria-label="PRNG" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,10 4,4 7,12 10,4 12.5,12 14.5,6"/></svg></button>
+              </div>
+
+              <!-- What the Trace menu includes: the same toggles as its last three items -->
+              <div id="trace-parts" class="tool-group" role="group" aria-label="Included events" data-trace-menu>
+                <button type="button" class="node-type" data-ctrl="initialization-events kernel-compiles" data-in-trace="initialization kernel_compile" data-click="menuToggleGroup" data-label="Initialization and Kernel Builds" aria-label="Initialization and Kernel Builds" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13.5 9 7"/><path d="M7 5l2.5-2.5 4 4L11 9z"/></svg></button>
+                <button type="button" class="node-type" data-ctrl="internal-data" data-in-trace="internal" data-click="menuToggleGroup" data-label="Internal Data and Transfers" aria-label="Internal Data and Transfers" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.8" stroke-dasharray="2.2 1.8"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg></button>
+              </div>
+              <div id="graph-actions" class="tool-group" role="group" aria-label="Graph" data-trace-menu>
+                <button type="button" id="quick-regions" class="quick-action" data-in-trace="region" data-click="cycleRegions" data-label="Collapse or Expand All Regions" aria-label="Collapse or Expand All Regions" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6.2" width="12" height="3.6" rx="1.2"/><path d="M5.5 2.4 8 4.6l2.5-2.2M5.5 13.6 8 11.4l2.5 2.2"/></svg></button>
+                <button type="button" id="quick-aggregate" class="quick-action" data-click="toggleAggregate" data-label="Aggregate" aria-label="Aggregate" aria-pressed="false"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M11.09 8.94A5.2 5.2 0 1 0 6.95 11.68"/><g stroke-width="1.1"><path d="M8.6 11.2l2.3 2.3M10.9 11.2l-2.3 2.3"/><path d="M12.6 11.7c0-.9.6-1.4 1.3-1.4s1.3.5 1.3 1.3c0 1-1.2 1.6-2.6 3.2h2.7"/></g></svg></button>
+              </div>
+        
+            </div>
+        </div>
+        </div>
         </div>
 
         <!-- The keyboard shortcuts (the dialog is made from the menus when it opens: script/shortcuts.js) -->

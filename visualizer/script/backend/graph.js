@@ -7,6 +7,7 @@ import {
     AllocationNode, DeallocationNode, SnapshotNode, UpdateNode, ScalarNode, TransferNode, CommunicationNode, CompileNode, ForwardNode, SyncNode,
 } from './node.js';
 import { ElwiseEdge, ProxyEdge, SetupEdge, VirtualAliasEdge } from './edge.js';
+import { streamIds } from './trace.js';
 
 // ── Backend → memory-space map ────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ export class GraphSettings {
         this.compiles      = true;   // the builds of OpenCL kernels (kernel_compile events), and their setup edges to the calls
         this.copyTimes     = false;  // a transfer lasts as long as its copy, not the call of the host
         this.syncs         = false;  // where the host waited for a device (synchronization events) as nodes
-        this.forwards      = false;  // the forwarding of random streams (prng_forward events) as nodes between a stream and the calls that draw from it
+        this.forwards      = false;  // random streams: allocation, deallocation and forwarding (prng_forward) as nodes
         this.communications = true;   // the collective operations of an MPI program
         this.internalData  = false;  // nodes for the temporaries of SkePU, as for other containers
         this.antideps      = true;
@@ -72,7 +73,7 @@ export class DirectedGraph {
 
         // Keyed by object_id; auto-vivified to makeMemSpaceDict() on first access.
         this._forwardedStreams   = new Set();     // the ids of the streams that forward nodes write: a call only reads them
-        this._allocationNodes    = new Map();     // object id -> the allocation node that is in the graph (a node that a call draws random numbers from is a stream)
+        this.streamIds           = new Set();     // streamIds(events) of trace.js
         this._latestProducerOfID = {};
         this._latestConsumerOfID = {};
 
@@ -711,6 +712,8 @@ export class DirectedGraph {
     static fromEvents(events, settings = null) {
         const g = new DirectedGraph();
         if (settings !== null) g.settings = settings;
+
+        g.streamIds = streamIds(events);
 
         // The values of the scalars (events before the call that outputs them): the later one is the value of the id
         for (const ev of events)

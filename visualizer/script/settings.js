@@ -1,6 +1,7 @@
 // settings.js — Centralised settings persistence and menu sync.
 // Reads/writes State.settings instead of hidden DOM form controls.
 import { knownTheme, SETTINGS_KEY } from './appearance.js';
+import { syncToolGroups } from './quick_actions.js';
 import { State } from './state.js';
 import { setPaneOpen } from './panes.js';
 import { setWheelZooms } from './panzoom.js';
@@ -107,10 +108,64 @@ function syncMpiItems() {
   });
 }
 
+/** The titles of the items that syncTraceItems adds to, as the page has them: a lock writes its own over them. */
+function rememberTitles() {
+  menuItems('[data-in-trace]').forEach(function(item) { if (item.dataset.baseTitle === undefined) item.dataset.baseTitle = item.title; });
+}
+
 /**
- /** Menu state from the settings: effective values of checks and radios; an overridden setting is disabled with the reason as tooltip. Runs on every effective change. */
+ * An item with `data-in-trace="<kind> ..."` is dimmed (`menu-absent`) when the loaded trace has no events of those kinds, and its tooltip has their number. It
+ * stays clickable: a choice can be made before another trace is loaded. A locked item keeps the reason of its lock.
+ */
+function syncTraceItems() {
+  var counts = State._eventCounts;
+  menuItems('[data-in-trace]').forEach(function(item) {
+    if (item.dataset.locked) return;
+    var n = counts ? item.dataset.inTrace.split(/\s+/).reduce(function(sum, kind) { return sum + (counts[kind] || 0); }, 0) : null;
+    item.classList.toggle('menu-absent', n === 0);
+    if (item.classList.contains('node-type') || item.classList.contains('quick-action')) return;   // a quick button has its flyout (quick_tip.js), not a title
+    item.title = [item.dataset.baseTitle, n === null ? '' : n === 0 ? 'Not in the trace' : n + ' in the trace'].filter(Boolean).join('\n');
+  });
+  syncToolGroups();
+}
+
+/**
+ * The checks that a glyph button of the menu bar stands for: the list `data-ctrl`, without those for a kind of event (`data-in-trace`, by position) that the
+ * loaded trace lacks.
+ */
+function membersOf(btn) {
+  var ids = btn.dataset.ctrl.split(/\s+/), kinds = (btn.dataset.inTrace || '').split(/\s+/), counts = State._eventCounts;
+  var present = ids.filter(function(id, i) { return !counts || !kinds[i] || counts[kinds[i]] > 0; });
+  return present.length ? present : ids;
+}
+
+/**
+ * The glyph buttons are pressed when all their checks are on, mixed when some are. A lock holds a check out: the button follows the others, and is disabled
+ * with the reason when all are held.
+ */
+function syncGlyphButtons() {
+  var settings = State.settings;
+  menuItems('.node-type').forEach(function(btn) {
+    var ids = membersOf(btn), free = ids.filter(function(id) { return !settings.lock(id); });
+    var shown = (free.length ? free : ids).map(function(id) { return settings.get(id); });
+    btn.setAttribute('aria-pressed', shown.every(Boolean) ? 'true' : shown.some(Boolean) ? 'mixed' : 'false');
+    btn.disabled = !free.length;
+    var lock = free.length ? null : settings.lock(ids[0]);
+    if (lock) btn.dataset.reason = lock; else delete btn.dataset.reason;
+  });
+}
+
+/** The flyout of a quick button: count is null without a trace; a state replaces the count. */
+export function glyphInfo(btn) {
+  var counts = State._eventCounts;
+  var count = counts ? (btn.dataset.inTrace || '').split(/\s+/).reduce(function(sum, kind) { return sum + (counts[kind] || 0); }, 0) : null;
+  return { label: btn.dataset.label || '', count: count, reason: btn.dataset.reason || '', state: btn.dataset.state || '' };
+}
+
+/** Menu state from the settings: effective values of checks and radios; an overridden setting is disabled with the reason as tooltip. Runs on every effective change. */
 export function syncSettingsMenu() {
   var settings = State.settings;
+  rememberTitles();
   syncMpiItems();
   settings.keys('check').forEach(function(id) {
     // a submenu title can toggle too, and a check can be in the submenu of its own title
@@ -134,6 +189,9 @@ export function syncSettingsMenu() {
       b.querySelector('.menu-icon').textContent = b.dataset.value === value ? '✓' : '';
     });
   });
+  document.documentElement.classList.toggle('no-quick-buttons', !settings.get('quick-buttons'));
+  syncGlyphButtons();
+  syncTraceItems();
   // an element with `data-lock` follows that setting's lock like a check: greyed, closed, the reason as its tooltip
   menuItems('[data-lock]').forEach(function(el) {
     var lock = settings.lock(el.dataset.lock);
@@ -171,6 +229,16 @@ export function menuToggleCheck(btn) {
   saveSettings();
   if (typeof menuClose === 'function') menuClose();
   redrawFor(btn.dataset.ctrl);
+}
+
+/** A glyph button: the checks that it stands for are all turned on, unless all are on already, and then all are turned off. A check that a lock holds is left alone. */
+export function menuToggleGroup(btn) {
+  var ids = membersOf(btn).filter(function(id) { return !State.settings.lock(id); });
+  if (!ids.length) return;
+  var on = !ids.every(function(id) { return State.settings.get(id); });
+  State.settings.update(Object.fromEntries(ids.map(function(id) { return [id, on]; })));
+  saveSettings();
+  redrawFor(ids[0]);
 }
 
 /** Timeline title: shows or hides the pane, as the pane's own handle does; the parts are set under it. */
@@ -231,6 +299,7 @@ window.loadSettings        = loadSettings;
 window.applyStoredLayout   = applyStoredLayout;
 window.toggleSetting       = toggleSetting;
 window.menuToggleCheck     = menuToggleCheck;
+window.menuToggleGroup     = menuToggleGroup;
 window.toggleTimeline      = toggleTimeline;
 window.toggleGraph         = toggleGraph;
 window.menuSelectRadio     = menuSelectRadio;

@@ -192,6 +192,9 @@ export function counterMetrics(sets) {
 
 // ── ComputationNode ───────────────────────────────────────────────────────────
 
+/** The patterns whose output is a scalar; a reduction of rows or columns, 'Reduce 1D-Partial', has a vector. */
+export const SCALAR_OUTPUT_PATTERNS = ['Reduce', 'Reduce 1D-Full', 'Reduce 2D', 'MapReduce'];
+
 export class ComputationNode extends Node {
     // elements and pattern are passed explicitly so CallNode can provide them
     // before the output loop runs.  The output loop calls hasScalarOutput()
@@ -268,8 +271,6 @@ export class ComputationNode extends Node {
             new PrngEdge(graph, graph.labelForID(id), id, this);
             // with forward nodes, those advance the stream: calls that draw from it do not depend on each other
             if (!graph._forwardedStreams.has(id)) graph.writeToID(id, this, this.backend);
-            const stream = graph._allocationNodes.get(id);
-            if (stream) stream.isPrng = true;              // the allocation of a random stream: it is drawn in its own colour
         }
     }
 
@@ -385,8 +386,7 @@ export class CallNode extends ComputationNode {
     }
 
     hasScalarOutput() {
-        // a reduction of rows or columns, 'Reduce 1D-Partial', has a vector
-        return ['Reduce', 'Reduce 1D-Full', 'Reduce 2D', 'MapReduce'].includes(this.pattern);
+        return SCALAR_OUTPUT_PATTERNS.includes(this.pattern);
     }
 
     toCytoscape() {
@@ -732,7 +732,9 @@ export class AllocationNode extends DataNode {
         // registration if this node should be skipped.
         super(graph, jsonData.label, totalOrder, jsonData.region);
 
-        if (skipped || !graph.settings.allocations) {
+        // a stream follows the PRNG setting, not the allocation settings
+        const stream = graph.streamIds.has(jsonData.object_id);
+        if (skipped || !(stream ? graph.settings.forwards : graph.settings.allocations)) {
             graph._removeNode(this);
             return;
         }
@@ -743,9 +745,8 @@ export class AllocationNode extends DataNode {
         // named by a frontend such as SkePY; without a file, the line of an allocation event is in SkePU's own headers
         this.file      = jsonData.file ?? null;
         this.line      = jsonData.file ? (jsonData.line ?? null) : null;
-        this.isPrng    = false;
+        this.isPrng    = stream;
         graph.writeToID(jsonData.object_id, this, 'ALL');
-        graph._allocationNodes.set(jsonData.object_id, this);
     }
 
     toCytoscape() {
@@ -789,7 +790,8 @@ export class DeallocationNode extends DataNode {
     constructor(graph, jsonData, totalOrder) {
         super(graph, jsonData.label, totalOrder, jsonData.region);
 
-        if ((isTemporary(jsonData.label) && !graph.settings.internalData) || !graph.settings.deallocations) {
+        const stream = graph.streamIds.has(jsonData.object_id);
+        if ((isTemporary(jsonData.label) && !graph.settings.internalData) || !(stream ? graph.settings.forwards : graph.settings.deallocations)) {
             graph._removeNode(this);
             return;
         }
@@ -1307,8 +1309,6 @@ export class ForwardNode extends DataNode {
         new PrngEdge(graph, graph.labelForID(id), id, this);
         graph.writeToID(id, this, 'ALL');
         graph._forwardedStreams.add(id);
-        const stream = graph._allocationNodes.get(id);
-        if (stream) stream.isPrng = true;
     }
 
     /** [substreams, steps] over all iterations. */

@@ -149,22 +149,23 @@ describe('definitions', () => {
         const s = appSettings();
         for (const mode of ['treemap', 'circle-packing']) {
             s.set('graph-mode', mode);
-            expect([s.get('show_regions'), s.lock('show_regions')]).toEqual([true, 'Always on in Treemap and Circle Packing mode']);
+            expect([s.get('show_regions'), s.lock('show_regions')]).toEqual([true, mode === 'treemap' ? 'Always on in the Treemap' : 'Always on in Circle Packing']);
         }
     });
 
     it('of the viewer: what only the graph has is off, and locked, in the Treemap and Circle Packing, and the preference comes back with the graph', () => {
         const s = appSettings();
-        const keys = ['container-updates', 'container-allocations', 'container-deallocations', 'element-accesses', 'anti-deps', 'virtual-alias-edges', 'edge-labels', 'fusion_analysis'];
+        const keys = ['container-updates', 'element-accesses', 'anti-deps', 'virtual-alias-edges', 'edge-labels', 'fusion_analysis'];
         keys.forEach(k => s.set(k, true));
         expect(keys.map(k => s.get(k))).toEqual(keys.map(() => true));
         for (const mode of ['treemap', 'circle-packing']) {
             s.set('graph-mode', mode);
             expect(keys.map(k => s.get(k))).toEqual(keys.map(() => false));
-            expect(keys.every(k => /Not in the Treemap/.test(s.lock(k)))).toBe(true);
+            const named = mode === 'treemap' ? 'Not in the Treemap' : 'Not in Circle Packing';
+            expect(keys.every(k => s.lock(k) === named)).toBe(true);
             expect(keys.map(k => s.raw(k))).toEqual(keys.map(() => true));
-            expect([s.get('dag-features'), s.lock('dag-features')]).toEqual([false, expect.stringMatching(/Not in the Treemap/)]);
-            expect(s.toggle('container-allocations')).toBe(false);
+            expect([s.get('dag-features'), s.lock('dag-features')]).toEqual([false, named]);
+            expect(s.toggle('container-updates')).toBe(false);
             expect(s.get('data_as_edges')).toBe(true);        // the updates are off
         }
         for (const mode of ['dependence-dag', 'program-tree']) {
@@ -178,7 +179,7 @@ describe('definitions', () => {
         const s = appSettings();
         s.set('timeline-gantt', false);
         s.set('graph-mode', 'none');
-        expect([s.get('container-allocations'), s.lock('container-allocations'), s.get('dag-features'), s.get('show_regions')]).toEqual([false, 'Not without a graph', false, true]);
+        expect([s.lock('container-allocations'), s.lock('container-updates'), s.get('dag-features'), s.get('show_regions')]).toEqual([null, 'Not without a graph', false, true]);
         expect([s.get('timeline-gantt'), s.lock('timeline-gantt')]).toEqual([true, 'The only view']);
         s.set('timeline-memory', true);
         expect([s.get('timeline-gantt'), s.lock('timeline-gantt')]).toEqual([false, null]);
@@ -191,7 +192,7 @@ describe('definitions', () => {
         s.set('timeline-gantt', false);
         s.set('graph-mode', 'none');
         expect([s.get('show_regions'), s.lock('show_regions'), s.get('timeline-gantt'), s.lock('timeline-gantt')]).toEqual([false, null, false, null]);
-        expect(s.lock('container-allocations')).toBe('Not without a graph');
+        expect([s.lock('container-allocations'), s.lock('container-updates')]).toEqual([null, 'Not without a graph']);
     });
 
     it('of the viewer: Show Untraced Time is available while the Treemap is drawn only, and keeps the preference elsewhere', () => {
@@ -212,7 +213,7 @@ describe('definitions', () => {
         s.set('graph-mode', 'treemap');
         for (const k of ['container-snapshots', 'container-transfers', 'kernel-compiles', 'communications', 'initialization-events'])
             expect(s.lock(k)).toBeNull();
-        expect(s.lock('show_regions')).toMatch(/Always on in Treemap/);       // the regions are always there: the lock of an older rule
+        expect(s.lock('show_regions')).toBe('Always on in the Treemap');       // the regions are always there: the lock of an older rule
     });
 
     it('of the viewer: the updates of a container are edges unless they are shown as nodes', () => {
@@ -222,9 +223,9 @@ describe('definitions', () => {
         expect(s.get('data_as_edges')).toBe(false);
     });
 
-    it('of the viewer: snapshots are off and communications on, until the user says otherwise', () => {
+    it('of the viewer: snapshots and communications are off, until the user says otherwise', () => {
         const s = appSettings();
-        expect([s.get('container-snapshots'), s.get('communications')]).toEqual([false, true]);
+        expect([s.get('container-snapshots'), s.get('communications')]).toEqual([false, false]);
     });
 
     it('of the viewer have a default for every stored key, and a kind', () => {

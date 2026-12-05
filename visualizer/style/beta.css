@@ -17,6 +17,7 @@ html[data-profile="beta"] {
   --item-hover: #ddeeff;   /* the item of a drop-down menu under the pointer */
   --menu-bg: rgba(255, 255, 255, 0.95);
   --menu-pad: 6px;
+  --tools-shade: rgba(0, 0, 0, 0.045);
   --text: #444;
   --grip: #888;
   --grip-hover: #444;
@@ -36,6 +37,7 @@ html.dark-mode[data-profile="beta"] {
   --hover-bg: #2c283c;
   --item-hover: rgba(232, 114, 12, 0.24);
   --menu-bg: rgba(30, 28, 38, 0.98);
+  --tools-shade: rgba(255, 255, 255, 0.05);
   --text: #d8d4e2;
   --grip: #8a86a0;
   --grip-hover: #d8d4e2;
@@ -82,8 +84,25 @@ html[data-profile="beta"] nav#menubar {
   color: var(--text);
   padding: 0 calc(var(--menu-pad) - 2px);
 }
+/* The menu bar and the quick buttons (#tools) on one surface. The surface is the group's: the buttons stay when the bar is folded. */
+#bar-group {
+  position: relative; z-index: 99;   /* the messages slide out from under it */
+  display: flex; min-width: 0; max-width: 100%;
+  border-radius: var(--float-radius); box-shadow: var(--float-shadow); background: var(--menu-bg);
+}
+html[data-profile="beta"] #bar-group > nav#menubar { border-radius: var(--float-radius) 0 0 var(--float-radius); box-shadow: none; background: none; }
+html[data-profile="beta"] #bar-group > nav#menubar.menubar-collapsed:hover { background: var(--item-hover); }
+/* Slides by the width of its grid column (a width of auto cannot animate), at the speed of the menu bar */
+#tools { flex: 0 0 auto; display: grid; border-radius: 0 var(--float-radius) var(--float-radius) 0; background: var(--tools-shade); grid-template-columns: 1fr; transition: grid-template-columns var(--pane-slide), opacity var(--pane-slide); }
+#tools > .tools-row { display: flex; align-items: center; gap: 3px; min-width: 0; padding: 0 4px 0 5px; overflow: hidden; transition: padding var(--pane-slide); }
+/* hidden: by the setting (Q), before the first render has settled (ui.js), on the start screen, where the menu bar needs the room (menu.js) */
+html:is(.no-quick-buttons, .hold-quick, .start-screen, .quick-no-room) #tools {
+  grid-template-columns: 0fr; opacity: 0; pointer-events: none; visibility: hidden;
+  transition: grid-template-columns var(--pane-slide), opacity var(--pane-slide), visibility 0s var(--pane-slide-time);   /* out of the tab order when it is gone */
+}
+html:is(.no-quick-buttons, .hold-quick, .start-screen, .quick-no-room) #tools > .tools-row { padding-left: 0; padding-right: 0; }
+@media (prefers-reduced-motion: reduce) { #tools, #tools > .tools-row, html:is(.no-quick-buttons, .hold-quick, .start-screen, .quick-no-room) #tools { transition: none; } }
 html[data-profile="beta"] #menubar > .menu { background: transparent; }
-html[data-profile="beta"] #menubar :is(.menu-notes-title, .menu-help-title, .menu-info-title) { display: flex; align-items: center; font-size: 1em; padding: 0 0.6em; }
 html[data-profile="beta"] #menubar .menu-title:hover,
 html[data-profile="beta"] #menubar .menu.open > .menu-title { background-color: var(--item-hover); }
 /* The bar, with the render indicator and alert beside it, floats so that their changes move nothing. The alert slides out from under the bar,
@@ -96,7 +115,7 @@ html[data-profile="beta"] #menu-row {
   max-width: 100%;
   position: relative;
 }
-html[data-profile="beta"] #menu-row > #menubar { order: 1; }
+html[data-profile="beta"] #menu-row > #bar-group { order: 1; }
 html[data-profile="beta"] #bar-status {
   order: 2;
   position: relative;
@@ -541,7 +560,7 @@ html[data-profile="beta"] #source-reopen .edge-tab {
 }
 
 /* One hover colour for every kind of item of a drop-down menu */
-html[data-profile="beta"] .dropdown button:not(:disabled):is(:hover, .menu-hot),
+html[data-profile="beta"] .dropdown :is(button:not(:disabled), a.menu-action):is(:hover, .menu-hot),
 html[data-profile="beta"] .submenu:not(.menu-locked):is(:hover, .menu-hot, .menu-lazy) > .submenu-title {
   background-color: var(--item-hover);
 }
@@ -1025,8 +1044,8 @@ html[data-profile="beta"] #guide-frame { flex: 1 1 auto; width: 100%; border: no
 html[data-profile="beta"].pointer-busy #guide-frame { pointer-events: none; }
 html[data-profile="beta"] #menubar button[hidden] { display: none; }
 
-/* The title of a floating dialog: keyboard shortcuts, trace statistics, the guided tour and its offer */
-html[data-profile="beta"] :is(.shortcuts-head h2, .menu-info-btn h2, .tour-card h3, .tour-offer-text) {
+/* The title of a floating dialog: keyboard shortcuts, the guided tour and its offer */
+html[data-profile="beta"] :is(.shortcuts-head h2, .tour-card h3, .tour-offer-text) {
   margin: 0;
   padding: 0.6em 12px;
   font-size: 0.75rem;
@@ -1057,7 +1076,7 @@ html[data-profile="beta"] .shortcuts-body {
   font-size: 0.875em;
 }
 html[data-profile="beta"] .shortcuts-body section { margin: 0; }
-html[data-profile="beta"] :is(.shortcuts-body, .menu-info-btn) h3 {
+html[data-profile="beta"] :is(.shortcuts-body, .menu-stats) h3 {
   margin: 0;
   padding: 12px 0 5px;
   border-bottom: 1px solid var(--divider);
@@ -1083,28 +1102,12 @@ html[data-profile="beta"] .shortcuts-body kbd {
 html[data-profile="beta"] .shortcuts-wide { grid-column: 1 / -1; }
 html[data-profile="beta"] .shortcuts-wide dl { columns: 2 320px; column-gap: 28px; }
 
-/* Trace statistics: the label left, the value right */
-html[data-profile="beta"] .menu-info-btn > .dropdown {
-  min-width: 240px;
-  padding: 0 0 var(--menu-pad);
-  font-family: inherit;
-}
-html[data-profile="beta"] .menu-info-btn h2 { border-bottom: 1px solid var(--divider); }
-html[data-profile="beta"] .menu-info-btn h3 { margin: 0 12px; padding-top: 8px; }
-html[data-profile="beta"] .menu-info-btn dl { margin: 0; padding: 4px 12px; }
-html[data-profile="beta"] .menu-info-btn dl > div { display: flex; justify-content: space-between; gap: 24px; padding: 2px 0; white-space: nowrap; }
-html[data-profile="beta"] .menu-info-btn dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-html[data-profile="beta"] .menu-info-btn .menu-sep { margin: 4px 0; border-top-color: var(--divider); }
-html[data-profile="beta"] .menu-info-btn a {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 var(--menu-pad);
-  padding: 0.35em var(--menu-pad);
-  border-radius: calc(var(--float-radius) - 2px);
-  color: inherit;
-  text-decoration: none;
-}
-html[data-profile="beta"] .menu-info-btn a:hover { background: var(--item-hover); }
+/* Statistics: the label left, the value right */
+html[data-profile="beta"] .menu-stats > .dropdown { min-width: 240px; font-family: inherit; }
+html[data-profile="beta"] .menu-stats h3 { margin: 0 12px; padding-top: 8px; }
+html[data-profile="beta"] .menu-stats dl { margin: 0; padding: 4px 12px; }
+html[data-profile="beta"] .menu-stats dl > div { display: flex; justify-content: space-between; gap: 24px; padding: 2px 0; white-space: nowrap; }
+html[data-profile="beta"] .menu-stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* The guided tour and its offer */
 html[data-profile="beta"] :is(.tour-card, .tour-offer) {
@@ -1150,3 +1153,49 @@ html[data-profile="beta"] .tour-offer { right: var(--float-gap); bottom: var(--f
 html[data-profile="beta"] .tour-offer-text { grid-column: 1 / -1; border-bottom: 1px solid var(--divider); white-space: nowrap; }
 html[data-profile="beta"] .tour-offer button { margin: 10px 0 10px 12px; white-space: nowrap; }
 html[data-profile="beta"] .tour-offer .tour-offer-no { margin: 10px 12px 10px 6px; }
+
+/* glyph buttons, shared by the tools of the designer and the node types of the visualizer: the chosen one is inverted on a backdrop of the highlight colour */
+html[data-profile="beta"] .tool-group { display: flex; align-items: center; gap: 3px; color: var(--text); }
+html[data-profile="beta"] .tool-group[hidden] { display: none; }
+html[data-profile="beta"] #tools .tool-group:first-child::before { display: none; }
+html[data-profile="beta"] .tool-group::before { content: ''; width: 1px; height: 19px; margin-right: 2px; background: var(--divider); }
+html[data-profile="beta"] :is(.tool-group, .seg, .seed) button {
+  display: flex; align-items: center; justify-content: center; min-width: 23px; height: 23px; padding: 0; border: none;
+  border-radius: calc(var(--float-radius) - 2px); background: none; color: inherit; font: inherit; cursor: pointer; transition: none;
+}
+html[data-profile="beta"] :is(.tool-group, .seg, .seed) button:hover:not(:disabled, [aria-pressed="true"], [aria-pressed="mixed"]) { background: var(--item-hover); }
+html[data-profile="beta"] :is(.tool-group, .seg) button[aria-pressed="true"] { background: var(--highlight); color: var(--panel-bg); }
+html[data-profile="beta"] .tool-group button[aria-pressed="mixed"] { background: var(--highlight-alpha); box-shadow: inset 0 0 0 1.5px var(--highlight); }
+html[data-profile="beta"] :is(.tool-group, .seg, .seed) button:disabled { opacity: 0.35; cursor: default; }
+html[data-profile="beta"] :is(.tool-group, .seg, .seed) button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 1px; }
+
+/* the node types and the included events in the menu bar: hidden when the trace has none (menu-absent) */
+html[data-profile="beta"] :is(.node-type, .quick-action):is([hidden], .menu-absent) { display: none; }
+
+/* The look of the node tooltip (tooltip.js); --qt-arrow places the tip (quick_tip.js) */
+#quick-tip {
+  position: absolute; top: 100%; left: 0; z-index: 100; margin-top: 14px; padding: 6px 9px;
+  display: flex; align-items: baseline; gap: 12px; white-space: nowrap; pointer-events: none;
+  background: rgba(30, 30, 30, 0.92); color: #eee; font: 12px/1.4 monospace; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  opacity: 0; visibility: hidden; transform: scale(0.85); transform-origin: var(--qt-arrow, 50%) 0;
+  transition: opacity 0.12s, transform 0.12s, visibility 0s 0.12s;
+}
+#quick-tip::before {
+  content: ''; position: absolute; bottom: 100%; left: calc(var(--qt-arrow, 50%) - 9px);
+  border: 9px solid transparent; border-top: 0; border-bottom-color: rgba(30, 30, 30, 0.92);
+}
+#quick-tip.open { opacity: 1; visibility: visible; transform: none; transition: opacity 0.12s, transform 0.12s; }
+#quick-tip .qt-count { font-variant-numeric: tabular-nums; opacity: 0.6; }
+#quick-tip .qt-count:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { #quick-tip, #quick-tip.open { transition: none; } }
+
+/* Trace menu: file tiles */
+.load-kinds { display: flex; gap: 2px; padding: 2px 6px 6px; }
+.load-kinds .start-kind { flex: 1; width: auto; gap: 0; padding: 8px 0; cursor: pointer; border-radius: 5px; transition: background-color 0.15s; }
+.load-kinds .start-kind:hover { background: var(--item-hover); }
+.load-kinds .start-kind.optional:not(.done) { opacity: 0.6; }
+.load-kinds .start-kind.done { color: var(--start-done, #2e9d5b); }
+.load-kinds .start-kind.wanted { color: var(--highlight); background: var(--item-hover); }
+.load-kinds .start-check { display: none; }
+.load-kinds .start-kind.done .start-icon { display: none; }
+.load-kinds .start-kind.done .start-check { display: block; }

@@ -203,3 +203,38 @@ describe('the table of the instances in the header', () => {
         expect(headerInstances(t.header).get(7).label).toBe('dotp');
     });
 });
+
+describe('the counts of the events of a trace', () => {
+    it('are by type, with the writes that Updates shows, the scalar of a reduction too', async () => {
+        const { eventCounts } = await import('../../script/backend/event_counts.js');
+        const counts = eventCounts([
+            { type: 'allocation' }, { type: 'allocation' },
+            { type: 'skeleton_call', pattern: 'Map', outputs: [1, 2] },
+            { type: 'skeleton_call', pattern: 'Reduce', outputs: [3] },
+            { type: 'external', outputs: [1] },
+            { type: 'copy' },
+        ]);
+        expect(counts).toMatchObject({ allocation: 2, skeleton_call: 2, external: 1, copy: 1, updates: 5 });
+        expect(counts.snapshot).toBeUndefined();
+    });
+
+    it('count what the Trace menu can leave out: initialization, kernel builds and internal events', async () => {
+        const { eventCounts } = await import('../../script/backend/event_counts.js');
+        const counts = eventCounts([
+            { type: 'external', label: 'OpenCL initialization' }, { type: 'kernel_compile' }, { type: 'kernel_compile' },
+            { type: 'allocation', label: 'Internal (transpose)' }, { type: 'allocation', label: 'v' }, { type: 'synchronization', internal: true },
+        ]);
+        expect(counts).toMatchObject({ initialization: 1, kernel_compile: 2, internal: 2, allocation: 2 });
+    });
+
+    it('count the random streams apart: their allocations and forwards are PRNG, not allocations', async () => {
+        const { eventCounts } = await import('../../script/backend/event_counts.js');
+        const counts = eventCounts([
+            { type: 'allocation', object_id: 1 }, { type: 'allocation', object_id: 2 }, { type: 'prng_forward', object_id: 1 },
+            { type: 'skeleton_call', pattern: 'Map', outputs: [2], prng: 1 }, { type: 'deallocation', object_id: 1 },
+        ]);
+        expect(counts).toMatchObject({ prng: 3, allocation: 1, skeleton_call: 1 });
+        expect(counts.prng_forward).toBeUndefined();
+        expect(counts.deallocation).toBeUndefined();
+    });
+});

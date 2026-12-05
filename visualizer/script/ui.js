@@ -24,6 +24,9 @@ import { initTabScroll } from './tab_scroll.js';
 import { initPlaybackFloat } from './playback_float.js';
 import { initTreemapFloat } from './treemap_float.js';
 import { initViewMenu } from './view_menu.js';
+import { initQuickTip } from './quick_tip.js';
+import { initLoadTiles } from './load_tiles.js';
+import { regionsState, syncQuickActions } from './quick_actions.js';
 import { initGuideView } from './guide_view.js';
 import { buildThemeMenu, buildSpectrumMenu } from './appearance.js';
 import './graph.js';   // side-effect: creates GraphView, LegendView, SimulationEngine, sets State.*, wires window globals
@@ -139,7 +142,7 @@ export function fetchViewDataAndRender() {
 
 /**
  * First load of the beta page: the graph is under a curtain and the other views off-screen (early.js), each released when loaded. `name`:
- * 'curtain' (with the legend), 'timeline' or 'source'.
+ * 'curtain' (with the legend), 'timeline', 'source' or 'quick' (the quick buttons of the menu bar).
  */
 function releaseView(name) {
   var html = document.documentElement, held = name === 'curtain' ? 'curtain-held' : 'hold-' + name;
@@ -297,12 +300,16 @@ export function load()
   // Sliding starts after the first trace is drawn, which happens with the panes already in place.
   if (State.provider) {
     var panel = document.getElementById('welcome-panel');
+    State.provider.on('rendersettled', syncQuickActions);
+    State.settings.onChange(syncQuickActions);
+    syncQuickActions();
     State.provider.on('rendersettled', function() {
       // the page makes a render before there is a trace: that is not the first trace that is drawn
       if (!State._traceLoaded) return;
       var go = function() {
         reveal(document.documentElement, panel);       // the splash fades out: reveal.js; nothing if it is not held
         releaseView('curtain');
+        releaseView('quick');                          // the trace and its kinds of node are known
         requestAnimationFrame(enablePaneAnimation);    // after the frame that has the panes in place: nothing that is pending slides
       };
       // the badges of the source pane are put in a little after the render: they would come in while the splash is half gone
@@ -314,7 +321,7 @@ export function load()
       releaseView('timeline');
       if (State.sourceView) State.sourceView.whenHighlighted(function() { releaseView('source'); }); else releaseView('source');
     });
-    var releaseAll = function() { ['curtain', 'timeline', 'source'].forEach(releaseView); };
+    var releaseAll = function() { ['curtain', 'timeline', 'source', 'quick'].forEach(releaseView); };
     // a first trace that fails to be drawn is no reason to keep the splash
     State.provider.on('error', function() { reveal(document.documentElement, panel); releaseAll(); });
     setTimeout(releaseAll, 8000);   // a first render that never settles
@@ -330,6 +337,8 @@ export function load()
   initPlaybackFloat();
   initTreemapFloat();
   initViewMenu();
+  initQuickTip();
+  initLoadTiles();
   initGuideView();
   initHandleReveal();
   initTabScroll();
@@ -429,11 +438,12 @@ export function load()
     else if (event.key === "c") { if (!State.settings.lock('dag-features')) collapseSelectedRecursively(); }
     else if (event.key === "+") { if (memoryShown()) State.memoryOverlay.tree.dive(); else if (treemapShown()) State.treemapView.dive(); else if (floatTreemapShown()) State.floatTreemap.dive(); else expandSelected(); }
     else if (event.key === "-") { if (memoryShown()) State.memoryOverlay.tree.surface(); else if (treemapShown()) State.treemapView.surface(); else if (floatTreemapShown()) State.floatTreemap.surface(); else collapseSelected(); }
-    else if (event.key === "i") { State.settings.set('aggregate', State.settings.get('aggregate') === 'none' ? 'name' : 'none'); saveSettings(); settingChanged(); }
+    else if (event.key === "i") { toggleAggregate(); }
     else if (event.key === "f") { toggleSetting('fusion_analysis'); }
     else if (event.key === "g") { toggleGanttPane(); }
     else if (event.key === "h") { toggleMenubar(); }
     else if (event.key === "m") { toggleDarkMode(); }
+    else if (event.key === "q") { toggleSetting('quick-buttons'); }
     else if (event.key === "s") { if (!inEditor()) toggleSourcePane(); }   // no source pane in the editor
     else if (event.key === "o") { toggleInfoPanel(); }
     else if (event.key === "p") { if (State.simEngine) State.simEngine.toggle(); }
@@ -558,6 +568,16 @@ export function collapseAllRegions()          { _setAllRegions(true); }
 export function expandAllRegions()            { _setAllRegions(false); }
 export function expandAllRegionsOnce()        { _expandAllRegionsOnce(); }
 export function collapseAllFusions()          { _setAllFusions(true); }
+
+/** The quick button for the regions: collapses all when all are expanded, otherwise expands all. */
+export function cycleRegions() { if (regionsState() === 'expanded') collapseAllRegions(); else expandAllRegions(); }
+
+/** The quick button for the aggregation of iterations. */
+export function toggleAggregate() {
+  State.settings.set('aggregate', State.settings.get('aggregate') === 'none' ? 'name-location' : 'none');
+  saveSettings();
+  settingChanged();
+}
 export function expandAllFusions()            { _setAllFusions(false); }
 
 // ── Menu icons and the info pane (called by the other modules through window) ────
@@ -641,6 +661,8 @@ window.expandSelectedRecursively   = expandSelectedRecursively;
 window.collapseSelected            = collapseSelected;
 window.expandSelected              = expandSelected;
 window.collapseAllRegions          = collapseAllRegions;
+window.cycleRegions                = cycleRegions;
+window.toggleAggregate             = toggleAggregate;
 window.expandAllRegions            = expandAllRegions;
 window.expandAllRegionsOnce        = expandAllRegionsOnce;
 window.collapseAllFusions          = collapseAllFusions;

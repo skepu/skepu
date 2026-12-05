@@ -117,7 +117,7 @@ export function antidepGraph() {
     const s = testSettings(); s.antideps = true;
     return DirectedGraph.fromEvents(ANTIDEP_EVENTS, s);
 }
-export function prngGraph()          { return DirectedGraph.fromEvents(PRNG_EVENTS, testSettings()); }
+export function prngGraph()          { const s = testSettings(); s.forwards = true; return DirectedGraph.fromEvents(PRNG_EVENTS, s); }
 export function virtualAliasGraph()  {
     const g = DirectedGraph.fromEvents(VIRTUAL_ALIAS_EVENTS, testSettings());
     g.createVirtualAliasEdges(true);

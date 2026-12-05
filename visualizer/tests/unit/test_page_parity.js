@@ -6,6 +6,7 @@ const items = name => {
     const page = readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
     const found = new Map();
     for (const [, , attributes, content] of page.matchAll(/<(button|div)\b([^>]*\bdata-(?:ctrl|click)="[^>]*)>(.*?)(?=<\/\1>)/gs)) {
+        if (/class="node-type"/.test(attributes)) continue;   // the icons of the menu bar repeat items of the Nodes menu
         const attribute = a => attributes.match(new RegExp(`${a}="([^"]*)"`))?.[1];
         const key = attribute('data-ctrl') ? `${attribute('data-ctrl')} ${attribute('data-value') ?? ''}`.trim() : `${attribute('data-click')} ${attribute('id') ?? ''}`.trim();
         const label = content.replace(/<span class="menu-(?:icon|arrow)">.*?<\/span>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).join(' ');
@@ -15,7 +16,7 @@ const items = name => {
 };
 
 // the items that differ on purpose
-const OWN = ['renderImage menuClose', 'toggleMenubar', 'toggleProgressBar menuClose menu-check-progress'];
+const OWN = ['stop', 'renderImage menuClose', 'toggleMenubar', 'toggleProgressBar menuClose menu-check-progress'];
 
 describe('the menu items of both pages', () => {
     const page = items('skevu1.html'), beta = items('index.html');

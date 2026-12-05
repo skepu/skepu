@@ -13,6 +13,9 @@ export const ACTIONS = {
   // the settings of a control: the control is the argument
   menuSelectRadio: function(el) { window.menuSelectRadio(el); },
   menuToggleCheck: function(el) { window.menuToggleCheck(el); },
+  menuToggleGroup: function(el) { window.menuToggleGroup(el); },
+  cycleRegions: function() { window.cycleRegions(); },
+  toggleAggregate: function() { window.toggleAggregate(); },
   loadFilesFromForm: function() { window.loadFiles(null); },
   loadExample: function(el) { window.loadExample(Number(el.dataset.example), el.dataset.backend); },
   nextSourceFile: function() { cycleTab(1, window.switchTab); },

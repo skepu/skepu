@@ -25,6 +25,7 @@
 'use strict';
 
 import { UpdateNode } from './node.js';
+import { eventCounts as _eventCountsOf } from './event_counts.js';
 import { buildDisplayGraph } from './pipeline.js';
 import { Notes, traceMark } from './notes.js';
 import { notesMarkdown } from './notes_markdown.js';
@@ -37,6 +38,7 @@ import { isMpiHeader as _isMpiHeader, mergeMpiTraces as _mergeMpiTraces } from '
 // ── Module-level state (mirrors Flask globals) ────────────────────────────────
 
 let _eventData       = null;   // parsed trace events array
+let _eventCounts     = null;
 let _counterSources  = null;        // where the counters of the calls come from (the header of the trace says)
 let _instances       = new Map();   // where the instances of the trace are defined (headerInstances of its header)
 let _traceHeader     = null;   // the header of the trace, if it has one ({ header, data } traces)
@@ -173,6 +175,7 @@ function _installTraces(files) {
         _eventData   = primary.events;
         _traceHeader = primary.header;
     }
+    _eventCounts     = _eventCountsOf(_eventData);
     mockAllocationSizes(_eventData);   // TEMPORARY(mock-allocation-sizes)
     _instances       = headerInstances(_traceHeader);
     _counterSources  = _traceHeader?.counters ?? null;
@@ -241,6 +244,7 @@ async function _handleLoad({ traceJson, traceFilename = 'trace.json', traceFiles
         cppFiles:        _cppFiles,
         eventCount:      _eventData.length,
         header:          _traceHeader,
+        eventCounts:     _eventCounts,
         traceMark:       _traceMark,
         ..._mpiReply(),
     };
@@ -308,6 +312,7 @@ async function _handleLoadExample({ index, backend }) {
         cppFiles:         _cppFiles,
         eventCount:       _eventData.length,
         header:           _traceHeader,
+        eventCounts:      _eventCounts,
         traceMark:        _traceMark,
         ..._mpiReply(),
         // Tell the main thread which archive to extract + send back, if any.

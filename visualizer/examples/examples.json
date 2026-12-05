@@ -1,5 +1,17 @@
 [
   {
+    "title": "SkeVU Tour",
+    "trace": {
+      "opencl": "skevu_tour/trace_skevu_tour_opencl.json"
+    },
+    "snapshot_archive": {
+      "opencl": "skevu_tour/snapshots_skevu_tour.zip"
+    },
+    "cpp_files": [
+      "skevu_tour/skevu_tour.cpp"
+    ]
+  },
+  {
     "title": "Horner",
     "trace": {
       "openmp": "horner/trace_horner_openmp.json",

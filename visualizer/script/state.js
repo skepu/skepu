@@ -49,6 +49,7 @@ export const State = {
   _isMpi: false,
   _hasThreads: false,    // the trace has the runs of its threads (SKEPU_TRACE_THREADS)
   _hasCounters: false,   // the trace has the counters of its calls (SKEPU_TRACE_COUNTERS)
+  _eventCounts: null,    // null before a trace is loaded
 };
 
 // ── Edge-grouping bookkeeping ─────────────────────────────────────────────────

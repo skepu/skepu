@@ -68,7 +68,7 @@ Container allocation and deallocation events carry the number of elements, the s
 [memory plot](#sec-memory) from them; traces written before these fields existed get estimated sizes (see [Memory Pressure](#sec-memory)).
 
 A skeleton whose user function draws random numbers advances its stream before the call, which the trace records with the number of
-substreams ([PRNG Forwards](#sec-nodes-menu)). On the OpenCL and CUDA backends the trace also has the memory of each device: every buffer,
+substreams ([PRNG](#sec-nodes-menu)). On the OpenCL and CUDA backends the trace also has the memory of each device: every buffer,
 with its size and its coherency state. The Metal backend uses the memory of the host: its traces have no device memory and no transfers.
 
 Traces carry the file name and line of each call. For the source browser, load the source files
@@ -321,7 +321,7 @@ Items in regions that are collapsed in the DAG are faded.
 
 **Source badges.** In Circle Packing, the source browser shows badges only for the nodes that the view draws.
 
-**Menu items without a DAG.** In Circle Packing, and with the graph off, the node types that only the graph has (Updates, Allocations, Deallocations, Element Accesses), the anti-dependence, virtual-alias and label options of the Edges menu,
+**Menu items without a DAG.** In Circle Packing, and with the graph off, the node types that only the graph has (Updates, Element Accesses), the anti-dependence, virtual-alias and label options of the Edges menu,
 **Fusion Candidates** and **Nodes › Actions** are turned off and greyed out; the tooltip of an item gives the reason. The preference is kept and applies again with the DAG.
 In Circle Packing, **Regions** is always on.
 
@@ -340,6 +340,8 @@ for instance the timeline and the playback control alone. Selecting from the tim
 ## Menu Bar {#sec-menus}
 
 The menu bar floats at the top left of the window. Its **◂** button (`H`) folds it into a **▸** button, which unfolds it.
+
+The **quick buttons** at its right end turn a class of nodes on and off: each stands for items of the [Nodes](#sec-nodes-menu) or [Trace](#sec-trace-menu) menu. A button is filled when all its items are on and outlined when only some are, and a click turns all on, or all off if all were on. A trace without such nodes has no button for them. The buttons stay when the bar is folded.
 
 Items marked *web* are present only in the web version, items marked *extension* only in the VS Code extension. Where an item has a key, the key is given in parentheses.
 
@@ -372,6 +374,7 @@ for **Fusion Candidates** in the Nodes menu.
 | **Playback** | Show or hide a floating control with play/pause and the position of the selected node, or of the [simulation](#sec-simulation), in the run. A click or a drag on its track plays from there. Starting a simulation shows it. |
 | **Info Panel** (`O`) | Whether the info panel opens when a node is selected. The panel's **✕** turns this off. |
 | **Dark mode** (`M`) | Toggle between light and dark appearance (web). |
+| **Quick Buttons** (`Q`) | Show the quick buttons of the menu bar (on by default). |
 | **Enable Tooltips** | Whether the tooltips of the graph, Time-Spent Diagram, Circle Packing, timeline and memory plot are shown (on by default). Off hides them. |
 | **Reset View** | Re-run the layout and fit the graph into the space that the docked views leave free; settings are unchanged. In Circle Packing, return to the whole view. |
 | **Save Graph Image** | Export the graph as a PNG file. |
@@ -404,7 +407,7 @@ See [Regions](#sec-regions) for the semantics of collapsing and expanding. While
 
 #### Aggregate (`I`) {#sec-aggregate}
 
-Merges the iterations of a loop into one node that shows accumulated timing statistics. The key toggles between **Off** and **By Name**. In the Time-Spent Diagram and Circle Packing, the time of a merged node is the sum over its iterations.
+Merges the iterations of a loop into one node that shows accumulated timing statistics. The key toggles between **Off** and **By Name and Location**. In the Time-Spent Diagram and Circle Packing, the time of a merged node is the sum over its iterations.
 
 | Mode | Description |
 |---|---|
@@ -414,20 +417,22 @@ Merges the iterations of a loop into one node that shows accumulated timing stat
 
 #### Node types
 
+All are off by default. A toggle for nodes that the trace does not have is dimmed, and still works; its tooltip gives the number of events that the trace has.
+
 | Toggle | Key | Description |
 |---|---|---|
+| **Regions** | `R` | Instrumented regions as compound nodes (see [Regions](#sec-regions)). |
 | **Updates** | `U` | Container write nodes (shown after skeleton calls when data-flow edges are disabled). |
+| **Element Accesses** | — | Scalar element-access nodes. |
+| **Transfers** | `T` | Device↔host data transfers. |
+| **Synchronizations** | — | Where the host waited for a device. Waits within a skeleton also need **Trace › Include Internal Data and Transfers**. |
+| **Communications** | — | MPI calls (e.g. bcast, gather). |
 | **Allocations** | `A` | Container allocation events. |
 | **Deallocations** | `D` | Container deallocation events. |
 | **Snapshots** | `K` | Container snapshots. |
-| **Transfers** | `T` | Device↔host data transfers. |
-| **PRNG Forwards** | — | The advance of a random stream before each call that draws from it. The calls then depend on each other through the forwarding only. |
-| **Synchronizations** | — | Where the host waited for a device. Waits within a skeleton also need **Trace › Include Internal Data and Transfers**. |
-| **Communications** | — | MPI calls (e.g. bcast, gather). Present for MPI traces. |
-| **Element Accesses** | — | Scalar element-access nodes. |
-| **Regions** | `R` | Instrumented regions as compound nodes (see [Regions](#sec-regions)). |
+| **PRNG** | — | Random streams: the allocation of each stream, and its advance before each call that draws from it. The calls then depend on each other through the forwarding only. |
 
-In Circle Packing, and with the graph off, Updates, Allocations, Deallocations and Element Accesses are off, as are the options listed under [Time-Spent Diagram and Circle Packing](#sec-hierarchy).
+In Circle Packing, and with the graph off, Updates and Element Accesses are off, as are the options listed under [Time-Spent Diagram and Circle Packing](#sec-hierarchy).
 
 **Fusion Candidates ›** marks chains of calls that could be fused into one (see [Fusion Analysis](#sec-fusion)). A click on the title toggles it (`F`), and the first item of the submenu is the same toggle.
 **Ignore Regions** fuses calls across region boundaries and **Ignore Snapshots** does not let a snapshot of a container stop its fusion. Regions and snapshots exist only in traced runs.
@@ -519,15 +524,15 @@ The colour scale for nodes and Gantt bars (see [Color](#sec-nodes-color)).
 
 See [Notes](#sec-notes).
 
-### ? Help menu
+### Help menu
 
-**Keyboard Shortcuts** (`?`) lists the keys, **Guided Tour** shows the parts of SkeVU one at a time, and **User Guide** opens [this guide](#sec-guide-view) at this chapter, where SkeVU has it.
+**Keyboard Shortcuts** (`?`) lists the keys, **Guided Tour** shows the parts of SkeVU one at a time, **User Guide** opens [this guide](#sec-guide-view) at this chapter, where SkeVU has it, and **SkePU Website** opens the project's site.
 
 ![](../figures/skevu/info_screen.png){#info-screen style="border: 2px solid black;" fig-alt="Info screen." width=50%}
 
-### ⓘ Info button
+### Statistics
 
-Trace statistics for the loaded graph:
+**Trace › Statistics** has the numbers of the loaded graph:
 
 - Number of trace events, graph nodes, edges, timeline bars and snapshot files.
 - Analysis time, rendering time and total response time.
@@ -863,7 +868,7 @@ Shortcuts are active when the focus is not on a text input field. Modifier keys
 | `r` | Toggle Regions |
 | `u` | Toggle Updates |
 | `l` | Toggle Edge Labels |
-| `i` | Toggle Aggregate (Off / By Name) |
+| `i` | Toggle Aggregate (Off / By Name and Location) |
 | `f` | Toggle Fusion Candidates |
 
 ### Views
@@ -875,6 +880,7 @@ Shortcuts are active when the focus is not on a text input field. Modifier keys
 | `s` | Show or hide the source browser |
 | `o` | Toggle the Info Panel |
 | `m` | Toggle Dark Mode |
+| `q` | Show or hide the quick buttons |
 | `Tab` | Next Source Tab |
 | `Shift+Tab` | Previous Source Tab |
 | `?` | Show the keyboard shortcuts |

@@ -112,10 +112,10 @@ export const STEPS = [
   { id: 'files', target: () => dropdownOf('Trace'), title: 'Loading traces', side: 'right', when: ctx => !ctx.vscode,
     text: 'Load a trace with its source files, or open an example.',
     prepare: async function() { openMenu('Trace'); await wait(120); } },
-  { id: 'help', target: '.menu-help-title', title: 'Keyboard shortcuts', side: 'bottom', when: ctx => !ctx.beta,
+  { id: 'help', target: '#menu-help', title: 'Keyboard shortcuts', side: 'bottom', when: ctx => !ctx.beta,
     text: '? lists the keyboard shortcuts and restarts this tour.',
     prepare: async function() { closeMenus(); await wait(60); } },
-  { id: 'help-menu', target: '.menu-help-title', title: 'Help', side: 'bottom', when: ctx => ctx.beta,
+  { id: 'help-menu', target: '#menu-help', title: 'Help', side: 'bottom', when: ctx => ctx.beta,
     text: 'Keyboard shortcuts (?), this tour and the user guide.',
     prepare: async function() { closeMenus(); await wait(60); } },
 ];

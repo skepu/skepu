@@ -18,7 +18,7 @@ globalThis.document = {
 };
 
 const { State } = await import('../../script/state.js');
-const { toggleSetting, menuSelectRadio, menuRestoreDefaults, loadSettings, saveSettings, syncSettingsMenu } = await import('../../script/settings.js');
+const { toggleSetting, menuSelectRadio, menuRestoreDefaults, loadSettings, saveSettings, syncSettingsMenu, menuToggleGroup, glyphInfo } = await import('../../script/settings.js');
 const { TraceDataProvider } = await import('../../script/TraceDataProvider.js');
 const { SETTINGS_KEY: KEY, shownChoices } = await import('../../script/appearance.js');
 
@@ -229,3 +229,117 @@ describe('the menus that a lock greys', () => {
     });
 });
 
+
+describe('the items for the events of the trace', () => {
+    const make = (kind, title = '') => {
+        const classes = new Set();
+        return { dataset: { inTrace: kind }, title, classList: { toggle: (c, on) => { on ? classes.add(c) : classes.delete(c); }, contains: c => classes.has(c) }, classes };
+    };
+    const withItems = (items, run) => {
+        const real = document.querySelectorAll;
+        document.querySelectorAll = sel => (sel === '[data-in-trace]' ? items : []);
+        try { run(); } finally { document.querySelectorAll = real; State._eventCounts = null; }
+    };
+
+    it('are dimmed for events that the trace lacks, with the count of the others as the tooltip', () => {
+        const sync = make('snapshot'), forward = make('prng', 'Random streams and their advances before calls');
+        State._eventCounts = { snapshot: 0, prng: 12 };
+        withItems([sync, forward], () => { syncSettingsMenu(); });
+        expect([sync.classes.has('menu-absent'), sync.title]).toEqual([true, 'Not in the trace']);
+        expect([forward.classes.has('menu-absent'), forward.title]).toEqual([false, 'Random streams and their advances before calls\n12 in the trace']);
+    });
+
+    it('hide a glyph button of the menu bar for events that the trace lacks, and leave its title alone', () => {
+        const button = make('snapshot');
+        button.classes.add('node-type');
+        State._eventCounts = { snapshot: 0 };
+        withItems([button], () => { syncSettingsMenu(); });
+        expect([button.classes.has('menu-absent'), button.title]).toEqual([true, '']);
+    });
+
+    it('are not dimmed before a trace is loaded, and the tooltip is the one of the item', () => {
+        const item = make('snapshot', 'a title');
+        State._eventCounts = null;
+        withItems([item], () => { syncSettingsMenu(); });
+        expect([item.classes.has('menu-absent'), item.title]).toEqual([false, 'a title']);
+    });
+
+    it('follow the next trace', () => {
+        const item = make('transfer');
+        State._eventCounts = { transfer: 0 };
+        withItems([item], () => {
+            syncSettingsMenu();
+            State._eventCounts = { transfer: 3 };
+            syncSettingsMenu();
+        });
+        expect([item.classes.has('menu-absent'), item.title]).toEqual([false, '3 in the trace']);
+    });
+});
+
+describe('the glyph buttons of the menu bar', () => {
+    const IDS = 'container-allocations container-deallocations';
+    const button = ctrl => {
+        const attributes = {};
+        return { dataset: { ctrl }, title: '', disabled: false, setAttribute: (k, v) => { attributes[k] = v; }, pressed: () => attributes['aria-pressed'] };
+    };
+    const withButtons = (buttons, run) => {
+        const real = document.querySelectorAll;
+        document.querySelectorAll = sel => (sel === '.node-type' ? buttons : []);
+        try { run(); } finally { document.querySelectorAll = real; }
+    };
+    beforeEach(() => { State.settings.restoreDefaults(); });
+
+    it('are pressed when all their checks are on, mixed when some are, and not pressed when none', () => {
+        const b = button(IDS);
+        withButtons([b], () => {
+            State.settings.update({ 'container-allocations': false, 'container-deallocations': false });
+            syncSettingsMenu();
+            expect(b.pressed()).toBe('false');
+            State.settings.set('container-allocations', true);
+            syncSettingsMenu();
+            expect(b.pressed()).toBe('mixed');
+            State.settings.set('container-deallocations', true);
+            syncSettingsMenu();
+            expect(b.pressed()).toBe('true');
+        });
+    });
+
+    it('turn all their checks on when some are off, and all off when all are on', () => {
+        const b = button(IDS);
+        State.settings.update({ 'container-allocations': true, 'container-deallocations': false });
+        menuToggleGroup(b);
+        expect([State.settings.get('container-allocations'), State.settings.get('container-deallocations')]).toEqual([true, true]);
+        menuToggleGroup(b);
+        expect([State.settings.get('container-allocations'), State.settings.get('container-deallocations')]).toEqual([false, false]);
+    });
+
+    it('leave a locked check out: the others decide the state and are the ones toggled', () => {
+        const b = button('container-updates element-accesses');
+        State.settings.lock = id => (id === 'element-accesses' ? 'held' : null);
+        try {
+            State.settings.update({ 'container-updates': true });
+            withButtons([b], () => { syncSettingsMenu(); });
+            expect([b.pressed(), b.disabled]).toEqual(['true', false]);
+            menuToggleGroup(b);
+            expect([State.settings.get('container-updates'), State.settings.raw('element-accesses')]).toEqual([false, false]);
+        } finally {
+            delete State.settings.lock;
+        }
+    });
+
+    it('are disabled, with the reason, when all their checks are locked', () => {
+        const b = button('element-accesses');
+        mode('treemap');
+        withButtons([b], () => { syncSettingsMenu(); });
+        expect([b.disabled, b.dataset.reason]).toEqual([true, expect.stringMatching(/Not in the Treemap/)]);
+        mode('dependence-dag');
+    });
+
+    it('have a label, the events of their kinds and the reason of a lock for the flyout', () => {
+        const b = { dataset: { label: 'Transfers', inTrace: 'transfer synchronization' } };
+        State._eventCounts = { transfer: 3, synchronization: 4 };
+        expect(glyphInfo(b)).toEqual({ label: 'Transfers', count: 7, reason: '', state: '' });
+        State._eventCounts = null;
+        expect(glyphInfo(b).count).toBeNull();
+    });
+});

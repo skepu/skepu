@@ -144,7 +144,7 @@ function init(screen) {
   // the menus that need a trace take no focus either
   // and the files that wait are forgotten when a trace is shown
   const sync = () => {
-    document.querySelectorAll('#menubar [data-trace-menu]').forEach(menu => { menu.inert = shown(); });
+    document.querySelectorAll('#bar-group [data-trace-menu]').forEach(menu => { menu.inert = shown(); });
     if (!shown() && (waiting.traces.length || waiting.cpp.length || waiting.zip)) { waiting = nothing(); mark(); }
   };
   new MutationObserver(sync).observe(html, { attributes: true, attributeFilter: ['class'] });

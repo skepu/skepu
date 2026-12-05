@@ -25,6 +25,18 @@ export function parseTrace(text) {
 }
 
 /**
+ * The ids of the random streams: those that a call names in `prng` and that a `prng_forward` is of. A stream's allocation is an ordinary `allocation` event.
+ */
+export function streamIds(events) {
+    const ids = new Set();
+    for (const e of events) {
+        if (e.type === 'prng_forward') ids.add(e.object_id);
+        else if (e.prng != null) ids.add(e.prng);
+    }
+    return ids;
+}
+
+/**
  * The runs of the threads of a trace (SKEPU_TRACE_THREADS), as [[thread, start, end, cpu]]. A `thread_runs` event has those of one flush as parallel arrays
  * (thread, after: the start of each after the start of the one before it, duration, cpu; the first starts at `start`); a `thread_run` is one run (the first form).
  */

@@ -14,27 +14,29 @@ const inHierarchy = s => ['treemap', 'circle-packing'].includes(s.get('graph-mod
 // Graph-only (node types the Treemap and Circle Packing do not draw, edges, fusion): off in them whatever the preference, locked with this reason
 const noGraph = s => s.get('graph-mode') === 'none';
 const standsIn = s => noGraph(s) && !s.floating;
-const graphOnly = s => inHierarchy(s) ? { value: false, reason: 'Not in the Treemap and Circle Packing' } : noGraph(s) ? { value: false, reason: 'Not without a graph' } : null;
+const hierarchyName = s => s.get('graph-mode') === 'treemap' ? 'the Treemap' : 'Circle Packing';
+const graphOnly = s => inHierarchy(s) ? { value: false, reason: 'Not in ' + hierarchyName(s) } : noGraph(s) ? { value: false, reason: 'Not without a graph' } : null;
 
 export const SETTING_DEFS = {
   'container-updates':       { kind: 'check', default: false, override: graphOnly },
-  'container-allocations':   { kind: 'check', default: false, override: graphOnly },
-  'container-deallocations': { kind: 'check', default: false, override: graphOnly },
+  'container-allocations':   { kind: 'check', default: false },
+  'container-deallocations': { kind: 'check', default: false },
   'container-snapshots':     { kind: 'check', default: false },
   'container-transfers':     { kind: 'check', default: false },
   'kernel-compiles':         { kind: 'check', default: false },   // off: kernel_compile events are dropped from the trace for all views
   'internal-data':           { kind: 'check', default: false },   // off: the events of SkePU's temporaries are dropped for all views
   'prng-forwards':           { kind: 'check', default: false },
   'synchronizations':        { kind: 'check', default: false },
-  'communications':          { kind: 'check', default: true },
+  'communications':          { kind: 'check', default: false },
   'element-accesses':        { kind: 'check', default: false, override: graphOnly },
   'anti-deps':               { kind: 'check', default: false, override: graphOnly },
   'virtual-alias-edges':     { kind: 'check', default: false, override: graphOnly },
   'edge-labels':             { kind: 'check', default: false, override: graphOnly },
   'node-labels':             { kind: 'check', default: true },
+  'quick-buttons':           { kind: 'check', default: true },
   'show_regions':            { kind: 'check', default: false,
     override: s => s.get('graph-mode') === 'program-tree' ? { value: true, reason: 'Always on in Program Tree mode' }
-      : inHierarchy(s) ? { value: true, reason: 'Always on in Treemap and Circle Packing mode' }
+      : inHierarchy(s) ? { value: true, reason: 'Always on in ' + hierarchyName(s) }
       : standsIn(s) ? { value: true, reason: 'Always on without a graph' } : null },
   'initialization-events':   { kind: 'check', default: false },   // off: backend start-up events are dropped from the trace for all views
   'group-by':        { kind: 'select', default: 'region' },   // region | pattern | backend | file (treemap_model.js: GROUPINGS)

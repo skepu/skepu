@@ -13,7 +13,7 @@ export const EXTRA_SHORTCUTS = [
   { group: 'Actions', keys: 'Tab', label: 'Next source tab', handles: ['Tab'], only: 'web', page: 'beta' },
   { group: 'Actions', keys: 'Shift+Tab', label: 'Previous source tab', handles: [], only: 'web' },
   { group: 'Actions', keys: '←, →', label: 'Previous / next simulation step or heat map iteration', handles: ['ArrowLeft', 'ArrowRight'] },
-  { group: 'Actions', keys: '+, −', label: 'Treemap: dive into / out of the selected node\'s region', handles: ['+', '-'] },
+  { group: 'Actions', keys: '+, −', label: 'Expand / collapse or dive into / out of the selected region', handles: ['+', '-'] },
   { group: 'Mouse and trackpad', keys: 'Scroll, swipe', label: 'Pan', zoomLabel: 'Zoom' },
   { group: 'Mouse and trackpad', keys: 'Shift+scroll', label: 'Pan sideways' },
   { group: 'Mouse and trackpad', keys: 'Ctrl or ⌘+scroll, pinch', label: 'Zoom' },
@@ -69,7 +69,7 @@ export function collectShortcuts(root, editor) {
     // a menu folded into the "…" menu has its title on a submenu (menu.js)
     const folded = key.closest('.menu-overflow > .dropdown > .submenu');
     const title = folded ? folded.querySelector(':scope > .submenu-title > span') : menu && menu.querySelector(':scope > .menu-title');
-    if (!button || !title || key.closest('.menu-help-btn')) return;   // the dialog's own key is among the general ones
+    if (!button || !title || button.matches('#help-shortcuts, [data-click~="showShortcuts"]')) return;   // the dialog's own key is among the general ones
     const only = button.closest('[data-only]');
     if (only && only.dataset.only !== variant) return;
     items.push({ group: text(title), keys: key.textContent.trim(), label: text(button) });

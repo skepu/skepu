@@ -8,12 +8,12 @@
   // removes the class if no trace comes.
   try {
     var onStart = typeof history !== 'undefined' && history.state && history.state.view === 'start';   // a reload of the start screen
-    if (typeof acquireVsCodeApi === 'function' || /[#&]example=/.test(location.hash) || /[?&]example=/.test(location.search)
+    if (typeof acquireVsCodeApi === 'function' || /[#&]example=/.test(location.hash) || /[#&]trace=/.test(location.hash) || /[?&]example=/.test(location.search)
         || (!onStart && sessionStorage.getItem('skevu-upload-kept') === '1')) {
       document.documentElement.classList.add('no-splash');
       // the beta page: the graph is under a curtain, and the legend, timeline and source browser wait off-screen, until they are drawn (ui.js)
       if (document.documentElement.dataset && document.documentElement.dataset.profile === 'beta' && !document.documentElement.dataset.page)
-        ['curtain-held', 'hold-timeline', 'hold-source'].forEach(function(c) { document.documentElement.classList.add(c); });
+        ['curtain-held', 'hold-timeline', 'hold-source', 'hold-quick'].forEach(function(c) { document.documentElement.classList.add(c); });
     } else if (document.documentElement.dataset && document.documentElement.dataset.profile === 'beta' && !document.documentElement.dataset.page) {
       document.documentElement.classList.add('start-screen');
     }

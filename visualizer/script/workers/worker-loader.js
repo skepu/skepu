@@ -18,6 +18,7 @@ import { holdForReveal } from '../reveal.js';
 import { headerSourceFiles } from '../backend/trace.js';
 import { createSessionStore, sessionId, noteStore } from '../session_store.js';
 import { exampleSlug, findExample, encodePermalink, decodePermalink } from '../permalink.js';
+import { decodeFileLinks } from '../link_files.js';
 import { START, sameEntry, isNewEntry } from '../trace_history.js';
 import { LANGUAGE_LABELS, exampleLanguages, examplesOfLanguage, initialLanguage, hasSnapshots } from '../examples_list.js';
 
@@ -62,7 +63,7 @@ var _examples    = null;
 /** The splash is for a blank session (early.js keeps it away where a trace is on its way): when the trace does not come, it is shown. */
 function _showSplash() {
     if (window.skevu?.vscode || typeof acquireVsCodeApi === 'function') return;   // an editor has never a blank session: no splash
-    document.documentElement.classList.remove('no-splash', 'curtain-held', 'hold-timeline', 'hold-source');
+    document.documentElement.classList.remove('no-splash', 'curtain-held', 'hold-timeline', 'hold-source', 'hold-quick');
     // the beta page: its start screen, unless a trace is shown already
     if (document.documentElement.dataset.profile === 'beta' && !State._traceLoaded) {
         document.documentElement.classList.add('start-screen');
@@ -147,7 +148,7 @@ function _buildExamplesMenu(examples) {
     if (!placeholder) return;
 
     var html = '<div class="submenu" id="menu-examples">';
-    html    += '<div class="submenu-title">Examples<span class="menu-arrow">▸</span></div>';
+    html    += '<div class="submenu-title">Load Example Trace<span class="menu-arrow">▸</span></div>';
     html    += '<div class="dropdown">';
 
     examples.forEach(function(ex, idx) {
@@ -177,7 +178,6 @@ function _buildExamplesMenu(examples) {
     });
 
     html += '</div></div>';
-    html += '<div class="menu-sep"></div>';
     placeholder.outerHTML = html;
     bindActions(document.getElementById('menubar'));
 }
@@ -327,7 +327,7 @@ function _forgetUploads() {
 }
 
 (async function _restoreUploads() {
-    if (decodePermalink(_initialHash) || new URLSearchParams(window.location.search).has('example')) return;   // an example is on its way
+    if (decodePermalink(_initialHash) || decodeFileLinks(_initialHash) || new URLSearchParams(window.location.search).has('example')) return;   // an example or files are on their way
     if (!_sessionStore) { _showSplash(); return; }
     var saved = await _sessionStore.restore();
     if (!saved || !saved.trace) { _showSplash(); return; }
@@ -493,6 +493,32 @@ export async function loadFiles(data, saved, chosen) {
 
 window.loadFiles = loadFiles;
 
+// ── The files of a link (link_files.js) ───────────────────────────────────────
+// #trace=URL&trace=URL&source=URL: the page fetches them and loads them as the files of the start screen.
+
+(function _loadLinkedFiles() {
+    var links = decodeFileLinks(_initialHash);
+    if (!links) return;
+    var fetchFile = async function(link) {
+        var response = await fetch(link.url);
+        if (!response.ok) throw new Error(link.url + ': ' + response.status);
+        // the views find a source by the last part of its name, as for a file that was chosen
+        return new File([await response.blob()], link.name.split('/').pop());
+    };
+    var open = async function() {
+        try {
+            var traces = await Promise.all(links.traces.map(fetchFile));
+            var cpp = await Promise.all(links.sources.map(fetchFile));
+            await window.loadFiles(null, null, { trace: traces.length > 1 ? traces : traces[0], cpp: cpp, zip: null });
+        } catch (e) {
+            console.error('[worker-loader] linked files:', e);
+            if (typeof showAlert === 'function') showAlert('Failed to load the linked files: ' + e.message);
+            _showSplash();
+        }
+    };
+    if (document.readyState === 'complete') open(); else window.addEventListener('load', open, { once: true });
+})();
+
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
 function _setLoadingState(active) {
@@ -520,8 +546,8 @@ function _applyLoadResult(result) {
     document.documentElement.classList.remove('start-screen');
     // the beta page: the views slide in as the first trace is drawn, and when a trace follows the start screen (ui.js releases them)
     if (!wp && (!State._traceLoaded || fromStart)) {
-        document.documentElement.classList.add('curtain-held', 'hold-timeline', 'hold-source');
-        if (State._traceLoaded) setTimeout(function() { document.documentElement.classList.remove('curtain-held', 'hold-timeline', 'hold-source'); }, 8000);   // a render that never settles
+        document.documentElement.classList.add('curtain-held', 'hold-timeline', 'hold-source', 'hold-quick');
+        if (State._traceLoaded) setTimeout(function() { document.documentElement.classList.remove('curtain-held', 'hold-timeline', 'hold-source', 'hold-quick'); }, 8000);   // a render that never settles
     }
     if (!held && wp) wp.classList.add('hidden');
 
@@ -530,6 +556,7 @@ function _applyLoadResult(result) {
     State._isMpi = !!result.mpi;
     State._hasCounters = !!(result.header && result.header.counters);
     State._hasThreads = !!(result.header && result.header.threads && result.header.threads.length);
+    State._eventCounts = result.eventCounts ?? null;
     if (typeof window.syncSettingsMenu === 'function') window.syncSettingsMenu();
 
     // SourceCodeView.rebuild() stores traceLineRanges and keeps window.skevu.traceLineRanges

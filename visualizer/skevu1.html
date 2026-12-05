@@ -77,6 +77,7 @@
 
               <!-- Examples submenu — populated dynamically by worker-loader.js -->
               <div id="examples-submenu-placeholder" data-only="web"></div>
+              <div class="menu-sep" data-only="web"></div>
 
               <!-- File upload form — handled by loadFiles(data) in worker-loader.js
                    instead of a traditional form POST. -->
@@ -200,7 +201,7 @@
               <button class="menu-check" data-ctrl="container-deallocations" data-click="menuToggleCheck"><span class="menu-icon"></span>Deallocations<span class="menu-key">D</span></button>
               <button class="menu-check" data-ctrl="container-snapshots"    data-click="menuToggleCheck"><span class="menu-icon"></span>Snapshots<span class="menu-key">K</span></button>
               <button class="menu-check" data-ctrl="container-transfers"    data-click="menuToggleCheck"><span class="menu-icon"></span>Transfers<span class="menu-key">T</span></button>
-              <button class="menu-check" data-ctrl="prng-forwards"          title="Random stream advances before calls" data-click="menuToggleCheck"><span class="menu-icon"></span>PRNG Forwards</button>
+              <button class="menu-check" data-ctrl="prng-forwards"          title="Random streams and their advances before calls" data-click="menuToggleCheck"><span class="menu-icon"></span>PRNG</button>
               <button class="menu-check" data-ctrl="synchronizations"       title="Host waits for devices" data-click="menuToggleCheck"><span class="menu-icon"></span>Synchronizations</button>
               <button data-mpi class="menu-check" data-ctrl="communications"         data-click="menuToggleCheck"><span class="menu-icon"></span>Communications</button>
               <button class="menu-check" data-ctrl="element-accesses"       data-click="menuToggleCheck"><span class="menu-icon"></span>Element Accesses</button>
@@ -366,7 +367,7 @@
           </div>
 
           <!-- Keyboard shortcuts (script/shortcuts.js) -->
-          <div class="menu menu-help-btn">
+          <div class="menu menu-help-btn" id="menu-help">
             <button class="menu-title menu-help-title" data-click="showShortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
           </div>
 
