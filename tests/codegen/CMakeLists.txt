@@ -133,6 +133,13 @@ skepu_add_test(printf_builtin PERBACKEND EXCLUDE sequential metal)
 skepu_add_test(element_types DOUBLES)
 
 # POD structs of varied layout as elements, uniforms and results of every skeleton
+skepu_add_test(user_types DOUBLES)
+
+# enumerations as uniforms, elements and constants, in switches
+skepu_add_test(user_enums)
+skepu_add_test(user_types_decl)
+skepu_add_test(user_types_layout)
+skepu_add_test(user_types_usage)
 
 # Regions of several threads that overlap in time: events belong to the region of their own thread.
 skepu_gate(_gate_ok tracing_regions_threads threads)
