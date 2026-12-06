@@ -2,14 +2,29 @@
 
 namespace skepu::variadic_return
 {
+	// In-place accumulation needs operator+=, which a plain struct as output lacks: the call is then an error at run time
+	template<typename A, typename B, typename = void>
+	struct has_plus_assign : std::false_type {};
+	template<typename A, typename B>
+	struct has_plus_assign<A, B, std::void_t<decltype(std::declval<A &>() += std::declval<B const &>())>> : std::true_type {};
+
+	template<typename A, typename B>
+	inline void accumulate(A &a, B const &b)
+	{
+		if constexpr (has_plus_assign<A, B>::value)
+			a += b;
+		else
+			SKEPU_ERROR("In-place accumulation needs operator+= on the output type");
+	}
+
 	template<typename Out, typename Res, std::size_t... Is>
 	void add_tuple(Out &out, Res const &res, std::index_sequence<Is...>)
 	{
-		SKEPU_EXPAND(std::get<Is>(out) += std::get<Is>(res));
+		SKEPU_EXPAND(accumulate(std::get<Is>(out), std::get<Is>(res)));
 	}
 
 	template<bool Inplace, typename... Out, typename Res>
-	inline void assign(std::tuple<Out...> &&out, Res &&res) noexcept
+	inline void assign(std::tuple<Out...> &&out, Res &&res)
 	{
 		if constexpr (is_multiple<std::decay_t<Res>>::value)
 		{
@@ -23,7 +38,7 @@ namespace skepu::variadic_return
 		{
 			static_assert(sizeof...(Out) == 1, "Error in tuple return system");
 			if constexpr (Inplace)
-				std::get<0>(out) += res;
+				accumulate(std::get<0>(out), res);
 			else
 				std::get<0>(out) = std::forward<Res>(res);
 		}

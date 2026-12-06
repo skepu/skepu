@@ -107,13 +107,11 @@ std::string createReduce1DKernelProgram_CL(SkeletonInstance &instance, UserFunct
 	if (reduceFunc.requiresDoublePrecision)
 		sourceStream << "#pragma OPENCL EXTENSION cl_khr_fp64: enable\n";
 
-	// Include user constants as preprocessor macros
-	for (UserConstant *constant : userConstantsInOrder())
-		sourceStream << "#define " << constant->name << " (" << constant->definition << ") // " << constant->typeName << "\n";
+	sourceStream << generateUserConstantMacros_CL();
 
 	// check for extra user-supplied opencl code for custome datatype
-	for (UserType *RefType : reduceFunc.allReferencedUTs())
-		sourceStream << generateUserTypeCode_CL(*RefType);
+	sourceStream << generateUserTypesCode_CL(reduceFunc.allReferencedUTs());
+	sourceStream << generateUserConstantObjects_CL();
 
 	const std::string kernelName = instance + "_" + transformToCXXIdentifier(ResultName) + "_ReduceKernel_" + reduceFunc.uniqueName;
 	sourceStream << KernelPredefinedTypes_CL << generateUserFunctionCode_CL(reduceFunc) << ReduceKernelTemplate_CL;
@@ -217,17 +215,15 @@ std::string createReduce2DKernelProgram_CL(SkeletonInstance &instance, UserFunct
 	if (rowWiseFunc.requiresDoublePrecision || colWiseFunc.requiresDoublePrecision)
 		sourceStream << "#pragma OPENCL EXTENSION cl_khr_fp64: enable\n";
 
-	// Include user constants as preprocessor macros
-	for (UserConstant *constant : userConstantsInOrder())
-		sourceStream << "#define " << constant->name << " (" << constant->definition << ") // " << constant->typeName << "\n";
+	sourceStream << generateUserConstantMacros_CL();
 
 	// check for extra user-supplied opencl code for custome datatype
 	UserTypeSet referencedUTs = rowWiseFunc.allReferencedUTs();
 	for (UserType *type : colWiseFunc.allReferencedUTs())
 		referencedUTs.insert(type);
 
-	for (UserType *RefType : referencedUTs)
-		sourceStream << generateUserTypeCode_CL(*RefType);
+	sourceStream << generateUserTypesCode_CL(referencedUTs);
+	sourceStream << generateUserConstantObjects_CL();
 
 	const std::string className = "CLWrapperClass_" + kernelName;
 

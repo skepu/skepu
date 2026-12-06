@@ -276,7 +276,7 @@ namespace
 		std::string code;
 		for (UserType *type : types)
 		{
-			code += "struct " + type->typeNameOpenCL + "\n{\n";
+			code += "struct" + userTypeAttributes_CL(type->astDeclNode) + " " + type->typeNameOpenCL + "\n{\n";
 			for (const std::string &field : type->metalFields)
 				code += "\t" + openCLBuiltinTypeName(field) + "\n";
 			for (auto &op : operators.definitions)
@@ -1499,14 +1499,15 @@ namespace skepu {
 			if (second)
 				rejectPrintf(*second, checked);
 		}
-		return userTypeDefinitions(userTypes, operators) + "namespace skepu_user {\n" + code + "}\n";
+		return userTypeDefinitions(userTypes, operators) + generateUserConstantObjects_CL("constant ") + "namespace skepu_user {\n" + code + "}\n";
 	}
 
 	std::string userConstants()
 	{
 		std::stringstream out;
 		for (auto pair : UserConstants)
-			out << "#define " << pair.second->name << " (" << pair.second->definition << ") // " << pair.second->typeName << "\n";
+			if (!pair.second->isRecord)
+				out << "#define " << pair.second->name << " (" << pair.second->definition << ") // " << pair.second->typeName << "\n";
 		return out.str();
 	}
 }

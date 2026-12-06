@@ -468,7 +468,8 @@ inline HSVAPixel channels_to_hsva_ex(GrayscaleExtended h, GrayscaleExtended s, G
 	return output;
 }
 
-[[skepu::userconstant]] constexpr int
+enum BlendMode : int
+{
 	ADDITION = 1,
 	SUBTRACT = 2,
 	DIFFERENCE = 3,
@@ -476,10 +477,11 @@ inline HSVAPixel channels_to_hsva_ex(GrayscaleExtended h, GrayscaleExtended s, G
 	DIVIDE = 5,
 	SCREEN = 6,
 	OVERLAY = 7,
-	DISSOLVE = 8;
+	DISSOLVE = 8,
+};
 
 
-inline float blend_helper_ex(float a, float b, int mode)
+inline float blend_helper_ex(float a, float b, BlendMode mode)
 {
 	switch (mode)
 	{
@@ -502,7 +504,7 @@ inline float blend_helper_ex(float a, float b, int mode)
 	}
 }
 
-inline unsigned char blend_helper(unsigned char a_in, unsigned char b_in, int mode)
+inline unsigned char blend_helper(unsigned char a_in, unsigned char b_in, BlendMode mode)
 {
 	float a = a_in / 255.f;
 	float b = b_in / 255.f;
@@ -511,7 +513,7 @@ inline unsigned char blend_helper(unsigned char a_in, unsigned char b_in, int mo
 	return 255.f * fmin(fmax(blend_helper_ex(a, b, mode), 0.f), 1.f);
 }
 
-inline RGBPixel blend_rgb(RGBPixel a, RGBPixel b, int mode)
+inline RGBPixel blend_rgb(RGBPixel a, RGBPixel b, BlendMode mode)
 {
 	a.r = blend_helper(a.r, b.r, mode);
 	a.g = blend_helper(a.g, b.g, mode);
@@ -519,7 +521,7 @@ inline RGBPixel blend_rgb(RGBPixel a, RGBPixel b, int mode)
 	return a;
 }
 
-inline RGBExtended blend_rgbex(RGBExtended a, RGBExtended b, int mode)
+inline RGBExtended blend_rgbex(RGBExtended a, RGBExtended b, BlendMode mode)
 {
 	a.r = blend_helper_ex(a.r, b.r, mode);
 	a.g = blend_helper_ex(a.g, b.g, mode);
@@ -527,7 +529,7 @@ inline RGBExtended blend_rgbex(RGBExtended a, RGBExtended b, int mode)
 	return a;
 }
 
-inline RGBPixel blend_rgb_gray(RGBPixel a, GrayscalePixel b, int mode)
+inline RGBPixel blend_rgb_gray(RGBPixel a, GrayscalePixel b, BlendMode mode)
 {
 	a.r = blend_helper(a.r, b.intensity, mode);
 	a.g = blend_helper(a.g, b.intensity, mode);
@@ -535,7 +537,7 @@ inline RGBPixel blend_rgb_gray(RGBPixel a, GrayscalePixel b, int mode)
 	return a;
 }
 
-inline RGBExtended blend_rgbex_gray(RGBExtended a, GrayscaleExtended b, int mode)
+inline RGBExtended blend_rgbex_gray(RGBExtended a, GrayscaleExtended b, BlendMode mode)
 {
 	a.r = blend_helper_ex(a.r, b.intensity, mode);
 	a.g = blend_helper_ex(a.g, b.intensity, mode);

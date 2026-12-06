@@ -111,6 +111,8 @@ public:
 	std::string name;
 	std::string typeName;
 	std::string definition;
+	bool isRecord = false;   // a struct: a constant object in a kernel, not a macro
+	std::string recordTypeName;   // then its qualified name
 
 #ifdef SKEPU_LSP
 	clang::clangd::Range selectionRange;
@@ -287,6 +289,7 @@ public:
 	std::vector<std::pair<clang::SourceRange, UserType*>> UTReferences{};
 	std::vector<std::tuple<clang::SourceRange, std::string, std::string>> LibraryCallReferences{}; // calls of library functions: the OpenCL builtin ("" if none), the name
 	std::vector<std::pair<clang::SourceRange, std::string>> ConstantReferences{}; // qualified names of user constants, with the plain name
+	std::vector<std::pair<clang::SourceRange, std::string>> EnumReferences{}; // enumerations and enumerators, with the text in OpenCL C and Metal
 	UserTypeSet ReferencedUTs{};
 	// the aliases (typedef, using) that the body names and that are declared outside the function, with the OpenCL type of each
 	std::map<std::string, std::string> TypeAliases{};

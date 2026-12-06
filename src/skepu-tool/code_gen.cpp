@@ -270,6 +270,26 @@ std::string replaceReferencesToOtherUFs(Backend backend, UserFunction &UF, std::
 			}
 		}
 
+	// An enumeration is its integer type in OpenCL C and Metal, an enumerator its value. The qualifier of an enumerator names the type too: the outer range wins
+	if (backend == Backend::OpenCL || backend == Backend::Metal)
+		if (const Stmt *body = f->getBody())
+		{
+			const SourceManager &SM = GlobalRewriter.getSourceMgr();
+			auto inside = [&](clang::SourceRange inner, clang::SourceRange outer) {
+				return inner != outer && !SM.isBeforeInTranslationUnit(inner.getBegin(), outer.getBegin()) && !SM.isBeforeInTranslationUnit(outer.getEnd(), inner.getEnd());
+			};
+			for (auto &ref : UF.EnumReferences)
+			{
+				if (SM.isBeforeInTranslationUnit(ref.first.getBegin(), body->getBeginLoc()) || SM.isBeforeInTranslationUnit(body->getEndLoc(), ref.first.getEnd()))
+					continue;
+				bool nested = false;
+				for (auto &other : UF.EnumReferences)
+					nested = nested || inside(ref.first, other.first);
+				if (!nested)
+					R.ReplaceText(ref.first, ref.second);
+			}
+		}
+
 	// OpenCL C has the math builtins under plain names; no other library functions exist in kernels
 	if (backend == Backend::OpenCL || backend == Backend::CUDA)
 		if (const Stmt *body = f->getBody())

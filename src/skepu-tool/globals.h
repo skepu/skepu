@@ -129,6 +129,21 @@ inline std::string openCLBuiltinTypeName(std::string type)
 	return type;
 }
 
+// An enumeration is its underlying integer type in OpenCL C and Metal; "" for any other type
+inline std::string enumUnderlyingTypeName(clang::QualType type)
+{
+	if (const clang::EnumType *enumeration = type.getCanonicalType()->getAs<clang::EnumType>())
+		return openCLBuiltinTypeName(enumeration->getDecl()->getIntegerType().getCanonicalType().getUnqualifiedType().getAsString());
+	return "";
+}
+
+// The qualified name of a type as the program writes it: clang prints the anonymous namespace in parentheses
+inline std::string stripUnwrittenScope(std::string name)
+{
+	replaceTextInString(name, "(anonymous namespace)::", "");
+	return name;
+}
+
 inline std::string transformToCXXIdentifier(std::string &in)
 {
 	std::string out = in;

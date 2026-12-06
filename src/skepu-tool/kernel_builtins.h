@@ -17,7 +17,7 @@ inline const std::unordered_set<std::string> &kernelBuiltinFunctions()
 		"log", "log2", "log10",
 		"sin", "sinh", "asin", "asinh",
 		"cos", "cosh", "acos", "acosh",
-		"tan", "tanh", "atan", "atanh",
+		"tan", "tanh", "atan", "atan2", "atanh",
 		"round", "ceil", "floor",
 		"fmod", "trunc",
 		"erf",

@@ -9,6 +9,7 @@ using namespace clang;
 const std::string ScanKernel_CU = R"~~~(
 __global__ void {{KERNEL_NAME}}_ScanKernel({{SCAN_TYPE}}* skepu_input, {{SCAN_TYPE}}* skepu_output, {{SCAN_TYPE}}* blockSums, size_t skepu_n, size_t skepu_numElements)
 {
+	typedef {{SCAN_TYPE}} skepu_scan_t; // a name for types of several words, for the padding
 	extern __shared__ {{SCAN_TYPE}} {{SHARED_BUFFER}}[];
 
 	size_t skepu_tid = threadIdx.x;
@@ -21,7 +22,7 @@ __global__ void {{KERNEL_NAME}}_ScanKernel({{SCAN_TYPE}}* skepu_input, {{SCAN_TY
 
 	for (size_t blockNr = blockIdx.x; blockNr < numBlocks; blockNr += gridDim.x)
 	{
-		{{SHARED_BUFFER}}[skepu_pout * skepu_n + skepu_tid] = (skepu_mem < skepu_numElements) ? skepu_input[skepu_mem] : 0;
+		{{SHARED_BUFFER}}[skepu_pout * skepu_n + skepu_tid] = (skepu_mem < skepu_numElements) ? skepu_input[skepu_mem] : skepu_scan_t();
 
 		__syncthreads();
 
@@ -53,6 +54,7 @@ __global__ void {{KERNEL_NAME}}_ScanKernel({{SCAN_TYPE}}* skepu_input, {{SCAN_TY
 const std::string ScanUpdate_CU = R"~~~(
 __global__ void {{KERNEL_NAME}}_ScanUpdate({{SCAN_TYPE}} *data, {{SCAN_TYPE}} *sums, int isInclusive, {{SCAN_TYPE}} skepu_init, size_t skepu_n, {{SCAN_TYPE}} *skepu_ret)
 {
+	typedef {{SCAN_TYPE}} skepu_scan_t; // a name for types of several words, for the padding
 	extern __shared__ {{SCAN_TYPE}} {{SHARED_BUFFER}}[];
 
 	__shared__ {{SCAN_TYPE}} skepu_offset;
@@ -88,9 +90,9 @@ __global__ void {{KERNEL_NAME}}_ScanUpdate({{SCAN_TYPE}} *data, {{SCAN_TYPE}} *s
 		if (isInclusive == 1)
 		{
 			if (blockNr > 0)
-				{{SHARED_BUFFER}}[skepu_tid] = (skepu_mem < skepu_n) ? {{FUNCTION_NAME_SCAN}}(skepu_offset, data[skepu_mem]) : 0;
+				{{SHARED_BUFFER}}[skepu_tid] = (skepu_mem < skepu_n) ? {{FUNCTION_NAME_SCAN}}(skepu_offset, data[skepu_mem]) : skepu_scan_t();
 			else
-				{{SHARED_BUFFER}}[skepu_tid] = (skepu_mem < skepu_n) ? data[skepu_mem] : 0;
+				{{SHARED_BUFFER}}[skepu_tid] = (skepu_mem < skepu_n) ? data[skepu_mem] : skepu_scan_t();
 
 			if (skepu_mem == skepu_n - 1)
 				*skepu_ret = {{SHARED_BUFFER}}[skepu_tid];
@@ -103,7 +105,7 @@ __global__ void {{KERNEL_NAME}}_ScanUpdate({{SCAN_TYPE}} *data, {{SCAN_TYPE}} *s
 			if (skepu_tid == 0)
 				{{SHARED_BUFFER}}[skepu_tid] = skepu_offset;
 			else
-				{{SHARED_BUFFER}}[skepu_tid] = (skepu_mem-1 < skepu_n) ? {{FUNCTION_NAME_SCAN}}(skepu_offset, data[skepu_mem - 1]) : 0;
+				{{SHARED_BUFFER}}[skepu_tid] = (skepu_mem-1 < skepu_n) ? {{FUNCTION_NAME_SCAN}}(skepu_offset, data[skepu_mem - 1]) : skepu_scan_t();
 		}
 
 		__syncthreads();

@@ -2096,6 +2096,11 @@ layout in OpenCL as on the CPU. SkePU does not perform any translation
 between layouts, so it is the responsibility of the user to ensure that
 the layout matches.
 
+Enumerations (`enum` and `enum class`) work as uniform arguments, elements, results, local variables and user constants,
+and in `switch` and comparisons. In OpenCL C and Metal code an enumeration is its underlying integer type and an
+enumerator is its value, so declare the underlying type when it matters for the layout (`enum class Mode : unsigned char`).
+Use C-style casts in user functions: OpenCL C has no `static_cast`.
+
 ## Calling Library Functions; Whitelisting
 
 Sometimes, it can be beneficial to call C/C++ built-in/library functions

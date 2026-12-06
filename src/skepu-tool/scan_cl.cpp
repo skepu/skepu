@@ -22,7 +22,7 @@ __kernel void {{KERNEL_NAME}}_Scan(__global {{SCAN_TYPE_OPENCL}}* skepu_input, _
 
 	for (size_t blockNr = blockIdx; blockNr < numBlocks; blockNr += gridDim)
 	{
-		skepu_sdata[pout * skepu_n + threadIdx] = (mem < skepu_numElements) ? skepu_input[mem] : 0;
+		skepu_sdata[pout * skepu_n + threadIdx] = (mem < skepu_numElements) ? skepu_input[mem] : ({{SCAN_TYPE_OPENCL}}){0};
 		barrier(CLK_LOCAL_MEM_FENCE);
 
 		for (size_t skepu_offset = 1; skepu_offset < skepu_n; skepu_offset *=2)
@@ -87,7 +87,7 @@ __kernel void {{KERNEL_NAME}}_ScanUpdate(__global {{SCAN_TYPE_OPENCL}}* data, __
 		if (isInclusive == 1)
 		{
 			skepu_sdata[threadIdx] = (mem >= skepu_n)
-				? 0 : (blockNr > 0)
+				? ({{SCAN_TYPE_OPENCL}}){0} : (blockNr > 0)
 					? {{FUNCTION_NAME_SCAN}}(skepu_offset, data[mem]) : data[mem];
 
 			if (mem == skepu_n-1 && ret != NULL)
@@ -100,7 +100,7 @@ __kernel void {{KERNEL_NAME}}_ScanUpdate(__global {{SCAN_TYPE_OPENCL}}* data, __
 
 			skepu_sdata[threadIdx] = (threadIdx == 0)
 				? skepu_offset : (mem-1 < skepu_n)
-					? {{FUNCTION_NAME_SCAN}}(skepu_offset, data[mem-1]) : 0;
+					? {{FUNCTION_NAME_SCAN}}(skepu_offset, data[mem-1]) : ({{SCAN_TYPE_OPENCL}}){0};
 		}
 
 		barrier(CLK_LOCAL_MEM_FENCE);
@@ -240,13 +240,11 @@ std::string createScanKernelProgram_CL(SkeletonInstance &instance, UserFunction 
 	if (scanFunc.requiresDoublePrecision)
 		sourceStream << "#pragma OPENCL EXTENSION cl_khr_fp64: enable\n";
 
-	// Include user constants as preprocessor macros
-	for (UserConstant *constant : userConstantsInOrder())
-		sourceStream << "#define " << constant->name << " (" << constant->definition << ") // " << constant->typeName << "\n";
+	sourceStream << generateUserConstantMacros_CL();
 
 	// check for extra user-supplied opencl code for custome datatype
-	for (UserType *RefType : scanFunc.allReferencedUTs())
-		sourceStream << generateUserTypeCode_CL(*RefType);
+	sourceStream << generateUserTypesCode_CL(scanFunc.allReferencedUTs());
+	sourceStream << generateUserConstantObjects_CL();
 
 	sourceStream << KernelPredefinedTypes_CL << generateUserFunctionCode_CL(scanFunc) << ScanKernel_CL << ScanUpdate_CL << ScanAdd_CL;
 

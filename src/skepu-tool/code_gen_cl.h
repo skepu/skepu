@@ -28,6 +28,11 @@ std::string specializableKernels_CL(std::string const &file, UserFunction const 
 std::string generateUserFunctionCode_CL(UserFunction &Func, std::set<UserFunction*> &emitted);
 std::string generateUserFunctionCode_CL(UserFunction &Func);
 std::string generateUserTypeCode_CL(UserType &Type);
+std::string generateUserTypesCode_CL(const UserTypeSet &types);
+std::string generateUserConstantMacros_CL();
+std::string generateUserConstantObjects_CL(const std::string &addressSpace = "__constant ");
+bool userTypeMembers_CL(const clang::RecordDecl *record, std::string &members);
+std::string userTypeAttributes_CL(const clang::RecordDecl *record);
 
 extern const std::string KernelPredefinedTypes_CL;
 

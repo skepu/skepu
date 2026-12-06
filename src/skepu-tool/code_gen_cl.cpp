@@ -947,8 +947,7 @@ void handleUserTypesConstantsAndPrecision_CL(std::vector<UserFunction const*> fu
 	sourceStream << generateOpenCLComplex();
 
 	// User constants as preprocessor macros
-	for (UserConstant *constant : userConstantsInOrder())
-		sourceStream << "#define " << constant->name << " (" << constant->definition << ") // " << constant->typeName << "\n";
+	sourceStream << generateUserConstantMacros_CL();
 	
   // User types
   UserTypeSet referencedUTs{};
@@ -956,8 +955,9 @@ void handleUserTypesConstantsAndPrecision_CL(std::vector<UserFunction const*> fu
     for (UserType *type : func->ReferencedUTs)
       referencedUTs.insert(type);
   
-	for (UserType *type : referencedUTs)
-		sourceStream << generateUserTypeCode_CL(*type);
+	sourceStream << generateUserTypesCode_CL(referencedUTs);
+
+	sourceStream << generateUserConstantObjects_CL();
 }
 
 
@@ -1027,11 +1027,123 @@ std::string handleOutputs_reduceOnly_CL(UserFunction &func, std::stringstream &S
 }
 
 
+// The member declarations of a record for OpenCL C (see generateUserTypeCode_CL); false for a layout that only the text of the source keeps
+bool userTypeMembers_CL(const clang::RecordDecl *record, std::string &members)
+{
+	for (const clang::Attr *attr : record->attrs())
+		if (!llvm::isa<clang::PackedAttr>(attr) && !llvm::isa<clang::AlignedAttr>(attr))
+			return false;
+	for (const clang::FieldDecl *field : record->fields())
+	{
+		if (field->isBitField())
+			return false;
+		for (const clang::Attr *attr : field->attrs())
+			if (!llvm::isa<clang::AlignedAttr>(attr))
+				return false;
+		clang::QualType fieldType = field->getType().getCanonicalType();
+		std::string dimensions;
+		while (const clang::ConstantArrayType *array = llvm::dyn_cast<clang::ConstantArrayType>(fieldType.getTypePtr()))
+		{
+			dimensions += "[" + std::to_string(array->getSize().getZExtValue()) + "]";
+			fieldType = array->getElementType().getCanonicalType();
+		}
+		if (const clang::EnumType *enumeration = fieldType->getAs<clang::EnumType>())
+			fieldType = enumeration->getDecl()->getIntegerType().getCanonicalType();
+
+		std::string name = fieldType.getUnqualifiedType().getAsString();
+		if (fieldType->isRecordType())
+		{
+			const clang::RecordDecl *member = fieldType->getAsRecordDecl();
+			if (!member->getIdentifier() && !member->getTypedefNameForAnonDecl())
+			{
+				// an unnamed struct or union is defined where it is declared
+				std::string inner;
+				if (!userTypeMembers_CL(member, inner))
+					return false;
+				name = std::string(member->isUnion() ? "union" : "struct") + " {" + inner + " }";
+			}
+			else
+			{
+				name = stripUnwrittenScope(name);
+				replaceTextInString(name, "struct ", "");
+				name = transformToCXXIdentifier(name);
+			}
+		}
+		else if (fieldType->isBuiltinType())
+			name = name == "_Bool" ? "unsigned char" : openCLBuiltinTypeName(name);
+		else
+			return false;
+		// an explicit alignment of the member, in bytes
+		const unsigned alignment = field->getMaxAlignment() / 8;
+		members += " " + name + " " + field->getNameAsString() + dimensions + (alignment ? " __attribute__((aligned(" + std::to_string(alignment) + ")))" : "") + ";";
+	}
+	return true;
+}
+
+// The attributes of the record that keep its layout, for the typedef
+std::string userTypeAttributes_CL(const clang::RecordDecl *record)
+{
+	std::string attributes;
+	if (record->hasAttr<clang::PackedAttr>())
+		attributes += " packed";
+	if (const unsigned alignment = record->getMaxAlignment() / 8)
+		attributes += std::string(attributes.empty() ? "" : ",") + " aligned(" + std::to_string(alignment) + ")";
+	return attributes.empty() ? "" : " __attribute__((" + attributes + " ))";
+}
+
+// The constants of scalar type are macros, those of a user type are objects of the constant address space, which come after the types
+std::string generateUserConstantMacros_CL()
+{
+	std::string code;
+	for (UserConstant *constant : userConstantsInOrder())
+		if (!constant->isRecord)
+			code += "#define " + constant->name + " (" + constant->definition + ") // " + constant->typeName + "\n";
+	return code;
+}
+
+std::string generateUserConstantObjects_CL(const std::string &addressSpace)
+{
+	std::string code;
+	for (UserConstant *constant : userConstantsInOrder())
+		if (constant->isRecord)
+		{
+			code += addressSpace + transformToCXXIdentifier(constant->recordTypeName) + " " + constant->name + " = " + constant->definition + ";\n";
+		}
+	return code;
+}
+
+// The definitions of the types, each after those of its members (the types are in declaration order, which a nested declaration does not keep)
+std::string generateUserTypesCode_CL(const UserTypeSet &types)
+{
+	std::string code;
+	std::set<UserType *> done;
+	std::function<void(UserType *)> emit = [&] (UserType *type)
+	{
+		if (!done.insert(type).second)
+			return;
+		for (UserType *member : type->nestedTypes)
+			emit(member);
+		code += generateUserTypeCode_CL(*type);
+	};
+	for (UserType *type : types)
+		emit(type);
+	return code;
+}
+
 std::string generateUserTypeCode_CL(UserType &type)
 {
 	// The type is defined under its escaped qualified name, also as the tag of the struct: two types with
 	// the same name in different namespaces must not collide. (The code of the user functions names the types
 	// by these names, see replaceReferencesToOtherUFs.)
+	// The members are written from the AST, not copied from the source: a member of a user type is named by its escaped name, and bool, long long and
+	// enumerations have the integer types of OpenCL C. A member of another kind (a pointer) makes the type fall back to the text of the source.
+	if (const clang::RecordDecl *record = llvm::dyn_cast<clang::RecordDecl>(type.astDeclNode))
+	{
+		std::string members;
+		if (userTypeMembers_CL(record, members))
+			return "typedef struct" + userTypeAttributes_CL(record) + " " + type.typeNameOpenCL + " {" + members + " } " + type.typeNameOpenCL + ";\n";
+	}
+
 	std::string def = getSourceAsString(type.astDeclNode->getSourceRange());
 	const std::regex tag("\\b(struct|class)\\s+" + type.name + "\\b");
 	def = std::regex_replace(def, tag, "struct " + type.typeNameOpenCL, std::regex_constants::format_first_only);

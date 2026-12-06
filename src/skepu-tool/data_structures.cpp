@@ -25,6 +25,15 @@
 #include "code_gen_cl.h"
 #endif
 
+// A user type with the user types of its members: the kernel defines them before it
+static void insertUserType(UserTypeSet &set, UserType *type)
+{
+	if (!set.insert(type).second)
+		return;
+	for (UserType *nested : type->nestedTypes)
+		insertUserType(set, nested);
+}
+
 using namespace clang;
 using namespace clang::ast_matchers;
 
@@ -225,7 +234,9 @@ public:
 				{
 					const QualType underlying = alias->getUnderlyingType().getCanonicalType();
 					std::string type = underlying.getAsString();
-					if (type.find("skepu::complex") != std::string::npos)
+					if (!enumUnderlyingTypeName(underlying).empty())
+						type = enumUnderlyingTypeName(underlying);
+					else if (type.find("skepu::complex") != std::string::npos)
 						type = "skepu_complex_float"; // todo fix templated type (as in Param::typeNameOpenCL)
 					else if (underlying->getAs<RecordType>())
 					{
@@ -235,6 +246,11 @@ public:
 					TypeAliases[alias->getNameAsString()] = type;
 				}
 			}
+
+		// The name of an enumeration: OpenCL C and Metal code has its integer type (see EnumReferences)
+		if (auto etl = tl.getAs<EnumTypeLoc>())
+			if (!tl.getBeginLoc().isMacroID() && !tl.getEndLoc().isMacroID())
+				addEnumReference(tl.getSourceRange(), enumUnderlyingTypeName(tl.getType()));
 
 		// The name of a class or struct as written, with its qualifier and keyword, if there are any
 		auto rtl = tl.getAs<RecordTypeLoc>();
@@ -253,7 +269,7 @@ public:
 				if (ref.first == range)
 					return true;
 
-			ReferencedUTs.insert(userType);
+			insertUserType(ReferencedUTs, userType);
 			UTReferences.emplace_back(range, userType);
 		}
 		return true;
@@ -263,6 +279,9 @@ public:
 	// plain name, so the qualified spelling is replaced there (see ConstantReferences)
 	bool VisitDeclRefExpr(DeclRefExpr *ref)
 	{
+		if (const EnumConstantDecl *enumerator = dyn_cast<EnumConstantDecl>(ref->getDecl()))
+			if (!ref->getBeginLoc().isMacroID())
+				addEnumReference(ref->getSourceRange(), enumeratorText(enumerator));
 		const VarDecl *var = dyn_cast<VarDecl>(ref->getDecl());
 		if (var && var->hasAttr<SkepuUserConstantAttr>() && ref->hasQualifier() && !ref->getBeginLoc().isMacroID())
 		{
@@ -276,10 +295,25 @@ public:
 		return true;
 	}
 
+	// The value of an enumerator with its name as a comment
+	static std::string enumeratorText(const EnumConstantDecl *enumerator)
+	{
+		return "(" + std::to_string(enumerator->getInitVal().getExtValue()) + " /*" + enumerator->getQualifiedNameAsString() + "*/)";
+	}
+
+	void addEnumReference(const SourceRange range, const std::string &text)
+	{
+		// the visitor may visit a node more than once
+		for (auto &known : this->EnumReferences)
+			if (known.first == range)
+				return;
+		EnumReferences.emplace_back(range, text);
+	}
+
 	bool VisitVarDecl(VarDecl *d)
 	{
 		if (auto *userType = HandleUserType(d->getType().getTypePtr()->getAsCXXRecordDecl()))
-			ReferencedUTs.insert(userType);
+			insertUserType(ReferencedUTs, userType);
 
 		return true;
 	}
@@ -303,6 +337,9 @@ public:
 
 	// The qualified names of user constants in the function, with the plain name of the constant
 	std::vector<std::pair<SourceRange, std::string>> ConstantReferences{};
+
+	// Where the function names an enumeration or an enumerator, with the text that OpenCL C and Metal code has instead
+	std::vector<std::pair<SourceRange, std::string>> EnumReferences{};
 	std::vector<std::tuple<SourceRange, std::string, std::string>> LibraryCallReferences{};
 
 	std::vector<CXXOperatorCallExpr*> containerSubscripts{}, containerCalls{};
@@ -318,6 +355,12 @@ UserConstant::UserConstant(const VarDecl *v)
 {
 	this->name = v->getNameAsString();
 	this->typeName = v->getType().getAsString();
+	this->isRecord = v->getType()->isRecordType();
+	if (this->isRecord)
+	{
+		this->recordTypeName = stripUnwrittenScope(v->getType().getUnqualifiedType().getCanonicalType().getAsString());
+		replaceTextInString(this->recordTypeName, "struct ", "");
+	}
 	
 	#ifdef SKEPU_LSP
 		SourceRange sr = v->getInit()->IgnoreImpCasts()->getSourceRange();
@@ -339,12 +382,18 @@ UserConstant::UserConstant(const VarDecl *v)
 
 	SourceRange SRInit = v->getInit()->IgnoreImpCasts()->getSourceRange();
 	this->definition = Lexer::getSourceText(CharSourceRange::getTokenRange(SRInit), GlobalRewriter.getSourceMgr(), LangOptions(), 0);
+
+	// the kernels do not have the enumerators
+	if (v->getType()->isEnumeralType())
+		if (const APValue *value = v->getEvaluatedValue())
+			if (value->isInt())
+				this->definition = std::to_string(value->getInt().getExtValue()) + " /* " + this->definition + " */";
 }
 
 
 std::string UserType::qualifiedName() const
 {
-	std::string name = this->type->getCanonicalTypeInternal().getAsString();
+	std::string name = stripUnwrittenScope(this->type->getCanonicalTypeInternal().getAsString());
 	replaceTextInString(name, "struct ", "");
 	return name;
 }
@@ -355,7 +404,7 @@ UserType::UserType(const CXXRecordDecl *t)
 	this->type = t->getASTContext().getTypeDeclType((const TypeDecl*)t).getTypePtr();
 	
 	// Same as Param
-	std::string rawTypeName = this->type->getCanonicalTypeInternal().getAsString();
+	std::string rawTypeName = stripUnwrittenScope(this->type->getCanonicalTypeInternal().getAsString());
 	
 	std::string resolvedTypeName = rawTypeName;
 	
@@ -394,6 +443,11 @@ UserType::UserType(const CXXRecordDecl *t)
 			if (typeName == "double")
 				this->requiresDoublePrecision = true;
 
+			if (f->isBitField())
+				this->hasOtherFields = true;
+			// an explicit alignment of the member
+			const std::string alignment = f->getMaxAlignment() ? " __attribute__((aligned(" + std::to_string(f->getMaxAlignment() / 8) + ")))" : "";
+
 			// the type of the field, or of the elements of an array, which also gives the array sizes
 			QualType fieldType = f->getType().getCanonicalType();
 			std::string dimensions;
@@ -402,20 +456,44 @@ UserType::UserType(const CXXRecordDecl *t)
 				dimensions += "[" + std::to_string(array->getSize().getZExtValue()) + "]";
 				fieldType = array->getElementType().getCanonicalType();
 			}
-			if (fieldType->isRecordType())
+			if (const clang::EnumType *enumeration = fieldType->getAs<clang::EnumType>())
+				fieldType = enumeration->getDecl()->getIntegerType().getCanonicalType();
+			if (fieldType->isRecordType() && !fieldType->getAsRecordDecl()->getIdentifier() && !fieldType->getAsRecordDecl()->getTypedefNameForAnonDecl())
+			{
+				// an unnamed struct or union is defined inside the type: a kernel language without that is told by hasOtherFields
+				this->hasOtherFields = true;
+				std::function<bool(const RecordDecl *)> hasDouble = [&] (const RecordDecl *inner)
+				{
+					for (const FieldDecl *innerField : inner->fields())
+					{
+						QualType innerType = innerField->getType().getCanonicalType();
+						while (const clang::ConstantArrayType *array = dyn_cast<clang::ConstantArrayType>(innerType.getTypePtr()))
+							innerType = array->getElementType().getCanonicalType();
+						if (innerType.getUnqualifiedType().getAsString() == "double" || (innerType->isRecordType() && hasDouble(innerType->getAsRecordDecl())))
+							return true;
+					}
+					return false;
+				};
+				if (hasDouble(fieldType->getAsRecordDecl()))
+					this->requiresDoublePrecision = true;
+			}
+			else if (fieldType->isRecordType())
 			{
 				if (UserType *nested = HandleUserType(fieldType->getAsCXXRecordDecl()))
 				{
 					this->nestedTypes.push_back(nested);
-					this->metalFields.push_back(nested->typeNameOpenCL + " " + fieldName + dimensions + ";");
+					if (nested->requiresDoublePrecision)
+						this->requiresDoublePrecision = true;
+					this->metalFields.push_back(nested->typeNameOpenCL + " " + fieldName + dimensions + alignment + ";");
 				}
 				else
 					this->hasOtherFields = true;
 			}
 			else if (fieldType->isBuiltinType())
 			{
-				this->fieldTypeNames.push_back(fieldType.getUnqualifiedType().getAsString());
-				this->metalFields.push_back(fieldType.getUnqualifiedType().getAsString() + " " + fieldName + dimensions + ";");
+				const std::string builtinName = fieldType.getUnqualifiedType().getAsString() == "_Bool" ? "bool" : fieldType.getUnqualifiedType().getAsString();
+				this->fieldTypeNames.push_back(builtinName);
+				this->metalFields.push_back(builtinName + " " + fieldName + dimensions + alignment + ";");
 			}
 			else
 				this->hasOtherFields = true;
@@ -434,14 +512,56 @@ UserType::UserType(const CXXRecordDecl *t)
 			replaceTextInString(typeNameFunc, "{{NAMESPACE}}", GenMPI ? "skepu_node" : "skepu");
 			replaceTextInString(typeNameFunc, "{{QUALIFIED_NAME}}", resolvedTypeName);
 			replaceTextInString(typeNameFunc, "{{ESCAPED_NAME}}", this->typeNameOpenCL);
-			replaceTextInString(typeNameFunc, "{{TYPE_DEF}}", "R\"~~~(" + generateUserTypeCode_CL(*this) + ")~~~\"");
+			// the definition stands alone in the kernel that uses it (a transposition): the types of the members come first
+			UserTypeSet withMembers;
+			insertUserType(withMembers, this);
+			const std::string definitions = generateUserTypesCode_CL(withMembers);
+			replaceTextInString(typeNameFunc, "{{TYPE_DEF}}", "R\"~~~(" + definitions + ")~~~\"");
 
 			// The specializations are in namespace skepu, so a type in a namespace gets them after the
 			// outermost enclosing namespace (and they name the type with its qualifier)
+			// after the semicolon of the declaration: a typedef of an unnamed struct has its name between the brace and the semicolon
 			SourceLocation insertLoc = t->getEndLoc().getLocWithOffset(2);
+			{
+				clang::SourceManager &declSM = t->getASTContext().getSourceManager();
+				const clang::LangOptions &langOpts = t->getASTContext().getLangOpts();
+				SourceLocation at = t->getEndLoc();
+				clang::Token token;
+				for (int guard = 0; guard < 8; ++guard)
+				{
+					if (clang::Lexer::getRawToken(at, token, declSM, langOpts, true))
+						break;
+					if (token.is(clang::tok::semi))
+					{
+						insertLoc = token.getEndLoc();
+						break;
+					}
+					at = token.getEndLoc();
+				}
+			}
 			for (const DeclContext *dc = t->getDeclContext(); dc; dc = dc->getParent())
+			{
 				if (const NamespaceDecl *ns = dyn_cast<NamespaceDecl>(dc))
 					insertLoc = ns->getRBraceLoc().getLocWithOffset(1);
+				// a type declared inside a class: after the class
+				else if (const RecordDecl *enclosing = dyn_cast<RecordDecl>(dc))
+				{
+					clang::SourceManager &declSM = t->getASTContext().getSourceManager();
+					SourceLocation at = enclosing->getEndLoc();
+					clang::Token token;
+					for (int guard = 0; guard < 8; ++guard)
+					{
+						if (clang::Lexer::getRawToken(at, token, declSM, t->getASTContext().getLangOpts(), true))
+							break;
+						if (token.is(clang::tok::semi))
+						{
+							insertLoc = token.getEndLoc();
+							break;
+						}
+						at = token.getEndLoc();
+					}
+				}
+			}
 
 			// A type that is declared in a header (of the library, or of the program) is not in the file that the tool writes: the
 			// specializations go into the main file, after the #include that brought the type in
@@ -504,7 +624,7 @@ UserFunction::Param::Param(const clang::ParmVarDecl *p)
 //	p->dump();
 //	this->type->dump();
 	
-	this->rawTypeName = p->getOriginalType().getCanonicalType().getAsString();
+	this->rawTypeName = stripUnwrittenScope(p->getOriginalType().getCanonicalType().getAsString());
 	
 	if (this->rawTypeName == "_Bool")
 		this->rawTypeName = "bool";
@@ -545,7 +665,7 @@ std::string UserFunction::Param::templateInstantiationType() const
 {
 	auto *type = this->astDeclNode->getOriginalType().getTypePtr();
     const auto *templateType = dyn_cast<TemplateSpecializationType>(type);
-    return templateType->template_arguments()[0].getAsType().getCanonicalType().getAsString();
+    return stripUnwrittenScope(templateType->template_arguments()[0].getAsType().getCanonicalType().getAsString());
 }
 
 
@@ -559,7 +679,7 @@ UserFunction::RandomAccessParam::RandomAccessParam(const ParmVarDecl *p)
 : Param(p)
 {
 	this->fullTypeName = this->resolvedTypeName;
-	this->unqualifiedFullTypeName = p->getOriginalType().getUnqualifiedType().getCanonicalType().getAsString();
+	this->unqualifiedFullTypeName = stripUnwrittenScope(p->getOriginalType().getUnqualifiedType().getCanonicalType().getAsString());
 	QualType underlying = p->getOriginalType().getUnqualifiedType();
 
 	auto *type = underlying.getTypePtr();
@@ -580,7 +700,7 @@ UserFunction::RandomAccessParam::RandomAccessParam(const ParmVarDecl *p)
 
 		
 //	this->containedType->dump();
-	this->resolvedTypeName = this->containedType->getCanonicalTypeInternal().getAsString();
+	this->resolvedTypeName = stripUnwrittenScope(this->containedType->getCanonicalTypeInternal().getAsString());
 	SkePULog() << "Candidate type name: '" << this->resolvedTypeName << "'\n";
 	replaceTextInString(this->resolvedTypeName, "struct ", "");
 	this->rawTypeName = this->resolvedTypeName;
@@ -802,6 +922,9 @@ std::string UserFunction::Param::typeNameOpenCL() const
 		return "skepu_complex_float"; // todo fix templated type
 	}
 	
+	if (this->type && !enumUnderlyingTypeName(clang::QualType(this->type, 0)).empty())
+		return enumUnderlyingTypeName(clang::QualType(this->type, 0));
+
 	// A user type is defined in the kernel under its escaped qualified name (see generateUserTypeCode_CL);
 	// the qualified C++ name (skepu::filter::RGBPixel) is not an identifier in OpenCL C.
 	// the type of a container argument is a record too, MatRow<signed char>, so that the name tells: a name that has no namespace and is not a template
@@ -814,6 +937,9 @@ std::string UserFunction::Param::typeNameOpenCL() const
 
 std::string UserFunction::RandomAccessParam::innerTypeNameOpenCL() const
 {
+	if (this->containedType && !enumUnderlyingTypeName(clang::QualType(this->containedType, 0)).empty())
+		return enumUnderlyingTypeName(clang::QualType(this->containedType, 0));
+
 	if (this->resolvedTypeName.find("skepu::complex") != std::string::npos)
 	{
 		return "skepu_complex_float"; // todo fix templated type
@@ -989,7 +1115,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 			}
 			
 			std::string paramName = TPList->getParam(i)->getNameAsString();
-			std::string rawArgName = TAList->get(i).getAsType().getAsString();
+			std::string rawArgName = stripUnwrittenScope(TAList->get(i).getAsType().getAsString());
 			std::string resolvedArgName = rawArgName;
 			if (auto *userType = TAList->get(i).getAsType().getTypePtr()->getAs<clang::RecordType>())
 			{
@@ -998,7 +1124,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 				else
 				{
 					// a user type: named by its qualified name in C++ code and by its escaped qualified name in the kernels
-					resolvedArgName = TAList->get(i).getAsType().getCanonicalType().getAsString();
+					resolvedArgName = stripUnwrittenScope(TAList->get(i).getAsType().getCanonicalType().getAsString());
 					replaceTextInString(resolvedArgName, "struct ", "");
 					rawArgName = transformToCXXIdentifier(resolvedArgName);
 				}
@@ -1021,7 +1147,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 	//	GlobalRewriter.getSourceMgr().getDiagnostics().Report(f->getSourceRange().getEnd(), diag::err_skepu_no_userfunction_body) << this->rawName; // Segfault here
 
 	// Type name as string
-	this->rawReturnTypeName = f->getReturnType().getCanonicalType().getAsString();
+	this->rawReturnTypeName = stripUnwrittenScope(f->getReturnType().getCanonicalType().getAsString());
 	
 	if (this->rawReturnTypeName == "_Bool")
 		this->rawReturnTypeName = "bool";
@@ -1040,7 +1166,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 		for (const clang::TemplateArgument &arg : templateType->template_arguments())
 		{
 			// canonical: the types are used outside the scope of the function (in its functor struct and in the kernels)
-			std::string argType = arg.getAsType().getCanonicalType().getAsString();
+			std::string argType = stripUnwrittenScope(arg.getAsType().getCanonicalType().getAsString());
 			SkePULog() << "    [UF " << this->uniqueName << "] Multi-return type: " << argType << "\n";
 			this->multipleReturnTypes.push_back(argType);
 		}
@@ -1077,7 +1203,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 
 	if (f->param_size() > 0)
 	{
-		std::string name = (*it)->getOriginalType().getAsString();
+		std::string name = stripUnwrittenScope((*it)->getOriginalType().getAsString());
 		this->indexed1D = (name == "skepu::Index1D" || name == "struct skepu::Index1D");
 		this->indexed2D = (name == "skepu::Index2D" || name == "struct skepu::Index2D");
 		this->indexed3D = (name == "skepu::Index3D" || name == "struct skepu::Index3D");
@@ -1099,6 +1225,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 	this->ReferencedUTs = UFVisitor.ReferencedUTs;
 	this->UTReferences = UFVisitor.UTReferences;
 	this->ConstantReferences = UFVisitor.ConstantReferences;
+	this->EnumReferences = UFVisitor.EnumReferences;
 	this->LibraryCallReferences = UFVisitor.LibraryCallReferences;
 	
 	this->ReferencedRets = UFVisitor.ReferencedRets;
@@ -1125,7 +1252,7 @@ UserFunction::UserFunction(clang::FunctionDecl *f)
 	// Not from the body: a local variable or a cast to double is not seen, and a kernel with one is not built for a device without double precision.
 	auto mentionsDouble = [](const clang::QualType &type)
 	{
-		const std::string name = type.getCanonicalType().getAsString();
+		const std::string name = stripUnwrittenScope(type.getCanonicalType().getAsString());
 		for (size_t at = name.find("double"); at != std::string::npos; at = name.find("double", at + 1))
 		{
 			const bool wordBefore = at > 0 && (std::isalnum((unsigned char)name[at - 1]) || name[at - 1] == '_');
@@ -1217,10 +1344,12 @@ std::string UserFunction::returnTypeNameOpenCL()
 	if (this->multipleReturnTypes.empty())
 	{
 		const QualType returnType = this->astDeclNode->getReturnType();
+		if (!enumUnderlyingTypeName(returnType).empty())
+			return enumUnderlyingTypeName(returnType);
 		if (const auto *record = returnType->getAs<clang::RecordType>())
 			if (!isa<ClassTemplateSpecializationDecl>(record->getDecl()))
 			{
-				std::string name = returnType.getCanonicalType().getAsString();
+				std::string name = stripUnwrittenScope(returnType.getCanonicalType().getAsString());
 				replaceTextInString(name, "struct ", "");
 				return transformToCXXIdentifier(name);
 			}
@@ -1317,7 +1446,7 @@ void UserFunction::updateArgLists(size_t arity, size_t Harity)
 	auto scanForType = [&] (const Type *p)
 	{
 		if (auto *userType = HandleUserType(p->getAsCXXRecordDecl()))
-			ReferencedUTs.insert(userType);
+			insertUserType(ReferencedUTs, userType);
 	};
 
 	// a user type that only appears as the return type, e.g. in a compound literal,
