@@ -31,6 +31,8 @@ public:
 
   explicit istream(std::istream &source)
   : m_stream(source) {}
+
+  explicit operator bool() const { return static_cast<bool>(m_stream); }
 };
 
 
@@ -94,11 +96,16 @@ ostream &&operator<<(ostream &&s, C &arg)
 
 
 // Input. A value is read as a standard stream reads it. A container is read with as many white-space-separated values as it has elements, in element
-// order (a matrix by rows): the host writes it, as with skepu::external, so the backends have the values afterwards.
+// order (a matrix by rows): the host writes it, as with skepu::external, so the backends have the values afterwards. With the MPI backend the first process reads
+// and all processes get the value and the state of the stream.
 template<typename T, typename = std::enable_if_t<!is_skepu_io_container<T>::value>>
 istream &operator>>(istream &s, T &arg)
 {
+#ifdef SKEPU_MPI
+  mpi::read_replicated(s.m_stream, arg);
+#else
   s.m_stream >> arg;
+#endif
   return s;
 }
 
@@ -109,6 +116,9 @@ istream &operator>>(istream &s, C &arg)
     for (size_t i = 0; i < arg.size(); ++i)
       s.m_stream >> arg.data()[i];
   }, skepu::write(arg));
+#ifdef SKEPU_MPI
+  mpi::replicate_state(s.m_stream);
+#endif
   return s;
 }
 

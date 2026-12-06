@@ -105,7 +105,7 @@ write containers in `skepu::external` and to `flush()` before reading elements.
 `tests/mpi/compare.sh` builds a program for one node and for MPI with the same backend flags (none, `-openmp`, `-opencl`,
 `-openmp -opencl`, `-metal`, `-openmp -metal`; with Metal, `EXTRA` has the runtime object `metal_api.o` and its frameworks), and compares the output on several numbers of processes. The programs in `tests/mpi/` are written for
 one node: `prototype`, `containers`, `mapreduce`, `mapreduce_index`, `mappairs`, `mappairsreduce`, `reduce_matrix`, `scan`,
-`mapoverlap`, `mapoverlap_mirror` (and `mapoverlap_mirror_1d`, `_3d`, `_4d`), `mapoverlap_updatemode`, `mapoverlap_matrix1d`, `mappool`, `mappool_1d`, `copy`, `swap`, `random`, `api`, `matrow`, `trace_map` (with `trace.sh` and `check_trace.py`) (not with the hybrid backend, whose node-level
-MapReduce has no MatRow). `random_overlap` is for some of the backends only (see its first lines). A few things that a single-node program needs in order to work with the GPU backends: C-style casts in
+`mapoverlap`, `mapoverlap_mirror` (and `mapoverlap_mirror_1d`, `_3d`, `_4d`), `mapoverlap_updatemode`, `mapoverlap_matrix1d`, `mappool`, `mappool_1d`, `copy`, `swap`, `random`, `api`, `matrow`, `input` (standard input: `// COMPARE_INPUT: file` names it, a run longer than `TIMEOUT` seconds fails), `trace_map` (with `trace.sh` and `check_trace.py`) (not with the hybrid backend, whose node-level
+MapReduce has no MatRow). `random_overlap_2d` (a skeleton with and without a stream of its own) is the 2D counterpart of `random_overlap`. `random_overlap` is for some of the backends only (see its first lines). A few things that a single-node program needs in order to work with the GPU backends: C-style casts in
 user functions (`(int)x`), `Random` parameters by reference and right after the index, host writes in `skepu::external`, and
 `flush()` before host reads.

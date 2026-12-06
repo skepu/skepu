@@ -255,6 +255,8 @@ are forwarded to the underlying `std::ostream`/`std::istream`.
 skepu::io::cout << result << "\n";
 ```
 
+With the MPI backend, standard input reaches the first process only. `skepu::io::cin` reads on the first process and gives every process the value and the state of the stream (`std::cin` would leave the others at the end of the input). It reads a `std::string`, a trivially copyable type, or a container.
+
 ## Convolutional and Deep Neural Network Learning and Inference
 
 `<skepu-lib/ml.hpp>` is *SkePU-DNN*, a library for neural networks in which every layer, activation,

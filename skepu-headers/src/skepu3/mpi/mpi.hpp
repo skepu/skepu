@@ -21,6 +21,7 @@ namespace skepu
 #include "skepu3/mpi/matrix.hpp"
 #include "skepu3/mpi/tensor.hpp"
 #include "skepu3/mpi/external.hpp"
+#include "skepu3/mpi/input.hpp"
 #include "skepu3/mpi/helpers.hpp"
 #include "skepu3/mpi/skeletons.hpp"
 #include "skepu3/mpi/overlap.hpp"

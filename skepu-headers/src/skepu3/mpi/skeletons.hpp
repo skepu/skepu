@@ -96,10 +96,9 @@ namespace skepu
 			class PrngShift
 			{
 			public:
-				PrngShift(PRNG *&slot, size_t skip_uses, size_t total_uses): m_slot(slot), m_user(slot), m_total(total_uses)
+				// A skeleton without a stream of its own (slot is null) takes its numbers from the global stream of the program
+				PrngShift(PRNG *&slot, size_t skip_uses, size_t total_uses): m_slot(slot), m_given(slot), m_user(slot ? slot : &getGlobalPRNG()), m_total(total_uses)
 				{
-					if (!m_user)
-						return; // the node-level skeleton says that there is no stream
 					m_local.reset(new PRNG(*m_user));
 					m_local->forward(skip_uses);
 					m_slot = m_local.get();
@@ -107,9 +106,7 @@ namespace skepu
 
 				~PrngShift()
 				{
-					if (!m_user)
-						return;
-					m_slot = m_user;
+					m_slot = m_given;
 					m_user->forward(m_total);
 				}
 
@@ -118,7 +115,7 @@ namespace skepu
 
 			private:
 				PRNG *&m_slot;
-				PRNG *m_user;
+				PRNG *m_given, *m_user;
 				size_t m_total;
 				std::unique_ptr<PRNG> m_local;
 			};
