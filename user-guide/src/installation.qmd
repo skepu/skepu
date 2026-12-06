@@ -261,10 +261,10 @@ given in `examples/programs.txt`.
 | Subject | Programs |
 |---|---|
 | Maps and reductions | `cma`, `dotproduct`, `horner`, `maxmin`, `miller_rabin`, `montecarlo`, `ppmcc`, `psnr`, `riemann_sum`, `taylor` |
-| Linear algebra | `blas_tour`, `conjugate_gradient`, `conjugate_gradient_sparse`, `mmmult`, `mmmult_row_col`, `mvmult`, `mvmult_row`, `ozaki_gemm` |
+| Linear algebra | `conjugate_gradient`, `conjugate_gradient_sparse`, `mmmult`, `mvmult`, `ozaki_gemm` |
 | Stencils, pooling and images | `cellular_automaton`, `edgedetect`, `haar_transform`, `heat_diffusion`, `image_manip`, `mandelbrot`, `median`, `perlin`, `sde` |
 | Simulation and optimization | `coulombic`, `nbody`, `nbody_mappairs`, `ode_fisher`, `ode_lorenz`, `pso` |
-| SkeVU | `backend_switching`, `fusion_patterns` |
+| Synthetic, for traces (SkeVU), in `synthetic/` | `backend_switching`, `blas_tour`, `fusion_patterns`, `skevu_tour` |
 | SkePU-DNN (@sec-stdlib), in `dnn/` | `dnn_artificial`, `dnn_binary`, `dnn_cifar10`, `dnn_mnist10`, `dnn_signals1d` |
 | Several source files | `multifile/` |
 

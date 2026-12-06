@@ -5,7 +5,6 @@ TRACE ?= 1
 RUN_CWD = .
 RUN_LOG = 1
 
-# Linked into every program: image reading and writing (lodepng)
 COMMON_SOURCES ?= $(EXAMPLES_DIR)lodepng.cpp
 USER_INCLUDES  += -I $(EXAMPLES_DIR)
 

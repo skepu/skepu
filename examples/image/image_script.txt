@@ -1,0 +1,5 @@
+load ../data/dragonfly.png
+quantify 4
+displace 16
+save result_image_manip.png
+quit

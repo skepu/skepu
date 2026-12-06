@@ -68,9 +68,7 @@ struct Options
 	float tolerance;
 };
 
-// Relaxes the domain until the iterations are used or the change is below the tolerance. 'update' writes the new domain
-// and the changes of the elements. 'domain' has the boundary conditions. 'change' is 0: the boundary is not computed, so
-// its changes stay 0.
+// Relaxes the domain until the change is below the tolerance or a max number of iterations.
 template<typename Container, typename Update, typename MaxChange>
 void relax(const Options &opt, Update &update, MaxChange &max_change, Container &domain, Container &change, size_t elements)
 {
@@ -113,7 +111,6 @@ void relax(const Options &opt, Update &update, MaxChange &max_change, Container 
 		}
 	}
 
-	// (with the double-buffered update the result is in one of the two domains)
 	skepu::io::cout << "Done after " << done << " iterations, " << (opt.red_black ? "red-black" : "double-buffered") << " update.\n";
 	if (elements <= 256)
 		skepu::io::cout << *current << "\n";
@@ -220,9 +217,9 @@ void run4D(const Options &opt)
 
 int main(int argc, char *argv[])
 {
+    Options opt;
 	skepu::args::Parser args(argc, argv, "Heat diffusion: relaxation to the steady state in 1 to 4 dimensions");
 	const int dim = args.get<int>("dim");
-	Options opt;
 	opt.size = args.get<size_t>("size");
 	opt.iterations = args.get<size_t>("iterations");
 	const std::string mode = args.named<std::string>("mode", "normal", "normal (double-buffered, Jacobi) or redblack (in place, Gauss-Seidel)");

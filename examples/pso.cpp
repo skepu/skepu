@@ -132,7 +132,7 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 	const float upper = bounds[function], lower = -upper;
-	const float inertia = 0.7298f, cognitive = 1.49618f, social = 1.49618f; // (the constriction coefficients of Clerc and Kennedy)
+	const float inertia = 0.7298f, cognitive = 1.49618f, social = 1.49618f; // constriction coefficients of Clerc and Kennedy
 
 	skepu::PRNG prng(seed);
 	Swarm swarm(particles, dimensions);
@@ -152,7 +152,7 @@ int main(int argc, char *argv[])
 			SKEPU_TRACE_SCOPE("Iteration");
 			move_swarm(swarm, prng, inertia, cognitive, social, lower, upper);
 			track_best(swarm, function);
-			SKEPU_TRACE_SNAPSHOT(swarm.positions); // (if the program is built for it: make TRACE_SNAPSHOTS=1)
+			SKEPU_TRACE_SNAPSHOT(swarm.positions); // only if built with make TRACE_SNAPSHOTS=1
 			if ((iteration + 1) % std::max<size_t>(1, iterations / 10) == 0)
 				skepu::io::cout << "Iteration " << iteration + 1 << ": best value " << swarm.lowest_value << "\n";
 		}

@@ -8,7 +8,9 @@
 #include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 
-// Particle data structure that is used as an element type.
+constexpr float G [[skepu::userconstant]] = 1;
+constexpr float DELTA_T [[skepu::userconstant]] = 0.1;
+
 struct Particle
 {
 	float x, y, z;
@@ -16,16 +18,6 @@ struct Particle
 	float m;
 };
 
-
-constexpr float G [[skepu::userconstant]] = 1;
-constexpr float DELTA_T [[skepu::userconstant]] = 0.1;
-
-
-/*
- * User-function for applying Nbody computation.
- * All elements from parr and a single element (named 'pi') are accessible
- * to produce one output element of the same type.
- */
 Particle move(skepu::Index1D index, Particle pi, const skepu::Vec<Particle> parr)
 {
 	size_t i = index.i;
@@ -66,7 +58,6 @@ Particle move(skepu::Index1D index, Particle pi, const skepu::Vec<Particle> parr
 }
 
 
-// User-function that is used for initializing particles array
 Particle init(skepu::Index1D index, size_t np)
 {
 	int s = index.i;
@@ -91,7 +82,6 @@ Particle init(skepu::Index1D index, size_t np)
 }
 
 
-// A helper function to write particle output values to standard output stream.
 void save_step(skepu::Vector<Particle> &particles, std::ostream &os = std::cout)
 {
 	int i = 0;
@@ -117,7 +107,6 @@ void save_step(skepu::Vector<Particle> &particles, std::ostream &os = std::cout)
 	}
 }
 
-//! A helper function to write particle output values to a file.
 void save_step(skepu::Vector<Particle> &particles, const std::string &filename)
 {
 	std::ofstream out(filename);
@@ -131,19 +120,15 @@ void save_step(skepu::Vector<Particle> &particles, const std::string &filename)
 
 void nbody(skepu::Vector<Particle> &particles, size_t iterations)
 {
-	// Skeleton instances
 	auto nbody_init = skepu::Map<0>(init);
 	auto nbody_simulate_step = skepu::Map(move);
 
-	// Itermediate data
 	size_t np = particles.size();
 	skepu::Vector<Particle> doublebuffer(np);
 
-	// Particle vector initialization
 	size_t cbrt_np = std::cbrt(np);
 	nbody_init(particles, cbrt_np);
 
-	// Iterative computation loop
 	for (size_t i = 0; i < iterations; i += 2)
 	{
 		nbody_simulate_step(doublebuffer, particles, particles);
@@ -155,19 +140,16 @@ int main(int argc, char *argv[])
 {
 	skepu::args::Parser args(argc, argv, "N-body simulation");
 
-	// Handle arguments
 	const size_t np = args.get<size_t>("particles");
 	const size_t iterations = args.get<size_t>("iterations");
 	auto spec = args.backend();
 	spec.setAsGlobal();
 	args.done();
 
-	// Particle vector
 	skepu::Vector<Particle> particles(np);
 
 	nbody(particles, iterations);
 
-	// Write out result
 	skepu::external(skepu::read(particles), [&]{
 		std::stringstream outfile;
 		outfile << "output" << spec.type() << ".txt";

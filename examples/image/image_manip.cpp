@@ -8,59 +8,9 @@
 #include <skepu-lib/util.hpp>
 #include <skepu-lib/filter.hpp>
 
-#include "lodepng.h"
+#include "png_io.hpp"
 
 using namespace skepu::filter;
-
-template<typename T>
-struct PixelInfo {};
-
-template<>
-struct PixelInfo<skepu::filter::GrayscalePixel>
-{
-	static constexpr LodePNGColorType type = LCT_GREY;
-	static constexpr size_t bytes = 1;
-};
-
-template<>
-struct PixelInfo<skepu::filter::RGBPixel>
-{
-	static constexpr LodePNGColorType type = LCT_RGB;
-	static constexpr size_t bytes = 3;
-};
-
-// Reads a file from png and retuns it as a skepu::Matrix. Uses a library called LodePNG.
-template<typename Pixel>
-void ReadPngFileToMatrix(skepu::Matrix<Pixel> &inputMatrix, std::string filePath)
-{
-	skepu::external("I/O", [&]
-	{
-		std::vector<unsigned char> image_buf;
-		unsigned imageWidth, imageHeight;
-		unsigned error = lodepng::decode(image_buf, imageWidth, imageHeight, filePath, PixelInfo<Pixel>::type);
-		if (error) SKEPU_ERROR("decoder error " << error << ": " << lodepng_error_text(error));
-		inputMatrix.init(imageHeight, imageWidth);
-		Pixel *imgView = reinterpret_cast<Pixel*>(image_buf.data());
-		std::copy(imgView, imgView + imageHeight * imageWidth, inputMatrix.data());
-	}, skepu::write(inputMatrix));
-}
-
-template<typename Pixel>
-void WritePngFileMatrix(skepu::Matrix<Pixel> &imageData, std::string filePath)
-{
-	skepu::external("I/O", skepu::read(imageData), [&]
-	{
-		unsigned error = lodepng::encode(filePath, reinterpret_cast<unsigned char*>(imageData.data()), imageData.total_cols(), imageData.total_rows(), PixelInfo<Pixel>::type);
-		if (error) SKEPU_ERROR("decoder error " << error << ": " << lodepng_error_text(error));
-	});
-}
-
-
-
-// Thresholding (B&W)
-// HSV median filtering
-// Add noise (uses PRNG)
-
 
 auto extend = skepu::Map(skepu::filter::precision_extend_rgb);
 auto reduce = skepu::Map(skepu::filter::precision_reduce_rgb);
@@ -142,7 +92,7 @@ int main(int argc, char* argv[])
 	
 	while (mode != "quit")
 	{
-		if (!(std::cin >> mode))
+		if (!(skepu::io::cin >> mode))
 		{
 			std::cout << "End of input\n";
 			break;
@@ -153,7 +103,7 @@ int main(int argc, char* argv[])
 		if (mode == "load")
 		{
 			std::string file_name;
-			std::cin >> file_name;
+			skepu::io::cin >> file_name;
 			skepu::Matrix<skepu::filter::RGBPixel> byte_image("Input image RGB");
 			ReadPngFileToMatrix(byte_image, file_name);
 			image = std::make_shared<skepu::Matrix<skepu::filter::RGBExtended>>(byte_image.size_i(), byte_image.size_j(), "From 'load'");
@@ -163,7 +113,7 @@ int main(int argc, char* argv[])
 		else if (mode == "save")
 		{
 			std::string file_name;
-			std::cin >> file_name;
+			skepu::io::cin >> file_name;
 			auto byte_image = skepu::container_like<skepu::filter::RGBPixel>(*image, "Output image RGB");
 			reduce(byte_image, *image);
 			WritePngFileMatrix(byte_image, file_name);
@@ -199,49 +149,49 @@ int main(int argc, char* argv[])
 		else if (mode == "saturate")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			saturate(*image, *image, quantity);
 		}
 		else if (mode == "desaturate")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			desaturate(*image, *image, quantity);
 		}
 		else if (mode == "lighten")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			lighten(*image, *image, quantity);
 		}
 		else if (mode == "darken")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			darken(*image, *image, quantity);
 		}
 		else if (mode == "contrast")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			contrast(*image, *image, quantity);
 		}
 		else if (mode == "rotate-color")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			colorrotate(*image, *image, quantity);
 		}
 		else if (mode == "quantify")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			quantify(*image, *image, quantity);
 		}
 		else if (mode == "smart-quantify")
 		{
 			size_t quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			skepu::Matrix<RGBExtended> samples(quantity, quantity);
 			uniform_sample(samples, *image, samples.size_i(), samples.size_j());
 			skepu::Vector<RGBExtended> palette (quantity * quantity);// = std::move(samples);
@@ -315,7 +265,7 @@ int main(int argc, char* argv[])
 		else if (mode == "displace")
 		{
 			size_t radius = 0;
-			std::cin >> radius;
+			skepu::io::cin >> radius;
 			auto output = skepu::container_like(*image, "From 'displace'");
 			random_dist_rgb.setOverlap(radius, radius);
 			random_dist_rgb.setEdgeMode(skepu::Edge::Duplicate);
@@ -360,7 +310,7 @@ int main(int argc, char* argv[])
 		else if (mode == "box-blur")
 		{
 			size_t quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			auto temp   = skepu::container_like(*image);
 			const size_t blur_radius = ceil(quantity);
 			skepu::Vector<float> filter(blur_radius * 2 + 1, 1.f / (blur_radius * 2 + 1));
@@ -375,8 +325,8 @@ int main(int argc, char* argv[])
 		}
 		else if (mode == "gaussian-blur")
 		{
-			float quantity = 0; // (the standard deviation)
-			std::cin >> quantity;
+			float quantity = 0; // standard deviation
+			skepu::io::cin >> quantity;
 			auto temp   = skepu::container_like(*image);
 			auto output = skepu::container_like(*image);
 			const size_t blur_radius = ceil(3.0 * quantity);
@@ -396,7 +346,7 @@ int main(int argc, char* argv[])
 		{
 			auto temp1  = skepu::container_like(*image);
 			size_t quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			calculateMedian.setOverlap(quantity, quantity);
 			calculateMedian(temp1, *image);
 			lighten(*image, temp1, 0.0);
@@ -404,7 +354,7 @@ int main(int argc, char* argv[])
 		else if (mode == "unsharp-mask")
 		{
 			float quantity = 0;
-			std::cin >> quantity;
+			skepu::io::cin >> quantity;
 			auto temp1  = skepu::container_like(*image);
 			auto temp2  = skepu::container_like(*image);
 			auto temp3  = skepu::container_like(*image);

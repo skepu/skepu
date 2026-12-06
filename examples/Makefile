@@ -15,7 +15,7 @@
 #
 # Settings for this computer (BACKENDS, CXX, ...): make/local.mk, copied from make/local.mk.template.
 #
-# A Makefile in a subdirectory (dnn/, multifile/) has a table of its programs, in the form of programs.txt, and includes this one:
+# A Makefile in a subdirectory (dnn/, image/, multifile/, synthetic/) has a table of its programs, in the form of programs.txt, and includes this one:
 #     PROGRAMS_TABLE := programs.txt
 #     include ../Makefile
 
@@ -28,7 +28,6 @@ include $(EXAMPLES_DIR)programs.mk
 include $(EXAMPLES_DIR)../make/repo.mk
 include $(EXAMPLES_DIR)../make/skepu.mk
 
-# The examples are built with and without the precompiler
 all: all-sequential
 
 clean: clean-skepu clean-run

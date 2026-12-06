@@ -1,0 +1,4 @@
+backend_switching          -
+blas_tour                  cpu-only  64 OpenMP
+fusion_patterns            mpi
+skevu_tour                 -         4096 6 $(RUN_BACKEND)

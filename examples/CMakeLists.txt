@@ -1,33 +1,41 @@
 project(skepu-examples LANGUAGES CXX)
 
-# Programs and flags: examples/programs.txt, also read by programs.mk. The flags give _skepu_examples_cpu_only (no OpenCL, CUDA, Metal or MPI) and
-# _skepu_examples_mpi, used by CMake/example-options.cmake.
-set(_programs_table ${CMAKE_CURRENT_LIST_DIR}/programs.txt)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_programs_table})
-file(STRINGS ${_programs_table} _program_rows REGEX "^[ \t]*[A-Za-z0-9_]")
+# Programs and flags: examples/programs.txt and the tables of the subdirectories in _example_subdirs, also read by programs.mk. The flags give
+# _skepu_examples_cpu_only (no OpenCL, CUDA, Metal or MPI) and _skepu_examples_mpi, used by CMake/example-options.cmake. The source of a program is
+# _example_source_<name>. (dnn/ and multifile/ are built by Make only.)
+set(_example_subdirs image synthetic)
 set(_skepu_examples)
 set(_skepu_examples_cpu_only)
 set(_skepu_examples_mpi)
-foreach(_row IN LISTS _program_rows)
-	if(NOT _row MATCHES "^[ \t]*([A-Za-z0-9_]+)([ \t]+([^ \t]+))?")
-		message(FATAL_ERROR "[SkePU] A row of ${_programs_table} that is not a program: ${_row}")
-	endif()
-	set(_program ${CMAKE_MATCH_1})
-	string(REPLACE "," ";" _flags "${CMAKE_MATCH_3}")
-	foreach(_flag IN LISTS _flags)
-		if(NOT _flag MATCHES "^(-|cpu-only|mpi)$")
-			message(FATAL_ERROR "[SkePU] ${_program} has a flag that is not known in ${_programs_table}: ${_flag}")
+foreach(_subdir IN ITEMS . ${_example_subdirs})
+	set(_programs_table ${CMAKE_CURRENT_LIST_DIR}/${_subdir}/programs.txt)
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_programs_table})
+	file(STRINGS ${_programs_table} _program_rows REGEX "^[ \t]*[A-Za-z0-9_]")
+	foreach(_row IN LISTS _program_rows)
+		if(NOT _row MATCHES "^[ \t]*([A-Za-z0-9_]+)([ \t]+([^ \t]+))?")
+			message(FATAL_ERROR "[SkePU] A row of ${_programs_table} that is not a program: ${_row}")
+		endif()
+		set(_program ${CMAKE_MATCH_1})
+		string(REPLACE "," ";" _flags "${CMAKE_MATCH_3}")
+		foreach(_flag IN LISTS _flags)
+			if(NOT _flag MATCHES "^(-|cpu-only|mpi)$")
+				message(FATAL_ERROR "[SkePU] ${_program} has a flag that is not known in ${_programs_table}: ${_flag}")
+			endif()
+		endforeach()
+		list(APPEND _skepu_examples ${_program})
+		if("cpu-only" IN_LIST _flags)
+			list(APPEND _skepu_examples_cpu_only ${_program})
+		endif()
+		if("mpi" IN_LIST _flags)
+			list(APPEND _skepu_examples_mpi ${_program})
+		endif()
+		set(_example_source_${_program} ${CMAKE_CURRENT_LIST_DIR}/${_subdir}/${_program}.cpp)
+		if(NOT EXISTS ${_example_source_${_program}})
+			message(FATAL_ERROR "[SkePU] ${_programs_table} has ${_program}, which has no source: ${_example_source_${_program}}")
 		endif()
 	endforeach()
-	list(APPEND _skepu_examples ${_program})
-	if("cpu-only" IN_LIST _flags)
-		list(APPEND _skepu_examples_cpu_only ${_program})
-	endif()
-	if("mpi" IN_LIST _flags)
-		list(APPEND _skepu_examples_mpi ${_program})
-	endif()
-	if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/${_program}.cpp)
-		message(FATAL_ERROR "[SkePU] ${_programs_table} has ${_program}, which has no source: ${_program}.cpp")
+	if(NOT _subdir STREQUAL ".")
+		include_directories(${CMAKE_CURRENT_LIST_DIR}/${_subdir})
 	endif()
 endforeach()
 
@@ -48,11 +56,11 @@ endif()
 include_directories(${CMAKE_CURRENT_LIST_DIR})
 add_library(lodepng STATIC lodepng.cpp)
 
-# Extra libraries belong to the program, not the backend: all versions link the same ones, found from the source (lodepng.h links lodepng).
+# Extra libraries belong to the program, not the backend: all versions link the same ones, found from the source (lodepng.h and image/png_io.hpp link lodepng).
 # Called for each version of each program; a library only some backends need can be added to those targets afterwards.
 function(skepu_example_dependencies target example)
-	file(READ ${CMAKE_CURRENT_LIST_DIR}/${example}.cpp _source)
-	if(_source MATCHES "#include[ \t]+[\"<]lodepng\\.h[\">]")
+	file(READ ${_example_source_${example}} _source)
+	if(_source MATCHES "#include[ \t]+[\"<](lodepng\\.h|png_io\\.hpp)[\">]")
 		target_link_libraries(${target} PRIVATE lodepng)
 	endif()
 endfunction()
@@ -61,7 +69,7 @@ endfunction()
 # (SkePUCapabilities.cmake). Programs that take the backend from the command line or use the default have no requirement. <backends>: those the parallel
 # version is built for (CUDA, OpenCL, OpenMP); <missing> gets the reasons it cannot be built, empty if it can.
 function(skepu_example_missing example backends missing)
-	file(READ ${CMAKE_CURRENT_LIST_DIR}/${example}.cpp _source)
+	file(READ ${_example_source_${example}} _source)
 	# comments are stripped first
 	string(REGEX REPLACE "/\\*([^*]|\\*+[^*/])*\\*+/" "" _source "${_source}")
 	string(REGEX REPLACE "//[^\n]*" "" _source "${_source}")
@@ -109,13 +117,12 @@ if(SKEPU_EXAMPLES_TRACING)
 endif()
 
 if(SKEPU_EXAMPLES_SEQ)
-	# Meta target for all sequential programs.
 	add_custom_target(all-sequential)
 
 	foreach(example IN LISTS _skepu_examples)
 		string(TOUPPER ${example} ucname)
 		if(SKEPU_EXAMPLE_${ucname})
-			add_executable(${example}_seq ${example}.cpp)
+			add_executable(${example}_seq ${_example_source_${example}})
 			target_link_libraries(${example}_seq PRIVATE SkePU::SkePU)
 			set_target_properties(${example}_seq
 				PROPERTIES
@@ -128,7 +135,6 @@ if(SKEPU_EXAMPLES_SEQ)
 endif()
 
 if(SKEPU_EXAMPLES_PAR)
-	# Meta target for all parallel programs
 	add_custom_target(all-parallel)
 
 	foreach(example IN LISTS _skepu_examples)
@@ -156,7 +162,7 @@ if(SKEPU_EXAMPLES_PAR)
 
 			skepu_add_executable(${example}_par
 				${${example}_par_backends}
-				SKEPUSRC ${example}.cpp)
+				SKEPUSRC ${_example_source_${example}})
 
 			set_target_properties(${example}_par
 				PROPERTIES
@@ -178,7 +184,6 @@ if(SKEPU_EXAMPLES_PAR)
 endif()
 
 if(SKEPU_EXAMPLES_MPI)
-	# Meta target for all mpi programs
 	add_custom_target(all-mpi)
 
 	foreach(example IN LISTS _skepu_examples)
@@ -189,7 +194,7 @@ if(SKEPU_EXAMPLES_MPI)
 
 			skepu_add_executable(${example}_mpi
 				${${example}_mpi_backends}
-				SKEPUSRC ${example}.cpp)
+				SKEPUSRC ${_example_source_${example}})
 			set_target_properties(${example}_mpi
 				PROPERTIES
 					RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/mpi

@@ -11,3 +11,4 @@ snapshots_*.zip
 compile_commands.json
 bin-wasm
 wasm
+image/result_image_manip.png

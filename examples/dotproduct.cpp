@@ -32,11 +32,8 @@ int main(int argc, char *argv[])
 	skepu::randomize::uniform(a, 0.f, 3.f);
 	skepu::randomize::uniform(b, 0.f, 2.f);
 	
-	skepu::io::cout << a << "\n";
-	skepu::io::cout << b << "\n";
-	
+	skepu::io::cout << a << "\n" << b << "\n";
 	auto res = dotprod(a, b);
-	
 	skepu::io::cout << res << "\n";
 	
 	return 0;

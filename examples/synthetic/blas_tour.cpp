@@ -5,7 +5,7 @@
 // substitutions of trsv and trsm are a skeleton call for each step, a sparse matrix-vector product is a reduction by rows).
 //
 // Usage: blas_tour size backend
-// (Not for the OpenCL, CUDA and MPI backends: the sparse matrices are not supported by them yet.)
+// Not for the OpenCL, CUDA and MPI backends: they do not support sparse matrices yet.
 #include <cmath>
 #include <iostream>
 #include <set>
@@ -125,7 +125,7 @@ int main(int argc, char *argv[])
 	T dot_xy = 0, norm_x = 0;
 	{
 		SKEPU_TRACE_SCOPE("Level 1: dot, dotu, nrm2, asum (reductions to a scalar)");
-		auto d = blas::dot(n, x, 1, y, 1);   // (conjugated: the same as dotu for real vectors)
+		auto d = blas::dot(n, x, 1, y, 1);   // conjugated; the same as dotu for real vectors
 		auto du = blas::dotu(n, x, 1, y, 1);
 		auto nx = blas::nrm2(n, x, 1);
 		auto a = blas::asum(n, y, 1);
@@ -150,7 +150,7 @@ int main(int argc, char *argv[])
 	{
 		SKEPU_TRACE_SCOPE("Level 1: Givens rotations: rotg, rot, rotmg, rotm");
 		T a = 3, b = 4, c = 0, s = 0;
-		blas::rotg(&a, &b, &c, &s);                   // (on the host)
+		blas::rotg(&a, &b, &c, &s);                   // on the host
 		skepu::Vector<T> u(n, "u"), v(n, "v");
 		blas::copy(n, x, 1, u, 1);
 		blas::copy(n, y, 1, v, 1);
@@ -158,7 +158,7 @@ int main(int argc, char *argv[])
 
 		T d1 = 1.5f, d2 = 2.f, x1 = 1.f, y1 = 0.5f;
 		T param[5] = {0, 0, 0, 0, 0};
-		blas::rotmg(&d1, &d2, &x1, y1, param);        // (on the host)
+		blas::rotmg(&d1, &d2, &x1, y1, param);        // on the host
 		blas::rotm(n, u, 1, v, 1, param);             // the modified rotation
 	}
 
@@ -194,8 +194,8 @@ int main(int argc, char *argv[])
 	{
 		SKEPU_TRACE_SCOPE("Level 2: symmetric and triangular matrices: symv, hemv, trmv");
 		skepu::Vector<T> w(n, "w");
-		blas::symv(Uplo::Upper, n, 1.f, S, n, x, 1, 0.f, w, 1);          // w := S x (only the upper triangle of S is read)
-		blas::hemv(Uplo::Lower, n, 1.f, S, n, y, 1, 1.f, w, 1);          // (the same, for a Hermitian matrix)
+		blas::symv(Uplo::Upper, n, 1.f, S, n, x, 1, 0.f, w, 1);          // w := S x, only the upper triangle of S is read
+		blas::hemv(Uplo::Lower, n, 1.f, S, n, y, 1, 1.f, w, 1);          // the same, for a Hermitian matrix
 		blas::trmv(Uplo::Lower, Op::NoTrans, Diag::NonUnit, n, L, n, w, 1); // w := (the lower triangle of L) w
 	}
 
@@ -242,7 +242,7 @@ int main(int argc, char *argv[])
 
 	{
 		SKEPU_TRACE_SCOPE("Level 3: trmm");
-		skepu::Matrix<T> W(B); // (a copy of B)
+		skepu::Matrix<T> W(B);
 		W.setLabel("W");
 		blas::trmm(Side::Left, Uplo::Lower, Op::NoTrans, Diag::NonUnit, n, n, 1.f, L, n, W, n);  // W := (the lower triangle of L) W
 		blas::trmm(Side::Right, Uplo::Upper, Op::Trans, Diag::Unit, n, half, 0.5f, L, n, W, n);   // the first half of the columns of W := 0.5 W (the upper triangle of L)^T

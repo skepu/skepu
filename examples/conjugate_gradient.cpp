@@ -1,6 +1,5 @@
 #include <cassert>
 #include <cmath>
-#include <iostream>
 
 #include <skepu>
 #include <skepu-lib/args.hpp>
@@ -9,8 +8,8 @@
 #include <skepu-lib/blas.hpp>
 
 
-// A := (R + R^T) / 2 + n * I: symmetric and strongly diagonally dominant, which makes it
-// positive definite (conjugate gradient needs that)
+// A := (R + R^T) / 2 + n * I: symmetric and strongly diagonally dominant
+// which makes it positive definite (required by the CG algorithm)
 template<typename T>
 T symmetrize(skepu::Index2D index, const skepu::Mat<T> R, T n)
 {
@@ -34,7 +33,6 @@ size_t conjugate_gradient(const skepu::Matrix<T> & A, const skepu::Vector<T> & b
 	skepu::blas::copy(N, b, 1, r, 1);
 	skepu::blas::gemv(skepu::blas::Op::NoTrans, N, N, -1.f, A, N, x, 1, 1.f, r, 1); // r := b - A * x
 	skepu::blas::copy(N, r, 1, p, 1); // p := r
-	// (the dot products are skepu::Scalar: the trace follows them through the arithmetic to the calls that use them)
 	auto rTr = skepu::blas::dot(N, r, 1, r, 1); // rTr = r * r
 
 	for (size_t k = 0; k < N; ++k)
@@ -84,8 +82,8 @@ int main(int argc, char *argv[])
 	skepu::Matrix<T> R(N, N, "R"), A(N, N, "A");
 	skepu::Vector<T> x(N, "x", 0);
 
-	skepu::randomize::uniform(b, 0.f, 10.f); // PRNG
-	skepu::randomize::uniform(R); // PRNG
+	skepu::randomize::uniform(b, 0.f, 10.f);
+	skepu::randomize::uniform(R);
 
 	auto make_spd = skepu::Map<0>(symmetrize<T>);
 	make_spd(A, R, static_cast<T>(N));

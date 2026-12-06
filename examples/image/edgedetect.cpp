@@ -1,57 +1,9 @@
-#include <iostream>
-
 #include <skepu>
 #include <skepu-lib/args.hpp>
 #include <skepu-lib/io.hpp>
 #include <skepu-lib/filter.hpp>
 
-#include "lodepng.h"
-
-template<typename T>
-struct PixelInfo {};
-
-template<>
-struct PixelInfo<skepu::filter::GrayscalePixel>
-{
-	static constexpr LodePNGColorType type = LCT_GREY;
-	static constexpr size_t bytes = 1;
-};
-
-template<>
-struct PixelInfo<skepu::filter::RGBPixel>
-{
-	static constexpr LodePNGColorType type = LCT_RGB;
-	static constexpr size_t bytes = 3;
-};
-
-// Reads a file from png and retuns it as a skepu::Matrix. Uses a library called LodePNG.
-template<typename Pixel>
-void ReadPngFileToMatrix(skepu::Matrix<Pixel> &inputMatrix, std::string filePath)
-{
-	skepu::external("I/O", [&]
-	{
-		std::vector<unsigned char> image;
-		unsigned imageWidth, imageHeight;
-		unsigned error = lodepng::decode(image, imageWidth, imageHeight, filePath, PixelInfo<Pixel>::type);
-		if (error) std::cout << "decoder error " << error << ": " << lodepng_error_text(error) << std::endl;
-		inputMatrix.init(imageHeight, imageWidth);
-		Pixel *imgView = reinterpret_cast<Pixel*>(image.data());
-		std::copy(imgView, imgView + imageHeight * imageWidth, inputMatrix.data());
-	}, skepu::write(inputMatrix));
-}
-
-template<typename Pixel>
-void WritePngFileMatrix(skepu::Matrix<Pixel> &imageData, std::string filePath)
-{
-	skepu::external("I/O", skepu::read(imageData), [&]
-	{
-		unsigned error = lodepng::encode(filePath, reinterpret_cast<unsigned char*>(imageData.data()), imageData.total_cols(), imageData.total_rows(), PixelInfo<Pixel>::type);
-		if (error) std::cout << "decoder error " << error << ": " << lodepng_error_text(error) << std::endl;
-	});
-}
-
-
-
+#include "png_io.hpp"
 
 int main(int argc, char* argv[])
 {
@@ -69,7 +21,6 @@ int main(int argc, char* argv[])
 	auto filter_gen      = skepu::Map<0>(skepu::filter::gauss_weights_kernel);
 	auto distance        = skepu::Map<2>(skepu::filter::distance_kernel);
 	
-	// Read the padded image into a matrix. Create the output matrix without padding.
 	skepu::Matrix<skepu::filter::RGBPixel> inputImg;
 	ReadPngFileToMatrix(inputImg, inputFileName);
 	skepu::io::cout << "Image of height: " << inputImg.total_rows() << " and width: " << inputImg.total_cols() << "\n";
@@ -121,7 +72,6 @@ int main(int argc, char* argv[])
 		distance(outputImg, tempImgA, outputImg);
 		WritePngFileMatrix(outputImg, outputFileName + "_final.png");
 	}
-	
 	
 	return 0;
 }

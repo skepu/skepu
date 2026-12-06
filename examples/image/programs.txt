@@ -1,0 +1,7 @@
+# The image examples, one per line: name, flags, arguments of `make run/<name>` (see ../programs.txt for the form). Read by the Makefile of this directory.
+# The programs read their images from ../data; png_io.hpp has the PNG helpers they share.
+
+edgedetect   mpi  edge ../data/goose.png $(RUN_DIR)/result_edgedetect 2 $(RUN_BACKEND)
+image_manip  mpi  $(RUN_BACKEND) < image_script.txt
+median       mpi  ../data/goose.png $(RUN_DIR)/result_median 2 $(RUN_BACKEND)
+sde          mpi  ../data/sde-L03.png ../data/sde-R03.png $(RUN_DIR)/result_sde.png $(RUN_BACKEND)

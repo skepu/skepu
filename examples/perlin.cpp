@@ -176,7 +176,7 @@ static void print_statistics(Container &noise, float max_value)
 
 
 
-// (a skeleton instance cannot be made in a function template that has a template template parameter, so this one is here)
+// A skeleton instance cannot be made in a function template that has a template template parameter.
 static auto gray_level = skepu::Map<1>(to_gray);
 
 
@@ -201,7 +201,7 @@ static void write_images(const std::string &prefix, skepu::Tensor3<unsigned char
 
 // Makes the noise of a texture, a Matrix (extents: height, width) or a Tensor3 (extents: frames, height, width), with the
 // gradients and the skeletons of its dimension, and reports on it. The arguments of the program are read from the parser
-// (the names that main declared are the same arguments).
+// the names main declared are the same arguments.
 template<template<typename> class Texture, typename Gradient, typename MakeGradients, typename Render, typename... Extents>
 static void make_noise(skepu::args::Parser &args, MakeGradients &make_gradients, Render &render, Extents... extents)
 {
@@ -227,7 +227,7 @@ static void make_noise(skepu::args::Parser &args, MakeGradients &make_gradients,
 			Texture<Gradient> grid(grid_size_of(o, extents)..., "gradients");
 			make_gradients(grid);
 			render(noise, noise, grid, cell_size_of(o), (float)pow(persistence, o));
-			SKEPU_TRACE_SNAPSHOT(noise); // (if the program is built for it: make TRACE_SNAPSHOTS=1)
+			SKEPU_TRACE_SNAPSHOT(noise); // only if built with make TRACE_SNAPSHOTS=1
 		}
 	});
 	skepu::io::cout << "Duration: " << duration.count() / 1E6 << " s.\n";
@@ -249,7 +249,7 @@ int main(int argc, char *argv[])
 	const float persistence    = args.get<float>("persistence");
 	const size_t octaves       = args.get<size_t>("octaves");
 	const float base_frequency = args.get<float>("base_frequency");
-	args.get<unsigned long>("seed");   // (make_noise reads this one, and the output file, from the parser)
+	args.get<unsigned long>("seed");   // make_noise reads this one and the output file from the parser
 	const size_t frames        = args.named<size_t>("frames", 0, "make this many frames (a Tensor3) instead of one texture");
 	args.named<std::string>("out", "", "write the texture to PREFIX.png (the frames to PREFIX0000.png, ...)");
 	args.backend().setAsGlobal();
@@ -261,7 +261,7 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 
-	// (the skeletons are made in the branch that uses them: the OpenCL kernels of an instance are compiled when it is made)
+	// The skeletons are made in the branch that uses them: OpenCL compiles the kernels of an instance when it is made.
 	if (frames == 0)
 	{
 		auto gradients_2d = skepu::Map<0>(gradient_2d);

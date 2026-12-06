@@ -1,6 +1,6 @@
 /*!
 * PSNR (Peak Signal to Noise Ratio): The PSNR represents a measure of the peak error between the compressed and the original image.
-* It is clsely related to MSE which represents the cumulative squared error between the compressed and the original image.
+* It is closely related to MSE which represents the cumulative squared error between the compressed and the original image.
 */
 
 #include <skepu>
@@ -27,39 +27,30 @@ T clamp_sum(T a, T b)
 
 float psnr(skepu::Matrix<int> &img, skepu::Matrix<int> noise)
 {
-	const size_t rows = img.size_i();
-	const size_t cols = img.size_j();
-	
 	auto clamped_sum = skepu::Map(clamp_sum<int>);
 	auto squared_diff_sum = skepu::MapReduce(diff_squared, skepu::util::add<float>);
-	skepu::Matrix<int> comp_img(rows, cols);
+	skepu::Matrix<int> comp_img = skepu::container_like(img);
 	
-	// Add noise
 	clamped_sum(comp_img, img, noise);
 	
-	float mse = squared_diff_sum(img, comp_img) / (rows * cols);
+	float mse = squared_diff_sum(img, comp_img) / (img.size_i() * img.size_j());
 	return 10 * log10((MAX * MAX) / mse);
 }
 
 int main(int argc, char *argv[])
 {
 	skepu::args::Parser args(argc, argv, "Peak signal-to-noise ratio of a noisy image");
-	
 	const size_t rows = args.get<size_t>("rows");
 	const size_t cols = args.get<size_t>("cols");
 	args.backend().setAsGlobal();
 	args.done();
 	
 	skepu::Matrix<int> img(rows, cols), noise(rows, cols);
-	
-	// Generate random image and random noise
 	skepu::randomize::uniform(img, 0, MAX);
 	skepu::randomize::uniform(noise, -NOISE, NOISE);
 	
 	skepu::io::cout << "Actual image: " << img << "\n";
-	
 	float psnrval = psnr(img, noise);
-	
 	skepu::io::cout << "PSNR of two images: " << psnrval << "\n";
 	
 	return 0;
