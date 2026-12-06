@@ -75,7 +75,6 @@ namespace skepu
 		void Scan<ScanFunc, CUDAScan, CUDAScanUpdate, CUDAScanAdd, CLKernel>
 		::scanSingle_CL(size_t deviceID, size_t size, OutIterator res, InIterator arg, ScanMode mode, T initial)
 		{
-			// Setup parameters
 			Device_CL *device = this->m_environment->m_devices_CL[deviceID];
 			const size_t numThreads = this->m_selected_spec->GPUThreads();
 			const std::vector<DeviceMemPointer_CL<T>*> blockSums = allocateBlockSums<T>(size, numThreads, device);
@@ -88,7 +87,6 @@ namespace skepu
 			this->scanLargeVectorRecursively_CL(nullptr, deviceID, inMemP, outMemP, blockSums, size, mode, initial);
 			outMemP->changeDeviceData();
 			
-			// Clean up
 			for (size_t i = 0; i < blockSums.size(); ++i)
 				delete blockSums[i];
 			
@@ -171,7 +169,6 @@ namespace skepu
 				);
 			}
 			
-			// Clean up
 			for (size_t i = 0; i < numDevices; ++i)
 				for (size_t j = 0; j < blockSums[i].size(); ++j)
 					delete blockSums[i][j];

@@ -235,8 +235,6 @@ namespace skepu
 	}
 
 
-	// Init
-	
 	template <typename T>
 	void Vector<T>::init(size_type size)
 	{

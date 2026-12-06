@@ -144,7 +144,6 @@ namespace skepu::dnn::impl
 	public:
 	Activation(Act arg_act) : Layer<T>() { this->m_act = arg_act; }
 
-	// Move constructor
 	Activation(Activation<T> &&source) = default;
 
 	void setup(Dimensions input_size) override

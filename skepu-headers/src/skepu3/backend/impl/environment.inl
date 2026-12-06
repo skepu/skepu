@@ -114,7 +114,6 @@ namespace skepu
 				SKEPU_TRACE_EXTERNAL(trace_handle, "CUDA bandwidth measurement", __FILE__, __LINE__, {}, {});
 			}
 #else
-			//	std::cerr << "[SkePU Warning]: bwDataStruct is not initialized as CUDA is not enabled...\n";
 			bwDataStruct.cpu_id = -1;
 			bwDataStruct.timing_htd = -1;
 			bwDataStruct.latency_htd = -1;
@@ -221,11 +220,6 @@ namespace skepu
 				sameComplex = true;
 			}
 			
-		//	if(compatibleDriver)
-		//		std::cerr << "compatibleDriver\n";
-		//	if(sameComplex)
-		//		std::cerr << "sameComplex\n";
-			
 			if (sameComplex)
 			{
 				// Enable peer access
@@ -233,8 +227,6 @@ namespace skepu
 				SKEPU_CHECK_CUDA_ERROR(cudaDeviceEnablePeerAccess(gpuId2,flags)); //flags=0
 				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(gpuId2));
 				SKEPU_CHECK_CUDA_ERROR(cudaDeviceEnablePeerAccess(gpuId1,flags)); //flags=0
-				
-				//	std::cerr << "compatibleDriver and sameComplex exist HURRAHHHH!!!!!\n";
 				
 				int nbytes = 1024;
 				// Allocate some data
@@ -445,9 +437,6 @@ template <typename T>
 				//Create and get those devices found
 				cl_device_id deviceList[SKEPU_MAX_GPU_DEVICES];
 				err = clGetDeviceIDs(temp_platforms[platform_ind],
-#ifdef SKEPU_SIMULATE_MULTI_GPU
-//					CL_DEVICE_TYPE_CPU |
-#endif
 					CL_DEVICE_TYPE_GPU | CL_DEVICE_TYPE_ACCELERATOR, numDevices, deviceList, &numDevices);
 				SKEPU_CL_CHECK_ERROR(err, "Error getting OpenCL devices");
 				

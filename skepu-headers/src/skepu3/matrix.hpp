@@ -145,7 +145,6 @@ namespace skepu
 	template<typename T>
 	class Matrix
 	{
-		// typedefs
 	public:
 
 		typedef MatrixIterator<T> iterator;
@@ -318,7 +317,6 @@ namespace skepu
 		size_type size_k() const { return 0; }
 		size_type size_l() const { return 0; }
 
-		// All dimensions
 		std::tuple<size_type, size_type, size_type, size_type> size_info() const
 		{
 			return {this->m_rows, this->m_cols, 1, 1};
@@ -530,7 +528,6 @@ namespace skepu
 
 	public: //-- STL vector regular interface --//
 
-		// Iterators
 		iterator begin();
 		const_iterator begin() const;
 		iterator begin(size_t row);
@@ -552,7 +549,6 @@ namespace skepu
 		// See Vector::setNonblockingUpload
 		void setNonblockingUpload(bool enable) { this->m_nonblocking_upload = enable; }
 
-		// Element access
 #ifdef SKEPU_PRECOMPILED
 		proxy_elem at(size_type row, size_type col);
 #else

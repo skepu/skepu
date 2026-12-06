@@ -49,7 +49,7 @@ namespace skepu
 			arg.getParent().updateHost();
 			SKEPU_TRACE_START_EVENT(trace_handle);
 
-			// Uses operator () to avoid unneccessary synchronization function calls
+			// Uses operator () to avoid unnecessary synchronization function calls
 			for (size_t i = 0; i < size; ++i)
 				res = ReduceFunc::CPU(res, arg(i));
 

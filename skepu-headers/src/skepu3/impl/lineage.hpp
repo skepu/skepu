@@ -65,7 +65,6 @@ namespace skepu
 			// end is the index after the last processed element
 			void evalRange(size_t start, size_t end)
 			{
-			//	std::cout << "Evaluating invocation at time " << this->time  << " in the interval [" << start << ", " << end << "]\n";
 				work(start, end);
 			}
 			
@@ -136,8 +135,6 @@ namespace skepu
 			
 			void addPredecessor(Node *node, ContainerTag container, DependencyType type)
 			{
-			//	std::cout << this->invocation.description() << " found predecessor " << node->invocation.description()
-			//		<< " w.r.t. " << debug.getObjectName(myOutput) << "\n";
 				std::set<std::pair<Node*, std::set<DependencyType>*>>::iterator it
 					= std::find_if(this->predecessors.begin(), this->predecessors.end(),
 					[=](std::pair<Node*, std::set<DependencyType>*> const& pair) { return pair.first == node; });
@@ -350,8 +347,6 @@ namespace skepu
 			{
 				Visitor visitor(*this, Visitor::VisitOrder::Post, [=](Node *node, int tile, bool last_tile, int depth, int indent)
 				{
-				//	std::cout << "depth: " << depth << ", tile: " << tile << ", overlap: " << node->invocation.overlap << "my indent: " << indent << std::endl;
-				//	if (last_tile) std::cout << "This is the last tile" << "\n";
 					size_t n_start = last_tile ? start - indent : ((tile == 0) ? 0 : start - indent);
 					size_t n_end = last_tile ? end : end - indent;
 					
@@ -493,7 +488,6 @@ namespace skepu
 			
 			void registerInvocation(Invocation&& invocation)
 			{
-			//	std::cout << "Registered " << invocation.description() << "\n";
 				
 				Node *node = new Node(std::move(invocation), this->allNodes, this->startNodesForContainer);
 				

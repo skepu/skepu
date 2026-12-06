@@ -48,11 +48,9 @@ namespace skepu
 			const size_t cols = arg.getParent().total_cols();
 			const size_t size = rows * cols;
 			
-			// Setup parameters
 			size_t numBlocks, numThreads;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, this->m_selected_spec->GPUBlocks(), this->m_selected_spec->GPUThreads());
 			
-			// Decide size of shared memory
 			const size_t sharedMemSize = (numThreads <= 32) ? 2 * numThreads * sizeof(T) : numThreads * sizeof(T);
 			
 			// Copies the elements to the device all at once, better(?)
@@ -112,7 +110,6 @@ namespace skepu
 			typename Matrix<T>::device_pointer_type_cl inMemP[SKEPU_MAX_GPU_DEVICES];
 			cl_mem deviceMemPointers[SKEPU_MAX_GPU_DEVICES];
 			
-			// Setup parameters
 			size_t numThreads, numBlocks;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, this->m_selected_spec->GPUBlocks(), this->m_selected_spec->GPUThreads());
 			
@@ -261,7 +258,6 @@ namespace skepu
 			T result[SKEPU_MAX_GPU_DEVICES];
 			std::vector<DeviceMemPointer_CL<T>*> outMemP(numDevices);
 			
-			// Setup parameters
 			size_t numThreads[SKEPU_MAX_GPU_DEVICES];
 			size_t numBlocks[SKEPU_MAX_GPU_DEVICES];
 			
@@ -366,7 +362,6 @@ namespace skepu
 			size_t numBlocks, numThreads;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, this->m_selected_spec->GPUBlocks(), this->m_selected_spec->GPUThreads());
 			
-			// Decide size of shared memory
 			const size_t sharedMemSize = (numThreads <= 32) ? 2 * numThreads * sizeof(T) : numThreads * sizeof(T);
 			
 			// Copies the elements to the device all at once, better(?)
@@ -463,7 +458,6 @@ namespace skepu
 			typename Matrix<T>::device_pointer_type_cl in_mem_p[SKEPU_MAX_GPU_DEVICES];
 			cl_mem deviceMemPointers[SKEPU_MAX_GPU_DEVICES];
 			
-			// Setup parameters
 			size_t numThreads, numBlocks;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, this->m_selected_spec->GPUBlocks(), this->m_selected_spec->GPUThreads());
 			

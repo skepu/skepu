@@ -465,7 +465,6 @@ template <typename T>
 		template <typename T>
 		cl_mem DeviceMemPointer_CL<T>::getDeviceDataPointer() const
 		{
-		//	std::cout << m_deviceDataPointer << std::endl;
 			return m_deviceDataPointer;
 		}
 

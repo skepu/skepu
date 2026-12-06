@@ -36,7 +36,6 @@ namespace skepu::dnn::impl
 	public:
 	Dropout(float arg_rate) : Layer<T>(), m_dropout_rate(arg_rate) {}
 
-	// Move constructor
 	Dropout(Dropout &&source)
 	: Layer<T>(std::move(source)), m_dropout_rate(source.m_dropout_rate)
 	{

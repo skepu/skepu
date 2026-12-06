@@ -31,7 +31,6 @@ namespace skepu
 			const size_t maxBlocks = this->m_selected_spec->GPUBlocks();
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
 			
-			// Setup parameters
 			size_t numBlocks, numThreads;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, maxBlocks, maxThreads);
 			
@@ -84,7 +83,6 @@ namespace skepu
 			const size_t maxBlocks = this->m_selected_spec->GPUBlocks();
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
 			
-			// Setup parameters
 			size_t numThreads, numBlocks;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, maxBlocks, maxThreads);
 			
@@ -361,7 +359,6 @@ namespace skepu
 			const size_t maxBlocks = this->m_selected_spec->GPUBlocks();
 			const size_t maxThreads = this->m_selected_spec->GPUThreads();
 			
-			// Setup parameters
 			const size_t rows = numRows;
 			const size_t cols = arg.getParent().total_cols();
 			const size_t size = rows * cols;
@@ -478,7 +475,6 @@ namespace skepu
 			
 			T *deviceMemPointers[SKEPU_MAX_GPU_DEVICES];
 			
-			// Setup parameters
 			size_t numThreads, numBlocks;
 			std::tie(numThreads, numBlocks) = getNumBlocksAndThreads(cols, maxBlocks, maxThreads);
 			

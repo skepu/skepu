@@ -68,7 +68,6 @@ namespace blas {
 	template< typename T >
 	using unwrap_scalar_t = typename unwrap_scalar< typename std::decay<T>::type >::type;
 
-	// for zero types
 	template< typename... Types >
 	struct scalar_type_traits;
 
@@ -76,7 +75,6 @@ namespace blas {
 	template< typename... Types >
 	using scalar_type = typename scalar_type_traits< Types... >::type;
 
-	// for one type
 	template< typename T >
 	struct scalar_type_traits< T >
 	{
@@ -113,7 +111,6 @@ namespace blas {
 
 
 
-	// for zero types
 	template< typename... Types >
 	struct real_type_traits;
 
@@ -125,7 +122,6 @@ namespace blas {
 	template< typename... Types >
 	using complex_type = skepu::complex::complex< real_type< Types... > >;
 
-	// for one type
 	template< typename T >
 	struct real_type_traits<T>
 	{
@@ -1116,7 +1112,6 @@ void gemv(
 	SKEPU_TRACE_API("blas.gemv");
 	const TS zero = 0, one  = 1;
 
-	// quick return
 	if (m == 0 || n == 0 || (alpha == zero && beta == one))
 		return;
 
@@ -1599,7 +1594,6 @@ void gemm(
 {
 	SKEPU_TRACE_API("blas.gemm");
 
-	// quick return
 	if (m == 0 || n == 0)
 		return;
 

@@ -12,7 +12,7 @@ namespace skepu
 	{
 
         /*!
-		 *  Performs the MapOverlap on a range of elements using \em Hybrid backend and a seperate output range.
+		 *  Performs the MapOverlap on a range of elements using \em Hybrid backend and a separate output range.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
 		template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
@@ -78,7 +78,6 @@ namespace skepu
 #endif
 				}
 				else {
-					// CPU threads
 					
 #pragma omp parallel for num_threads(numCPUThreads)
 					for (size_t i = 0; i < overlap; ++i)
@@ -137,7 +136,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the row-wise MapOverlap on a range of elements on the \em Hybrid backend with a seperate output range.
+		 *  Performs the row-wise MapOverlap on a range of elements on the \em Hybrid backend with a separate output range.
 		 *  Used internally by other methods to apply row-wise mapoverlap operation.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
@@ -269,7 +268,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the column-wise MapOverlap on a range of elements on the \em Hybrid backend with a seperate output range.
+		 *  Performs the column-wise MapOverlap on a range of elements on the \em Hybrid backend with a separate output range.
 		 *  Used internally by other methods to apply column-wise mapoverlap operation.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>

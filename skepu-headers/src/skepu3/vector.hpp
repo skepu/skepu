@@ -239,7 +239,6 @@ namespace skepu
 
 	public: //-- STL vector regular interface --//
 
-		// Iterators
 		iterator begin();
 		iterator end();
 		strided_iterator stridedBegin(size_t n, int dir);
@@ -250,7 +249,6 @@ namespace skepu
 		const_iterator cend() const { return this->end(); }
 		const_strided_iterator stridedBegin(size_t n, int dir) const;
 
-		// Capacity
 		size_type size() const       { return this->m_size; }
 
 		// The index (as seen by index-aware user functions) of the first element. Non-zero for a part of a vector that
@@ -268,7 +266,6 @@ namespace skepu
 		size_type size_k() const { return 0; }
 		size_type size_l() const { return 0; }
 
-		// All dimensions
 		std::tuple<size_type, size_type, size_type, size_type> size_info() const
 		{
 			return {this->m_size, 1, 1, 1};
@@ -277,7 +274,6 @@ namespace skepu
 		const Vector<T>& getParent() const { return *this; }
 		Vector<T>& getParent() { return *this; }
 
-		// Element access
 		const T& at(size_type loc) const;
 
 #ifdef SKEPU_PRECOMPILED

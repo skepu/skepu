@@ -96,7 +96,6 @@ namespace skepu::dnn::impl
 	public:
 	Conv2D(int no_features) : Layer<T>(), m_no_features(no_features) {}
 
-	// Move constructor
 	Conv2D(Conv2D &&source)
 	: Layer<T>(std::move(source)), m_no_features(source.m_no_features)
 	{

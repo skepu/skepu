@@ -43,7 +43,7 @@ namespace skepu
 		/*!
 		 *  \struct openclDeviceProp
 		 *
-		 *  A struct used to store OpenCL device properties. Adds the neccessary properties to a list which
+		 *  A struct used to store OpenCL device properties. Adds the necessary properties to a list which
 		 *  can be used to fetch all those properties in a for-loop. See Device_CL.
 		 */
 		struct openclDeviceProp

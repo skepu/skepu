@@ -143,7 +143,6 @@ namespace skepu
 				deviceSums(i) = ret;
 				out_mem_p->changeDeviceData();
 				
-				// Clean up
 				for (size_t i = 0; i < blockSums.size(); ++i)
 					delete blockSums[i];
 			}
@@ -183,7 +182,6 @@ namespace skepu
 		::scanSingleThread_CU(size_t deviceID, size_t size, OutIterator res, InIterator arg, ScanMode mode, T initial)
 		{
 			SKEPU_TRACE_CALL_SCOPE_CU(this->m_environment, this->m_selected_spec->devices(), "Scan", this, {size}, {res.getParent().getObjectID()}, {arg.getParent().getObjectID()}, {}, {}, UniqueIdentifier::null());
-			// Setup parameters
 			const size_t numThreads = this->m_selected_spec->GPUThreads();
 			const std::vector<DeviceMemPointer_CU<T>*> blockSums = allocateBlockSums<T>(size, numThreads, this->m_environment->m_devices_CU.at(deviceID));
 			
@@ -192,7 +190,6 @@ namespace skepu
 			
 			this->scanLargeVectorRecursively_CU(deviceID, in_mem_p, out_mem_p, blockSums, size, mode, initial);
 			
-			// Clean up
 			for (size_t i = 0; i < blockSums.size(); ++i)
 				delete blockSums[i];
 			

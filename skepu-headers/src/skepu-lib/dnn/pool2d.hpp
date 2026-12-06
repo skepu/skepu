@@ -124,7 +124,6 @@ namespace skepu::dnn::impl
 	public:
 	Subsampling2D() : Layer<T>() {}
 
-	// Move constructor
 	Subsampling2D(Subsampling2D &&source) : Layer<T>(std::move(source))
 	{
 		this->m_kernel = source.m_kernel;

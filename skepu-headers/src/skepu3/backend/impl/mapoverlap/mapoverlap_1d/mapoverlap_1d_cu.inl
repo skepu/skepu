@@ -13,7 +13,7 @@ namespace skepu
 	{
 
         /*!
-		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a seperate output range.
+		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a separate output range.
 		 *  The function uses only \em one device which is decided by a parameter. Using \em CUDA as backend.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
@@ -25,7 +25,6 @@ namespace skepu
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
 			
-			// Setup parameters
 			size_t numElem = arg.size() - startIdx;
 			size_t overlap = (size_t)this->m_overlap[0];
 			size_t n = numElem + std::min(startIdx, overlap);
@@ -114,7 +113,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a seperate output range.
+		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a separate output range.
 		 *  The function uses a variable number of devices, dividing the range of elemets equally among the participating devices each mapping
 		 *  its part. Using \em OpenCL as backend.
 		 */
@@ -247,7 +246,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the MapOverlap on a range of elements. With a seperate output range. The function decides whether to perform the MapOverlap on one device.
+		 *  Performs the MapOverlap on a range of elements. With a separate output range. The function decides whether to perform the MapOverlap on one device.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
 		template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
@@ -339,7 +338,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the column-wise MapOverlap on a range of elements, using 1 GPU, on the \em CUDA with a seperate output range.
+		 *  Performs the column-wise MapOverlap on a range of elements, using 1 GPU, on the \em CUDA with a separate output range.
 		 *  Used internally by other methods to apply column-wise mapoverlap operation.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
@@ -411,7 +410,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the column-wise MapOverlap on a range of elements, using multiple GPUs, on the \em CUDA with a seperate output range.
+		 *  Performs the column-wise MapOverlap on a range of elements, using multiple GPUs, on the \em CUDA with a separate output range.
 		 *  Used internally by other methods to apply column-wise mapoverlap operation.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
@@ -591,7 +590,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the MapOverlap on a range of elements. With a seperate output range. The function decides whether to perform the MapOverlap on one device.
+		 *  Performs the MapOverlap on a range of elements. With a separate output range. The function decides whether to perform the MapOverlap on one device.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
 		template<size_t... OI, size_t... EI, size_t... AI, size_t... CI, typename... CallArgs>
@@ -625,7 +624,7 @@ namespace skepu
 		
 		
 		/*!
-		*  Performs the row-wise MapOverlap on a range of elements, using 1 GPU, on the \em CUDA with a seperate output range.
+		*  Performs the row-wise MapOverlap on a range of elements, using 1 GPU, on the \em CUDA with a separate output range.
 		*  Performs MapOverlap on the first rows of the matrix, specified by the numrows argument.
 		*  Used internally by other methods to apply row-wise mapoverlap operation.
 		 */
@@ -696,7 +695,7 @@ namespace skepu
 		
 		
 		/*!
-		*  Performs the row-wise MapOverlap on a range of elements, using multiple GPUs, on the \em CUDA with a seperate output range.
+		*  Performs the row-wise MapOverlap on a range of elements, using multiple GPUs, on the \em CUDA with a separate output range.
 		*  Performs MapOverlap on the first rows of the matrix, specified by the numrows argument.
 		*  Used internally by other methods to apply row-wise mapoverlap operation.
 		 */

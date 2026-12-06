@@ -26,7 +26,7 @@ namespace skepu
 		 *  This Scan skeleton supports both variants by adding a parameter to the function calls, default is inclusive.
 		 *
 		 *  Once instantiated, it is meant to be used as a function and therefore overloading
-		 *  \p operator(). There are a few overloaded variants of this operator depending on if a seperate output vector is provided
+		 *  \p operator(). There are a few overloaded variants of this operator depending on if a separate output vector is provided
 		 *  or if vectors or iterators are used as parameters.
 		 */
 		template <typename ScanFunc, typename CUDAScan, typename CUDAScanUpdate, typename CUDAScanAdd, typename CLKernel>

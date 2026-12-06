@@ -10,7 +10,7 @@ namespace skepu
 	{
 
         /*!
-		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a seperate output range.
+		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a separate output range.
 		 *  Argument startIdx tell from where to perform a partial MapOverlap. Set startIdx=0 for MapOverlap of entire input.
 		 *  The function uses only \em one device which is decided by a parameter. Using \em OpenCL as backend.
 		 */
@@ -21,7 +21,6 @@ namespace skepu
 		{
 			auto &res = get<0>(std::forward<CallArgs>(args)...);
 			auto &arg = get<OutArity>(std::forward<CallArgs>(args)...);
-			// Setup parameters
 			Device_CL *device = this->m_environment->m_devices_CL[deviceID];
 			size_t numElem = arg.size() - startIdx;
 			size_t overlap = (size_t)this->m_overlap[0];
@@ -106,7 +105,7 @@ namespace skepu
 		}
 
 		/*!
-		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a seperate output range.
+		 *  Applies the MapOverlap skeleton to a range of elements specified by iterators. Result is saved to a separate output range.
 		 *  Argument startIdx tell from where to perform a partial MapOverlap. Set startIdx=0 for MapOverlap of entire input.
 		 *  The function uses a variable number of devices, dividing the range of elemets equally among the participating devices each mapping
 		 *  its part. Using \em OpenCL as backend.
@@ -193,7 +192,6 @@ namespace skepu
 				const size_t sliceStart = first + i * numElemPerSlice; // the index of the first element of the slice
 				auto in_mem_p = arg.updateDevice_CL(arg.getAddress() + sliceStart - out_offset, n, device, true);
 				
-				// Setup parameters
 				const size_t sharedMemSize = sizeof(T) * (numThreads + 2 * overlap);
 				
 				// Allocate memory for output.
@@ -234,7 +232,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the MapOverlap on a range of elements. With a seperate output range. The function decides whether to perform
+		 *  Performs the MapOverlap on a range of elements. With a separate output range. The function decides whether to perform
 		 *  the MapOverlap on one device, calling mapOverlapSingle_CL or
 		 *  on multiple devices, calling mapOverlapNumDevices_CL.
 		 *  Using \em OpenCL as backend.
@@ -322,7 +320,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the row-wise MapOverlap on a range of elements on the \em OpenCL with a seperate output range.
+		 *  Performs the row-wise MapOverlap on a range of elements on the \em OpenCL with a separate output range.
 		 *  Performs MapOverlap on the first rows of the matrix, specified by the numrows argument.
 		 *  Used internally by other methods to apply row-wise mapoverlap operation.
 		 */
@@ -439,7 +437,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the row-wise MapOverlap on a range of elements on the \em OpenCL with a seperate output range.
+		 *  Performs the row-wise MapOverlap on a range of elements on the \em OpenCL with a separate output range.
 		 *  Performs MapOverlap on the first rows of the matrix, specified by the numrows argument.
 		 *  Used internally by other methods to apply row-wise mapoverlap operation.
 		 */
@@ -619,7 +617,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the column-wise MapOverlap on a range of elements on the \em OpenCL with a seperate output range.
+		 *  Performs the column-wise MapOverlap on a range of elements on the \em OpenCL with a separate output range.
 		 *  Used internally by other methods to apply row-wise mapoverlap operation.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
@@ -734,7 +732,7 @@ namespace skepu
 		
 		
 		/*!
-		*  Performs the column-wise MapOverlap on a range of elements on the \em OpenCL with a seperate output range.
+		*  Performs the column-wise MapOverlap on a range of elements on the \em OpenCL with a separate output range.
 		*  Used internally by other methods to apply column-wise mapoverlap operation.
 		 */
 		template<typename MapOverlapFunc, typename CUDAKernel, typename C2, typename C3, typename C4, typename CLKernel>
@@ -961,7 +959,7 @@ namespace skepu
 		
 		
 		/*!
-		 *  Performs the MapOverlap on a range of elements. With a seperate output range. The function decides whether to perform
+		 *  Performs the MapOverlap on a range of elements. With a separate output range. The function decides whether to perform
 		 *  the MapOverlap on one device, calling mapOverlapSingle_CL or
 		 *  on multiple devices, calling mapOverlapNumDevices_CL.
 		 *  Using \em OpenCL as backend.

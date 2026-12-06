@@ -423,7 +423,6 @@ namespace skepu
 			{
 				SKEPU_DEBUG_TEXT_LEVEL2("** DE-ALLOC OpenCL")
 				
-				//	if(d_pointer!=NULL)
 				{
 					cl_int err = clReleaseMemObject(d_pointer);
 					SKEPU_CL_CHECK_ERROR(err, "Error releasing memory on device");

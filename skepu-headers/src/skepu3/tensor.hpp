@@ -120,21 +120,18 @@ namespace skepu
 		m_stride_1(sj * sk), m_stride_2(sk)
 		{}
 			
-		// Construct from pointer
 		Tensor3(T * const ptr, size_type si, size_type sj, size_type sk, bool deallocEnabled = true)
 		: Vector<T>(ptr, si * sj * sk, deallocEnabled),
 		m_size_i(si), m_size_j(sj), m_size_k(sk),
 		m_stride_1(sj * sk), m_stride_2(sk)
 		{}
 		
-		// Copy constructor	
 		Tensor3(const Tensor3& c)
 		: Vector<T>(c),
 		m_size_i(c.m_size_i), m_size_j(c.m_size_j), m_size_k(c.m_size_k),
 		m_stride_1(c.m_stride_1), m_stride_2(c.m_stride_2)
 		{}
 		
-		// Move constructor	
 		Tensor3(Tensor3&& c)
 		: Vector<T>(),
 		m_size_i(0), m_size_j(0), m_size_k(0),
@@ -285,7 +282,6 @@ namespace skepu
 			return 0;
 		}
 		
-		// All dimensions
 		std::tuple<size_type, size_type, size_type, size_type> size_info() const
 		{
 			return {this->m_size_i, this->m_size_j, this->m_size_k, 1};
@@ -540,21 +536,18 @@ namespace skepu
 		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl)
 		{}
 			
-		// Construct from pointer
 		Tensor4(T * const ptr, size_type si, size_type sj, size_type sk, size_type sl, bool deallocEnabled = true)
 		: Vector<T>(ptr, si * sj * sk * sl, deallocEnabled),
 		m_size_i(si), m_size_j(sj), m_size_k(sk), m_size_l(sl),
 		m_stride_1(sj * sk * sl), m_stride_2(sk * sl), m_stride_3(sl)
 		{}
 		
-		// Copy constructor	
 		Tensor4(const Tensor4& c)
 		: Vector<T>(c),
 		m_size_i(c.m_size_i), m_size_j(c.m_size_j), m_size_k(c.m_size_k), m_size_l(c.m_size_l),
 		m_stride_1(c.m_stride_1), m_stride_2(c.m_stride_2), m_stride_3(c.m_stride_3)
 		{}
 		
-		// Move constructor	
 		Tensor4(Tensor4&& c)
 		: Vector<T>(),
 		m_size_i(0), m_size_j(0), m_size_k(0), m_size_l(0),
@@ -715,7 +708,6 @@ namespace skepu
 			return m_size_l;
 		}
 		
-		// All dimensions
 		std::tuple<size_type, size_type, size_type, size_type> size_info() const
 		{
 			return {this->m_size_i, this->m_size_j, this->m_size_k, this->m_size_l};

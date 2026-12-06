@@ -515,7 +515,7 @@ namespace skepu
 		// one a build is the library's own.
 		// A build runs from the start of its program to the start of the next one, or to the end of the scope: the kernel object is made after the build
 		// (on some platforms the program is not compiled before that), and its time is the build's time. The events are made when the scope ends
-		// (finish() makes them earlier, for a build that ends the program).
+		// finish() makes them earlier, for a build that ends the program.
 		struct CompileScope
 		{
 			CompileScope(TraceID instance, std::string const& label)

@@ -240,7 +240,6 @@ struct is_skepu_scalar<skepu::Scalar<T>>: std::true_type {};
 
 
 
-// Operator overloads
 
 template<typename T>
 Scalar<T> operator+(Scalar<T> scal)

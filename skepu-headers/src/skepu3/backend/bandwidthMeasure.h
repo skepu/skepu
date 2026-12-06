@@ -19,7 +19,6 @@
 
 
 
-// defines, project
 #define SKEPU_MEMCOPY_ITERATIONS  128 //10
 // #define DEFAULT_SIZE        ( 32 * ( 1 << 20 ) )    //32 M
 // #define DEFAULT_INCREMENT   (1 << 22)               //4 M
@@ -36,7 +35,6 @@ namespace backend
 {
 
 
-//enums, project
 enum testMode   { QUICK_MODE, RANGE_MODE, SHMOO_MODE };
 enum memcpyKind { DEVICE_TO_HOST, HOST_TO_DEVICE, DEVICE_TO_DEVICE };
 // enum printMode  { USER_READABLE, CSV };
@@ -68,7 +66,6 @@ inline double testDeviceToHostTransfer(unsigned int memSize, memoryMode memMode,
    SKEPU_CUDA_SAFE_CALL( cudaEventCreate( &start ) );
    SKEPU_CUDA_SAFE_CALL( cudaEventCreate( &stop ) );
 
-   //allocate host memory
    if( PINNED == memMode )
    {
       //pinned memory mode - use special function to get OS-pinned memory
@@ -87,20 +84,16 @@ inline double testDeviceToHostTransfer(unsigned int memSize, memoryMode memMode,
          exit(-1);
       }
    }
-   //initialize the memory
    for(unsigned int i = 0; i < memSize/sizeof(unsigned char); i++)
    {
       h_idata[i] = (unsigned char) (i & 0xff);
    }
 
-   // allocate device memory
    unsigned char* d_idata;
    SKEPU_CUDA_SAFE_CALL( cudaMalloc( (void**) &d_idata, memSize));
 
-   //initialize the device memory
    SKEPU_CUDA_SAFE_CALL( cudaMemcpy( d_idata, h_idata, memSize, cudaMemcpyHostToDevice) );
 
-   //copy data from GPU to Host
    SKEPU_CUDA_SAFE_CALL( cudaEventRecord( start, 0 ) );
    if( PINNED == memMode )
    {
@@ -120,18 +113,14 @@ inline double testDeviceToHostTransfer(unsigned int memSize, memoryMode memMode,
    }
    SKEPU_CUDA_SAFE_CALL( cudaEventRecord( stop, 0 ) );
 
-   // make sure GPU has finished copying
      SKEPU_CUDA_SAFE_CALL( cudaDeviceSynchronize() );
 
-   //get the the total elapsed time in ms
    SKEPU_CUDA_SAFE_CALL( cudaEventElapsedTime( &elapsedTimeInMs, start, stop ) );
 
    double elapsedTimeInMicroSec = ((double)elapsedTimeInMs*1000)/SKEPU_MEMCOPY_ITERATIONS; // /memSize;
 
-   //calculate bandwidth in MB/s
 //     bandwidthInMBs = (1e3f * memSize * (double)SKEPU_MEMCOPY_ITERATIONS) / (elapsedTimeInMs * (double)(1 << 20));
 
-   //clean up memory
    SKEPU_CUDA_SAFE_CALL( cudaEventDestroy(stop) );
    SKEPU_CUDA_SAFE_CALL( cudaEventDestroy(start) );
 
@@ -161,7 +150,6 @@ inline double testHostToDeviceTransfer(unsigned int memSize, memoryMode memMode,
    SKEPU_CUDA_SAFE_CALL( cudaEventCreate( &start ) );
    SKEPU_CUDA_SAFE_CALL( cudaEventCreate( &stop ) );
 
-   //allocate host memory
    unsigned char *h_odata = NULL;
    if( PINNED == memMode )
    {
@@ -189,7 +177,6 @@ inline double testHostToDeviceTransfer(unsigned int memSize, memoryMode memMode,
       exit(-1);
    }
 
-   //initialize the memory
    for(unsigned int i = 0; i < memSize/sizeof(unsigned char); i++)
    {
       h_odata[i] = (unsigned char) (i & 0xff);
@@ -200,7 +187,6 @@ inline double testHostToDeviceTransfer(unsigned int memSize, memoryMode memMode,
       h_cacheClear2[i] = (unsigned char) (0xff - (i & 0xff));
    }
 
-   //allocate device memory
    unsigned char* d_idata;
    SKEPU_CUDA_SAFE_CALL( cudaMalloc( (void**) &d_idata, memSize));
 
@@ -232,10 +218,8 @@ inline double testHostToDeviceTransfer(unsigned int memSize, memoryMode memMode,
 
    double elapsedTimeInMicroSec = ((double)elapsedTimeInMs*1000)/SKEPU_MEMCOPY_ITERATIONS; // /memSize;
 
-   //calculate bandwidth in MB/s
 //     bandwidthInMBs = (1e3f * memSize * (double)SKEPU_MEMCOPY_ITERATIONS) / (elapsedTimeInMs * (double)(1 << 20));
 
-   //clean up memory
    SKEPU_CUDA_SAFE_CALL( cudaEventDestroy(stop) );
    SKEPU_CUDA_SAFE_CALL( cudaEventDestroy(start) );
 
@@ -267,7 +251,6 @@ inline double testDeviceToDeviceTransfer(unsigned int memSize)
    SKEPU_CUDA_SAFE_CALL( cudaEventCreate( &start ) );
    SKEPU_CUDA_SAFE_CALL( cudaEventCreate( &stop ) );
 
-   //allocate host memory
    unsigned char *h_idata = (unsigned char *)malloc( memSize );
    if( h_idata == 0 )
    {
@@ -281,7 +264,6 @@ inline double testDeviceToDeviceTransfer(unsigned int memSize)
       h_idata[i] = (unsigned char) (i & 0xff);
    }
 
-   //allocate device memory
    unsigned char *d_idata;
    SKEPU_CUDA_SAFE_CALL( cudaMalloc( (void**) &d_idata, memSize));
 
@@ -306,15 +288,12 @@ inline double testDeviceToDeviceTransfer(unsigned int memSize)
    //proper timing.
     SKEPU_CUDA_SAFE_CALL( cudaDeviceSynchronize() );
 
-   //get the the total elapsed time in ms
    SKEPU_CUDA_SAFE_CALL( cudaEventElapsedTime( &elapsedTimeInMs, start, stop ) );
 
    double elapsedTimeInMicroSec = ((double)elapsedTimeInMs*1000)/SKEPU_MEMCOPY_ITERATIONS; // /memSize;
 
-   //calculate bandwidth in MB/s
 //     bandwidthInMBs = 2.0f * (1e3f * memSize * (double)SKEPU_MEMCOPY_ITERATIONS) / (elapsedTimeInMs * (double)(1 << 20));
 
-   //clean up memory
    free(h_idata);
    SKEPU_CUDA_SAFE_CALL(cudaEventDestroy(stop));
    SKEPU_CUDA_SAFE_CALL(cudaEventDestroy(start));

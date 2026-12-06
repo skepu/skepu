@@ -23,7 +23,6 @@ namespace skepu
 			auto scArgs = std::forward_as_tuple(get<CI>(std::forward<CallArgs>(args)...)...);
 			static constexpr auto proxy_tags = typename MapFunc::ProxyTags{};
 			
-			// Setup parameters
 			const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), size);
 			const size_t numBlocks = std::max<size_t>(1, std::min( (size / numThreads + (size % numThreads == 0 ? 0:1)), this->m_selected_spec->GPUBlocks()));
 			
@@ -103,7 +102,6 @@ namespace skepu
 			}
 			
 			// Breadth-first memory transfers and kernel executions
-			// First input memory transfer
 			for (size_t i = 0; i < numKernels; ++i)
 			{
 				const size_t numElem = numElemPerSlice + ((i == numKernels-1) ? rest : 0);
@@ -118,7 +116,6 @@ namespace skepu
 				anyMemP[i]    = std::make_tuple(std::get<AI-arity-outArity>(aArgs).getParent().cudaProxy(deviceID, MapFunc::anyAccessMode[AI-arity-outArity], false, i, std::get<AI-arity-outArity>(proxy_tags), Index1D{0})...);
 			}
 			
-			// Kernel executions
 			for(size_t i = 0; i < numKernels; ++i)
 			{
 				const size_t numElem = numElemPerSlice + ((i == numKernels-1) ? rest : 0);
@@ -150,7 +147,6 @@ namespace skepu
 					numElem, baseIndex, this->m_strides
 				);
 				
-				// Change device data
 				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 				SKEPU_EXPAND(std::get<AI-arity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			}
@@ -210,7 +206,6 @@ namespace skepu
 				}
 			}
 			
-			// First input memory transfer
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
 				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
@@ -229,7 +224,6 @@ namespace skepu
 				}
 			}
 			
-			// Kernel executions
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
 				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
@@ -338,7 +332,6 @@ namespace skepu
 					numElem, baseIndex, this->m_strides
 				);
 				
-				// Change device data
 				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
 				SKEPU_EXPAND(std::get<AI-arity-outArity>(anyMemP[i]).first->changeDeviceData(hasWriteAccess(MapFunc::anyAccessMode[AI-arity-outArity])));
 			}

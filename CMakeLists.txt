@@ -9,7 +9,7 @@ project(SkePU VERSION 3.0.0.1
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
-# Initialize CMAKE_CUDA_ARCHITECTURES automatically if cmake version >= 3.18
+# CMake >= 3.18 initializes CMAKE_CUDA_ARCHITECTURES
 if(POLICY CMP0104)
 	cmake_policy(SET CMP0104 NEW)
 endif()
@@ -89,7 +89,6 @@ set(SKEPU_LLVM_BYPRODUCTS llvm/bin/skepu-tool)
 set(SKEPU_LLVM_TARGETS_TO_BUILD "host" CACHE STRING "The LLVM targets that are built for skepu-tool and the language server: host, all, or a list (X86;AArch64)")
 string(REPLACE ";" "|" _skepu_llvm_targets_to_build "${SKEPU_LLVM_TARGETS_TO_BUILD}")
 
-# Setting some convenience variables
 set(SKEPU_TOOL_LLVM_DIR "${CMAKE_CURRENT_BINARY_DIR}/llvm")
 set(SKEPU_TOOL_BINARY_DIR "${SKEPU_TOOL_LLVM_DIR}/bin")
 
@@ -198,7 +197,6 @@ if(SKEPU_LSP)
 	add_dependencies(skepu-package clangd)
 endif()
 
-# Enable testing first.
 if(SKEPU_ENABLE_TESTING)
 	enable_testing()
 endif()
@@ -242,7 +240,6 @@ if(SKEPU_ENABLE_TESTING OR SKEPU_BUILD_EXAMPLES)
 	include(SkePUCapabilities)
 endif()
 
-# Now add the tests
 if(SKEPU_ENABLE_TESTING)
 	add_subdirectory(tests)
 endif()

@@ -52,8 +52,7 @@ namespace skepu
 	template<typename T>
 	using is_skepu_container = std::disjunction<is_skepu_vector<T>, is_skepu_matrix<T>, is_skepu_tensor3<T>, is_skepu_tensor4<T>>;
 
-	// What the stream operators of skepu-lib/io.hpp treat as a container: those of the library, and the distributed ones of the MPI backend
-	// (skepu3/mpi/container.hpp)
+	// What the stream operators of skepu-lib/io.hpp treat as a container: those of the library, and the distributed ones of the MPI backend (skepu3/mpi/container.hpp)
 	template<typename T, typename = void>
 	struct is_skepu_io_container: is_skepu_container<T> {};
 

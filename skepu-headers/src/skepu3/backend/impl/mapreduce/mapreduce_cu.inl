@@ -21,7 +21,6 @@ namespace skepu
 			SKEPU_TRACE_START_EVENT(trace_handle);
 			SKEPU_TRACE_DEVICE_BEGIN_CU(trace_handle);
 			Ret startValue = res;
-			// Setup parameters
 			Device_CU *device = this->m_environment->m_devices_CU[deviceID];
 			auto eArgs  = std::forward_as_tuple(get<EI>(std::forward<CallArgs>(args)...)...);
 			auto aArgs  = std::forward_as_tuple(get<AI>(std::forward<CallArgs>(args)...)...);
@@ -99,7 +98,6 @@ namespace skepu
 			SKEPU_TRACE_DEVICE_BEGIN_CU(trace_handle);
 			SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(deviceID));
 			
-			// Setup parameters
 			Device_CU *device = this->m_environment->m_devices_CU[deviceID];
 			const size_t numKernels = std::min<size_t>(device->getNoConcurrentKernels(), size);
 			const size_t numElemPerSlice = size / numKernels;
@@ -133,7 +131,6 @@ namespace skepu
 			}
 
 			// Breadth-first memory transfers and kernel executions
-			// First input memory transfer
 			for (size_t i = 0; i < numKernels; ++i)
 			{
 				const size_t numElem = numElemPerSlice + ((i == numKernels-1) ? rest : 0);
@@ -143,7 +140,6 @@ namespace skepu
 				anyMemP[i] = std::make_tuple(std::get<AI-arity>(aArgs).cudaProxy(deviceID, MapFunc::anyAccessMode[AI-arity], std::get<AI-arity>(proxy_tags), Index1D{i})...);
 			}
 
-			// Kernel executions
 			for (size_t i = 0; i < numKernels; ++i)
 			{
 				const size_t numElem = numElemPerSlice + ((i == numKernels-1) ? rest : 0);
@@ -263,7 +259,6 @@ namespace skepu
 				}
 			}
 			
-			// First input memory transfer
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
 				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
@@ -277,7 +272,6 @@ namespace skepu
 				}
 			}
 			
-			// Kernel executions
 			for (size_t i = 0; i < useNumGPU; ++i)
 			{
 				SKEPU_CHECK_CUDA_ERROR(cudaSetDevice(i));
@@ -359,7 +353,6 @@ namespace skepu
 			Ret result[SKEPU_MAX_GPU_DEVICES];
 			DeviceMemPointer_CU<Ret>* outMemP[SKEPU_MAX_GPU_DEVICES];
 			
-			// Setup parameters
 			size_t numThreads[SKEPU_MAX_GPU_DEVICES];
 			size_t numBlocks[SKEPU_MAX_GPU_DEVICES];
 			
@@ -627,8 +620,8 @@ namespace skepu
 			auto anyMemP = std::make_tuple(std::get<AI-arity>(aArgs).cudaProxy(deviceID, MapFunc::anyAccessMode[AI-arity], std::get<AI-arity>(proxy_tags), Index1D{0})...);
 			auto outMemP = std::make_tuple(get<OI>(std::forward<CallArgs>(args)...).updateDevice_CU(get<OI>(std::forward<CallArgs>(args)...).getAddress(), total, deviceID, AccessMode::Write)...);
 
-			// The partial results of each returned value, in host memory of their own
-			// (arrays, not vectors: a vector of bool has no data())
+			// The partial results of each returned value, in host memory of their own.
+			// Arrays, not vectors: a vector of bool has no data().
 			std::tuple<std::unique_ptr<PartialValue<OI>[]>...> backing{std::make_unique<PartialValue<OI>[]>(chunks * total)...};
 			std::tuple<std::unique_ptr<DeviceMemPointer_CU<PartialValue<OI>>>...> partials{
 				std::make_unique<DeviceMemPointer_CU<PartialValue<OI>>>(std::get<OI>(backing).get(), chunks * total, device, "Internal (reduce-temp)")...};

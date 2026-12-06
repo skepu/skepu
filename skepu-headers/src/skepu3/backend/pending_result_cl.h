@@ -64,7 +64,7 @@ namespace skepu
 				static bool completed(cl_event event)
 				{
 					cl_int status = CL_QUEUED;
-					// (a failed command has a negative status: it will not write anything more)
+					// A failed command has a negative status: it will not write anything more
 					return clGetEventInfo(event, CL_EVENT_COMMAND_EXECUTION_STATUS, sizeof status, &status, nullptr) != CL_SUCCESS || status <= CL_COMPLETE;
 				}
 

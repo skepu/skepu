@@ -22,7 +22,6 @@ namespace skepu
 			const size_t cols = arg.total_cols();
 			const size_t size = rows * cols;
 			
-			// Partition the workload
 			const float cpuPartitionSize = this->m_selected_spec->CPUPartitionRatio();
 			const size_t cpuRows = cpuPartitionSize*rows;
 			const size_t gpuRows = rows-cpuRows;
@@ -52,14 +51,12 @@ namespace skepu
 			Vector<T> result(rows);
 			T *data = arg.getAddress();
 			
-			// Set up thread indexing
 			const size_t minThreads = 2; // At least one thread for CPU part and one for GPU part
 			const size_t maxThreads = cpuRows + 1; // Max one per thread per row, plus one thread for the GPU
 			omp_set_num_threads(std::max(minThreads, std::min(maxThreads, this->m_selected_spec->CPUThreads())));
 			const size_t numCPUThreads = omp_get_max_threads() - 1;
 			
 			// Now, we safely assume that there are at least as number of rows to process as #threads available
-			// schedule rows to each thread
 			const size_t rowsPerThread = cpuRows / numCPUThreads;
 			const size_t restRows = cpuRows % numCPUThreads;
 			
@@ -78,7 +75,6 @@ namespace skepu
 #endif
 				} 
 				else {
-					// CPU threads
 					// we divide the "N" remainder rows to first "N" threads instead of giving it to last thread to achieve better load balancing
 					
 					size_t firstRow = myId * rowsPerThread;
@@ -118,7 +114,6 @@ namespace skepu
 		typename ReduceFunc::Ret Reduce1D<ReduceFunc, CUDAKernel, CLKernel>
 		::Hybrid(size_t size, T &res, Iterator arg)
 		{
-			// Partition the workload
 			const float cpuPartitionSize = this->m_selected_spec->CPUPartitionRatio();
 			const size_t cpuSize = cpuPartitionSize*size;
 			const size_t gpuSize = size-cpuSize;
@@ -139,7 +134,6 @@ namespace skepu
 #endif
 			}
 			
-			// Set up thread indexing
 			const size_t minThreads = 2; // At least 2 threads, one for CPU one for GPU
 			const size_t maxThreads = cpuSize/2 + 1; // Max cpuSize/2 threads for CPU part plus one thread for taking care of GPU
 			omp_set_num_threads(std::max(minThreads, std::min(maxThreads, this->m_selected_spec->CPUThreads())));
@@ -166,7 +160,6 @@ namespace skepu
 #endif
 				}
 				else {
-					// CPU threads
 					myId--; // Reindex CPU threads, 0...numCPUThreads-1
 					const size_t first = myId * q;
 					const size_t last = (myId+1) * q + ((myId == numCPUThreads-1) ? rest : 0);
@@ -199,7 +192,6 @@ namespace skepu
 			const size_t cols = arg.total_cols();
 			const size_t size = rows * cols;
 			
-			// Partition the workload
 			const float cpuPartitionSize = this->m_selected_spec->CPUPartitionRatio();
 			const size_t cpuRows = cpuPartitionSize*rows;
 			const size_t gpuRows = rows-cpuRows;
@@ -224,14 +216,12 @@ namespace skepu
 			arg.updateHost();
 			T *data = arg.getAddress();
 			
-			// Set up thread indexing
 			const size_t minThreads = 2; // At least one thread for CPU part and one for GPU part
 			const size_t maxThreads = cpuRows + 1; // Max one per thread per row, plus one thread for the GPU
 			omp_set_num_threads(std::max(minThreads, std::min(maxThreads, this->m_selected_spec->CPUThreads())));
 			const size_t numCPUThreads = omp_get_max_threads() - 1;
 			
 			// Now, we safely assume that there are at least as number of rows to process as #threads available
-			// schedule rows to each thread
 			const size_t rowsPerThread = cpuRows / numCPUThreads;
 			const size_t restRows = cpuRows % numCPUThreads;
 			
@@ -251,7 +241,6 @@ namespace skepu
 #endif
 				} 
 				else {
-					// CPU threads
 					// we divide the "N" remainder rows to first "N" threads instead of giving it to last thread to achieve better load balancing
 					
 					size_t firstRow = myId * rowsPerThread;

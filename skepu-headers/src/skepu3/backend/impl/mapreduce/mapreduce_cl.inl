@@ -124,7 +124,7 @@ namespace skepu
 			const size_t rest = size % numDevices;
 			
 			Ret result[numDevices];//[sizeof...(OI)];
-			// (by pointer: a DeviceMemPointer_CL that is copied would release its memory more than once)
+			// By pointer: a DeviceMemPointer_CL that is copied would release its memory more than once
 			std::vector<std::tuple<std::unique_ptr<DeviceMemPointer_CL<typename return_type_index<typename MapFunc::Ret, OI>::type>>...>> outMemP;
 			auto geometry = [&](size_t i)
 			{
