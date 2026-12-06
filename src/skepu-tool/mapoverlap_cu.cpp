@@ -408,12 +408,14 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_2D_kernel({{KERNEL_PARAMS}}
             return;
         }
 	
-    size_t skepu_offset_x = skepu_is_pool ? 0 : ((skepu_out_cols - skepu_in_cols) / 2 + skepu_overlap_x);
-	size_t skepu_offset_y = skepu_is_pool ? 0 : ((skepu_out_rows - skepu_in_rows) / 2 + skepu_overlap_y);
+	// the centre of an element of the output is at (index + (input - output) / 2) * stride in the input, as on the host backends
+	long skepu_offset_x = skepu_is_pool ? 0 : (long)skepu_overlap_x - ((long)skepu_in_cols - (long)skepu_out_cols) / 2 * (long)skepu_stride_x;
+	long skepu_offset_y = skepu_is_pool ? 0 : (long)skepu_overlap_y - ((long)skepu_in_rows - (long)skepu_out_rows) / 2 * (long)skepu_stride_y;
 
 	
-	// every thread of a block takes part in the tile load; a pool grid may overhang the output
-	if (skepu_is_pool || (skepu_x < skepu_out_cols + skepu_overlap_x * 2 && skepu_y < skepu_out_rows + skepu_overlap_y * 2))
+	// every thread of a block takes part in the tile load; a pool grid may overhang the output. With strides the tile of the last block is larger than the
+	// threads that have elements to compute and the halo, so all load.
+	if (skepu_is_pool || skepu_stride_x > 1 || skepu_stride_y > 1 || (skepu_x < skepu_out_cols + skepu_overlap_x * 2 && skepu_y < skepu_out_rows + skepu_overlap_y * 2))
 	{
 		size_t skepu_shared_x = threadIdx.x;
 		size_t skepu_shared_y = threadIdx.y;
@@ -422,8 +424,8 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_2D_kernel({{KERNEL_PARAMS}}
 			while (skepu_shared_x < skepu_sharedCols)
 			{
 				size_t skepu_sharedIdx = skepu_shared_y * skepu_sharedCols + skepu_shared_x;
-				int skepu_global_x = (skepu_xx + skepu_shared_x - skepu_offset_x);
-				int skepu_global_y = (skepu_yy + skepu_shared_y - skepu_offset_y);
+				int skepu_global_x = (int)((long)skepu_xx + (long)skepu_shared_x - skepu_offset_x);
+				int skepu_global_y = (int)((long)skepu_yy + (long)skepu_shared_y - skepu_offset_y);
 				
 				if ((skepu_global_y >= 0 && skepu_global_y < skepu_in_rows) && (skepu_global_x >= 0 && skepu_global_x < skepu_in_cols))
 					{{SHARED_BUFFER}}[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[skepu_global_y * skepu_in_cols + skepu_global_x];
@@ -515,12 +517,13 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_3D_kernel({{KERNEL_PARAMS}}
             return;
         }
 
-    size_t skepu_offset_i = skepu_is_pool ? 0 : ((skepu_out_size_i - skepu_in_size_i) / 2 + skepu_overlap_i);
-    size_t skepu_offset_j = skepu_is_pool ? 0 : ((skepu_out_size_j - skepu_in_size_j) / 2 + skepu_overlap_j);
-    size_t skepu_offset_k = skepu_is_pool ? 0 : ((skepu_out_size_k - skepu_in_size_k) / 2 + skepu_overlap_k);
+	// the centre of an element of the output is at (index + (input - output) / 2) * stride in the input, as on the host backends
+	long skepu_offset_i = skepu_is_pool ? 0 : (long)skepu_overlap_i - ((long)skepu_in_size_i - (long)skepu_out_size_i) / 2 * (long)skepu_stride_i;
+	long skepu_offset_j = skepu_is_pool ? 0 : (long)skepu_overlap_j - ((long)skepu_in_size_j - (long)skepu_out_size_j) / 2 * (long)skepu_stride_j;
+	long skepu_offset_k = skepu_is_pool ? 0 : (long)skepu_overlap_k - ((long)skepu_in_size_k - (long)skepu_out_size_k) / 2 * (long)skepu_stride_k;
 	
 	
-	if (skepu_is_pool || (skepu_i < skepu_out_size_i + skepu_overlap_i * 2 && skepu_j < skepu_out_size_j + skepu_overlap_j * 2 && skepu_k < skepu_out_size_k + skepu_overlap_k * 2))
+	if (skepu_is_pool || skepu_stride_i > 1 || skepu_stride_j > 1 || skepu_stride_k > 1 || (skepu_i < skepu_out_size_i + skepu_overlap_i * 2 && skepu_j < skepu_out_size_j + skepu_overlap_j * 2 && skepu_k < skepu_out_size_k + skepu_overlap_k * 2))
 	{
 		size_t skepu_shared_k = threadIdx.x;
 		size_t skepu_shared_j = threadIdx.y;
@@ -532,9 +535,9 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_3D_kernel({{KERNEL_PARAMS}}
 				while (skepu_shared_k < skepu_shared_size_k)
 				{
 					size_t skepu_sharedIdx = skepu_shared_i * skepu_shared_size_j * skepu_shared_size_k + skepu_shared_j * skepu_shared_size_k + skepu_shared_k;
-					int skepu_global_k = (skepu_kk + skepu_shared_k - skepu_offset_k);
-					int skepu_global_j = (skepu_jj + skepu_shared_j - skepu_offset_j);
-					int skepu_global_i = (skepu_ii + skepu_shared_i - skepu_offset_i);
+					int skepu_global_k = (int)((long)skepu_kk + (long)skepu_shared_k - skepu_offset_k);
+					int skepu_global_j = (int)((long)skepu_jj + (long)skepu_shared_j - skepu_offset_j);
+					int skepu_global_i = (int)((long)skepu_ii + (long)skepu_shared_i - skepu_offset_i);
 					
 					if ((skepu_global_i >= 0 && skepu_global_i < skepu_in_size_i) && (skepu_global_j >= 0 && skepu_global_j < skepu_in_size_j) && (skepu_global_k >= 0 && skepu_global_k < skepu_in_size_k))
 						{{SHARED_BUFFER}}[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[skepu_global_i * skepu_in_size_j * skepu_in_size_k + skepu_global_j * skepu_in_size_k + skepu_global_k];
@@ -646,20 +649,18 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_4D_kernel({{KERNEL_PARAMS}}
    size_t skepu_increment_l = skepu_numThreads_0a; //blockDim.x / skepu_out_size_l;
    size_t skepu_increment_k = blockDim.x / skepu_increment_l;
 
-   size_t skepu_offset_i = (skepu_out_size_i - skepu_in_size_i) / 2 + skepu_overlap_i;
-	size_t skepu_offset_j = (skepu_out_size_j - skepu_in_size_j) / 2 + skepu_overlap_j;
-	size_t skepu_offset_k = (skepu_out_size_k - skepu_in_size_k) / 2 + skepu_overlap_k;
-	size_t skepu_offset_l = (skepu_out_size_l - skepu_in_size_l) / 2 + skepu_overlap_l;
-
-   if (skepu_overlap_i == 0) skepu_offset_i = 0;
-	if (skepu_overlap_j == 0) skepu_offset_j = 0;
-	if (skepu_overlap_k == 0) skepu_offset_k = 0;
-	if (skepu_overlap_l == 0) skepu_offset_l = 0;
+	// Tile origin relative to the first output's neighbourhood; not scaled by the strides, as on the CPU
+	long skepu_offset_i = skepu_overlap_i == 0 ? 0 : (long)skepu_overlap_i - ((long)skepu_in_size_i - (long)skepu_out_size_i) / 2;
+	long skepu_offset_j = skepu_overlap_j == 0 ? 0 : (long)skepu_overlap_j - ((long)skepu_in_size_j - (long)skepu_out_size_j) / 2;
+	long skepu_offset_k = skepu_overlap_k == 0 ? 0 : (long)skepu_overlap_k - ((long)skepu_in_size_k - (long)skepu_out_size_k) / 2;
+	long skepu_offset_l = skepu_overlap_l == 0 ? 0 : (long)skepu_overlap_l - ((long)skepu_in_size_l - (long)skepu_out_size_l) / 2;
 	
-	if (skepu_i < skepu_out_size_i + skepu_overlap_i * 2
+	// with strides every thread of a block loads: the tile is larger than the block
+	if (skepu_stride_i > 1 || skepu_stride_j > 1 || skepu_stride_k > 1 || skepu_stride_l > 1
+       || (skepu_i < skepu_out_size_i + skepu_overlap_i * 2
        && skepu_j < skepu_out_size_j + skepu_overlap_j * 2
        && skepu_k < skepu_out_size_k + skepu_overlap_k * 2
-       && skepu_l < skepu_out_size_l + skepu_overlap_l * 2)
+       && skepu_l < skepu_out_size_l + skepu_overlap_l * 2))
 	{
       size_t skepu_shared_l = threadIdx.x % skepu_numThreads_0a;
 		size_t skepu_shared_k = threadIdx.x / skepu_numThreads_0a;
@@ -679,10 +680,10 @@ __global__ void {{KERNEL_NAME}}_conv_cuda_4D_kernel({{KERNEL_PARAMS}}
                   skepu_shared_k * skepu_shared_size_l +
                   skepu_shared_l;
 
-					   int skepu_global_l = (skepu_ll + skepu_shared_l - skepu_offset_l);
-                  int skepu_global_k = (skepu_kk + skepu_shared_k - skepu_offset_k);
-					   int skepu_global_j = (skepu_jj + skepu_shared_j - skepu_offset_j);
-					   int skepu_global_i = (skepu_ii + skepu_shared_i - skepu_offset_i);
+					   int skepu_global_l = (int)((long)skepu_ll * (long)skepu_stride_l + (long)skepu_shared_l - skepu_offset_l);
+                  int skepu_global_k = (int)((long)skepu_kk * (long)skepu_stride_k + (long)skepu_shared_k - skepu_offset_k);
+					   int skepu_global_j = (int)((long)skepu_jj * (long)skepu_stride_j + (long)skepu_shared_j - skepu_offset_j);
+					   int skepu_global_i = (int)((long)skepu_ii * (long)skepu_stride_i + (long)skepu_shared_i - skepu_offset_i);
 
 					   if ((skepu_global_i >= 0 && skepu_global_i < skepu_in_size_i) && (skepu_global_j >= 0 && skepu_global_j < skepu_in_size_j)
                    && (skepu_global_k >= 0 && skepu_global_k < skepu_in_size_k) && (skepu_global_l >= 0 && skepu_global_l < skepu_in_size_l))

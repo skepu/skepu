@@ -16,9 +16,10 @@ namespace skepu
 		// The block of a MapOverlap (innermost dimension first) with its tile of (threads + 2 * overlap) elements per dimension: the largest dimension is halved
 		// until the block is within the thread limit and the tile within the shared memory. `hold[n]` is the extent that the tile has to hold along a dimension that is
 		// not split (a thread count still equal to its initial one): a user function may read the whole dimension through the region, as the DNN library does along channels.
+		// `strides` (0 for one) spreads the threads of a block over (threads - 1) * stride + 1 elements of the input.
 		template <unsigned N>
 		inline std::array<size_t, N> fitOverlapBlock(std::array<size_t, N> threads, const std::array<size_t, N>& overlap, size_t max_threads, size_t max_shared_bytes, size_t element_size,
-		                                             const std::array<size_t, N>& hold = {})
+		                                             const std::array<size_t, N>& hold = {}, const std::array<size_t, N>& strides = {})
 		{
 			const std::array<size_t, N> whole = threads;
 			while (true)
@@ -27,7 +28,8 @@ namespace skepu
 				for (unsigned n = 0; n < N; ++n)
 				{
 					total_threads *= threads[n];
-					tile *= ((threads[n] == whole[n] && hold[n] > threads[n]) ? hold[n] : threads[n]) + 2 * overlap[n];
+					const size_t span = (threads[n] - 1) * std::max<size_t>(1, strides[n]) + 1;
+					tile *= ((threads[n] == whole[n] && hold[n] > threads[n]) ? std::max(hold[n], span) : span) + 2 * overlap[n];
 				}
 				if (total_threads <= max_threads && tile <= max_shared_bytes)
 					return threads;

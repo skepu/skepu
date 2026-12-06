@@ -62,15 +62,16 @@ namespace skepu
 				size_t localMemory, kernelLimit;
 				localMemory = device->getSharedMemPerBlock();
 				kernelLimit = device->kernelThreadLimit(CLKernel::kernels(deviceID));
-				const auto fit = fitOverlapBlock<2>({numThreads[0], numThreads[1]}, {(size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, kernelLimit, localMemory, sizeof(T));
+				const auto fit = fitOverlapBlock<2>({numThreads[0], numThreads[1]}, {(size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, kernelLimit, localMemory, sizeof(T), {}, {(size_t)this->m_strides[1], (size_t)this->m_strides[0]});
 				numThreads[0] = fit[0];
 				numThreads[1] = fit[1];
 			}
 			numBlocks[0] = this->isPool ? 1 : (size_t)((out_size_j + numThreads[0] - 1) / numThreads[0]) * numThreads[0];
 			numBlocks[1] = this->isPool ? 1 : (size_t)((out_size_i + numThreads[1] - 1) / numThreads[1]) * numThreads[1];
 			
-			size_t shared_j = numThreads[0] + this->m_overlap[1] * 2;
-			size_t shared_i = numThreads[1] + this->m_overlap[0] * 2;
+			// the threads of a block are a stride apart in the input
+			size_t shared_j = (numThreads[0] - 1) * this->m_strides[1] + 1 + this->m_overlap[1] * 2;
+			size_t shared_i = (numThreads[1] - 1) * this->m_strides[0] + 1 + this->m_overlap[0] * 2;
 			size_t shared_mem =  shared_i * shared_j * sizeof(T);
 
 			if (this->isPool)

@@ -620,14 +620,16 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
             return;
         }
 	
-	size_t skepu_offset_x = skepu_is_pool ? 0 : ((skepu_out_cols - skepu_in_cols) / 2 + skepu_overlap_x);
-	size_t skepu_offset_y = skepu_is_pool ? 0 : ((skepu_total_out_rows - skepu_in_rows) / 2 + skepu_overlap_y);
+	// the centre of an element of the output is at (index + (input - output) / 2) * stride in the input, as on the host backends
+	long skepu_offset_x = skepu_is_pool ? 0 : (long)skepu_overlap_x - ((long)skepu_in_cols - (long)skepu_out_cols) / 2 * (long)skepu_stride_x;
+	long skepu_offset_y = skepu_is_pool ? 0 : (long)skepu_overlap_y - ((long)skepu_in_rows - (long)skepu_total_out_rows) / 2 * (long)skepu_stride_y;
 
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
 
-	// every thread of a block takes part in the tile load; a pool grid may overhang the output
-	if (skepu_is_pool || (skepu_x < skepu_out_cols + skepu_overlap_x * 2
+	// every thread of a block takes part in the tile load; a pool grid may overhang the output. With strides the tile of the last block is larger than the
+	// threads that have elements to compute and the halo, so all load.
+	if (skepu_is_pool || skepu_stride_x > 1 || skepu_stride_y > 1 || (skepu_x < skepu_out_cols + skepu_overlap_x * 2
 		&& skepu_y < skepu_out_rows + skepu_overlap_y * 2))
 	{
 		size_t skepu_shared_x = get_local_id(0);
@@ -637,8 +639,8 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 			while (skepu_shared_x < skepu_sharedCols)
 			{
 				size_t skepu_sharedIdx = skepu_shared_y * skepu_sharedCols + skepu_shared_x;
-				int skepu_global_x = (skepu_xx + skepu_shared_x - skepu_offset_x);
-				int skepu_global_y = (skepu_yy + skepu_shared_y - skepu_offset_y);
+				int skepu_global_x = (int)((long)skepu_xx + (long)skepu_shared_x - skepu_offset_x);
+				int skepu_global_y = (int)((long)skepu_yy + (long)skepu_shared_y - skepu_offset_y);
 				
 				if ((skepu_global_y >= 0 && skepu_global_y < skepu_in_rows) && (skepu_global_x >= 0 && skepu_global_x < skepu_in_cols))
 					skepu_sdata[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[skepu_global_y * skepu_in_cols + skepu_global_x];
@@ -819,7 +821,7 @@ std::string createMapOverlap2DKernelProgram_CL(SkeletonInstance &instance, UserF
         function_name_mappool_global += "_global";
     }
 	else
-		proxy = "skepu_region2d_" + transformToCXXIdentifier(overlapParam.resolvedTypeName) + " skepu_region = { .data = &skepu_sdata[(get_local_id(1) + skepu_overlap_y) * skepu_sharedCols + (get_local_id(0) + skepu_overlap_x)], .oi = skepu_overlap_y, .oj = skepu_overlap_x, .stride = skepu_sharedCols };\n";
+		proxy = "skepu_region2d_" + transformToCXXIdentifier(overlapParam.resolvedTypeName) + " skepu_region = { .data = &skepu_sdata[(get_local_id(1) * skepu_stride_y + skepu_overlap_y) * skepu_sharedCols + (get_local_id(0) * skepu_stride_x + skepu_overlap_x)], .oi = skepu_overlap_y, .oj = skepu_overlap_x, .stride = skepu_sharedCols };\n";
 
 	handleUserTypesConstantsAndPrecision_CL({&mapOverlapFunc}, sourceStream);
 	sourceStream << generateOpenCLRegion(2, overlapParam);
@@ -918,15 +920,16 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
             return;
         }
 
-	size_t skepu_offset_i = skepu_is_pool ? 0 : ((skepu_total_out_i - skepu_in_size_i) / 2 + skepu_overlap_i);
-	size_t skepu_offset_j = skepu_is_pool ? 0 : ((skepu_out_size_j - skepu_in_size_j) / 2 + skepu_overlap_j);
-	size_t skepu_offset_k = skepu_is_pool ? 0 : ((skepu_out_size_k - skepu_in_size_k) / 2 + skepu_overlap_k);
+	// the centre of an element of the output is at (index + (input - output) / 2) * stride in the input, as on the host backends
+	long skepu_offset_i = skepu_is_pool ? 0 : (long)skepu_overlap_i - ((long)skepu_in_size_i - (long)skepu_total_out_i) / 2 * (long)skepu_stride_i;
+	long skepu_offset_j = skepu_is_pool ? 0 : (long)skepu_overlap_j - ((long)skepu_in_size_j - (long)skepu_out_size_j) / 2 * (long)skepu_stride_j;
+	long skepu_offset_k = skepu_is_pool ? 0 : (long)skepu_overlap_k - ((long)skepu_in_size_k - (long)skepu_out_size_k) / 2 * (long)skepu_stride_k;
 	{{CONTAINER_PROXIES}}
 	{{CONTAINER_PROXIE_INNER}}
 	
 	skepu_global_prng_id = skepu_i * skepu_out_size_j * skepu_out_size_k + skepu_j * skepu_out_size_k + skepu_k;
 
-	if (skepu_is_pool || (skepu_i < skepu_out_size_i + skepu_overlap_i * 2 && skepu_j < skepu_out_size_j + skepu_overlap_j * 2 && skepu_k < skepu_out_size_k + skepu_overlap_k * 2))
+	if (skepu_is_pool || skepu_stride_i > 1 || skepu_stride_j > 1 || skepu_stride_k > 1 || (skepu_i < skepu_out_size_i + skepu_overlap_i * 2 && skepu_j < skepu_out_size_j + skepu_overlap_j * 2 && skepu_k < skepu_out_size_k + skepu_overlap_k * 2))
 	{
 		size_t skepu_shared_k = get_local_id(0);
 		size_t skepu_shared_j = get_local_id(1);
@@ -938,9 +941,9 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 				while (skepu_shared_k < skepu_shared_size_k)
 				{
 					size_t skepu_sharedIdx = skepu_shared_i * skepu_shared_size_j * skepu_shared_size_k + skepu_shared_j * skepu_shared_size_k + skepu_shared_k;
-					int skepu_global_k = (skepu_kk + skepu_shared_k - skepu_offset_k);
-					int skepu_global_j = (skepu_jj + skepu_shared_j - skepu_offset_j);
-					int skepu_global_i = (skepu_ii + skepu_shared_i - skepu_offset_i);
+					int skepu_global_k = (int)((long)skepu_kk + (long)skepu_shared_k - skepu_offset_k);
+					int skepu_global_j = (int)((long)skepu_jj + (long)skepu_shared_j - skepu_offset_j);
+					int skepu_global_i = (int)((long)skepu_ii + (long)skepu_shared_i - skepu_offset_i);
 					
 					if ((skepu_global_i >= 0 && skepu_global_i < skepu_in_size_i) && (skepu_global_j >= 0 && skepu_global_j < skepu_in_size_j) && (skepu_global_k >= 0 && skepu_global_k < skepu_in_size_k))
 						skepu_sdata[skepu_sharedIdx] = {{INPUT_PARAM_NAME}}[skepu_global_i * skepu_in_size_j * skepu_in_size_k + skepu_global_j * skepu_in_size_k + skepu_global_k];
@@ -1116,7 +1119,7 @@ std::string createMapOverlap3DKernelProgram_CL(SkeletonInstance &instance, UserF
 	SSKernelArgs << "skepu_input->getDeviceDataPointer(), ";
 	SSKernelParamList << "__global " << overlapParam.typeNameOpenCL() << "* " << overlapParam.name << ", "; 
 	
-	std::string proxy = "skepu_region3d_" + transformToCXXIdentifier(overlapParam.resolvedTypeName) + " skepu_region = { .data = &skepu_sdata[(get_local_id(2) + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k + (get_local_id(1) + skepu_overlap_j) * skepu_shared_size_k + (get_local_id(0) + skepu_overlap_k)], .oi = skepu_overlap_i, .oj = skepu_overlap_j, .ok = skepu_overlap_k, .stride1 = skepu_shared_size_j, .stride2 = skepu_shared_size_k };\n";
+	std::string proxy = "skepu_region3d_" + transformToCXXIdentifier(overlapParam.resolvedTypeName) + " skepu_region = { .data = &skepu_sdata[(get_local_id(2) * skepu_stride_i + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k + (get_local_id(1) * skepu_stride_j + skepu_overlap_j) * skepu_shared_size_k + (get_local_id(0) * skepu_stride_k + skepu_overlap_k)], .oi = skepu_overlap_i, .oj = skepu_overlap_j, .ok = skepu_overlap_k, .stride1 = skepu_shared_size_j, .stride2 = skepu_shared_size_k };\n";
     std::string perfect_mappool_proxy = "";
 	std::string function_name_mappool_global = mapOverlapFunc.uniqueName;
     if (overlapParam.isPool)
@@ -1270,15 +1273,11 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 	const size_t skepu_increment_l = skepu_numThreads_0a; //get_local_size(0) / skepu_out_size_l;
 	const size_t skepu_increment_k = get_local_size(0) / skepu_increment_l;
 	
-	size_t skepu_offset_i = (skepu_total_out_i - skepu_in_size_i) / 2 + skepu_overlap_i;
-	size_t skepu_offset_j = (skepu_out_size_j - skepu_in_size_j) / 2 + skepu_overlap_j;
-	size_t skepu_offset_k = (skepu_out_size_k - skepu_in_size_k) / 2 + skepu_overlap_k;
-	size_t skepu_offset_l = (skepu_out_size_l - skepu_in_size_l) / 2 + skepu_overlap_l;
-
-	if (skepu_overlap_i == 0) skepu_offset_i = 0;
-	if (skepu_overlap_j == 0) skepu_offset_j = 0;
-	if (skepu_overlap_k == 0) skepu_offset_k = 0;
-	if (skepu_overlap_l == 0) skepu_offset_l = 0;
+	// Tile origin relative to the first output's neighbourhood; not scaled by the strides, as on the CPU
+	long skepu_offset_i = skepu_overlap_i == 0 ? 0 : (long)skepu_overlap_i - ((long)skepu_in_size_i - (long)skepu_total_out_i) / 2;
+	long skepu_offset_j = skepu_overlap_j == 0 ? 0 : (long)skepu_overlap_j - ((long)skepu_in_size_j - (long)skepu_out_size_j) / 2;
+	long skepu_offset_k = skepu_overlap_k == 0 ? 0 : (long)skepu_overlap_k - ((long)skepu_in_size_k - (long)skepu_out_size_k) / 2;
+	long skepu_offset_l = skepu_overlap_l == 0 ? 0 : (long)skepu_overlap_l - ((long)skepu_in_size_l - (long)skepu_out_size_l) / 2;
 	
 //	if (get_group_id(0) != 1 || get_group_id(1) != 0 || get_group_id(2) != 0)	return;
 	
@@ -1292,10 +1291,12 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 		+ skepu_l;
 
 	// Note: The work groups at the edge copies more padding into shared memory than necessary
-	if ( skepu_i < skepu_out_size_i + skepu_overlap_i * 2
+	// with strides every thread of a block loads: the tile is larger than the block
+	if (skepu_stride_i > 1 || skepu_stride_j > 1 || skepu_stride_k > 1 || skepu_stride_l > 1
+		|| (skepu_i < skepu_out_size_i + skepu_overlap_i * 2
 		&& skepu_j < skepu_out_size_j + skepu_overlap_j * 2
 		&& skepu_k < skepu_out_size_k + skepu_overlap_k * 2
-		&& skepu_l < skepu_out_size_l + skepu_overlap_l * 2
+		&& skepu_l < skepu_out_size_l + skepu_overlap_l * 2)
 	)
 	{
 		size_t skepu_shared_l = get_local_id(0) % skepu_numThreads_0a;
@@ -1316,10 +1317,10 @@ __kernel void {{KERNEL_NAME}}({{KERNEL_PARAMS}}
 							skepu_shared_k * skepu_shared_size_l +
 							skepu_shared_l;
 						
-						int skepu_global_l = (skepu_ll + skepu_shared_l - skepu_offset_l);
-						int skepu_global_k = (skepu_kk + skepu_shared_k - skepu_offset_k);
-						int skepu_global_j = (skepu_jj + skepu_shared_j - skepu_offset_j);
-						int skepu_global_i = (skepu_ii + skepu_shared_i - skepu_offset_i);
+						int skepu_global_l = (int)((long)skepu_ll * (long)skepu_stride_l + (long)skepu_shared_l - skepu_offset_l);
+						int skepu_global_k = (int)((long)skepu_kk * (long)skepu_stride_k + (long)skepu_shared_k - skepu_offset_k);
+						int skepu_global_j = (int)((long)skepu_jj * (long)skepu_stride_j + (long)skepu_shared_j - skepu_offset_j);
+						int skepu_global_i = (int)((long)skepu_ii * (long)skepu_stride_i + (long)skepu_shared_i - skepu_offset_i);
 						
 						if ((skepu_global_i >= 0 && skepu_global_i < skepu_in_size_i) && (skepu_global_j >= 0 && skepu_global_j < skepu_in_size_j)
 						 && (skepu_global_k >= 0 && skepu_global_k < skepu_in_size_k) && (skepu_global_l >= 0 && skepu_global_l < skepu_in_size_l))
@@ -1497,10 +1498,10 @@ std::string createMapOverlap4DKernelProgram_CL(SkeletonInstance &instance, UserF
 	
 	std::string proxy = proxy_type + transformToCXXIdentifier(overlapParam.resolvedTypeName) + " skepu_region = { "
 	".data = &skepu_sdata ["
-	"  (get_local_id(2) + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k * skepu_shared_size_l "
-	"+ (get_local_id(1) + skepu_overlap_j) * skepu_shared_size_k * skepu_shared_size_l "
-	"+ ((get_local_id(0) / skepu_numThreads_0a) + skepu_overlap_k) * skepu_shared_size_l "
-	"+ ((get_local_id(0) % skepu_numThreads_0a) + skepu_overlap_l)], ."
+	"  (get_local_id(2) * skepu_stride_i + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k * skepu_shared_size_l "
+	"+ (get_local_id(1) * skepu_stride_j + skepu_overlap_j) * skepu_shared_size_k * skepu_shared_size_l "
+	"+ ((get_local_id(0) / skepu_numThreads_0a) * skepu_stride_k + skepu_overlap_k) * skepu_shared_size_l "
+	"+ ((get_local_id(0) % skepu_numThreads_0a) * skepu_stride_l + skepu_overlap_l)], ."
 	+ proxy_prefix + "i = skepu_overlap_i, ."
 	+ proxy_prefix + "j = skepu_overlap_j, ."
 	+ proxy_prefix + "k = skepu_overlap_k, ."

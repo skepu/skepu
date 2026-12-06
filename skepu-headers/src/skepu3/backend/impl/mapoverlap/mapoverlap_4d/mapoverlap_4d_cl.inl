@@ -80,7 +80,7 @@ namespace skepu
 				const size_t tk = std::min<size_t>(out_size_k, std::max<size_t>(1, std::min<size_t>(maxThreads / tl, sizeLength)));
 				const size_t tj = std::min<size_t>(out_size_j, std::max<size_t>(1, std::min<size_t>(maxThreads / (tl * tk), sizeLength)));
 				const size_t ti = std::min<size_t>(out_size_i, std::max<size_t>(1, maxThreads / (tl * tk * tj)));
-				const auto fit = fitOverlapBlock<4>({tl, tk, tj, ti}, {(size_t)this->m_overlap[3], (size_t)this->m_overlap[2], (size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, kernelLimit, localMemory, sizeof(T), {std::max(in_size_l, out_size_l), 0, 0, 0});
+				const auto fit = fitOverlapBlock<4>({tl, tk, tj, ti}, {(size_t)this->m_overlap[3], (size_t)this->m_overlap[2], (size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, kernelLimit, localMemory, sizeof(T), {std::max(in_size_l, out_size_l), 0, 0, 0}, {(size_t)this->m_strides[3], (size_t)this->m_strides[2], (size_t)this->m_strides[1], (size_t)this->m_strides[0]});
 
 				numThreads_0a = fit[0];
 				numThreads[0] = fit[1] * fit[0];
@@ -96,10 +96,12 @@ namespace skepu
 
 			// The tile has to hold the input extent a block reads, also when the output is larger than the input
 			// (expanding), and all of the innermost dimension where it is not split between blocks (a function may read all of it).
-			size_t sharedL = (numThreads_0a == out_size_l ? std::max<size_t>(in_size_l, out_size_l) : std::min<size_t>(std::max<size_t>(in_size_l, out_size_l), numThreads_0a)) + this->m_overlap[3] * 2;
-			size_t sharedK = std::min<size_t>(std::max<size_t>(in_size_k, out_size_k), numThreads[0] / numThreads_0a) + this->m_overlap[2] * 2;
-			size_t sharedJ = std::min<size_t>(std::max<size_t>(in_size_j, out_size_j), numThreads[1]) + this->m_overlap[1] * 2;
-			size_t sharedI = std::min<size_t>(std::max<size_t>(in_size_i, out_size_i), numThreads[2]) + this->m_overlap[0] * 2;
+			// A strided block of n threads spans (n - 1) * stride + 1 elements
+			const auto span = [](size_t extent, size_t threads, size_t stride) { return stride > 1 ? (threads - 1) * stride + 1 : std::min(extent, threads); };
+			size_t sharedL = (numThreads_0a == out_size_l ? std::max<size_t>({in_size_l, out_size_l, (out_size_l - 1) * this->m_strides[3] + 1}) : span(std::max<size_t>(in_size_l, out_size_l), numThreads_0a, this->m_strides[3])) + this->m_overlap[3] * 2;
+			size_t sharedK = span(std::max<size_t>(in_size_k, out_size_k), numThreads[0] / numThreads_0a, this->m_strides[2]) + this->m_overlap[2] * 2;
+			size_t sharedJ = span(std::max<size_t>(in_size_j, out_size_j), numThreads[1], this->m_strides[1]) + this->m_overlap[1] * 2;
+			size_t sharedI = span(std::max<size_t>(in_size_i, out_size_i), numThreads[2], this->m_strides[0]) + this->m_overlap[0] * 2;
 			size_t sharedMemSize =  sharedI * sharedJ * sharedK * sharedL * sizeof(T);
 			
 

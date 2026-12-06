@@ -44,7 +44,7 @@ namespace skepu
 			if (!this->isPool)
 			{
 				const cudaDeviceProp &properties = this->m_environment->m_devices_CU.at(deviceID)->getDeviceProp();
-				const auto fit = fitOverlapBlock<2>({numThreads.x, numThreads.y}, {(size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, this->m_environment->m_devices_CU.at(deviceID)->kernelThreadLimit(this->m_cuda_kernel), properties.sharedMemPerBlock, sizeof(T));
+				const auto fit = fitOverlapBlock<2>({numThreads.x, numThreads.y}, {(size_t)this->m_overlap[1], (size_t)this->m_overlap[0]}, this->m_environment->m_devices_CU.at(deviceID)->kernelThreadLimit(this->m_cuda_kernel), properties.sharedMemPerBlock, sizeof(T), {}, {(size_t)this->m_strides[1], (size_t)this->m_strides[0]});
 				numThreads.x = fit[0];
 				numThreads.y = fit[1];
 			}
@@ -63,8 +63,9 @@ namespace skepu
 				this->template skipRandom<MapOverlapFunc::randomCount>(out_size_i * out_size_j - computed);
 			auto randomMemP = random.updateDevice_CU(random.getAddress(), prng_threads, deviceID, AccessMode::ReadWrite);
 
-			size_t shared_j = numThreads.x + this->m_overlap[1] * 2;
-			size_t shared_i = numThreads.y + this->m_overlap[0] * 2;
+			// a strided block of n threads spans (n - 1) * stride + 1 elements
+			size_t shared_j = (numThreads.x - 1) * std::max(1, this->m_strides[1]) + 1 + this->m_overlap[1] * 2;
+			size_t shared_i = (numThreads.y - 1) * std::max(1, this->m_strides[0]) + 1 + this->m_overlap[0] * 2;
 			size_t shared_mem = shared_i * shared_j * sizeof(T);
 			
             if (this->isPool)
