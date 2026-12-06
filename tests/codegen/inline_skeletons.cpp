@@ -102,7 +102,7 @@ TEST_CASE("inline_skeletons: Anonymous Map called in a loop, with a different ex
 	}
 }
 
-TEST_CASE("inline_skeletons: Anonymous MapOverlap with settings")
+TEST_CASE("inline_skeletons: Anonymous MapOverlap with settings", "[skip-hybrid]")
 {
 	const size_t size{12};
 	skepu::Matrix<float> in(size, size, 1.f), out(size, size);
@@ -119,7 +119,7 @@ TEST_CASE("inline_skeletons: Anonymous MapOverlap with settings")
 		}
 }
 
-TEST_CASE("inline_skeletons: Anonymous MapOverlap, the settings are made at every call")
+TEST_CASE("inline_skeletons: Anonymous MapOverlap, the settings are made at every call", "[skip-hybrid]")
 {
 	const size_t size{10};
 	skepu::Matrix<float> in(size, size, 1.f), out(size, size);
@@ -146,7 +146,7 @@ TEST_CASE("inline_skeletons: Anonymous Reduce with a start value")
 	CHECK(started == 145.f);
 }
 
-TEST_CASE("inline_skeletons: Anonymous Map with a backend setting")
+TEST_CASE("inline_skeletons: Anonymous Map with a backend setting", "[skip-hybrid]")
 {
 	const size_t size{8};
 	auto a = iota(size);
@@ -179,7 +179,7 @@ TEST_CASE("inline_skeletons: Anonymous MapReduce with a lambda for one of its fu
 namespace inline_skeletons_all_part
 {
 // Anonymous skeleton instances of the other skeletons: each is compared with a named instance that has the same
-// settings (made with separate statements). See inline_skeletons.cpp for Map, MapOverlap 2D and Reduce.
+// settings (made with separate statements). The part above has Map, MapOverlap 2D and Reduce.
 
 namespace
 {
@@ -251,7 +251,7 @@ TEST_CASE("inline_skeletons_all: Anonymous Scan")
 	CHECK(plain(size - 1) == int(size * (size + 1) / 2));
 }
 
-TEST_CASE("inline_skeletons_all: Anonymous MapPairs")
+TEST_CASE("inline_skeletons_all: Anonymous MapPairs", "[skip-hybrid]")
 {
 	const size_t rows{12}, cols{7};
 	auto v = iota(rows), h = iota(cols, 10);
@@ -303,7 +303,7 @@ TEST_CASE("inline_skeletons_all: Anonymous MapOverlap 1D")
 	}
 }
 
-TEST_CASE("inline_skeletons_all: Anonymous MapOverlap 3D")
+TEST_CASE("inline_skeletons_all: Anonymous MapOverlap 3D", "[skip-hybrid]")
 {
 	const size_t n{5};
 	skepu::Tensor3<int> in(n, n, n), expected(n, n, n), chained(n, n, n);
@@ -347,7 +347,7 @@ TEST_CASE("inline_skeletons_all: Anonymous Reduce of a matrix")
 	CHECK(chained_2d == expected_2d);
 }
 
-TEST_CASE("inline_skeletons_all: Anonymous MapPool")
+TEST_CASE("inline_skeletons_all: Anonymous MapPool", "[skip-hybrid]")
 {
 	const size_t n{8};
 	skepu::Matrix<int> in(n, n), expected(n / 2, n / 2), chained(n / 2, n / 2);

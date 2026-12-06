@@ -1,4 +1,4 @@
-# Function to filter sources and build options from argument list.
+# Splits the arguments into SkePU sources, other sources and options.
 macro(skepu_filter_args)
 	set(_fnames_arg OFF)
 	set(_skepu_src_arg OFF)
@@ -63,7 +63,6 @@ macro(skepu_filter_args)
 			"[SkePU] The MPI backend does not have support for CUDA")
 	endif()
 
-	# Check that there are some SkePU sources in the argument list
 	list(LENGTH _skepu_src _ll)
 	if(_ll EQUAL 0)
 		message(FATAL_ERROR
@@ -204,14 +203,13 @@ endmacro(skepu_precompile)
 #		[SRC	src1 [src2 ...]]
 #		[PRECOMPILE_OPTIONS opt1 [opt2 ...]])
 #
-#	A wrapper function to add_library
 #	Creates a library target. Source files listed after SKEPUSRC will be
 #	precompiled with skepu-tool. Other sources, listed after SRC, will be
 #	redirected to add_library. SkePU headers will be included automatically.
 #	The library type defaults to STATIC, as for add_library; MODULE is what a
 #	plugin or a Python extension module needs. Options listed after
 #	PRECOMPILE_OPTIONS are passed on to the skepu-tool compiler invocation only.
-# Note that the user is resposible for enabling CUDA,OpenCL,OpenMP, and OpenMPI
+# Note that the user is responsible for enabling CUDA,OpenCL,OpenMP, and OpenMPI
 # within their cmake scripts.
 function(skepu_add_library name)
 	skepu_filter_args(${ARGN})
@@ -232,7 +230,6 @@ endfunction(skepu_add_library)
 #		[SRC src1 [src2 ...]]
 #		[PRECOMPILE_OPTIONS opt1 [opt2 ...]])
 #
-#	A wrapper function to add_executable.
 #	Creates an executable target. Source files listed after SKEPUSRC will be
 #	precompiled with skepu-tool. SRC will be redirected together with the
 #	precompiled source to add_executable(). The function will automatically
@@ -241,16 +238,14 @@ endfunction(skepu_add_library)
 #	PRECOMPILE_OPTIONS (for example -D definitions) are passed on to the
 #	skepu-tool compiler invocation only; use target_compile_options for the
 #	actual build.
-# Note that the user is resposible for enabling CUDA,OpenCL,OpenMP, and OpenMPI
+# Note that the user is responsible for enabling CUDA,OpenCL,OpenMP, and OpenMPI
 # within their cmake scripts.
 function(skepu_add_executable name)
-	# The SkePU headers are needed for the build.
 	skepu_filter_args(${ARGN})
 	skepu_configure()
 	skepu_precompile()
 
-	# The executable target has the precompiled source and the C++ sources (if
-	# any). CMake takes the language, CUDA or C++, from the file extension.
+	# CMake takes the language, CUDA or C++, from the file extension.
 	add_executable(${name} ${_exclude_from_all} ${_precompiled_src} ${_src})
 	target_include_directories(${name} PRIVATE ${_output_dir})
 	target_link_libraries(${name} PRIVATE ${_target_libs})

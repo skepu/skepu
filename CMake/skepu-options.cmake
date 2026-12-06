@@ -1,4 +1,4 @@
-# Better handling of build type in ccmake and other such tools.
+# Default build type, so that ccmake shows a value
 if(NOT CMAKE_BUILD_TYPE)
 	set(CMAKE_BUILD_TYPE "Debug")
 else()
@@ -104,7 +104,6 @@ else()
 	endif()
 endif()
 
-# Hybrid OpenMP+GPU backends
 set(SKEPU_HYBRID_CUDA OFF)
 set(SKEPU_HYBRID_OPENCL OFF)
 

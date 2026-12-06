@@ -1,11 +1,43 @@
-#include "../../external/catch2/catch.hpp"
-
 #define SKEPU_DEBUG 3
-#include <algorithm>
+#include "../../external/catch2/catch.hpp"
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/util.hpp>
+#include <algorithm>
 #include <test_helper_automatic_setup.hpp>
 
+// ======== map ========
+namespace map
+{
+auto mult = skepu::Map(skepu::util::mul<int>);
+	
+TEST_CASE("map: Map fundamentals")
+{
+	constexpr size_t size{1000};
+	
+	skepu::Vector<int> v1(size, 3), v2(size, 7), r(size);
+	
+	mult(r, v1, v2);
+  r.flush();
+  CHECK(r(0) == 21);
+	
+	mult(r.begin(), r.end(), v1.begin(), v2.begin());
+  r.flush();
+  CHECK(r(0) == 21);
+	
+	mult(r.begin(), r.end(), v1, v2);
+  r.flush();
+  CHECK(r(0) == 21);
+	
+	mult(r, v1.begin(), v2);
+  r.flush();
+  CHECK(r(0) == 21);
+}
+}
+
+// ======== mapoverlap_3d ========
+namespace mapoverlap_3d
+{
 float over_3d(skepu::Region3D<int> r, skepu::Ten3<float> stencil)
 {
 	return r(1,0,0);
@@ -20,7 +52,7 @@ float over_3d(skepu::Region3D<int> r, skepu::Ten3<float> stencil)
 auto conv3 = skepu::MapOverlap(over_3d);
 
 
-TEST_CASE("MapOverlap 3D fundamentals")
+TEST_CASE("mapoverlap_3d: MapOverlap 3D fundamentals", "[skip-hybrid]")
 {
 	const size_t size{4};
 
@@ -76,4 +108,5 @@ TEST_CASE("MapOverlap 3D fundamentals")
 	conv3.setEdgeMode(skepu::Edge::Pad);
 	conv3(ret_ten3, ten3, stencil3);
 	checkAll([&](long a, long b, long c) { return a + 1 >= long(size) ? -5.f : value(a + 1, b, c); });
+}
 }

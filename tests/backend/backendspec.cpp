@@ -4,9 +4,6 @@
 
 int uf(int a, int b)
 {
-#ifdef SKEPU_USING_BACKEND_OMP
-	return omp_get_thread_num();
-#endif
 	return a * b;
 }
 
@@ -15,63 +12,46 @@ auto skel = skepu::Map<2>(uf);
 TEST_CASE("BackendSpec options")
 {
 	const size_t size{100};
-	skepu::BackendSpec spec;
-	
-	skepu::Vector<int> v1(size), v2(size), v3(size);
-	
-	// Global spec
-	
-	// Run with default global
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	
-	// Set global spec
-	skepu::setGlobalBackendSpec(spec);
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	
-	// Restore default
-	skepu::restoreDefaultGlobalBackendSpec();
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	
-	
-	// Instance spec
-	
-	skel.setBackend(spec);
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	std::cout << v3 << std::endl;
-	
-	spec.setSchedulingMode(skepu::Backend::Scheduling::Static);
-	skel.setBackend(spec);
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	std::cout << v3 << std::endl;
-	
-	spec.setSchedulingMode(skepu::Backend::Scheduling::Dynamic);
-	skel.setBackend(spec);
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	std::cout << v3 << std::endl;
-	
-	spec.setSchedulingMode(skepu::Backend::Scheduling::Guided);
-	skel.setBackend(spec);
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	std::cout << v3 << std::endl;
-	
-	spec.setSchedulingMode(skepu::Backend::Scheduling::Auto);
-	skel.setBackend(spec);
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	std::cout << v3 << std::endl;
-	
-	spec.setSchedulingMode(skepu::Backend::Scheduling::Static);
-	spec.setCPUChunkSize(8);
-	skel.setBackend(spec);
-	std::cout << skel.selectBackend() << "\n";
-	skel(v3, v1, v2);
-	std::cout << v3 << std::endl;
-	
+	skepu::BackendSpec spec{skepu::Backend::Type::OpenMP};
+
+	skepu::Vector<int> v1(size), v2(size, 3), v3(size);
+	for (size_t i = 0; i < size; ++i)
+		v1(i) = int(i);
+
+	auto run = [&]
+	{
+		for (size_t i = 0; i < size; ++i)
+			v3(i) = -1;
+		skel(v3, v1, v2);
+		v3.flush();
+		for (size_t i = 0; i < size; ++i)
+			CHECK(v3(i) == 3 * int(i));
+	};
+
+	SECTION("global spec")
+	{
+		skepu::setGlobalBackendSpec(spec);
+		run();
+
+		skepu::restoreDefaultGlobalBackendSpec();
+		run();
+	}
+
+	SECTION("instance spec")
+	{
+		for (auto mode : {skepu::Backend::Scheduling::Static, skepu::Backend::Scheduling::Dynamic,
+			skepu::Backend::Scheduling::Guided, skepu::Backend::Scheduling::Auto})
+		{
+			spec.setSchedulingMode(mode);
+			CHECK(spec.schedulingMode() == mode);
+			skel.setBackend(spec);
+			run();
+		}
+
+		spec.setSchedulingMode(skepu::Backend::Scheduling::Static);
+		spec.setCPUChunkSize(8);
+		CHECK(spec.CPUChunkSize() == 8);
+		skel.setBackend(spec);
+		run();
+	}
 }

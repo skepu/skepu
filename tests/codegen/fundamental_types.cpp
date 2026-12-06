@@ -397,7 +397,6 @@ TEST_CASE("fundamental_types: Long double", "[fp64]")
 
 namespace builtins_part
 {
-//#define SKEPU_ENABLE_EXCEPTIONS
 
 
 auto skepu_exp      = skepu::Map<1>([](float f) -> float { return exp(f); });

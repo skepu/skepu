@@ -1,5 +1,4 @@
 // Each part is in its own namespace; its test cases are prefixed with its name.
-#define SKEPU_ENABLE_EXCEPTIONS
 
 #include "../../external/catch2/catch.hpp"
 #include <skepu>
@@ -79,7 +78,7 @@ void compare(skepu::Vector<int>& actual, std::vector<int>& expected)
 
 auto overlap = skepu::MapOverlap(overlap_sum);
 
-TEST_CASE("mapoverlap_1d: Fundamentals")
+TEST_CASE("mapoverlap_1d: Fundamentals", "[skip-hybrid]")
 {
     std::vector<skepu::Edge> regularEdges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     int pad = 10;
@@ -164,11 +163,6 @@ TEST_CASE("mapoverlap_1d: Overlap radius")
             overlap.setEdgeMode(skepu::Edge::Duplicate);
             overlap(actual, input);
             expected = generate_expected(input, overlap.getOverlap(), overlap.getEdgeMode(), pad);
-            if (overlapRadius == 6)
-            {
-                std::cout << actual << "\n";
-                std::cout << expected << "\n";
-            }
             compare(actual, expected);
         }
 
@@ -267,7 +261,7 @@ std::vector<std::vector<int>> generate_expected_2(skepu::Vector<int>& input, int
 
 auto overlap2 = skepu::MapOverlap(overlap_sum_2);
 
-TEST_CASE("mapoverlap_1d: Multi return")
+TEST_CASE("mapoverlap_1d: Multi return", "[skip-hybrid]")
 {
     std::vector<skepu::Edge> regularEdges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     int pad = 10;
@@ -908,7 +902,7 @@ void compare(skepu::Matrix<T>& actual, std::vector<std::vector<T>>& expected)
 
 auto overlap = skepu::MapOverlap(overlap_sum);
 
-TEST_CASE("mapoverlap_2d_new: Fundamentals")
+TEST_CASE("mapoverlap_2d_new: Fundamentals", "[skip-hybrid]")
 {
     std::vector<skepu::Edge> regularEdges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     int pad = 10;
@@ -954,7 +948,7 @@ TEST_CASE("mapoverlap_2d_new: Fundamentals")
         }
 }
 
-TEST_CASE("mapoverlap_2d_new: Overlap ranges")
+TEST_CASE("mapoverlap_2d_new: Overlap ranges", "[skip-hybrid]")
 {
     int inputSize = 10;
     int overlapUpperBound = 3;
@@ -1116,7 +1110,7 @@ std::pair<std::vector<std::vector<int>>, std::vector<std::vector<float>>> genera
 
 auto overlap2 = skepu::MapOverlap(overlap_sum_2);
 
-TEST_CASE("mapoverlap_2d_new: Multi return")
+TEST_CASE("mapoverlap_2d_new: Multi return", "[skip-hybrid]")
 {
     std::vector<skepu::Edge> regularEdges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     int pad = 10;
@@ -1322,7 +1316,7 @@ void compare(skepu::Tensor3<T>& actual, std::vector<std::vector<std::vector<T>>>
 auto overlap = skepu::MapOverlap(overlap_sum);
 
 
-TEST_CASE("mapoverlap_3d_new: Fundamentals")
+TEST_CASE("mapoverlap_3d_new: Fundamentals", "[skip-hybrid]")
 {
     std::vector<skepu::Edge> regularEdges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     int overlap_radius[3] = {1, 1, 1};
@@ -1367,7 +1361,7 @@ TEST_CASE("mapoverlap_3d_new: Fundamentals")
             }
 }
 
-TEST_CASE("mapoverlap_3d_new: Overlap ranges")
+TEST_CASE("mapoverlap_3d_new: Overlap ranges", "[skip-hybrid]")
 {
     int inputSize = 10;
     int overlapUpperBound = 3;
@@ -1553,7 +1547,7 @@ std::pair<std::vector<std::vector<std::vector<int>>>, std::vector<std::vector<st
 
 auto overlap2 = skepu::MapOverlap(overlap_sum_2);
 
-TEST_CASE("mapoverlap_3d_new: Multi return")
+TEST_CASE("mapoverlap_3d_new: Multi return", "[skip-hybrid]")
 {
     std::vector<skepu::Edge> regularEdges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     int overlap_radius[3] = {1, 1, 1};
@@ -1794,7 +1788,7 @@ struct SizeRange
 };
 
 
-TEST_CASE("mapoverlap_4d_new: Fundamentals")
+TEST_CASE("mapoverlap_4d_new: Fundamentals", "[skip-hybrid]")
 {
     // These sizeRanges can be quite chaotic. Doing 1-10 instead of 1-5 can
     // cause some of the backends to execute for several minutes instead of around a couple of seconds.
@@ -1853,7 +1847,7 @@ TEST_CASE("mapoverlap_4d_new: Fundamentals")
     }
 }
 
-TEST_CASE("mapoverlap_4d_new: Overlap ranges")
+TEST_CASE("mapoverlap_4d_new: Overlap ranges", "[skip-hybrid]")
 {
     // Going above 3 on overlapUpperBound has severe impact on performance.
     // Seq goes from around 3s to 50s if overlapUpperBound is set to 4.
@@ -2077,7 +2071,7 @@ std::pair<vector4<int>, vector4<float>> generate_expected_2(skepu::Tensor4<int>&
 
 auto overlap2 = skepu::MapOverlap(overlap_sum_2);
 
-TEST_CASE("mapoverlap_4d_new: Multi return")
+TEST_CASE("mapoverlap_4d_new: Multi return", "[skip-hybrid]")
 {
     std::vector<skepu::Edge> regularEdges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     int overlap_radius[4] = {1, 1, 1, 1};

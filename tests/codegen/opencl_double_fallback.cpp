@@ -1,9 +1,9 @@
-#define SKEPU_ENABLE_EXCEPTIONS
 #include "../../external/catch2/catch.hpp"
 
 #include <cstdlib>
 #include <skepu>
 #include <skepu-lib/util.hpp>
+#include <scoped_env.hpp>
 #include <test_helper_automatic_setup.hpp>
 
 // Skeletons with double precision on the OpenCL backend: on a device that has it they run there; on one that lacks it (Apple GPUs) they run on another
@@ -102,16 +102,20 @@ TEST_CASE("With SKEPU_STRICT_BACKEND set, a skeleton that cannot run on the Open
 	double_skeleton.setBackend(opencl);
 	float_skeleton.setBackend(opencl);
 
-	setenv("SKEPU_STRICT_BACKEND", "1", 1);
-	if (skepu::backend::openclSupportsDouble())
-		REQUIRE_NOTHROW(double_skeleton(out, in));
-	else
-		REQUIRE_THROWS(double_skeleton(out, in));
-	REQUIRE_NOTHROW(float_skeleton(fout, fin));
+	{
+		ScopedEnv strict("SKEPU_STRICT_BACKEND", "1");
+		if (skepu::backend::openclSupportsDouble())
+			REQUIRE_NOTHROW(double_skeleton(out, in));
+		else
+			REQUIRE_THROWS(double_skeleton(out, in));
+		REQUIRE_NOTHROW(float_skeleton(fout, fin));
+	}
 
 	// 0 is not strict
-	setenv("SKEPU_STRICT_BACKEND", "0", 1);
-	REQUIRE_NOTHROW(double_skeleton(out, in));
-	unsetenv("SKEPU_STRICT_BACKEND");
+	{
+		ScopedEnv zero("SKEPU_STRICT_BACKEND", "0");
+		REQUIRE_NOTHROW(double_skeleton(out, in));
+	}
+	ScopedEnv unset("SKEPU_STRICT_BACKEND", nullptr);
 	REQUIRE_NOTHROW(double_skeleton(out, in));
 }

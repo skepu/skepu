@@ -1,6 +1,4 @@
-# ------------------------------------------------
-#   Backend selection
-# ------------------------------------------------
+# Backend selection
 
 skepu_gate(_gate_ok selection openmp)
 if(_gate_ok)
@@ -9,10 +7,7 @@ if(_gate_ok)
 	add_test(NAME selection COMMAND selection_test)
 endif()
 
-# ------------------------------------------------
-#   BackendSpec options
-# ------------------------------------------------
-
+# BackendSpec options
 skepu_gate(_gate_ok backendspec openmp)
 if(_gate_ok)
 	skepu_add_executable(backendspec_test OpenMP SKEPUSRC backendspec.cpp)
@@ -20,8 +15,5 @@ if(_gate_ok)
 	add_test(NAME backendspec COMMAND backendspec_test)
 endif()
 
-# ------------------------------------------------
-#   skepu::backend::collect
-# ------------------------------------------------
-
-skepu_add_test(collect)
+# the library prints what it does at debug level 3; the cpu test is built without backends
+skepu_add_test(debug_output CPUONLY)

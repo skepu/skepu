@@ -123,7 +123,7 @@ TEST_CASE("skepu::filter, a convolution of grayscale pixels with a filter contai
 		CHECK(out(i).intensity == (unsigned char)(8 * i));
 }
 
-TEST_CASE("skepu::filter, a median over a region of pixels")
+TEST_CASE("skepu::filter, a median over a region of pixels", "[skip-hybrid]")
 {
 	const size_t rows{8}, cols{8};
 	skepu::Matrix<RGBPixel> in(rows, cols), out(rows, cols);

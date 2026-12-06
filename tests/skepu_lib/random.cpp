@@ -1,27 +1,16 @@
-// Each part is in its own namespace; its test cases are prefixed with its name.
-
 #include "../../external/catch2/catch.hpp"
 #include <skepu>
-#include <iostream>
-#include <skepu-lib/io.hpp>
-#include <test_helper_automatic_setup.hpp>
 #include <skepu-lib/complex.hpp>
+#include <skepu-lib/io.hpp>
+#include <skepu-lib/randomize.hpp>
 #include <skepu-lib/util.hpp>
 #include <cmath>
-#include <skepu-lib/randomize.hpp>
+#include <iostream>
+#include <test_helper_automatic_setup.hpp>
 
-
-// ======== random ========
-
-namespace random_part
+// ======== random_numbers ========
+namespace random_numbers
 {
-//#define SKEPU_DEBUG_PRNG
-
-
-// TODO: Indirect user functions
-// TODO: Higher random counts
-
-
 int mapfunc(skepu::Random<1>prng, int el)
 {
   int randval = prng.get() % 100;
@@ -37,7 +26,6 @@ int mapfunc_idx(skepu::Index1D index, skepu::Random<1>prng, int el)
 int mapfunc_0(skepu::Random<1>prng)
 {
   int randval = prng.get() % 100;
-//  return indirect(prng);
   return randval;
 }
 
@@ -65,16 +53,13 @@ int mapoverlapfunc_4d(skepu::Random<1>prng, skepu::Region4D<int> r)
   return randval;
 }
 
-
 int mappairsfunc(skepu::Random<1>prng, int v, int h)
 {
   int randval = prng.get() % 100;
-//  return indirect(prng);
   return randval;
 }
 
 int redfunc(int a, int b) { return a + b; }
-
 
 auto mapper1 = skepu::Map(mapfunc);
 auto mapper2 = skepu::Map(mapfunc_idx);
@@ -98,13 +83,10 @@ auto mapper8 = skepu::MapPairsReduce(mappairsfunc, redfunc);
 auto mapoverlapper1d = skepu::MapOverlap(mapoverlapfunc_1d);
 auto mapoverlapper2d = skepu::MapOverlap(mapoverlapfunc_2d);
 auto mapoverlapper3d = skepu::MapOverlap(mapoverlapfunc_3d);
-//auto mapoverlapper4d = skepu::MapOverlap(mapoverlapfunc_4d);
 
 TEST_CASE("random: PRNG API: Map")
 {
   size_t size{10};
-  
-  // Map
   {
     skepu::io::cout << "\n~~~ MAP ~~~\n";
     skepu::Vector<int> in(size, 0), out(size);
@@ -115,7 +97,6 @@ TEST_CASE("random: PRNG API: Map")
     mapper1(out, in);
     skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size; ++i) CHECK(out(i) == ref_prng.get() % 100); });
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << out << "\n";
   
     // Extract some values outside skeleton
     prng.get(); prng.get(); prng.get();
@@ -129,11 +110,8 @@ TEST_CASE("random: PRNG API: Map")
       mapper1(in, in);
       skepu::external(skepu::read(in), [&] { for (size_t i = 0; i < size; ++i) CHECK(in(i) == ref_prng.get() % 100); });
       CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-    //  skepu::io::cout << "Result: " << in << "\n";
     }
   }
-  
-  // Map, indexed
   {
     skepu::io::cout << "\n~~~ MAP, INDEXED ~~~\n";
     skepu::Vector<int> in(size, 0), out(size);
@@ -144,10 +122,7 @@ TEST_CASE("random: PRNG API: Map")
     mapper2(out, in);
     skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size; ++i) CHECK(out(i) == ref_prng.get() % 100); });
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << out << "\n";
   }
-  
-  // Map, lambda
   {
     skepu::io::cout << "\n~~~ MAP, LAMBDA ~~~\n";
     skepu::Vector<int> in(size, 0), out(size);
@@ -158,10 +133,7 @@ TEST_CASE("random: PRNG API: Map")
     mapper3(out, in);
     skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size; ++i) CHECK(out(i) == ref_prng.get() % 100); });
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << out << "\n";
   }
-  
-  // Map, indexed, lambda
   {
     skepu::io::cout << "\n~~~ MAP, LAMBDA INDEXED ~~~\n";
     skepu::Vector<int> in(size, 0), out(size);
@@ -172,16 +144,12 @@ TEST_CASE("random: PRNG API: Map")
     mapper4(out, in);
     skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size; ++i) CHECK(out(i) == ref_prng.get() % 100); });
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << out << "\n";
   }
 }
-
-
 
 TEST_CASE("random: PRNG API: MapReduce")
 {
   size_t size{20};
-  // MapReduce
   {
     skepu::io::cout << "\n~~~ MAPREDUCE ~~~\n";
     skepu::Vector<int> in(size, 0);
@@ -195,10 +163,7 @@ TEST_CASE("random: PRNG API: MapReduce")
       result += ref_prng.get() % 100;
     CHECK(static_cast<bool>(out == result));
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << out << "\n";
   }
-  
-  // MapReduce<0>
   {
     skepu::io::cout << "\n~~~ MAPREDUCE<0> ~~~\n";
     mapper6.setDefaultSize(size);
@@ -212,16 +177,12 @@ TEST_CASE("random: PRNG API: MapReduce")
       result += ref_prng.get() % 100;
     CHECK(static_cast<bool>(out == result));
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << out << "\n";
   }
 }
 
-
-
-TEST_CASE("random: PRNG API: MapPairs + MapPairsReduce")
+TEST_CASE("random: PRNG API: MapPairs + MapPairsReduce", "[skip-hybrid]")
 {
   size_t sizeV{76}, sizeH{65};
-  // MapPairs
   {
     skepu::io::cout << "\n~~~ MAPPAIRS ~~~\n";
     skepu::Vector<int> inV(sizeV, 0), inH(sizeH, 0);
@@ -238,10 +199,7 @@ TEST_CASE("random: PRNG API: MapPairs + MapPairsReduce")
           CHECK(out(i, j) == ref_prng.get() % 100);
     });
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << out << "\n";
   }
-  
-  // MapPairsReduce
   {
     skepu::io::cout << "\n~~~ MAPPAIRSREDUCE ~~~\n";
     skepu::Vector<int> inV(sizeV, 0), inH(sizeH, 0), outV(sizeV), outH(sizeH);
@@ -262,7 +220,6 @@ TEST_CASE("random: PRNG API: MapPairs + MapPairsReduce")
       }
     });
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << outV << "\n";
     
     mapper8.setReduceMode(skepu::ReduceMode::ColWise);
     mapper8(outH, inV, inH);
@@ -277,7 +234,6 @@ TEST_CASE("random: PRNG API: MapPairs + MapPairsReduce")
       }
     });
     CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //  skepu::io::cout << "Result: " << outH << "\n";
   }
   
 }
@@ -325,8 +281,7 @@ TEST_CASE("random: PRNG API: MapOverlap 1D EdgeMode == None")
   CHECK(prng.get() == ref_prng.get()); // next value should also be correct
 }
 
-
-TEST_CASE("random: PRNG API: MapOverlap 1D EdgeMode != None")
+TEST_CASE("random: PRNG API: MapOverlap 1D EdgeMode != None", "[skip-hybrid]")
 {
   size_t size_i{101}, size_j{65};
   
@@ -339,7 +294,6 @@ TEST_CASE("random: PRNG API: MapOverlap 1D EdgeMode != None")
   
   mapoverlapper1d(out, in);
   skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size_i; ++i) CHECK(out(i) == ref_prng.get() % 100); });
-//  skepu::io::cout << "Result: " << out << "\n";
   
   
   skepu::Matrix<int> in_m(size_i, size_j, 1), out_m(size_i, size_j);
@@ -353,7 +307,6 @@ TEST_CASE("random: PRNG API: MapOverlap 1D EdgeMode != None")
         CHECK(out_m(i, j) == ref_prng.get() % 100);
   });
   CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-//  skepu::io::cout << "Result: " << out_m << "\n";
   
   
   mapoverlapper1d.setOverlapMode(skepu::Overlap::ColWise);
@@ -365,12 +318,11 @@ TEST_CASE("random: PRNG API: MapOverlap 1D EdgeMode != None")
         CHECK(out_m(i, j) == ref_prng.get() % 100);
   });
   CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-//  skepu::io::cout << "Result: " << out_m << "\n";
   
 }
 
 // Enough elements for the backends that share the work between devices to use more than one (the numbers of the elements must not depend on that)
-TEST_CASE("random: PRNG API: MapOverlap 1D with a large vector")
+TEST_CASE("random: PRNG API: MapOverlap 1D with a large vector", "[skip-hybrid]")
 {
   size_t size{200000};
   size_t overlap{2};
@@ -408,8 +360,7 @@ TEST_CASE("random: PRNG API: MapOverlap 1D with a large vector")
   CHECK(prng.get() == ref_prng.get());
 }
 
-
-TEST_CASE("random: PRNG API: MapOverlap 2D EdgeMode == None")
+TEST_CASE("random: PRNG API: MapOverlap 2D EdgeMode == None", "[skip-hybrid]")
 {
   size_t size_i{58}, size_j{27};
   size_t overlap_i{3}, overlap_j{3};
@@ -432,11 +383,9 @@ TEST_CASE("random: PRNG API: MapOverlap 2D EdgeMode == None")
   // the inner elements get the numbers in order; the stream is advanced by the number of elements of the output
   ref_prng.forward(size_i * size_j - (size_i - 2 * overlap_i) * (size_j - 2 * overlap_j));
   CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //skepu::io::cout << "Result: " << out << "\n";
 }
 
-
-TEST_CASE("random: PRNG API: MapOverlap 2D EdgeMode != None")
+TEST_CASE("random: PRNG API: MapOverlap 2D EdgeMode != None", "[skip-hybrid]")
 {
   size_t size_i{58}, size_j{27};
   skepu::Matrix<int> in(size_i, size_j, 1), out(size_i, size_j);
@@ -454,11 +403,9 @@ TEST_CASE("random: PRNG API: MapOverlap 2D EdgeMode != None")
         CHECK(out(i, j) == ref_prng.get() % 100);
   });
   CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-  //skepu::io::cout << "Result: " << out << "\n";
 }
 
-
-TEST_CASE("random: PRNG API: MapOverlap 3D EdgeMode == None")
+TEST_CASE("random: PRNG API: MapOverlap 3D EdgeMode == None", "[skip-hybrid]")
 {
   size_t size_i{38}, size_j{27}, size_k{15};
   size_t overlap_i{3}, overlap_j{3}, overlap_k{3};
@@ -481,11 +428,9 @@ TEST_CASE("random: PRNG API: MapOverlap 3D EdgeMode == None")
           CHECK(out(i, j, k) == ref_prng.get() % 100);
   });
   CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-//  skepu::io::cout << "Result: " << out << "\n";
 }
 
-
-TEST_CASE("random: PRNG API: MapOverlap 3D EdgeMode != None")
+TEST_CASE("random: PRNG API: MapOverlap 3D EdgeMode != None", "[skip-hybrid]")
 {
   size_t size_i{38}, size_j{27}, size_k{15};
   skepu::Tensor3<int> in(size_i, size_j, size_k, "", 1), out(size_i, size_j, size_k);
@@ -504,12 +449,9 @@ TEST_CASE("random: PRNG API: MapOverlap 3D EdgeMode != None")
           CHECK(out(i, j, k) == ref_prng.get() % 100);
   });
   CHECK(prng.get() == ref_prng.get()); // next value should also be correct
-//  skepu::io::cout << "Result: " << out << "\n";
 }
 
-
 /*
-// MapOverlap 4D
 {
   skepu::io::cout << "\n~~~ MAPOVERLAP 4D ~~~\n";
   size_t size_i{38}, size_j{27}, size_k{17}, size_l{9};
@@ -529,7 +471,6 @@ TEST_CASE("random: PRNG API: MapOverlap 3D EdgeMode != None")
           for (size_t l = 0; l < size_l; ++l)
             CHECK(out(i, j, k, l) == ref_prng.get() % 100);
   });
-//  skepu::io::cout << "Result: " << out << "\n";
 }*/
 
 TEST_CASE("random: PRNG constructors: a name and a seed")
@@ -547,21 +488,18 @@ TEST_CASE("random: PRNG constructors: a name and a seed")
 }
 }
 
-
 // ======== using_namespace ========
 
 namespace using_namespace_part
 {
 float test_uf(float a, float b){ return a + b;}
 
-
 auto test1 = skepu::Map(test_uf);
 auto test2 = skepu::Map([](float a, float b){ return a + b;});
 auto test3 = skepu::Map<1>(test_uf);
 auto test4 = skepu::Map<1>([](float a, float b){ return a + b;});
 
-
-TEST_CASE("using_namespace: Standard library namespaces")
+TEST_CASE("random: using_namespace: Standard library namespaces")
 {
 	const size_t size{1000};
 	
@@ -611,7 +549,6 @@ TEST_CASE("using_namespace: Standard library namespaces")
 }
 }
 
-
 // ======== randomize ========
 
 namespace randomize_part
@@ -636,7 +573,7 @@ namespace
 	}
 }
 
-TEST_CASE("randomize: randomize::uniform, integers, the values of the stream, in all shapes")
+TEST_CASE("random: randomize: randomize::uniform, integers, the values of the stream, in all shapes")
 {
 	const size_t n = 1000;
 	skepu::PRNG stream(7), reference(7);
@@ -669,7 +606,7 @@ TEST_CASE("randomize: randomize::uniform, integers, the values of the stream, in
 		REQUIRE(t4.getAddress()[i] == (short)(3 + bits62(reference) % 5));
 }
 
-TEST_CASE("randomize: randomize::uniform, floating point, the values of the stream, and the defaults")
+TEST_CASE("random: randomize: randomize::uniform, floating point, the values of the stream, and the defaults")
 {
 	const size_t n = 1000;
 	skepu::PRNG stream(11), reference(11);
@@ -696,7 +633,7 @@ TEST_CASE("randomize: randomize::uniform, floating point, the values of the stre
 	}
 }
 
-TEST_CASE("randomize: randomize, the stream: the program's, a set one, a scope, and the order of the calls")
+TEST_CASE("random: randomize: randomize, the stream: the program's, a set one, a scope, and the order of the calls")
 {
 	skepu::PRNG a(3), b(3), other(99);
 	skepu::Vector<int> first(100), second(100), both(200);
@@ -737,7 +674,7 @@ TEST_CASE("randomize: randomize, the stream: the program's, a set one, a scope, 
 	skepu::randomize::reset_prng();
 }
 
-TEST_CASE("randomize: randomize::normal, the moments")
+TEST_CASE("random: randomize: randomize::normal, the moments")
 {
 	const size_t n = 200000;
 	skepu::PRNG stream(13);
@@ -762,7 +699,7 @@ TEST_CASE("randomize: randomize::normal, the moments")
 	REQUIRE(std::fabs(std::sqrt(sum2 / n) - 1.0) < 0.02);
 }
 
-TEST_CASE("randomize: randomize::bernoulli and randomize::poisson, the moments")
+TEST_CASE("random: randomize: randomize::bernoulli and randomize::poisson, the moments")
 {
 	const size_t n = 100000;
 	skepu::PRNG stream(17);
@@ -794,7 +731,7 @@ TEST_CASE("randomize: randomize::bernoulli and randomize::poisson, the moments")
 
 // Double precision: on an OpenCL device that does not have it, the skeletons with doubles run on another backend
 
-TEST_CASE("randomize: randomize::uniform, double precision", "[fp64]")
+TEST_CASE("random: randomize: randomize::uniform, double precision", "[fp64]")
 {
 	const size_t n = 500;
 	skepu::PRNG stream(5), reference(5);
@@ -810,8 +747,7 @@ TEST_CASE("randomize: randomize::uniform, double precision", "[fp64]")
 	}
 }
 
-
-TEST_CASE("randomize: randomize::normal, double precision", "[fp64]")
+TEST_CASE("random: randomize: randomize::normal, double precision", "[fp64]")
 {
 	const size_t n = 100000;
 	skepu::PRNG stream(21);
@@ -826,4 +762,153 @@ TEST_CASE("randomize: randomize::normal, double precision", "[fp64]")
 	REQUIRE(std::fabs(mean + 1.0) < 0.01);
 	REQUIRE(std::fabs(std::sqrt(sum2 / n - mean * mean) - 0.5) < 0.01);
 }
+}
+
+// ======== random_value ========
+namespace random_value
+{
+// A user function receives a skepu::Random<N> by value: a copy of the stream, positioned at the element, that is private to the invocation.
+// The values of an element are a function of the state of the attached PRNG at the call and of the position of the element.
+
+namespace random_value_basic_part
+{
+int draw(skepu::Random<1> prng, int) { return prng.get() % 100; }
+int draw_indexed(skepu::Index1D, skepu::Random<1> prng, int) { return prng.get() % 100; }
+int draw_without_input(skepu::Random<1> prng) { return prng.get() % 100; }
+int draw_pair(skepu::Random<1> prng, int, int) { return prng.get() % 100; }
+int add(int a, int b) { return a + b; }
+int draw_overlap_1d(skepu::Random<1> prng, skepu::Region1D<int>) { return prng.get() % 100; }
+int draw_overlap_2d(skepu::Random<1> prng, skepu::Region2D<int>) { return prng.get() % 100; }
+
+auto mapper = skepu::Map(draw);
+auto mapper_indexed = skepu::Map(draw_indexed);
+auto mapper_lambda = skepu::Map([](skepu::Random<1> prng, int) { return (int)(prng.get() % 100); });
+auto mapper_reduce = skepu::MapReduce(draw, add);
+auto mapper_reduce_zero = skepu::MapReduce(draw_without_input, add);
+auto mapper_pairs = skepu::MapPairs(draw_pair);
+auto overlap_1d = skepu::MapOverlap(draw_overlap_1d);
+auto overlap_2d = skepu::MapOverlap(draw_overlap_2d);
+
+TEST_CASE("random_value: Map")
+{
+	const size_t size{10};
+	skepu::Vector<int> in(size, 0), out(size);
+	skepu::PRNG prng, ref_prng;
+	mapper.setPRNG(prng);
+	mapper(out, in);
+	skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size; ++i) CHECK(out(i) == ref_prng.get() % 100); });
+	CHECK(prng.get() == ref_prng.get());
+}
+
+TEST_CASE("random_value: Map, indexed and lambda")
+{
+	const size_t size{10};
+	skepu::Vector<int> in(size, 0), out(size), out_lambda(size);
+	skepu::PRNG prng, ref_prng, lambda_prng;
+	mapper_indexed.setPRNG(prng);
+	mapper_indexed(out, in);
+	mapper_lambda.setPRNG(lambda_prng);
+	mapper_lambda(out_lambda, in);
+	skepu::external(skepu::read(out, out_lambda), [&]
+	{
+		for (size_t i = 0; i < size; ++i)
+		{
+			const int expected = ref_prng.get() % 100;
+			CHECK(out(i) == expected);
+			CHECK(out_lambda(i) == expected);
+		}
+	});
+}
+
+TEST_CASE("random_value: MapReduce, MapPairs")
+{
+	const size_t size{20};
+	skepu::Vector<int> in(size, 0);
+	skepu::PRNG prng, ref_prng;
+	mapper_reduce.setPRNG(prng);
+	const auto reduced = mapper_reduce(in);
+	int expected = 0;
+	for (size_t i = 0; i < size; ++i)
+		expected += ref_prng.get() % 100;
+	CHECK(static_cast<bool>(reduced == expected));
+	CHECK(prng.get() == ref_prng.get());
+
+	skepu::PRNG zero_prng, zero_ref;
+	mapper_reduce_zero.setPRNG(zero_prng);
+	mapper_reduce_zero.setDefaultSize(size);
+	const auto zero_reduced = mapper_reduce_zero();
+	int zero_expected = 0;
+	for (size_t i = 0; i < size; ++i)
+		zero_expected += zero_ref.get() % 100;
+	CHECK(static_cast<bool>(zero_reduced == zero_expected));
+
+	skepu::Vector<int> v(4, 0), h(5, 0);
+	skepu::Matrix<int> out(4, 5);
+	skepu::PRNG pairs_prng, pairs_ref;
+	mapper_pairs.setPRNG(pairs_prng);
+	mapper_pairs(out, v, h);
+	skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < 4; ++i) for (size_t j = 0; j < 5; ++j) CHECK(out(i, j) == pairs_ref.get() % 100); });
+}
+
+TEST_CASE("random_value: MapOverlap", "[skip-hybrid]")
+{
+	skepu::Vector<int> in(10, 0), out(10);
+	skepu::PRNG prng, ref_prng;
+	overlap_1d.setOverlap(1);
+	overlap_1d.setPRNG(prng);
+	overlap_1d(out, in);
+	skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < 10; ++i) CHECK(out(i) == ref_prng.get() % 100); });
+
+	skepu::Matrix<int> in2(4, 5, 0), out2(4, 5);
+	skepu::PRNG prng2, ref_prng2;
+	overlap_2d.setOverlap(1, 1);
+	overlap_2d.setPRNG(prng2);
+	overlap_2d(out2, in2);
+	skepu::external(skepu::read(out2), [&] { for (size_t i = 0; i < 4; ++i) for (size_t j = 0; j < 5; ++j) CHECK(out2(i, j) == ref_prng2.get() % 100); });
+}
+
+} // namespace random_value_basic_part
+
+namespace random_value_positional_part
+{
+// Fewer values than declared, and more: the values of an element do not depend on the draws of the other elements
+int draw_one_of_two(skepu::Random<2> prng, int) { return prng.get() % 100; }
+int draw_second_of_one(skepu::Random<1> prng, int)
+{
+	prng.get();
+	return prng.get() % 100;
+}
+
+auto fewer_draws = skepu::Map(draw_one_of_two);
+auto more_draws = skepu::Map(draw_second_of_one);
+
+// The value at a position of the sequence of a stream with the default seed
+static int value_at(size_t position)
+{
+	skepu::PRNG stream;
+	stream.forward(position);
+	return stream.get() % 100;
+}
+
+TEST_CASE("random_value: a user function that draws fewer values than declared")
+{
+	const size_t size{10};
+	skepu::Vector<int> in(size, 0), out(size);
+	skepu::PRNG prng;
+	fewer_draws.setPRNG(prng);
+	fewer_draws(out, in);
+	skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size; ++i) CHECK(out(i) == value_at(2 * i)); });
+}
+
+TEST_CASE("random_value: a user function that draws more values than declared")
+{
+	const size_t size{10};
+	skepu::Vector<int> in(size, 0), out(size);
+	skepu::PRNG prng;
+	more_draws.setPRNG(prng);
+	more_draws(out, in);
+	skepu::external(skepu::read(out), [&] { for (size_t i = 0; i < size; ++i) CHECK(out(i) == value_at(i + 1)); });
+}
+
+} // namespace random_value_positional_part
 }

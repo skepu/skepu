@@ -17,17 +17,23 @@ namespace
 	// whether reductions return before their value: Metal, and OpenCL on one device
 	bool deferring()
 	{
+		switch (skepu::internalGlobalBackendSpecAccessor().type())
+		{
 #ifdef SKEPU_METAL
-		return true;
-#elif defined(SKEPU_OPENCL) && !defined(SKEPU_HYBRID)
-		return skepu::backend::Environment<int>::getInstance()->m_devices_CL.size() == 1;
-#else
-		return false;
+		case skepu::Backend::Type::Metal:
+			return true;
 #endif
+#ifdef SKEPU_OPENCL
+		case skepu::Backend::Type::OpenCL:
+			return skepu::backend::Environment<int>::getInstance()->m_devices_CL.size() == 1;
+#endif
+		default:
+			return false;
+		}
 	}
 }
 
-TEST_CASE("scalar results that are read later")
+TEST_CASE("scalar results that are read later", "[skip-hybrid]")
 {
 	const size_t n = 1000, rounds = 100;
 	skepu::Vector<int> v(n, 1);

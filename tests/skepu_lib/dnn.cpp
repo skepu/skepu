@@ -1,15 +1,6 @@
-// Tests of the SkePU-DNN library (skepu-lib/dnn), sequential implementation.
-//
-//  * finite-difference gradient checks of every layer type (Dense, Conv2D, Conv1D, MaxPooling2D/1D,
-//    Flatten, activations) through the full backward pass,
-//  * the Adam optimizer step against a host reference,
-//  * predict() and evaluate() on datasets that are not a multiple of the batch size, on tensors and on a Dataset,
-//  * a small synthetic end-to-end training run (Conv1D) that must reach a minimum accuracy.
-//
-// None of these need data files. For regression tests on MNIST and CIFAR-10 logs, see dnn_regression/.
+// Tests of skepu-lib/dnn without data files; the MNIST and CIFAR-10 regression tests are in skepu_lib/dnn_regression/.
 #include "../../external/catch2/catch.hpp"
 
-#define SKEPU_ENABLE_EXCEPTIONS
 #include <iostream>
 #include <random>
 #include <cmath>
@@ -26,8 +17,7 @@ using namespace skepu::dnn;
 
 static std::mt19937 rng(1234);
 
-// The tests run on the default backend of the build. When built with the precompiler, the
-// backend can be selected with the environment variable SKEPU_TEST_BACKEND (CPU, OpenMP, OpenCL, ...).
+// Resets the backend (SKEPU_TEST_BACKEND, else the default) and the generator of the data
 static void use_sequential_cpu()
 {
 	const char *backend = std::getenv("SKEPU_TEST_BACKEND");
@@ -119,7 +109,6 @@ static bool get_params(skepu::dnn::impl::Layer<float> &layer, ParamRef &r)
 template <typename Model>
 static bool gradcheck(const std::string &name, Model &model, Loss loss, skepu::Tensor4<float> &x, skepu::Tensor4<float> &y, float bias_shift = 0)
 {
-	std::cout << "=== " << name << " ===\n";
 	model.init();
 	model.init_parameters();
 	// Optionally shift all biases: keeps ReLU units away from their kink at 0, where
@@ -179,7 +168,8 @@ static bool gradcheck(const std::string &name, Model &model, Loss loss, skepu::T
 		for (size_t i = 0; i < r.nb; ++i)        check(r.b(i), adb[i], "b", i);
 		bool layer_ok = max_err < 0.05;
 		ok = ok && layer_ok;
-		std::cout << "layer " << idx << ": " << checked << " params checked, max rel err " << max_err << (layer_ok ? "  OK" : "  FAIL") << "\n";
+		if (!layer_ok)
+			std::cout << "layer " << idx << ": " << checked << " params checked, max rel err " << max_err << "\n";
 	}
 	return ok;
 }
@@ -188,7 +178,6 @@ static bool gradcheck(const std::string &name, Model &model, Loss loss, skepu::T
 template <typename Model>
 static bool adam_check(const std::string &name, Model &model, size_t layer_idx)
 {
-	std::cout << "=== " << name << " ===\n";
 	model.init();
 	model.init_parameters();
 	auto &layer = model.getLayer(layer_idx);
@@ -224,14 +213,14 @@ static bool adam_check(const std::string &name, Model &model, size_t layer_idx)
 		for (size_t i = 0; i < r.nb; ++i) max_diff = std::max(max_diff, std::fabs(b[i] - r.b(i)));
 	}
 	bool ok = max_diff < 1e-5;
-	std::cout << "max |host - skeleton| over 5 Adam steps: " << max_diff << (ok ? "  OK" : "  FAIL") << "\n";
+	if (!ok)
+		std::cout << "max |host - skeleton| over 5 Adam steps: " << max_diff << "\n";
 	return ok;
 }
 
 // predict() on a dataset whose size is not a multiple of the batch size must equal the batch-wise forward pass
 static bool predict_check()
 {
-	std::cout << "=== predict() with a remainder batch ===\n";
 	const size_t B = 4, N = 11; // 2 full batches + remainder 3
 	auto model = SequentialModel(Dimensions{B, 1, 1, 6})
 		<< Dense(5).weights(Init::Xavier_uniform).biases(Init::Uniform).activation(Act::TanH)
@@ -258,7 +247,8 @@ static bool predict_check()
 				max_diff = std::max(max_diff, (double)std::fabs(out(i, 0, 0, l) - pred(start + i, 0, 0, l)));
 	}
 	bool ok = shape_ok && max_diff < 1e-6;
-	std::cout << "shape " << pred.size_i() << " x " << pred.size_l() << ", max |predict - forward| = " << max_diff << (ok ? "  OK" : "  FAIL") << "\n";
+	if (!ok)
+		std::cout << "shape " << pred.size_i() << " x " << pred.size_l() << ", max |predict - forward| = " << max_diff << "\n";
 	return ok;
 }
 
@@ -470,7 +460,6 @@ TEST_CASE("DNN trains a Conv1D model on synthetic signals")
 
 	auto score = model.evaluate(test_x, test_y);
 	const float loss = std::get<0>(score), accuracy = std::get<1>(score);
-	std::cout << "synthetic signals: test loss " << loss << ", test accuracy " << accuracy << "\n";
 	// Chance level is 0.25; the network reaches about 0.8 or more here
 	REQUIRE(accuracy > 0.6f);
 	REQUIRE(loss < std::log(4.f));

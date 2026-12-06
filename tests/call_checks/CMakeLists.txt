@@ -1,8 +1,5 @@
-# ------------------------------------------------
-#   Mismatched skeleton calls
-# ------------------------------------------------
+# Mismatched skeleton calls
 # A call that does not fit the skeleton and its user function is refused where the call is made, with a message that names the cause. One test: the front end only.
-
 skepu_add_reject_group(call_checks LABEL call_checks CASES
 	"call_missing_output~wrong number of arguments"
 	"call_scalar_as_output~an output argument is not a container"

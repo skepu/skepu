@@ -2,7 +2,6 @@
 
 #include "../../external/catch2/catch.hpp"
 #define SKEPU_ARGS_THROW
-#define SKEPU_ENABLE_EXCEPTIONS // the errors of the program, such as a declaration of the same name with another type, are thrown
 #include <skepu>
 #include <skepu-lib/args.hpp>
 #include <test_helper_automatic_setup.hpp>

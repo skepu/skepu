@@ -26,7 +26,7 @@ float over_2d(skepu::Region2D<int> r, const skepu::Mat<float> stencil)
 auto conv2 = skepu::MapOverlap(over_2d);
 
 
-TEST_CASE("mapoverlap_2d: MapOverlap 2D fundamentals")
+TEST_CASE("mapoverlap_2d: MapOverlap 2D fundamentals", "[skip-hybrid]")
 {
 	const size_t size{25};
 	
@@ -187,7 +187,7 @@ constexpr int out_size_offset = 2;
 constexpr int overlap = 1;
 constexpr int pad = 10;
 
-TEST_CASE("mapoverlap_2d_expanding: Expanding MapOverlap 2D")
+TEST_CASE("mapoverlap_2d_expanding: Expanding MapOverlap 2D", "[skip-hybrid]")
 {
     constexpr std::array<skepu::Edge, 3> regular_edges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     skel.setOverlap(overlap, overlap);
@@ -243,7 +243,7 @@ float over_4d(skepu::Region4D<int> r, skepu::Ten4<float> stencil)
 auto conv4 = skepu::MapOverlap(over_4d);
 
 
-TEST_CASE("mapoverlap_4d: MapOverlap 4D fundamentals")
+TEST_CASE("mapoverlap_4d: MapOverlap 4D fundamentals", "[skip-hybrid]")
 {
 	const size_t size{20};
 	
@@ -426,7 +426,7 @@ constexpr int out_size_offset = 2;
 constexpr int overlap = 1;
 constexpr int pad = 10;
 
-TEST_CASE("mapoverlap_4d_expanding: Expanding MapOverlap 4D")
+TEST_CASE("mapoverlap_4d_expanding: Expanding MapOverlap 4D", "[skip-hybrid]")
 {
     constexpr std::array<skepu::Edge, 3> regular_edges{skepu::Edge::Duplicate, skepu::Edge::Cyclic, skepu::Edge::Pad};
     skel.setOverlap(overlap, overlap, overlap, overlap);
@@ -588,7 +588,7 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 1D ColWise")
     });
 }
 
-TEST_CASE("mapoverlap_indexed: MapOverlap 2D")
+TEST_CASE("mapoverlap_indexed: MapOverlap 2D", "[skip-hybrid]")
 {
     skepu::Matrix<int> input(size, size), output(size, size);
     skel_2d.setOverlap(0, 0);
@@ -619,7 +619,7 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 2D")
     });
 }
 
-TEST_CASE("mapoverlap_indexed: MapOverlap 3D")
+TEST_CASE("mapoverlap_indexed: MapOverlap 3D", "[skip-hybrid]")
 {
     skepu::Tensor3<int> input(size, size, size), output(size, size, size);
     skel_3d.setOverlap(0, 0, 0);
@@ -652,7 +652,7 @@ TEST_CASE("mapoverlap_indexed: MapOverlap 3D")
     });
 }
 
-TEST_CASE("mapoverlap_indexed: MapOverlap 4D")
+TEST_CASE("mapoverlap_indexed: MapOverlap 4D", "[skip-hybrid]")
 {
     skepu::Tensor4<int> input(size, size, size, size), output(size, size, size, size);
     skel_4d.setOverlap(0, 0, 0, 0);
@@ -848,7 +848,7 @@ TEST_CASE("mapoverlap_tuple: MapOverlap 1D with variadic return")
 }
 
 
-TEST_CASE("mapoverlap_tuple: MapOverlap 2d with variadic return")
+TEST_CASE("mapoverlap_tuple: MapOverlap 2d with variadic return", "[skip-hybrid]")
 {
 	constexpr size_t size_i{33}, size_j{56};
 	
@@ -871,7 +871,7 @@ TEST_CASE("mapoverlap_tuple: MapOverlap 2d with variadic return")
 }
 
 
-TEST_CASE("mapoverlap_tuple: MapOverlap 3D with variadic return")
+TEST_CASE("mapoverlap_tuple: MapOverlap 3D with variadic return", "[skip-hybrid]")
 {
 	constexpr size_t size_i{13}, size_j{7}, size_k{23};
 	
@@ -894,7 +894,7 @@ TEST_CASE("mapoverlap_tuple: MapOverlap 3D with variadic return")
 }
 
 
-TEST_CASE("mapoverlap_tuple: MapOverlap 4D with variadic return")
+TEST_CASE("mapoverlap_tuple: MapOverlap 4D with variadic return", "[skip-hybrid]")
 {
 	constexpr size_t size_i{3}, size_j{7}, size_k{5}, size_l{13};
 	

@@ -389,6 +389,19 @@ namespace skepu
 		internalGlobalBackendSpecAccessor() = spec;
 	}
 
+#if defined(SKEPU_EXPECT_BACKEND) || defined(SKEPU_TEST_BUILD)
+	// The backend that the skeletons of a test program must run on, Auto for any; a test program that has several backends sets it at start
+	inline Backend::Type &testExpectedBackend()
+	{
+#ifdef SKEPU_EXPECT_BACKEND
+		static Backend::Type expected = Backend::Type::SKEPU_EXPECT_BACKEND;
+#else
+		static Backend::Type expected = Backend::Type::Auto;
+#endif
+		return expected;
+	}
+#endif
+
 	inline void BackendSpec::setAsGlobal() const
 	{
 		setGlobalBackendSpec(*this);

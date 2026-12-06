@@ -1,11 +1,148 @@
-// The user functions of examples/perlin.cpp (keep them in step with it): the gradient grids filled by a Map with a PRNG
-// (a user-defined struct as the element type), and the noise rendered by a Map that reads the grid with a random-access proxy.
+// Each part is in its own namespace; its test cases are prefixed with its name.
 
 #include "../../external/catch2/catch.hpp"
 #include <skepu>
-#include <test_helper_automatic_setup.hpp>
-#include <cmath>
+#include <skepu-lib/complex.hpp>
 #include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <test_helper_automatic_setup.hpp>
+
+// ======== complex ========
+namespace complex
+{
+using Complex = skepu::complex::complex<float>;
+using InnerType = Complex::value_type;
+
+
+Complex my_test_uf(skepu::Index1D i, Complex elwise, skepu::Vec<Complex> proxy, Complex uniform)
+{
+	Complex result;
+	return result;
+}
+
+auto my_test = skepu::Map(my_test_uf);
+auto adder = skepu::Map(skepu::complex::add<Complex>);
+auto sqnorms = skepu::Map(skepu::complex::sq_norm<Complex>);
+auto conjreduce = skepu::MapReduce(skepu::complex::conj<Complex>, skepu::complex::add<Complex>);
+auto divider = skepu::Map(skepu::complex::real_div<Complex>);
+
+TEST_CASE("complex: Complex fundamentals")
+{
+	const size_t size{1000};
+
+	skepu::Vector<Complex> v1(size), v2(size), r(size);
+	skepu::Vector<InnerType> w(size);
+	
+	for (size_t i = 0; i < size; ++i)
+	{
+		v1(i) = Complex{ (InnerType)i, (InnerType)i };
+		v2(i) = Complex{ (InnerType)(i / 100.0), (InnerType)(i / 100.0) };
+	}
+	
+	my_test(r, v1, v2, Complex());
+	r.flush();
+	for (size_t i = 0; i < size; ++i)
+		CHECK((r(i).re == 0 && r(i).im == 0));
+
+	adder(r, v1, v2);
+	r.flush();
+	for (size_t i = 0; i < size; ++i)
+	{
+		const InnerType x = (InnerType)i, y = (InnerType)(i / 100.0);
+		CHECK(r(i).re == Approx(x + y));
+		CHECK(r(i).im == Approx(x + y));
+	}
+
+	sqnorms(w, v1);
+	w.flush();
+	for (size_t i = 0; i < size; ++i)
+		CHECK(w(i) == Approx(2.0 * i * i));
+
+	// the conjugate of each sum added to the start value 1
+	conjreduce.setStartValue(skepu::complex::FOne);
+	Complex res = conjreduce(r);
+	double re = 1, im = 0;
+	for (size_t i = 0; i < size; ++i)
+	{
+		re += r(i).re;
+		im -= r(i).im;
+	}
+	CHECK(res.re == Approx(re).epsilon(1e-4));
+	CHECK(res.im == Approx(im).epsilon(1e-4));
+
+	// element 0 has a zero norm
+	divider(r, v1, w);
+	r.flush();
+	for (size_t i = 1; i < size; ++i)
+	{
+		CHECK(r(i).re == Approx(1.0 / (2 * i)));
+		CHECK(r(i).im == Approx(1.0 / (2 * i)));
+	}
+}
+}
+
+// ======== collect ========
+namespace collect
+{
+int add_one(int a)
+{
+	return a + 1;
+}
+
+int add(int a, int b)
+{
+	return a + b;
+}
+
+skepu::multiple<int, int> value_and_double(int a)
+{
+	return skepu::ret(a, 2 * a);
+}
+
+TEST_CASE("collect: skepu::backend::collect")
+{
+	constexpr size_t size{1000};
+	const int n = static_cast<int>(size);
+	skepu::Vector<int> in(size, 1), out(size, 0), other(size, 0);
+	auto map = skepu::Map(add_one);
+	auto sum = skepu::Reduce(add);
+	auto sums = skepu::MapReduce<1>(value_and_double, add);
+
+	// the raw host memory has the results, without an access that would fetch them
+	map(out, in);
+	map(other, out);
+	skepu::backend::collect(out, other);
+	for (size_t i = 0; i < size; ++i)
+	{
+		REQUIRE(out.data()[i] == 2);
+		REQUIRE(other.data()[i] == 3);
+	}
+
+	// Scalars, alone and in a skepu::multiple, mixed with containers
+	map(out, other);
+	auto total = sum(out);
+	auto pair = sums(other);
+	skepu::backend::collect(total, out, pair);
+	CHECK(int(total) == 4 * n);
+	CHECK(int(std::get<0>(pair)) == 3 * n);
+	CHECK(int(std::get<1>(pair)) == 6 * n);
+	for (size_t i = 0; i < size; ++i)
+		REQUIRE(out.data()[i] == 4);
+
+	// a temporary Scalar, only Scalars, and nothing
+	skepu::backend::collect(sum(in));
+	skepu::backend::collect(total, pair);
+	skepu::backend::collect();
+}
+}
+
+// ======== perlin ========
+namespace perlin
+{
+// The user functions of examples/perlin.cpp (keep them in step with it): the gradient grids filled by a Map with a PRNG
+// (a user-defined struct as the element type), and the noise rendered by a Map that reads the grid with a random-access proxy.
+
 
 struct vec2 { float x, y; };
 struct vec3 { float x, y, z; };
@@ -149,7 +286,7 @@ namespace
 }
 
 
-TEST_CASE("perlin: the gradients are unit vectors and a function of the seed")
+TEST_CASE("perlin: perlin: the gradients are unit vectors and a function of the seed")
 {
 	skepu::Matrix<vec2> g2(7, 9, "gradients 2D");
 	skepu::Matrix<vec2> g2_again(7, 9, "gradients 2D again");
@@ -190,7 +327,7 @@ TEST_CASE("perlin: the gradients are unit vectors and a function of the seed")
 			}
 }
 
-TEST_CASE("perlin: the noise at the points of the grid is the middle of the range, in 2D")
+TEST_CASE("perlin: perlin: the noise at the points of the grid is the middle of the range, in 2D")
 {
 	// With a cell size of 1, every element is at a point of the grid, where the noise is zero
 	skepu::Matrix<float> noise = noise_2d(5, 6, 1.f, 2.f, 3);
@@ -199,7 +336,7 @@ TEST_CASE("perlin: the noise at the points of the grid is the middle of the rang
 			REQUIRE(noise(i, j) == Approx(1.f).margin(1e-6));
 }
 
-TEST_CASE("perlin: the noise at the points of the grid is the middle of the range, in 3D")
+TEST_CASE("perlin: perlin: the noise at the points of the grid is the middle of the range, in 3D")
 {
 	skepu::Tensor3<float> noise = noise_3d(3, 4, 5, 1.f, 2.f, 3);
 	for (size_t i = 0; i < noise.size_i(); ++i)
@@ -208,7 +345,7 @@ TEST_CASE("perlin: the noise at the points of the grid is the middle of the rang
 				REQUIRE(noise(i, j, k) == Approx(1.f).margin(1e-6));
 }
 
-TEST_CASE("perlin: the noise is in its range, varies, and is continuous, in 2D (any shape of texture)")
+TEST_CASE("perlin: perlin: the noise is in its range, varies, and is continuous, in 2D (any shape of texture)")
 {
 	for (auto shape : {std::make_pair<size_t, size_t>(40, 50), std::make_pair<size_t, size_t>(97, 13), std::make_pair<size_t, size_t>(1, 30), std::make_pair<size_t, size_t>(30, 1)})
 	{
@@ -229,7 +366,7 @@ TEST_CASE("perlin: the noise is in its range, varies, and is continuous, in 2D (
 	}
 }
 
-TEST_CASE("perlin: the noise is in its range, varies, and is continuous, in 3D (also between the frames)")
+TEST_CASE("perlin: perlin: the noise is in its range, varies, and is continuous, in 3D (also between the frames)")
 {
 	skepu::Tensor3<float> noise = noise_3d(24, 30, 20, 8.f, 1.f, 11);
 	float lowest = 1.f, highest = 0.f, step = 0.f;
@@ -247,4 +384,5 @@ TEST_CASE("perlin: the noise is in its range, varies, and is continuous, in 3D (
 	CHECK(highest <= 1.f);
 	CHECK(highest - lowest > 0.2f);
 	CHECK(step < 0.3f);
+}
 }

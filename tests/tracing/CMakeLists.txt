@@ -2,10 +2,7 @@
 
 skepu_add_test(trace_paths BACKENDS sequential)
 
-# ------------------------------------------------
-#   The list of the compiler's directories outlives the objects that read it when they are destroyed
-# ------------------------------------------------
-
+# The list of the compiler's directories outlives the objects that read it when they are destroyed
 add_executable(trace_paths_order trace_paths_order.cpp)
 target_compile_features(trace_paths_order PRIVATE cxx_std_17)
 add_test(NAME trace_paths_order COMMAND trace_paths_order)

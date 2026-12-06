@@ -1,7 +1,8 @@
 #ifndef SKEPU_TEST_HELPER_AUTOMATIC_SETUP
 #define SKEPU_TEST_HELPER_AUTOMATIC_SETUP
 
-#ifdef SKEPU_OPENMP
+// A program with several backends (SKEPU_TEST_BUILD) gets its backend and threads from backend_hook.cpp
+#if defined(SKEPU_OPENMP) && !defined(SKEPU_TEST_BUILD)
 #include <iostream>
 inline bool automaticallySetCPUThreadsForTesting()
 {

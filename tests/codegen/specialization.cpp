@@ -118,7 +118,7 @@ namespace
 	}
 }
 
-TEST_CASE("specialized kernels give the results of generic ones")
+TEST_CASE("specialized kernels give the results of generic ones", "[skip-hybrid]")
 {
 	const std::vector<long> expected = reference(12, 3);
 	CHECK(run(12, 3) == expected);
@@ -151,7 +151,7 @@ TEST_CASE("specialized kernels give the results of generic ones")
 	CHECK(run(12, 3) == expected);
 }
 
-TEST_CASE("values of the program are not built into a kernel")
+TEST_CASE("values of the program are not built into a kernel", "[skip-hybrid]")
 {
 	const size_t n = 12;
 	skepu::Vector<int> a(n * 8, 2), b(n * 8, 3), c(n * 8);

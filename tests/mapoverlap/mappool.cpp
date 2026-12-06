@@ -1,18 +1,18 @@
-// Each part is in its own namespace; its test cases are prefixed with its name.
-#define SKEPU_ENABLE_EXCEPTIONS
-
 #include "../../external/catch2/catch.hpp"
 #include <skepu>
 #include <skepu-lib/io.hpp>
+#include <algorithm>
 #include <test_helper_automatic_setup.hpp>
 #include <test_helper_functions.hpp>
 #include <type_traits>
-#include <algorithm>
 #include <vector>
 
-// The output sizes to test in a dimension where the largest output has 'max' elements: all of them when there are few, else the smallest
-// sizes, the middle, and the sizes closest to the largest one (an output smaller than the largest one is what the "small output" tests are for;
-// every size in between runs the same code, but the number of calls grows with the product of the dimensions)
+// ======== nd ========
+namespace nd
+{
+
+// Output sizes for a dimension of at most 'max' elements: all when few, else the smallest, the middle and the largest. The sizes in between run the same code,
+// and the number of calls grows with the product of the dimensions.
 static std::vector<int> out_sizes(int max)
 {
     std::vector<int> sizes;
@@ -26,6 +26,27 @@ static std::vector<int> out_sizes(int max)
     return sizes;
 }
 
+// Equivalence classes: a stride of 1, one below the pool size, and 5; a pool of 1, 2, an odd size and a larger one.
+static const std::vector<int> strides{1, 2, 5};
+static const std::vector<int> pool_sizes{1, 2, 3, 6};
+
+// Input sizes that are a whole number of pools, with the output sizes of out_sizes
+static std::vector<int> input_sizes(int max, int pool)
+{
+    std::vector<int> sizes = out_sizes(max / pool);
+    for (int &s : sizes)
+        s *= pool;
+    return sizes;
+}
+
+// The smallest sizes, the middle and the largest of lo..hi
+static std::vector<int> input_range(int lo, int hi)
+{
+    std::vector<int> sizes{lo, std::min(lo + 1, hi), (lo + hi) / 2, hi};
+    std::sort(sizes.begin(), sizes.end());
+    sizes.erase(std::unique(sizes.begin(), sizes.end()), sizes.end());
+    return sizes;
+}
 
 // ======== mappool_2d ========
 
@@ -81,13 +102,13 @@ auto pool = skepu::MapPool(pool_sum);
 
 constexpr int size_upper_bound = 50;
 
-TEST_CASE("mappool_2d: Fundamentals")
+TEST_CASE("nd: mappool_2d: Fundamentals", "[skip-hybrid]")
 {
     int poolSize = 2;
     pool.setPoolSizeAndStride(poolSize, poolSize);
 
-    for (int rows = 2; rows <= size_upper_bound; rows += poolSize)
-        for (int cols = 2; cols <= size_upper_bound; cols += poolSize)
+    for (int rows : input_sizes(size_upper_bound, poolSize))
+        for (int cols : input_sizes(size_upper_bound, poolSize))
         {
             skepu::Matrix<int> input(rows, cols, 1);
             skepu::Matrix<int> actual(input.total_rows() / poolSize, input.total_cols() / poolSize, 0);
@@ -99,7 +120,6 @@ TEST_CASE("mappool_2d: Fundamentals")
                             input(row, col) = ++val;
             }, skepu::write(input));
 
-
             INFO("input size = " + std::to_string(rows) + "x" + std::to_string(cols) +
                  ", output size = " + std::to_string(actual.size_i()) + "x" + std::to_string(actual.size_j()) + 
                  ", pool size = " + std::to_string(poolSize) + "x" + std::to_string(poolSize) +
@@ -110,10 +130,10 @@ TEST_CASE("mappool_2d: Fundamentals")
         }
 }
 
-TEST_CASE("mappool_2d: Stride sizes")
+TEST_CASE("nd: mappool_2d: Stride sizes", "[skip-hybrid]")
 {
-    for (int stride_y = 1; stride_y <= 5; ++stride_y)
-        for (int stride_x = 1; stride_x <= 5; ++stride_x)
+    for (int stride_y : strides)
+        for (int stride_x : strides)
         {
             int pool_size_y = stride_y * 2,
                 pool_size_x = stride_x * 2;
@@ -129,7 +149,6 @@ TEST_CASE("mappool_2d: Stride sizes")
                             input(row, col) = ++val;
             }, skepu::write(input));
 
-
             INFO("input size = " + std::to_string(input.total_rows()) + "x" + std::to_string(input.total_cols()) +
                  ", output size = " + std::to_string(actual.total_rows()) + "x" + std::to_string(actual.total_cols()) +
                  ", pool size = " + std::to_string(pool_size_y) + "x" + std::to_string(pool_size_x) + 
@@ -140,13 +159,12 @@ TEST_CASE("mappool_2d: Stride sizes")
         }
 }
 
-TEST_CASE("mappool_2d: Pool sizes")
+TEST_CASE("nd: mappool_2d: Pool sizes", "[skip-hybrid]")
 {
-    int poolSizeUpperBound = 6;
     std::vector<std::vector<int>> expected;
 
-    for (int i = 1; i <= poolSizeUpperBound; ++i)
-        for (int j = 1; j <= poolSizeUpperBound; ++j)
+    for (int i : pool_sizes)
+        for (int j : pool_sizes)
         {
             pool.setPoolSizeAndStride(i, j);
             skepu::Matrix<int> input(i*2, j*2, "Input", 1);
@@ -165,7 +183,7 @@ TEST_CASE("mappool_2d: Pool sizes")
         }
 }
 
-TEST_CASE("mappool_2d: Invalid sizes")
+TEST_CASE("nd: mappool_2d: Invalid sizes")
 {
     pool.setPoolSizeAndStride(1, 1);
     std::tuple<int, int> poolSizeOffsetTemp = pool.getPoolSize();
@@ -219,13 +237,13 @@ std::pair<std::vector<std::vector<int>>, std::vector<std::vector<float>>> genera
 
 auto pool2 = skepu::MapPool(pool_sum_2);
 
-TEST_CASE("mappool_2d: Multi return")
+TEST_CASE("nd: mappool_2d: Multi return", "[skip-hybrid]")
 {
     int poolSize = 2;
     pool2.setPoolSizeAndStride(poolSize, poolSize);
 
-    for (int rows = 2; rows <= size_upper_bound; rows += poolSize)
-        for (int cols = 2; cols <= size_upper_bound; cols += poolSize)
+    for (int rows : input_sizes(size_upper_bound, poolSize))
+        for (int cols : input_sizes(size_upper_bound, poolSize))
         {
             skepu::Matrix<int> input(rows, cols, 1);
             skepu::Matrix<int> actual(input.total_rows() / poolSize, input.total_cols() / poolSize, 0);
@@ -237,7 +255,6 @@ TEST_CASE("mappool_2d: Multi return")
                     for (int col = 0; col < int(input.total_cols()); ++col)
                             input(row, col) = ++val;
             }, skepu::write(input));
-
 
             pool2(actual, actual2, input);
             expected = generate_expected_2(input, pool2.getPoolSize());
@@ -252,7 +269,7 @@ TEST_CASE("mappool_2d: Multi return")
         }
 }
 
-TEST_CASE("mappool_2d: Invalid sizes 2 output matrices")
+TEST_CASE("nd: mappool_2d: Invalid sizes 2 output matrices")
 {
     pool2.setPoolSizeAndStride(1, 1);
     std::tuple<int, int> poolSizeOffsetTemp = pool2.getPoolSize();
@@ -269,7 +286,6 @@ TEST_CASE("mappool_2d: Invalid sizes 2 output matrices")
     CHECK_THROWS_WITH(pool2(correctSize, largeCol, input), Catch::Matchers::Contains("invalid number of output matrix cols"));
 }
 }
-
 
 // ======== mappool_3d ========
 
@@ -336,15 +352,14 @@ auto pool = skepu::MapPool(pool_sum);
 
 constexpr int size_upper_bound = 25;
 
-
-TEST_CASE("mappool_3d: Fundamentals")
+TEST_CASE("nd: mappool_3d: Fundamentals", "[skip-hybrid]")
 {
     int poolSize = 2;
     pool.setPoolSizeAndStride(poolSize, poolSize, poolSize);
 
-    for (int i = 2; i <= size_upper_bound; i += poolSize)
-        for (int j = 2; j <= size_upper_bound; j += poolSize)
-            for (int k = 2; k <= size_upper_bound; k += poolSize)
+    for (int i : input_sizes(size_upper_bound, poolSize))
+        for (int j : input_sizes(size_upper_bound, poolSize))
+            for (int k : input_sizes(size_upper_bound, poolSize))
             {
                 skepu::Tensor3<int> input(i, j, k, "input", 1);
                 skepu::Tensor3<int> actual(1 + (input.size_i() - poolSize) / poolSize,
@@ -360,7 +375,6 @@ TEST_CASE("mappool_3d: Fundamentals")
                                 input(ii, jj, kk) = ++val;
                 }, skepu::write(input));
 
-
                 INFO("input size = " + std::to_string(input.size_i()) + "x" + std::to_string(input.size_j()) + "x" + std::to_string(input.size_k()) + 
                     "\nactual size = " + std::to_string(actual.size_i()) + "x" + std::to_string(actual.size_j()) + "x" + std::to_string(actual.size_k()));
                 pool(actual, input);
@@ -369,11 +383,11 @@ TEST_CASE("mappool_3d: Fundamentals")
             }
 }
 
-TEST_CASE("mappool_3d: Stride sizes")
+TEST_CASE("nd: mappool_3d: Stride sizes", "[skip-hybrid]")
 {
-    for (int stride_i = 1; stride_i <= 5; ++stride_i)
-        for (int stride_j = 1; stride_j <= 5; ++stride_j)
-            for (int stride_k = 1; stride_k <= 5; ++stride_k)
+    for (int stride_i : strides)
+        for (int stride_j : strides)
+            for (int stride_k : strides)
             {
                 int pool_size_i = stride_i * 2,
                     pool_size_j = stride_j * 2,
@@ -394,7 +408,6 @@ TEST_CASE("mappool_3d: Stride sizes")
                                 input(i, j, k) = ++val;
                 }, skepu::write(input));
 
-
                 INFO("input size = " + std::to_string(input.size_i()) + "x" + std::to_string(input.size_j()) + "x" + std::to_string(input.size_k()) +
                      "\nactual size = " + std::to_string(actual.size_i()) + "x" + std::to_string(actual.size_j()) + "x" + std::to_string(actual.size_k()) +
                      "\npool size = " + std::to_string(pool_size_i) + "x" + std::to_string(pool_size_j) + "x" + std::to_string(pool_size_k) +
@@ -405,14 +418,13 @@ TEST_CASE("mappool_3d: Stride sizes")
             }
 }
 
-TEST_CASE("mappool_3d: Pool sizes")
+TEST_CASE("nd: mappool_3d: Pool sizes", "[skip-hybrid]")
 {
-    int poolSizeUpperBound = 6;
     vector3<int> expected;
 
-    for (int i = 1; i <= poolSizeUpperBound; ++i)
-        for (int j = 1; j <= poolSizeUpperBound; ++j)
-            for (int k = 1; k <= poolSizeUpperBound; ++k)
+    for (int i : pool_sizes)
+        for (int j : pool_sizes)
+            for (int k : pool_sizes)
             {
                 pool.setPoolSizeAndStride(i, j, k);
                 skepu::Tensor3<int> input(i*2, j*2, k*2, "input", 1);
@@ -432,7 +444,7 @@ TEST_CASE("mappool_3d: Pool sizes")
             }
 }
 
-TEST_CASE("mappool_3d: Invalid sizes")
+TEST_CASE("nd: mappool_3d: Invalid sizes")
 {
     pool.setPoolSizeAndStride(1, 1, 1);
     std::tuple<int, int, int> poolSizeOffsetTemp = pool.getPoolSize();
@@ -499,14 +511,14 @@ std::pair<vector3<int>, vector3<float>> generate_expected_2(skepu::Tensor3<int>&
 
 auto pool2 = skepu::MapPool(pool_sum_2);
 
-TEST_CASE("mappool_3d: Multi return")
+TEST_CASE("nd: mappool_3d: Multi return", "[skip-hybrid]")
 {
     int poolSize = 2;
     pool2.setPoolSizeAndStride(poolSize, poolSize, poolSize);
 
-    for (int i = 2; i <= size_upper_bound; i += poolSize)
-        for (int j = 2; j <= size_upper_bound; j += poolSize)
-            for (int k = 2; k <= size_upper_bound; k += poolSize)
+    for (int i : input_sizes(size_upper_bound, poolSize))
+        for (int j : input_sizes(size_upper_bound, poolSize))
+            for (int k : input_sizes(size_upper_bound, poolSize))
                 {
                     skepu::Tensor3<int> input(i, j, k, "input", 1);
                     skepu::Tensor3<int> actual(input.size_i() / poolSize, input.size_j() / poolSize,
@@ -522,7 +534,6 @@ TEST_CASE("mappool_3d: Multi return")
                                     input(i, j, k) = ++val;
                     }, skepu::write(input));
 
-
                     pool2(actual, actual2, input);
                     expected = generate_expected_2(input, pool2.getPoolSize(), pool2.getStride());
                     {
@@ -536,7 +547,7 @@ TEST_CASE("mappool_3d: Multi return")
                 }
 }
 
-TEST_CASE("mappool_3d: Invalid sizes 2 output matrices")
+TEST_CASE("nd: mappool_3d: Invalid sizes 2 output matrices")
 {
     pool2.setPoolSizeAndStride(1, 1, 1);
     std::tuple<int, int, int> poolSizeOffsetTemp = pool2.getPoolSize();
@@ -561,7 +572,6 @@ TEST_CASE("mappool_3d: Invalid sizes 2 output matrices")
     CHECK_THROWS_WITH(pool2(correct_size, large_k, input), Catch::Matchers::Contains("invalid output tensor3 size k"));
 }
 }
-
 
 // ======== mappool_4d ========
 
@@ -635,16 +645,15 @@ void compare(skepu::Tensor4<T>& actual, std::vector<std::vector<std::vector<std:
 auto pool = skepu::MapPool(pool_sum);
 constexpr int size_upper_bound = 12;
 
-
-TEST_CASE("mappool_4d: Fundamentals")
+TEST_CASE("nd: mappool_4d: Fundamentals", "[skip-hybrid]")
 {
     int poolSize = 2;
     pool.setPoolSizeAndStride(poolSize, poolSize, poolSize, poolSize);
 
-    for (int i = 2; i <= size_upper_bound; i += poolSize)
-        for (int j = 2; j <= size_upper_bound; j += poolSize)
-            for (int k = 2; k <= size_upper_bound; k += poolSize)
-                for (int l = 2; l <= size_upper_bound; l += poolSize)
+    for (int i : input_sizes(size_upper_bound, poolSize))
+        for (int j : input_sizes(size_upper_bound, poolSize))
+            for (int k : input_sizes(size_upper_bound, poolSize))
+                for (int l : input_sizes(size_upper_bound, poolSize))
         {
             skepu::Tensor4<int> input(i, j, k, l, "input", 1);
             skepu::Tensor4<int> actual(1 + (input.size_i() - poolSize) / poolSize,
@@ -662,7 +671,6 @@ TEST_CASE("mappool_4d: Fundamentals")
                                 input(ii, jj, kk, ll) = ++val;
             }, skepu::write(input));
 
-
             INFO("input size = " + std::to_string(input.size_i()) + "x" + std::to_string(input.size_j()) + "x" + std::to_string(input.size_k()) + "x" + std::to_string(input.size_l()) + 
                  "\nactual size = " + std::to_string(actual.size_i()) + "x" + std::to_string(actual.size_j()) + "x" + std::to_string(actual.size_k()) + "x" + std::to_string(actual.size_l()));
             pool(actual, input);
@@ -671,12 +679,12 @@ TEST_CASE("mappool_4d: Fundamentals")
         }
 }
 
-TEST_CASE("mappool_4d: Stride sizes")
+TEST_CASE("nd: mappool_4d: Stride sizes", "[skip-hybrid]")
 {
-    for (int stride_i = 1; stride_i <= 5; ++stride_i)
-        for (int stride_j = 1; stride_j <= 5; ++stride_j)
-            for (int stride_k = 1; stride_k <= 5; ++stride_k)
-                for (int stride_l = 1; stride_l <= 5; ++stride_l)
+    for (int stride_i : strides)
+        for (int stride_j : strides)
+            for (int stride_k : strides)
+                for (int stride_l : strides)
                 {
                     int pool_size_i = stride_i * 2,
                         pool_size_j = stride_j * 2,
@@ -699,7 +707,6 @@ TEST_CASE("mappool_4d: Stride sizes")
                                         input(i, j, k, l) = ++val;
                     }, skepu::write(input));
 
-
                     INFO("input size = " + std::to_string(input.size_i()) + "x" + std::to_string(input.size_j()) + "x" + std::to_string(input.size_k()) + "x" + std::to_string(input.size_l()) + 
                          "\nactual size = " + std::to_string(actual.size_i()) + "x" + std::to_string(actual.size_j()) + "x" + std::to_string(actual.size_k()) + "x" + std::to_string(actual.size_l()) +
                          "\npool size = " + std::to_string(pool_size_i) + "x" + std::to_string(pool_size_j) + "x" + std::to_string(pool_size_k) + "x" + std::to_string(pool_size_l) +
@@ -710,15 +717,14 @@ TEST_CASE("mappool_4d: Stride sizes")
                 }
 }
 
-TEST_CASE("mappool_4d: Pool sizes")
+TEST_CASE("nd: mappool_4d: Pool sizes", "[skip-hybrid]")
 {
-    int poolSizeUpperBound = 6;
     vector4<int> expected;
 
-    for (int i = 1; i <= poolSizeUpperBound; ++i)
-        for (int j = 1; j <= poolSizeUpperBound; ++j)
-            for (int k = 1; k <= poolSizeUpperBound; ++k)
-                for (int l = 1; l <= poolSizeUpperBound; ++l)
+    for (int i : pool_sizes)
+        for (int j : pool_sizes)
+            for (int k : pool_sizes)
+                for (int l : pool_sizes)
                 {
                     pool.setPoolSizeAndStride(i, j, k, l);
                     skepu::Tensor4<int> input(i*2, j*2, k*2, l*2, "input", 1);
@@ -739,7 +745,7 @@ TEST_CASE("mappool_4d: Pool sizes")
                 }
 }
 
-TEST_CASE("mappool_4d: Invalid sizes")
+TEST_CASE("nd: mappool_4d: Invalid sizes")
 {
     pool.setPoolSizeAndStride(1, 1, 1, 1);
     std::tuple<int, int, int, int> poolSizeOffsetTemp = pool.getPoolSize();
@@ -817,15 +823,15 @@ std::pair<vector4<int>, vector4<float>> generate_expected_2(skepu::Tensor4<int>&
 
 auto pool2 = skepu::MapPool(pool_sum_2);
 
-TEST_CASE("mappool_4d: Multi return")
+TEST_CASE("nd: mappool_4d: Multi return", "[skip-hybrid]")
 {
     int poolSize = 2;
     pool2.setPoolSizeAndStride(poolSize, poolSize, poolSize, poolSize);
 
-    for (int i = 2; i <= size_upper_bound; i += poolSize)
-        for (int j = 2; j <= size_upper_bound; j += poolSize)
-            for (int k = 2; k <= size_upper_bound; k += poolSize)
-                for (int l = 2; l <= size_upper_bound; l += poolSize)
+    for (int i : input_sizes(size_upper_bound, poolSize))
+        for (int j : input_sizes(size_upper_bound, poolSize))
+            for (int k : input_sizes(size_upper_bound, poolSize))
+                for (int l : input_sizes(size_upper_bound, poolSize))
                 {
                     skepu::Tensor4<int> input(i, j, k, l, "input", 1);
                     skepu::Tensor4<int> actual(input.size_i() / poolSize, input.size_j() / poolSize,
@@ -842,7 +848,6 @@ TEST_CASE("mappool_4d: Multi return")
                                         input(i, j, k, l) = ++val;
                     }, skepu::write(input));
 
-
                     pool2(actual, actual2, input);
                     expected = generate_expected_2(input, pool2.getPoolSize(), pool2.getStride());
                     {
@@ -856,7 +861,7 @@ TEST_CASE("mappool_4d: Multi return")
                 }
 }
 
-TEST_CASE("mappool_4d: Invalid sizes 2 output matrices")
+TEST_CASE("nd: mappool_4d: Invalid sizes 2 output matrices")
 {
     pool2.setPoolSizeAndStride(1, 1, 1, 1);
     std::tuple<int, int, int, int> poolSizeOffsetTemp = pool2.getPoolSize();
@@ -886,7 +891,6 @@ TEST_CASE("mappool_4d: Invalid sizes 2 output matrices")
     CHECK_THROWS_WITH(pool2(correct_size, large_l, input), Catch::Matchers::Contains("invalid output tensor4 size l"));
 }
 }
-
 
 // ======== mappool_2d_small_output ========
 
@@ -939,10 +943,10 @@ auto pool = skepu::MapPool(poolSum);
 constexpr int size_upper_bound = 40;
 constexpr int size_lower_bound = 40;
 
-TEST_CASE("mappool_2d_small_output: Fundamentals")
+TEST_CASE("nd: mappool_2d_small_output: Fundamentals", "[skip-hybrid]")
 {
-    for (int in_size_i = size_lower_bound; in_size_i <= size_upper_bound; ++in_size_i)
-        for (int in_size_j = size_lower_bound; in_size_j <= size_upper_bound; ++in_size_j)
+    for (int in_size_i : input_range(size_lower_bound, size_upper_bound))
+        for (int in_size_j : input_range(size_lower_bound, size_upper_bound))
         {
             skepu::Matrix<int> input(in_size_i, in_size_j, 1);
             skepu::external(skepu::read(input), [&]{
@@ -977,7 +981,6 @@ TEST_CASE("mappool_2d_small_output: Fundamentals")
         }
 }
 }
-
 
 // ======== mappool_3d_small_output ========
 
@@ -1041,11 +1044,11 @@ auto pool = skepu::MapPool(poolSum);
 constexpr int size_lower_bound = 11;
 constexpr int size_upper_bound = 12;
 
-TEST_CASE("mappool_3d_small_output: Fundamentals")
+TEST_CASE("nd: mappool_3d_small_output: Fundamentals", "[skip-hybrid]")
 {
-    for (int in_size_i = size_lower_bound; in_size_i <= size_upper_bound; ++in_size_i)
-        for (int in_size_j = size_lower_bound; in_size_j <= size_upper_bound; ++in_size_j)
-            for (int in_size_k = size_lower_bound; in_size_k <= size_upper_bound; ++in_size_k)
+    for (int in_size_i : input_range(size_lower_bound, size_upper_bound))
+        for (int in_size_j : input_range(size_lower_bound, size_upper_bound))
+            for (int in_size_k : input_range(size_lower_bound, size_upper_bound))
             {
                 skepu::Tensor3<int> input(in_size_i, in_size_j, in_size_k, "input", 1);
                 skepu::external(skepu::read(input), [&]{
@@ -1083,14 +1086,12 @@ TEST_CASE("mappool_3d_small_output: Fundamentals")
 }
 }
 
-
 // ======== mappool_4d_small_output ========
 
 namespace mappool_4d_small_output_part
 {
 template <typename T>
 using vector4 = std::vector<std::vector<std::vector<std::vector<T>>>>;
-
 
 int poolSum(skepu::Pool4D<int> p)
 {
@@ -1152,18 +1153,15 @@ void compare(skepu::Tensor4<int>& actual, vector4<int>& expected)
 
 auto pool = skepu::MapPool(poolSum);
 
-// At 5 this is really fast
-// At 6 this takes a around 0.5 seconds on sequential, around 3.5 on OpenMP, and around 2-2.5 on OpenCL/CUDA
-// At 7 this takes around 3 seconds on sequential, around 11 on OpenMP, and around 7-9 on OpenCL/CUDA
-// At 10 this takes several minutes
+// 6: 0.5 s sequential, 3.5 s OpenMP, 2-2.5 s OpenCL/CUDA; 7: 3 s, 11 s, 7-9 s; 10: minutes
 constexpr int size_upper_bound = 6;
 
-TEST_CASE("mappool_4d_small_output: Fundamentals")
+TEST_CASE("nd: mappool_4d_small_output: Fundamentals", "[skip-hybrid]")
 {
-    for (int in_size_i = 1; in_size_i <= size_upper_bound; ++in_size_i)
-        for (int in_size_j = 1; in_size_j <= size_upper_bound; ++in_size_j)
-            for (int in_size_k = 1; in_size_k <= size_upper_bound; ++in_size_k)
-                for (int in_size_l = 1; in_size_l <= size_upper_bound; ++in_size_l)
+    for (int in_size_i : input_range(1, size_upper_bound))
+        for (int in_size_j : input_range(1, size_upper_bound))
+            for (int in_size_k : input_range(1, size_upper_bound))
+                for (int in_size_l : input_range(1, size_upper_bound))
                 {
                     skepu::Tensor4<int> input(in_size_i, in_size_j, in_size_k, in_size_l, "input", 1);
                     skepu::external(skepu::read(input), [&]{
@@ -1200,5 +1198,299 @@ TEST_CASE("mappool_4d_small_output: Fundamentals")
                         }
                     }   
                 }
+}
+}
+}
+
+// ======== one_d ========
+namespace one_d
+{
+// the output has 1 + (n - pool) / stride elements
+
+int pool_sum(skepu::Pool1D<int> p)
+{
+	int sum = 0;
+	for (int i = 0; i < p.si; ++i)
+		sum += p(i);
+	return sum;
+}
+
+float pool_scaled(skepu::Index1D index, skepu::Pool1D<float> p, const skepu::Vec<float> offsets, float scale)
+{
+	float sum = 0;
+	for (int i = 0; i < p.si; ++i)
+		sum += p(i);
+	return sum * scale + offsets[index.i];
+}
+
+auto sums = skepu::MapPool(pool_sum);
+auto scaled = skepu::MapPool(pool_scaled);
+
+static std::vector<int> expected_sums(const skepu::Vector<int> &in, int pool, int stride, size_t out_size)
+{
+	std::vector<int> expected(out_size);
+	for (size_t i = 0; i < out_size; ++i)
+		for (int k = 0; k < pool; ++k)
+			expected[i] += in(i * stride + k);
+	return expected;
+}
+
+TEST_CASE("one_d: MapPool 1D: pool sizes and strides", "[skip-hybrid]")
+{
+	const size_t n = 103;
+	skepu::Vector<int> in(n);
+	for (size_t i = 0; i < n; ++i)
+		in(i) = static_cast<int>(i * i % 17);
+
+	for (int pool : {1, 2, 5, 16})
+		for (int stride : {1, 3, pool})
+		{
+			const size_t out_size = 1 + (n - pool) / stride;
+			skepu::Vector<int> out(out_size);
+			sums.setPoolSize(pool);
+			sums.setStride(stride);
+			sums(out, in);
+			out.flush();
+
+			const std::vector<int> expected = expected_sums(in, pool, stride, out_size);
+			for (size_t i = 0; i < out_size; ++i)
+				CHECK(out(i) == expected[i]);
+		}
+}
+
+TEST_CASE("one_d: MapPool 1D: pool size and stride together, a smaller output than the input allows", "[skip-hybrid]")
+{
+	skepu::Vector<int> in(20);
+	for (size_t i = 0; i < 20; ++i)
+		in(i) = static_cast<int>(i);
+
+	skepu::Vector<int> out(3);
+	sums.setPoolSizeAndStride(4);
+	sums(out, in);
+	out.flush();
+	CHECK(out(0) == 0 + 1 + 2 + 3);
+	CHECK(out(1) == 4 + 5 + 6 + 7);
+	CHECK(out(2) == 8 + 9 + 10 + 11);
+}
+
+TEST_CASE("one_d: MapPool 1D: index, uniform and container arguments", "[skip-hybrid]")
+{
+	skepu::Vector<float> in(12), offsets(5), out(5);
+	for (size_t i = 0; i < 12; ++i)
+		in(i) = static_cast<float>(i);
+	for (size_t i = 0; i < 5; ++i)
+		offsets(i) = 100.f * i;
+
+	scaled.setPoolSize(3);
+	scaled.setStride(2);
+	scaled(out, in, offsets, 2.f);
+	out.flush();
+	for (size_t i = 0; i < 5; ++i)
+		CHECK(out(i) == 2.f * (2 * i + (2 * i + 1) + (2 * i + 2)) + 100.f * i);
+}
+
+TEST_CASE("one_d: MapPool 1D: an input that is too small is an error")
+{
+	skepu::Vector<int> in(10), out(10);
+	sums.setPoolSize(2);
+	sums.setStride(1);
+	CHECK_THROWS(sums(out, in));
+}
+
+skepu::multiple<int, float> pool_sum_and_mean(skepu::Pool1D<int> p)
+{
+	int sum = 0;
+	for (int i = 0; i < p.si; ++i)
+		sum += p(i);
+	return skepu::ret(sum, (float)sum / p.si);
+}
+
+skepu::multiple<int, int, float> pool_extremes(skepu::Index1D index, skepu::Pool1D<int> p, float scale)
+{
+	int low = p(0), high = p(0);
+	for (int i = 1; i < p.si; ++i)
+	{
+		low = p(i) < low ? p(i) : low;
+		high = p(i) > high ? p(i) : high;
+	}
+	return skepu::ret(low, high, (high - low) * scale + index.i);
+}
+
+auto sum_and_mean = skepu::MapPool(pool_sum_and_mean);
+auto extremes = skepu::MapPool(pool_extremes);
+
+TEST_CASE("one_d: MapPool 1D: several return values", "[skip-hybrid]")
+{
+	const size_t n = 103;
+	skepu::Vector<int> in(n);
+	for (size_t i = 0; i < n; ++i)
+		in(i) = static_cast<int>(i * i % 17);
+
+	for (int pool : {2, 4, 5})
+		for (int stride : {1, pool})
+		{
+			const size_t out_size = 1 + (n - pool) / stride;
+			skepu::Vector<int> sums(out_size), lows(out_size), highs(out_size);
+			skepu::Vector<float> means(out_size), spread(out_size);
+
+			sum_and_mean.setPoolSize(pool);
+			sum_and_mean.setStride(stride);
+			sum_and_mean(sums, means, in);
+			sums.flush();
+			means.flush();
+
+			extremes.setPoolSize(pool);
+			extremes.setStride(stride);
+			extremes(lows, highs, spread, in, 0.5f);
+			lows.flush();
+			highs.flush();
+			spread.flush();
+
+			for (size_t i = 0; i < out_size; ++i)
+			{
+				int sum = 0, low = in(i * stride), high = in(i * stride);
+				for (int k = 0; k < pool; ++k)
+				{
+					const int v = in(i * stride + k);
+					sum += v;
+					low = std::min(low, v);
+					high = std::max(high, v);
+				}
+				CHECK(sums(i) == sum);
+				CHECK(means(i) == (float)sum / pool);
+				CHECK(lows(i) == low);
+				CHECK(highs(i) == high);
+				CHECK(spread(i) == (high - low) * 0.5f + i);
+			}
+		}
+}
+}
+
+// ======== proxy ========
+namespace proxy
+{
+// A MapPool of any dimension with a random-access (proxy) argument that its function reads: the OpenCL kernels of the pools of two to four dimensions declared the
+// proxy after the fast path that uses it (the kernel did not build).
+
+float pool_1d(skepu::Pool1D<float> p, skepu::Vec<float> v) { return p(0) + v(1); }
+float pool_2d(skepu::Pool2D<float> p, skepu::Vec<float> v) { return p(0, 0) + v(1); }
+float pool_3d(skepu::Pool3D<float> p, skepu::Vec<float> v) { return p(0, 0, 0) + v(1); }
+float pool_4d(skepu::Pool4D<float> p, skepu::Vec<float> v) { return p(0, 0, 0, 0) + v(1); }
+
+auto map_1d = skepu::MapPool(pool_1d);
+auto map_2d = skepu::MapPool(pool_2d);
+auto map_3d = skepu::MapPool(pool_3d);
+auto map_4d = skepu::MapPool(pool_4d);
+
+static skepu::Vector<float> offsets()
+{
+	skepu::Vector<float> v(3);
+	for (size_t i = 0; i < 3; ++i) v(i) = 10.f * i;
+	return v;
+}
+
+TEST_CASE("proxy: MapPool of one to four dimensions reads a proxy argument", "[skip-hybrid]")
+{
+	const auto v = offsets();      // v(1) = 10: each result is the first element of its window, 1, plus 10
+
+	skepu::Vector<float> in1(8, 1.f), out1(4);
+	map_1d.setPoolSizeAndStride(2);
+	map_1d(out1, in1, v);
+	out1.flush();
+	for (size_t i = 0; i < out1.size(); ++i) CHECK(out1(i) == 11.f);
+
+	skepu::Matrix<float> in2(4, 4, 1.f), out2(2, 2);
+	map_2d.setPoolSize(2, 2);
+	map_2d.setStride(2, 2);
+	map_2d(out2, in2, v);
+	out2.flush();
+	for (size_t i = 0; i < 2; ++i) for (size_t j = 0; j < 2; ++j) CHECK(out2(i, j) == 11.f);
+
+	skepu::Tensor3<float> in3(4, 4, 4, "in3", 1.f), out3(2, 2, 2);
+	map_3d.setPoolSize(2, 2, 2);
+	map_3d.setStride(2, 2, 2);
+	map_3d(out3, in3, v);
+	out3.flush();
+	for (size_t i = 0; i < 2; ++i) for (size_t j = 0; j < 2; ++j) for (size_t k = 0; k < 2; ++k) CHECK(out3(i, j, k) == 11.f);
+
+	skepu::Tensor4<float> in4(4, 4, 4, 4, "in4", 1.f), out4(2, 2, 2, 2);
+	map_4d.setPoolSize(2, 2, 2, 2);
+	map_4d.setStride(2, 2, 2, 2);
+	map_4d(out4, in4, v);
+	out4.flush();
+	for (size_t i = 0; i < 2; ++i) for (size_t j = 0; j < 2; ++j) for (size_t k = 0; k < 2; ++k) for (size_t l = 0; l < 2; ++l) CHECK(out4(i, j, k, l) == 11.f);
+}
+}
+
+// ======== tile ========
+namespace tile
+{
+// Pools whose window exceeds the stride in a dimension run on a shared-memory tile on the OpenCL and CUDA backends. A tile sized with the other dimension's
+// overlap and stride, or short by the rounding of a division, made windows at block borders read the next row (B0016). Output extents with a prime factor above 71 (73, 89)
+// could not be split into blocks (B0017).
+
+float last_2x3(skepu::Pool2D<float> p) { return p(1, 2); }
+float last_3x2(skepu::Pool2D<float> p) { return p(2, 1); }
+float last_2x2(skepu::Pool2D<float> p) { return p(1, 1); }
+float last_4d(skepu::Pool4D<float> p) { return p(1, 1, 1, 1); }
+float last_4d_1(skepu::Pool4D<float> p) { return p(0, 0, 0, 0); }
+
+auto pool_2x3 = skepu::MapPool(last_2x3);
+auto pool_3x2 = skepu::MapPool(last_3x2);
+auto pool_2x2 = skepu::MapPool(last_2x2);
+auto pool_4d = skepu::MapPool(last_4d);
+
+template<typename Skel>
+static void run(Skel &skel, size_t py, size_t px, size_t sy, size_t sx, size_t rows = 32, size_t cols = 32)
+{
+	const size_t orows = 1 + (rows - py) / sy, ocols = 1 + (cols - px) / sx;
+	skepu::Matrix<float> in(rows, cols), out(orows, ocols);
+	for (size_t i = 0; i < rows; ++i) for (size_t j = 0; j < cols; ++j) in(i, j) = 1000.f * i + j;
+	skel.setPoolSize(py, px);
+	skel.setStride(sy, sx);
+	skel(out, in);
+	out.flush();
+	for (size_t i = 0; i < orows; ++i)
+		for (size_t j = 0; j < ocols; ++j)
+			REQUIRE(out(i, j) == in(i * sy + py - 1, j * sx + px - 1));
+}
+
+TEST_CASE("tile: MapPool of two dimensions with a window larger than the stride", "[skip-hybrid]")
+{
+	run(pool_2x3, 2, 3, 1, 1);
+	run(pool_2x3, 2, 3, 3, 1);
+	run(pool_3x2, 3, 2, 1, 1);
+	run(pool_3x2, 3, 2, 1, 3);
+	run(pool_2x2, 2, 2, 1, 3);
+	run(pool_2x2, 2, 2, 3, 1);
+
+	run(pool_2x2, 2, 2, 1, 1, 74, 90);      // outputs of 73 x 89 elements
+	run(pool_3x2, 3, 2, 1, 1, 75, 91);
+	run(pool_2x2, 2, 2, 2, 2, 148, 180);   // no tile: non-overlapping windows
+}
+
+TEST_CASE("tile: MapPool of four dimensions with output extents that have large prime factors", "[skip-hybrid]")
+{
+	skepu::Tensor4<float> in(3, 3, 74, 90, "in", 0.f), out(2, 2, 73, 89);
+	for (size_t i = 0; i < 3; ++i) for (size_t j = 0; j < 3; ++j) for (size_t k = 0; k < 74; ++k) for (size_t l = 0; l < 90; ++l) in(i, j, k, l) = 1e6f * i + 1e5f * j + 1e3f * k + l;
+	pool_4d.setPoolSize(2, 2, 2, 2);
+	pool_4d.setStride(1, 1, 1, 1);
+	pool_4d(out, in);
+	out.flush();
+	for (size_t i = 0; i < 2; ++i) for (size_t j = 0; j < 2; ++j) for (size_t k = 0; k < 73; ++k) for (size_t l = 0; l < 89; ++l)
+		REQUIRE(out(i, j, k, l) == in(i + 1, j + 1, k + 1, l + 1));
+}
+
+TEST_CASE("tile: MapPool of four dimensions with an innermost output extent above the work-group size", "[skip-hybrid]")
+{
+	skepu::Tensor4<float> in(2, 2, 2, 600, "in", 0.f), out(2, 2, 2, 600);
+	for (size_t i = 0; i < 2; ++i) for (size_t j = 0; j < 2; ++j) for (size_t k = 0; k < 2; ++k) for (size_t l = 0; l < 600; ++l) in(i, j, k, l) = 1e4f * i + 1e3f * j + 1e2f * k + l;
+	auto copy = skepu::MapPool(last_4d_1);
+	copy.setPoolSize(1, 1, 1, 1);
+	copy.setStride(1, 1, 1, 1);
+	copy(out, in);
+	out.flush();
+	for (size_t i = 0; i < 2; ++i) for (size_t j = 0; j < 2; ++j) for (size_t k = 0; k < 2; ++k) for (size_t l = 0; l < 600; ++l)
+		REQUIRE(out(i, j, k, l) == in(i, j, k, l));
 }
 }

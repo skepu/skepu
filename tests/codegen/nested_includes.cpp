@@ -21,7 +21,7 @@ TEST_CASE("library functions called by a header of the program")
 		CHECK((values(i) >= 1 && values(i) <= 6));
 }
 
-TEST_CASE("the DNN library through a header of the program")
+TEST_CASE("the DNN library through a header of the program", "[skip-hybrid]")
 {
 	const float loss = trained_loss();
 	CHECK(loss > 0.0f);

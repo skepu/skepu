@@ -1,18 +1,11 @@
 
-# ------------------------------------------------
-#   The Metal backend
-# ------------------------------------------------
+# The Metal backend
+skepu_add_test(metal_backend BACKENDS metal MIXED)  # the tests set CPU and Metal per skeleton
 
-skepu_add_test(metal_backend BACKENDS metal)
-skepu_add_test(metal_skeletons BACKENDS metal)
-skepu_add_test(metal_extended BACKENDS metal)
-skepu_add_test(metal_pairs BACKENDS metal)
-skepu_add_test(metal_overlap BACKENDS metal)
-
-# copy mode: the containers are copied to the device, as when Metal refuses their memory
-if(TARGET metal_backend_metal_test)
-	add_test(metal_backend_metal_copy metal_backend_metal_test)
-	set_tests_properties(metal_backend_metal_copy PROPERTIES ENVIRONMENT "SKEPU_METAL_COPY=1")
+# copy mode: the containers are copied to the device, as when Metal refuses their memory (the cases of the part "backend")
+if(TARGET metal_backend_all_test)
+	add_test(NAME metal_backend_metal_copy COMMAND metal_backend_all_test "backend: *")
+	set_tests_properties(metal_backend_metal_copy PROPERTIES ENVIRONMENT "SKEPU_TEST_BACKEND=metal;SKEPU_TEST_MIXED=1;SKEPU_METAL_COPY=1")
 endif()
 
 # containers that OpenCL and Metal calls use in turn
@@ -25,54 +18,23 @@ if(_gate_ok)
 	set_tests_properties(backend_crossing_copy PROPERTIES ENVIRONMENT "SKEPU_METAL_COPY=1")
 endif()
 
-# ------------------------------------------------
-#   Built-in math functions
-# ------------------------------------------------
+# Built-in math functions
 
 # fundamental_types: fundamental_types, builtins (one program)
-skepu_add_test(fundamental_types EXCLUDE sequential DOUBLES)
-# Metal kernels have no printf
-skepu_add_test(printf_builtin EXCLUDE sequential metal)
-
-# ------------------------------------------------
-#   User functions named like OpenCL C builtins, or like the library functions that user functions may call
-# ------------------------------------------------
-
-skepu_add_test(opencl_reserved_names EXCLUDE sequential)
-
-# ------------------------------------------------
-#   User types that only the functions called by an operator use
-# ------------------------------------------------
-
-skepu_add_test(helper_user_types EXCLUDE sequential)
-
-# ------------------------------------------------
-#   Code on the line of a skeleton instance declaration
-# ------------------------------------------------
-
-# proxies: proxies, same_line (one program)
-skepu_add_test(proxies EXCLUDE sequential)
-
-# ------------------------------------------------
-#   Anonymous skeleton instances (created and called in one expression, with chained settings)
-# ------------------------------------------------
+skepu_add_test(fundamental_types EXCLUDE sequential DOUBLES CPUONLY)
+# Anonymous skeleton instances (created and called in one expression, with chained settings)
 
 # inline_skeletons: inline_skeletons, inline_skeletons_all (one program)
 skepu_add_test(inline_skeletons EXCLUDE sequential MIXED)  # some of the skeletons are set to the CPU backend
 
-# ------------------------------------------------
-#   Linking multiple precompiled files
-# ------------------------------------------------
+# Linking multiple precompiled files
 
 # Built without tracing; the tracing of a program of several precompiled files is tested below (tracing_multi).
-
 skepu_add_executable(linking_cpu_test SKEPUSRC linking-1.cpp linking-2.cpp)
 target_link_libraries(linking_cpu_test PRIVATE catch2_main)
 add_test(NAME linking_cpu COMMAND linking_cpu_test)
 
-# ------------------------------------------------
-#   Tracing in a program of several source files
-# ------------------------------------------------
+# Tracing in a program of several source files
 
 # Two precompiled files that write to one trace, and a plain file that includes SkePU: the
 # plain one is compiled without tracing support (SKEPU_TRACING is only honoured in
@@ -143,82 +105,34 @@ target_compile_definitions(tracing_auto_functions_test PRIVATE SKEPU_TRACING)
 add_test(NAME tracing_auto_functions COMMAND tracing_auto_functions_test)
 set_tests_properties(tracing_auto_functions PROPERTIES ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_auto_functions.json")
 
-# ------------------------------------------------
-#   User function in included file
-# ------------------------------------------------
-
+# User function in included file
 skepu_add_executable(included_uf_cpu_test SKEPUSRC included_uf.cpp)
 target_link_libraries(included_uf_cpu_test PRIVATE catch2_main)
 target_include_directories(included_uf_cpu_test PRIVATE ./)
 add_test(NAME included_uf COMMAND included_uf_cpu_test)
 
-# ------------------------------------------------
-#   Library headers that come through headers of the program
-# ------------------------------------------------
+# Library headers that come through headers of the program
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 skepu_add_test(nested_includes)
 
-# ------------------------------------------------
-#   Kernels built for their configuration arguments
-# ------------------------------------------------
+# Kernels built for their configuration arguments
 # a user function with a slice argument cannot be run by the Hybrid backends
-skepu_add_test(specialization MIXED EXCLUDE hybrid_cuda)
+skepu_add_test(specialization MIXED CPUONLY EXCLUDE hybrid_cuda)
 
-# ------------------------------------------------
-#   Scalar results that are read after their call
-# ------------------------------------------------
-skepu_add_test(pending_results MIXED)
+# Scalar results that are read after their call
+skepu_add_test(pending_results MIXED CPUONLY)
 
-# ------------------------------------------------
-#   Lambda expressions in skeleton instances
-# ------------------------------------------------
+# namespaces and object-oriented use, user functions and types: names like OpenCL builtins, helper types of operators, proxies, lambdas, library, user and namespaced types
+skepu_add_test(codegen_misc EXCLUDE sequential)
 
-skepu_add_test(lambda EXCLUDE sequential)
+# skepu-tool refuses printf in a user function when the Metal backend is enabled: no program with all backends
+skepu_add_test(printf_builtin PERBACKEND EXCLUDE sequential metal)
 
-# ------------------------------------------------
-#   Skeleton instances passed by reference to function templates
-# ------------------------------------------------
+# element types, template instances ([skip-hybrid]), user constants, skeleton instances passed by reference
+skepu_add_test(element_types DOUBLES)
 
-skepu_add_test(skeleton_reference)
-
-# ------------------------------------------------
-#   Namespace in skeleton instances
-# ------------------------------------------------
-
-# namespace: namespace, objectoriented (one program)
-skepu_add_test(namespace EXCLUDE sequential)
-
-# ------------------------------------------------
-#   Object-oriented SkePU usage
-# ------------------------------------------------
-
-# ------------------------------------------------
-#   User types
-# ------------------------------------------------
-
-# codegen_types: library_types, usertype, namespaced_types, namespaced_types_same_name (one program)
-skepu_add_test(codegen_types EXCLUDE sequential)
-
-# ------------------------------------------------
-#   User type that is only a return type
-# ------------------------------------------------
-
-# template_instances_types: template_instances_types, multiple_return_types, template_instances, usertype_return (one program)
-skepu_add_test(template_instances_types EXCLUDE hybrid_opencl hybrid_cuda DOUBLES)
-
-# ------------------------------------------------
-#   Skeleton in a function template, several instantiations
-# ------------------------------------------------
-
-
-# Instantiated with different types (user functions, kernels), non-type parameters, Scan and MapOverlap
-
-
-# User constants in the user functions of every skeleton, with several types
-# userconstants_element_types: userconstants, element_types (one program)
-skepu_add_test(userconstants_element_types DOUBLES)
-
+# POD structs of varied layout as elements, uniforms and results of every skeleton
 
 # Regions of several threads that overlap in time: events belong to the region of their own thread.
 skepu_gate(_gate_ok tracing_regions_threads threads)
@@ -377,10 +291,8 @@ add_test(NAME tracing_scalar_values COMMAND tracing_scalar_values_test)
 set_tests_properties(tracing_scalar_values PROPERTIES
 	ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_scalar_values.json")
 
-# ------------------------------------------------
-#   What skepu-tool refuses
+# What skepu-tool refuses
 # run the tool on a source and check its status and its message; needs the tool to be built
-# ------------------------------------------------
 
 set(_tool_error_flags "-I|${CMAKE_SOURCE_DIR}/skepu-headers/src")
 
@@ -453,15 +365,10 @@ foreach(_backend cuda opencl metal)
 		ENVIRONMENT "SKEPU_TRACE_FILE=${CMAKE_CURRENT_BINARY_DIR}/tracing_${_backend}_timing.json;SKEPU_OPENCL_VIRTUAL_DEVICES=1")
 endforeach()
 
-# ------------------------------------------------
-#   `using namespace std;` before the SkePU headers
-# ------------------------------------------------
-
+# `using namespace std;` before the SkePU headers
 skepu_add_test(using_namespace_std)
 
-# ------------------------------------------------
-#   What skepu-tool makes
-# ------------------------------------------------
+# What skepu-tool makes
 # run the tool on a source and check the program that it makes; needs the tool to be built. PENDING: expected to fail until the feature is done
 
 function(skepu_add_tool_output_test name source)

@@ -1,7 +1,6 @@
 #include "../../external/catch2/catch.hpp"
 
 #define SKEPU_DEBUG 3
-#define SKEPU_ENABLE_EXCEPTIONS
 #include <iostream>
 #include <skepu>
 #include <skepu-lib/randomize.hpp>

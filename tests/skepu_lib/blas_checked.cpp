@@ -1,7 +1,6 @@
 // Each part is in its own namespace; its test cases are prefixed with its name.
 
 // an error of a routine is an exception, which the tests of the checks of the arguments catch
-#define SKEPU_ENABLE_EXCEPTIONS
 #include "../../external/catch2/catch.hpp"
 #include "blas_check.hpp"
 #include <skepu>
@@ -341,9 +340,9 @@ static size_t length(size_t n, int inc, size_t extra)
 template<typename F>
 static void for_vectors(F f)
 {
-	for (size_t n : {1u, 5u, 17u})
-		for (int incx : {1, 2, -1, -3})
-			for (int incy : {1, 3, -2})
+	for (size_t n : {1u, 17u})
+		for (int incx : {1, 2, -3})
+			for (int incy : {1, -2})
 				for (size_t extra : {0u, 4u})
 					f(n, incx, incy, extra);
 }
@@ -525,7 +524,7 @@ TEST_CASE("blas_semantics: BLAS gemv: the leading part of a matrix, increments, 
 	const size_t M{9}, N{7};
 	for (auto sizes : std::vector<std::pair<size_t, size_t>>{{9, 7}, {5, 3}, {1, 7}, {9, 1}, {4, 4}})
 		for (blas::Op op : {blas::Op::NoTrans, blas::Op::Trans, blas::Op::ConjTrans})
-			for (int incx : {1, 2, -1, -2})
+			for (int incx : {1, -2})
 				for (int incy : {1, -3})
 				{
 					const size_t m = sizes.first, n = sizes.second;

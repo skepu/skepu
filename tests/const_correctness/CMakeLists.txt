@@ -1,8 +1,5 @@
-# ------------------------------------------------
-#   Const correctness
-# ------------------------------------------------
+# Const correctness
 # The programs that run are one executable, built once; the programs that the compiler must refuse are one test, checked by the front end only.
-
 add_executable(const_correctness_test map_const_regression.cpp map_proxy_declarations.cpp map_slice_declarations.cpp skeletons_const_inputs.cpp flush_const.cpp sparse_const_inputs.cpp mapoverlap_const_regions.cpp map_const_inputs.cpp map_const_random_access.cpp map_const_iterators.cpp map_const_slices.cpp mapreduce_const_slices.cpp)
 target_link_libraries(const_correctness_test PRIVATE SkePU::SkePU catch2_main)
 target_include_directories(const_correctness_test PRIVATE ${test_helpers_dir})

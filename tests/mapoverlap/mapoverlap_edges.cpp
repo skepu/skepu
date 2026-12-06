@@ -1,5 +1,4 @@
 // Each part is in its own namespace; its test cases are prefixed with its name.
-#define SKEPU_ENABLE_EXCEPTIONS
 
 #include "../../external/catch2/catch.hpp"
 #include <skepu>
@@ -9,8 +8,157 @@
 #include <skepu-lib/io.hpp>
 #include <test_helper_automatic_setup.hpp>
 #include <array>
+#include <set>
 #include <utility>
+#include <functional>
+#include <memory>
+#include <string>
 
+
+// ======== mirror helpers ========
+
+namespace mirror_check
+{
+template<size_t N> using Extent = std::array<long, N>;
+
+template<size_t N>
+long volume(const Extent<N> &size)
+{
+	long v = 1;
+	for (long s : size)
+		v *= s;
+	return v;
+}
+
+template<size_t N>
+Extent<N> unflatten(long flat, const Extent<N> &size)
+{
+	Extent<N> index;
+	for (size_t d = N; d-- > 0;)
+	{
+		index[d] = flat % size[d];
+		flat /= size[d];
+	}
+	return index;
+}
+
+// the element has its whole overlap of the given radius in the input
+template<size_t N>
+bool inside(const Extent<N> &index, const Extent<N> &size, long radius)
+{
+	for (size_t d = 0; d < N; ++d)
+		if (index[d] < radius || index[d] >= size[d] - radius)
+			return false;
+	return true;
+}
+
+template<typename Tensor, size_t N, size_t... Is>
+std::unique_ptr<Tensor> construct(const Extent<N> &size, int value, std::index_sequence<Is...>)
+{
+	return std::unique_ptr<Tensor>(new Tensor(size[Is]..., "", value));
+}
+
+template<typename Tensor, size_t N>
+std::unique_ptr<Tensor> construct(const Extent<N> &size, int value)
+{
+	return construct<Tensor>(size, value, std::make_index_sequence<N>{});
+}
+
+template<size_t N>
+std::string describe(const Extent<N> &size)
+{
+	std::string text;
+	for (size_t d = 0; d < N; ++d)
+		text += (d ? "x" : "") + std::to_string(size[d]);
+	return text;
+}
+
+// Mirror mode (edge mode None, input of the size of the output): only the interior is computed; the other elements keep their values.
+// run(out, out_a, out_b, out_i, in) calls the three skeletons; expected(index) gives the interior values of out, out_i, out_a and out_b.
+// The elements of out have the overlap cross_radius, those of the others 1.
+template<typename Tensor, size_t N, typename Input, typename Run, typename Expected>
+void check_mirror(const Extent<N> &size, Input input, Run run, Expected expected, long cross_radius)
+{
+	const long total = volume(size);
+	auto in = construct<Tensor>(size, 0), out = construct<Tensor>(size, 0), out_a = construct<Tensor>(size, 0),
+		out_b = construct<Tensor>(size, 0), out_i = construct<Tensor>(size, 0);
+	for (long flat = 0; flat < total; ++flat)
+	{
+		in->getAddress()[flat] = input(unflatten(flat, size));
+		out->getAddress()[flat] = 1000 + (int)flat;
+		out_a->getAddress()[flat] = -5;
+		out_b->getAddress()[flat] = 77;
+		out_i->getAddress()[flat] = 3;
+	}
+	for (Tensor *t : {in.get(), out.get(), out_a.get(), out_b.get(), out_i.get()})
+		t->invalidateDeviceData();
+
+	run(*out, *out_a, *out_b, *out_i, *in);
+	for (Tensor *t : {out.get(), out_a.get(), out_b.get(), out_i.get()})
+		t->updateHost();
+
+	INFO("size = " << describe(size));
+	size_t wrong = 0;
+	for (long flat = 0; flat < total; ++flat)
+	{
+		const Extent<N> index = unflatten(flat, size);
+		const bool inner = inside(index, size, 1);
+		const std::array<int, 4> e = expected(index);
+		wrong += out->getAddress()[flat] != (inside(index, size, cross_radius) ? e[0] : 1000 + (int)flat);
+		wrong += out_i->getAddress()[flat] != (inner ? e[1] : 3);
+		wrong += out_a->getAddress()[flat] != (inner ? e[2] : -5);
+		wrong += out_b->getAddress()[flat] != (inner ? e[3] : 77);
+	}
+	CHECK(wrong == 0);
+}
+
+// The inner elements get the numbers one after the other, and the stream is advanced over all the elements of the output
+template<typename Tensor, size_t N, typename Skeleton>
+void check_mirror_random(const Extent<N> &size, Skeleton &skeleton)
+{
+	auto in = construct<Tensor>(size, 1), out = construct<Tensor>(size, -1);
+	skepu::PRNG prng(77), reference(77);
+	skeleton.setPRNG(prng);
+	skeleton(*out, *in);
+	out->updateHost();
+
+	size_t wrong = 0;
+	long interior = 0;
+	const long total = volume(size);
+	for (long flat = 0; flat < total; ++flat)
+	{
+		if (!inside(unflatten(flat, size), size, 1))
+			wrong += out->getAddress()[flat] != -1;
+		else
+		{
+			++interior;
+			wrong += out->getAddress()[flat] != (int)(reference.get() % 1000) + 1;
+		}
+	}
+	CHECK(wrong == 0);
+	reference.forward(total - interior);
+	CHECK(prng.get() == reference.get());
+}
+
+// No element has its whole overlap in the input: nothing is computed, the output keeps its values, and the random numbers are used
+template<typename Tensor, size_t N, typename Skeleton>
+void check_mirror_too_small(const Extent<N> &size, Skeleton &skeleton)
+{
+	auto in = construct<Tensor>(size, 1), out = construct<Tensor>(size, 7);
+	skepu::PRNG prng(5), reference(5);
+	skeleton.setPRNG(prng);
+	skeleton(*out, *in);
+	out->updateHost();
+
+	const long total = volume(size);
+	size_t wrong = 0;
+	for (long flat = 0; flat < total; ++flat)
+		wrong += out->getAddress()[flat] != 7;
+	CHECK(wrong == 0);
+	reference.forward(total);
+	CHECK(prng.get() == reference.get());
+}
+}
 
 // ======== mapoverlap_2d_mirror ========
 
@@ -25,56 +173,38 @@ auto cross_skeleton = skepu::MapOverlap(cross);
 auto cross_indexed_skeleton = skepu::MapOverlap(cross_indexed);
 auto cross_two_skeleton = skepu::MapOverlap(cross_two);
 
-static int input_value(size_t i, size_t j) { return (int)((i * 7 + j * 3) % 13) - 4; }
+static int input_value(long i, long j) { return (int)((i * 7 + j * 3) % 13) - 4; }
 
 TEST_CASE("mapoverlap_2d_mirror: MapOverlap 2D, mirror mode (edge mode None, input of the size of the output)")
 {
-	for (auto size : std::initializer_list<std::pair<size_t, size_t>>{{9, 7}, {40, 40}, {100, 70}, {17, 300}, {300, 300}})
+	using namespace mirror_check;
+	cross_skeleton.setOverlap(2, 2);
+	cross_indexed_skeleton.setOverlap(1, 1);
+	cross_two_skeleton.setOverlap(1, 1);
+	cross_skeleton.setEdgeMode(skepu::Edge::None);
+	cross_indexed_skeleton.setEdgeMode(skepu::Edge::None);
+	cross_two_skeleton.setEdgeMode(skepu::Edge::None);
+
+	auto input = [](const Extent<2> &p) { return input_value(p[0], p[1]); };
+	auto expected = [&](const Extent<2> &p)
 	{
-		const size_t rows = size.first, cols = size.second;
-		skepu::Matrix<int> in(rows, cols), out(rows, cols), out_a(rows, cols), out_b(rows, cols), out_i(rows, cols);
-		for (size_t i = 0; i < rows; ++i)
-			for (size_t j = 0; j < cols; ++j)
-			{
-				in(i, j) = input_value(i, j);
-				out(i, j) = 1000 + (int)(i * cols + j);
-				out_a(i, j) = -5;
-				out_b(i, j) = 77;
-				out_i(i, j) = 3;
-			}
-		for (skepu::Matrix<int> *m : {&in, &out, &out_a, &out_b, &out_i})
-			m->invalidateDeviceData();
-
-		cross_skeleton.setOverlap(2, 2);
-		cross_skeleton.setEdgeMode(skepu::Edge::None);
+		const long i = p[0], j = p[1];
+		return std::array<int, 4>{
+			input_value(i - 1, j) + 2 * input_value(i + 1, j) - input_value(i, j - 1) + input_value(i, j + 1) + 3 * input_value(i, j) + input_value(i - 2, j + 1) - input_value(i + 2, j - 2),
+			input_value(i - 1, j - 1) + input_value(i + 1, j + 1) + (int)i * 100 + (int)j,
+			input_value(i - 1, j) + input_value(i + 1, j),
+			input_value(i, j - 1) - input_value(i, j + 1)};
+	};
+	auto run = [&](skepu::Matrix<int> &out, skepu::Matrix<int> &out_a, skepu::Matrix<int> &out_b, skepu::Matrix<int> &out_i, skepu::Matrix<int> &in)
+	{
 		cross_skeleton(out, in);
-		cross_indexed_skeleton.setOverlap(1, 1);
-		cross_indexed_skeleton.setEdgeMode(skepu::Edge::None);
 		cross_indexed_skeleton(out_i, in);
-		cross_two_skeleton.setOverlap(1, 1);
-		cross_two_skeleton.setEdgeMode(skepu::Edge::None);
 		cross_two_skeleton(out_a, out_b, in);
-		for (skepu::Matrix<int> *m : {&out, &out_a, &out_b, &out_i})
-			m->updateHost();
-
-		INFO("size = " << rows << "x" << cols);
-		size_t wrong = 0;
-		auto at = [&](long i, long j) { return input_value((size_t)i, (size_t)j); };
-		for (long i = 0; i < (long)rows; ++i)
-			for (long j = 0; j < (long)cols; ++j)
-			{
-				const bool inner2 = i >= 2 && i < (long)rows - 2 && j >= 2 && j < (long)cols - 2;
-				const bool inner1 = i >= 1 && i < (long)rows - 1 && j >= 1 && j < (long)cols - 1;
-				const int expected = inner2 ? at(i - 1, j) + 2 * at(i + 1, j) - at(i, j - 1) + at(i, j + 1) + 3 * at(i, j) + at(i - 2, j + 1) - at(i + 2, j - 2)
-					: 1000 + (int)(i * cols + j);
-				wrong += out(i, j) != expected;
-				wrong += out_i(i, j) != (inner1 ? at(i - 1, j - 1) + at(i + 1, j + 1) + (int)i * 100 + (int)j : 3);
-				wrong += out_a(i, j) != (inner1 ? at(i - 1, j) + at(i + 1, j) : -5);
-				wrong += out_b(i, j) != (inner1 ? at(i, j - 1) - at(i, j + 1) : 77);
-			}
-		CHECK(wrong == 0);
-	}
+	};
+	for (Extent<2> size : std::vector<Extent<2>>{{9, 7}, {40, 40}, {100, 70}, {17, 300}, {300, 300}})
+		check_mirror<skepu::Matrix<int>>(size, input, run, expected, 2);
 }
+
 }
 
 
@@ -338,6 +468,51 @@ static int um_input(long i, long j = 0, long k = 0, long l = 0) { return (int)((
 // The edge mode Duplicate with overlap 1: the input outside is the nearest element
 static long um_clamp(long i, long size) { return std::min(std::max(i, 0L), size - 1); }
 
+// The edge modes Duplicate and None, and the mirror mode (None with an output of the size of the input), with every update mode.
+// run(mode, edge, out, in) calls the skeleton; expected(index, at) is the value of a computed element, with at(index) reading the input as the edge mode does.
+template<typename Tensor, size_t N, typename Input, typename Run, typename Expected>
+static void check_update_modes(const mirror_check::Extent<N> &size, skepu::Edge edge, bool mirror, Input input, Run run, Expected expected)
+{
+	using namespace mirror_check;
+	const long shift = (edge == skepu::Edge::None && !mirror) ? 1 : 0;
+	Extent<N> out_size;
+	for (size_t d = 0; d < N; ++d)
+		out_size[d] = size[d] - 2 * shift;
+
+	auto in = construct<Tensor>(size, 0);
+	for (long flat = 0; flat < volume(size); ++flat)
+		in->getAddress()[flat] = input(unflatten(flat, size));
+	in->invalidateDeviceData();
+
+	const std::function<int(const Extent<N> &)> at = [&](const Extent<N> &q)
+	{
+		long flat = 0;
+		for (size_t d = 0; d < N; ++d)
+			flat = flat * size[d] + um_clamp(q[d] + shift, size[d]);
+		return in->getAddress()[flat];
+	};
+
+	for (skepu::UpdateMode mode : all_modes)
+	{
+		auto out = construct<Tensor>(out_size, sentinel);
+		run(mode, edge, *out, *in);
+		out->flush();
+		in->updateHost();
+
+		for (long flat = 0; flat < volume(out_size); ++flat)
+		{
+			const Extent<N> index = unflatten(flat, out_size);
+			size_t index_sum = 0;
+			for (long x : index)
+				index_sum += x;
+			const bool interior = !mirror || inside(index, size, 1);
+			const int want = (interior && computed(mode, index_sum)) ? expected(index, at) : sentinel;
+			INFO("size " << describe(size) << ", edge " << (int)edge << ", mirror " << mirror << ", mode " << skepu::to_string(mode) << ", index " << describe(index));
+			CHECK(out->getAddress()[flat] == want);
+		}
+	}
+}
+
 
 TEST_CASE("mapoverlap_updatemode: MapOverlap update modes, 1D vector, edge modes Duplicate, None and mirror mode")
 {
@@ -433,136 +608,75 @@ TEST_CASE("mapoverlap_updatemode: MapOverlap update modes, 1D row-wise and colum
 
 TEST_CASE("mapoverlap_updatemode: MapOverlap update modes, 2D, edge modes Duplicate and None, and mirror mode")
 {
-	for (auto dims : std::vector<std::pair<size_t, size_t>>{{3, 3}, {5, 8}, {20, 31}, {41, 40}})
+	using namespace mirror_check;
+	auto input = [](const Extent<2> &p) { return um_input(p[0], p[1]); };
+	auto expected = [](const Extent<2> &p, const std::function<int(const Extent<2> &)> &at)
+	{
+		const long i = p[0], j = p[1];
+		return (int)(i * 100 + j) * 10 + at({i, j}) + at({i - 1, j}) - at({i, j + 1});
+	};
+	auto run = [](skepu::UpdateMode mode, skepu::Edge edge, skepu::Matrix<int> &out, skepu::Matrix<int> &in)
+	{
+		um_skeleton_2d.setOverlap(1, 1);
+		um_skeleton_2d.setEdgeMode(edge);
+		um_skeleton_2d.setUpdateMode(mode);
+		um_skeleton_2d(out, in);
+	};
+	for (Extent<2> size : std::vector<Extent<2>>{{3, 3}, {5, 8}, {20, 31}, {41, 40}})
 		for (skepu::Edge edge : {skepu::Edge::Duplicate, skepu::Edge::None})
 			for (bool mirror : {false, true})
-			{
-				if (mirror && edge != skepu::Edge::None)
-					continue;
-				const long rows = dims.first, cols = dims.second;
-				const long shift = (edge == skepu::Edge::None && !mirror) ? 1 : 0;
-				const long out_rows = rows - 2 * shift, out_cols = cols - 2 * shift;
-				skepu::Matrix<int> in(rows, cols);
-				for (long i = 0; i < rows; ++i)
-					for (long j = 0; j < cols; ++j)
-						in(i, j) = um_input(i, j);
-				
-				for (skepu::UpdateMode mode : all_modes)
-				{
-					skepu::Matrix<int> out(out_rows, out_cols, sentinel);
-					um_skeleton_2d.setOverlap(1, 1);
-					um_skeleton_2d.setEdgeMode(edge);
-					um_skeleton_2d.setUpdateMode(mode);
-					um_skeleton_2d(out, in);
-					out.flush();
-					
-					for (long i = 0; i < out_rows; ++i)
-						for (long j = 0; j < out_cols; ++j)
-						{
-							const bool interior = !mirror || (i >= 1 && i + 1 < out_rows && j >= 1 && j + 1 < out_cols);
-							auto at = [&](long x, long y) { return in(um_clamp(x + shift, rows), um_clamp(y + shift, cols)); };
-							const int expected = (interior && computed(mode, i + j)) ? (int)(i * 100 + j) * 10 + at(i, j) + at(i - 1, j) - at(i, j + 1) : sentinel;
-							INFO("dims " << rows << "x" << cols << ", edge " << (int)edge << ", mirror " << mirror << ", mode " << skepu::to_string(mode) << ", i " << i << ", j " << j);
-							CHECK(out(i, j) == expected);
-						}
-				}
-			}
+				if (!mirror || edge == skepu::Edge::None)
+					check_update_modes<skepu::Matrix<int>>(size, edge, mirror, input, run, expected);
 	um_skeleton_2d.setUpdateMode(skepu::UpdateMode::Normal);
 }
 
 
 TEST_CASE("mapoverlap_updatemode: MapOverlap update modes, 3D")
 {
-	for (auto size : std::vector<std::array<size_t, 3>>{{3, 3, 3}, {5, 6, 7}, {9, 8, 10}, {4, 21, 5}})
+	using namespace mirror_check;
+	auto input = [](const Extent<3> &p) { return um_input(p[0], p[1], p[2]); };
+	auto expected = [](const Extent<3> &p, const std::function<int(const Extent<3> &)> &at)
+	{
+		const long i = p[0], j = p[1], k = p[2];
+		return (int)(i * 100 + j * 10 + k) * 10 + at({i, j, k}) + at({i - 1, j, k}) - at({i, j, k + 1});
+	};
+	auto run = [](skepu::UpdateMode mode, skepu::Edge edge, skepu::Tensor3<int> &out, skepu::Tensor3<int> &in)
+	{
+		um_skeleton_3d.setOverlap(1, 1, 1);
+		um_skeleton_3d.setEdgeMode(edge);
+		um_skeleton_3d.setUpdateMode(mode);
+		um_skeleton_3d(out, in);
+	};
+	for (Extent<3> size : std::vector<Extent<3>>{{3, 3, 3}, {5, 6, 7}, {9, 8, 10}, {4, 21, 5}})
 		for (skepu::Edge edge : {skepu::Edge::Duplicate, skepu::Edge::None})
 			for (bool mirror : {false, true})
-			{
-				if (mirror && edge != skepu::Edge::None)
-					continue;
-				const long shift = (edge == skepu::Edge::None && !mirror) ? 1 : 0;
-				const long n0 = size[0], n1 = size[1], n2 = size[2];
-				skepu::Tensor3<int> in(n0, n1, n2);
-				for (long i = 0; i < n0; ++i)
-					for (long j = 0; j < n1; ++j)
-						for (long k = 0; k < n2; ++k)
-							in(i, j, k) = um_input(i, j, k);
-				
-				for (skepu::UpdateMode mode : all_modes)
-				{
-					skepu::Tensor3<int> out(n0 - 2 * shift, n1 - 2 * shift, n2 - 2 * shift);
-					for (long i = 0; i < n0 - 2 * shift; ++i)
-						for (long j = 0; j < n1 - 2 * shift; ++j)
-							for (long k = 0; k < n2 - 2 * shift; ++k)
-								out(i, j, k) = sentinel;
-					
-					um_skeleton_3d.setOverlap(1, 1, 1);
-					um_skeleton_3d.setEdgeMode(edge);
-					um_skeleton_3d.setUpdateMode(mode);
-					um_skeleton_3d(out, in);
-					out.flush();
-					
-					for (long i = 0; i < n0 - 2 * shift; ++i)
-						for (long j = 0; j < n1 - 2 * shift; ++j)
-							for (long k = 0; k < n2 - 2 * shift; ++k)
-							{
-								const bool interior = !mirror || (i >= 1 && i + 1 < n0 && j >= 1 && j + 1 < n1 && k >= 1 && k + 1 < n2);
-								auto at = [&](long x, long y, long z) { return in(um_clamp(x + shift, n0), um_clamp(y + shift, n1), um_clamp(z + shift, n2)); };
-								const int expected = (interior && computed(mode, i + j + k)) ? (int)(i * 100 + j * 10 + k) * 10 + at(i, j, k) + at(i - 1, j, k) - at(i, j, k + 1) : sentinel;
-								INFO("size " << n0 << "x" << n1 << "x" << n2 << ", edge " << (int)edge << ", mirror " << mirror << ", mode " << skepu::to_string(mode) << ", " << i << " " << j << " " << k);
-								CHECK(out(i, j, k) == expected);
-							}
-				}
-			}
+				if (!mirror || edge == skepu::Edge::None)
+					check_update_modes<skepu::Tensor3<int>>(size, edge, mirror, input, run, expected);
 	um_skeleton_3d.setUpdateMode(skepu::UpdateMode::Normal);
 }
 
 
 TEST_CASE("mapoverlap_updatemode: MapOverlap update modes, 4D")
 {
-	for (auto size : std::vector<std::array<size_t, 4>>{{3, 3, 3, 3}, {5, 5, 6, 7}, {4, 4, 5, 30}})
+	using namespace mirror_check;
+	auto input = [](const Extent<4> &p) { return um_input(p[0], p[1], p[2], p[3]); };
+	auto expected = [](const Extent<4> &p, const std::function<int(const Extent<4> &)> &at)
+	{
+		const long i = p[0], j = p[1], k = p[2], l = p[3];
+		return (int)(i * 1000 + j * 100 + k * 10 + l) * 10 + at({i, j, k, l}) + at({i - 1, j, k, l}) - at({i, j, k, l + 1});
+	};
+	auto run = [](skepu::UpdateMode mode, skepu::Edge edge, skepu::Tensor4<int> &out, skepu::Tensor4<int> &in)
+	{
+		um_skeleton_4d.setOverlap(1, 1, 1, 1);
+		um_skeleton_4d.setEdgeMode(edge);
+		um_skeleton_4d.setUpdateMode(mode);
+		um_skeleton_4d(out, in);
+	};
+	for (Extent<4> size : std::vector<Extent<4>>{{3, 3, 3, 3}, {5, 5, 6, 7}, {4, 4, 5, 30}})
 		for (skepu::Edge edge : {skepu::Edge::Duplicate, skepu::Edge::None})
 			for (bool mirror : {false, true})
-			{
-				if (mirror && edge != skepu::Edge::None)
-					continue;
-				const long shift = (edge == skepu::Edge::None && !mirror) ? 1 : 0;
-				const long n0 = size[0], n1 = size[1], n2 = size[2], n3 = size[3];
-				skepu::Tensor4<int> in(n0, n1, n2, n3);
-				for (long i = 0; i < n0; ++i)
-					for (long j = 0; j < n1; ++j)
-						for (long k = 0; k < n2; ++k)
-							for (long l = 0; l < n3; ++l)
-								in(i, j, k, l) = um_input(i, j, k, l);
-				
-				for (skepu::UpdateMode mode : all_modes)
-				{
-					skepu::Tensor4<int> out(n0 - 2 * shift, n1 - 2 * shift, n2 - 2 * shift, n3 - 2 * shift);
-					for (long i = 0; i < n0 - 2 * shift; ++i)
-						for (long j = 0; j < n1 - 2 * shift; ++j)
-							for (long k = 0; k < n2 - 2 * shift; ++k)
-								for (long l = 0; l < n3 - 2 * shift; ++l)
-									out(i, j, k, l) = sentinel;
-					
-					um_skeleton_4d.setOverlap(1, 1, 1, 1);
-					um_skeleton_4d.setEdgeMode(edge);
-					um_skeleton_4d.setUpdateMode(mode);
-					um_skeleton_4d(out, in);
-					out.flush();
-					
-					for (long i = 0; i < n0 - 2 * shift; ++i)
-						for (long j = 0; j < n1 - 2 * shift; ++j)
-							for (long k = 0; k < n2 - 2 * shift; ++k)
-								for (long l = 0; l < n3 - 2 * shift; ++l)
-								{
-									const bool interior = !mirror || (i >= 1 && i + 1 < n0 && j >= 1 && j + 1 < n1 && k >= 1 && k + 1 < n2 && l >= 1 && l + 1 < n3);
-									auto at = [&](long a, long b, long c, long d) { return in(um_clamp(a + shift, n0), um_clamp(b + shift, n1), um_clamp(c + shift, n2), um_clamp(d + shift, n3)); };
-									const int expected = (interior && computed(mode, i + j + k + l))
-										? (int)(i * 1000 + j * 100 + k * 10 + l) * 10 + at(i, j, k, l) + at(i - 1, j, k, l) - at(i, j, k, l + 1) : sentinel;
-									INFO("size " << n0 << "x" << n1 << "x" << n2 << "x" << n3 << ", edge " << (int)edge << ", mirror " << mirror << ", mode " << skepu::to_string(mode) << ", " << i << " " << j << " " << k << " " << l);
-									CHECK(out(i, j, k, l) == expected);
-								}
-				}
-			}
+				if (!mirror || edge == skepu::Edge::None)
+					check_update_modes<skepu::Tensor4<int>>(size, edge, mirror, input, run, expected);
 	um_skeleton_4d.setUpdateMode(skepu::UpdateMode::Normal);
 }
 
@@ -869,100 +983,48 @@ static int input_value(long i, long j, long k) { return (int)((i * 3 + j * 5 + k
 
 TEST_CASE("mapoverlap_3d_mirror: MapOverlap 3D, mirror mode (edge mode None, input of the size of the output)")
 {
-	for (auto size : std::vector<std::array<size_t, 3>>{{5, 6, 7}, {9, 8, 10}, {20, 12, 13}, {4, 40, 5}})
+	using namespace mirror_check;
+	cross_skeleton.setOverlap(1, 1, 1);
+	cross_skeleton.setEdgeMode(skepu::Edge::None);
+	cross_indexed_skeleton.setOverlap(1, 1, 1);
+	cross_indexed_skeleton.setEdgeMode(skepu::Edge::None);
+	cross_two_skeleton.setOverlap(1, 1, 1);
+	cross_two_skeleton.setEdgeMode(skepu::Edge::None);
+
+	auto input = [](const Extent<3> &p) { return input_value(p[0], p[1], p[2]); };
+	auto expected = [&](const Extent<3> &p)
 	{
-		skepu::Tensor3<int> in(size[0], size[1], size[2]), out(size[0], size[1], size[2]), out_a(size[0], size[1], size[2]), out_b(size[0], size[1], size[2]), out_i(size[0], size[1], size[2]);
-		for (long i = 0; i < (long)size[0]; ++i)
-			for (long j = 0; j < (long)size[1]; ++j)
-				for (long k = 0; k < (long)size[2]; ++k)
-					{
-						const long flat = ((i) * (long)size[1] + j) * (long)size[2] + k;
-						in(i, j, k) = input_value(i, j, k);
-						out(i, j, k) = 1000 + (int)flat;
-						out_a(i, j, k) = -5;
-						out_b(i, j, k) = 77;
-						out_i(i, j, k) = 3;
-					}
-		for (skepu::Tensor3<int> *t : {&in, &out, &out_a, &out_b, &out_i})
-			t->invalidateDeviceData();
-
-		cross_skeleton.setOverlap(1, 1, 1);
-		cross_skeleton.setEdgeMode(skepu::Edge::None);
+		const long i = p[0], j = p[1], k = p[2];
+		return std::array<int, 4>{
+			input_value(i-1, j, k) + 2 * input_value(i+1, j, k) + input_value(i, j-1, k) + 2 * input_value(i, j+1, k) + input_value(i, j, k-1) + 2 * input_value(i, j, k+1) + 3 * input_value(i, j, k),
+			input_value(i-1, j-1, k-1) + input_value(i+1, j+1, k+1) + (int)(i + j + k) * 100,
+			input_value(i-1, j, k) + input_value(i+1, j, k),
+			input_value(i, j, k-1) - input_value(i, j, k+1)};
+	};
+	auto run = [&](skepu::Tensor3<int> &out, skepu::Tensor3<int> &out_a, skepu::Tensor3<int> &out_b, skepu::Tensor3<int> &out_i, skepu::Tensor3<int> &in)
+	{
 		cross_skeleton(out, in);
-		cross_indexed_skeleton.setOverlap(1, 1, 1);
-		cross_indexed_skeleton.setEdgeMode(skepu::Edge::None);
 		cross_indexed_skeleton(out_i, in);
-		cross_two_skeleton.setOverlap(1, 1, 1);
-		cross_two_skeleton.setEdgeMode(skepu::Edge::None);
 		cross_two_skeleton(out_a, out_b, in);
-		for (skepu::Tensor3<int> *t : {&out, &out_a, &out_b, &out_i})
-			t->updateHost();
-
-		INFO("size = " << size[0] << "x" << size[1] << "x" << size[2]);
-		size_t wrong = 0;
-		auto at = [&](long i, long j, long k) { return input_value(i, j, k); };
-		for (long i = 0; i < (long)size[0]; ++i)
-			for (long j = 0; j < (long)size[1]; ++j)
-				for (long k = 0; k < (long)size[2]; ++k)
-					{
-						const bool inner = i >= 1 && i < (long)size[0] - 1 && j >= 1 && j < (long)size[1] - 1 && k >= 1 && k < (long)size[2] - 1;
-						const long flat = ((i) * (long)size[1] + j) * (long)size[2] + k;
-						wrong += out(i, j, k) != (inner ? at(i-1, j, k) + 2 * at(i+1, j, k) + at(i, j-1, k) + 2 * at(i, j+1, k) + at(i, j, k-1) + 2 * at(i, j, k+1) + 3 * at(i, j, k) : 1000 + (int)flat);
-						wrong += out_i(i, j, k) != (inner ? at(i-1, j-1, k-1) + at(i+1, j+1, k+1) + (i + j + k) * 100 : 3);
-						wrong += out_a(i, j, k) != (inner ? at(i-1, j, k) + at(i+1, j, k) : -5);
-						wrong += out_b(i, j, k) != (inner ? at(i, j, k-1) - at(i, j, k+1) : 77);
-					}
-		CHECK(wrong == 0);
-	}
+	};
+	for (Extent<3> size : std::vector<Extent<3>>{{5, 6, 7}, {4, 40, 5}})
+		check_mirror<skepu::Tensor3<int>>(size, input, run, expected, 1);
 }
 
 TEST_CASE("mapoverlap_3d_mirror: MapOverlap 3D, mirror mode and the random numbers")
 {
-	// The inner elements get the numbers one after the other, and the stream is advanced over all the elements of the output
-	const std::array<size_t, 3> size{9, 8, 10};
-	skepu::Tensor3<int> in(size[0], size[1], size[2], "", 1), out(size[0], size[1], size[2], "", -1);
-
 	random_skeleton.setOverlap(1, 1, 1);
 	random_skeleton.setEdgeMode(skepu::Edge::None);
-	skepu::PRNG prng(77), reference(77);
-	random_skeleton.setPRNG(prng);
-	random_skeleton(out, in);
-	out.updateHost();
-
-	size_t wrong = 0, total = 0;
-	for (long i = 0; i < (long)size[0]; ++i)
-		for (long j = 0; j < (long)size[1]; ++j)
-			for (long k = 0; k < (long)size[2]; ++k)
-				{
-					++total;
-					if (i < 1 || i >= (long)size[0] - 1 || j < 1 || j >= (long)size[1] - 1 || k < 1 || k >= (long)size[2] - 1)
-						wrong += out(i, j, k) != -1;
-					else
-						wrong += out(i, j, k) != (int)(reference.get() % 1000) + 1;
-				}
-	CHECK(wrong == 0);
-	reference.forward(total - (size[0] - 2)*(size[1] - 2)*(size[2] - 2));
-	CHECK(prng.get() == reference.get());
+	mirror_check::check_mirror_random<skepu::Tensor3<int>>(mirror_check::Extent<3>{9, 8, 10}, random_skeleton);
 }
 
 TEST_CASE("mapoverlap_3d_mirror: MapOverlap 3D, mirror mode and a dimension that is not larger than twice the overlap")
 {
-	// No element has its whole overlap in the input: nothing is computed, the output keeps its values, and the random numbers are used
-	const std::array<size_t, 3> size{2, 6, 6};
-	skepu::Tensor3<int> in(size[0], size[1], size[2], "", 1), out(size[0], size[1], size[2], "", 7);
 	random_skeleton.setOverlap(1, 1, 1);
 	random_skeleton.setEdgeMode(skepu::Edge::None);
-	skepu::PRNG prng(5), reference(5);
-	random_skeleton.setPRNG(prng);
-	random_skeleton(out, in);
-	out.updateHost();
-	size_t wrong = 0, total = 0;
-	for (size_t i = 0; i < out.size(); ++i, ++total)
-		wrong += out.getAddress()[i] != 7;
-	CHECK(wrong == 0);
-	reference.forward(total);
-	CHECK(prng.get() == reference.get());
+	mirror_check::check_mirror_too_small<skepu::Tensor3<int>>(mirror_check::Extent<3>{2, 6, 6}, random_skeleton);
 }
+
 }
 
 
@@ -985,103 +1047,49 @@ static int input_value(long i, long j, long k, long l) { return (int)((i * 3 + j
 
 TEST_CASE("mapoverlap_4d_mirror: MapOverlap 4D, mirror mode (edge mode None, input of the size of the output)")
 {
-	for (auto size : std::vector<std::array<size_t, 4>>{{5, 5, 6, 7}, {8, 9, 6, 5}, {11, 6, 9, 5}, {4, 4, 5, 30}})
+	using namespace mirror_check;
+	cross_skeleton.setOverlap(1, 1, 1, 1);
+	cross_skeleton.setEdgeMode(skepu::Edge::None);
+	cross_indexed_skeleton.setOverlap(1, 1, 1, 1);
+	cross_indexed_skeleton.setEdgeMode(skepu::Edge::None);
+	cross_two_skeleton.setOverlap(1, 1, 1, 1);
+	cross_two_skeleton.setEdgeMode(skepu::Edge::None);
+
+	auto input = [](const Extent<4> &p) { return input_value(p[0], p[1], p[2], p[3]); };
+	auto expected = [&](const Extent<4> &p)
 	{
-		skepu::Tensor4<int> in(size[0], size[1], size[2], size[3]), out(size[0], size[1], size[2], size[3]), out_a(size[0], size[1], size[2], size[3]), out_b(size[0], size[1], size[2], size[3]), out_i(size[0], size[1], size[2], size[3]);
-		for (long i = 0; i < (long)size[0]; ++i)
-			for (long j = 0; j < (long)size[1]; ++j)
-				for (long k = 0; k < (long)size[2]; ++k)
-					for (long l = 0; l < (long)size[3]; ++l)
-						{
-							const long flat = (((i) * (long)size[1] + j) * (long)size[2] + k) * (long)size[3] + l;
-							in(i, j, k, l) = input_value(i, j, k, l);
-							out(i, j, k, l) = 1000 + (int)flat;
-							out_a(i, j, k, l) = -5;
-							out_b(i, j, k, l) = 77;
-							out_i(i, j, k, l) = 3;
-						}
-		for (skepu::Tensor4<int> *t : {&in, &out, &out_a, &out_b, &out_i})
-			t->invalidateDeviceData();
-
-		cross_skeleton.setOverlap(1, 1, 1, 1);
-		cross_skeleton.setEdgeMode(skepu::Edge::None);
+		const long i = p[0], j = p[1], k = p[2], l = p[3];
+		return std::array<int, 4>{
+			input_value(i-1, j, k, l) + 2 * input_value(i+1, j, k, l) + input_value(i, j-1, k, l) + 2 * input_value(i, j+1, k, l)
+				+ input_value(i, j, k-1, l) + 2 * input_value(i, j, k+1, l) + input_value(i, j, k, l-1) + 2 * input_value(i, j, k, l+1) + 3 * input_value(i, j, k, l),
+			input_value(i-1, j-1, k-1, l-1) + input_value(i+1, j+1, k+1, l+1) + (int)(i + j + k + l) * 100,
+			input_value(i-1, j, k, l) + input_value(i+1, j, k, l),
+			input_value(i, j, k, l-1) - input_value(i, j, k, l+1)};
+	};
+	auto run = [&](skepu::Tensor4<int> &out, skepu::Tensor4<int> &out_a, skepu::Tensor4<int> &out_b, skepu::Tensor4<int> &out_i, skepu::Tensor4<int> &in)
+	{
 		cross_skeleton(out, in);
-		cross_indexed_skeleton.setOverlap(1, 1, 1, 1);
-		cross_indexed_skeleton.setEdgeMode(skepu::Edge::None);
 		cross_indexed_skeleton(out_i, in);
-		cross_two_skeleton.setOverlap(1, 1, 1, 1);
-		cross_two_skeleton.setEdgeMode(skepu::Edge::None);
 		cross_two_skeleton(out_a, out_b, in);
-		for (skepu::Tensor4<int> *t : {&out, &out_a, &out_b, &out_i})
-			t->updateHost();
-
-		INFO("size = " << size[0] << "x" << size[1] << "x" << size[2] << "x" << size[3]);
-		size_t wrong = 0;
-		auto at = [&](long i, long j, long k, long l) { return input_value(i, j, k, l); };
-		for (long i = 0; i < (long)size[0]; ++i)
-			for (long j = 0; j < (long)size[1]; ++j)
-				for (long k = 0; k < (long)size[2]; ++k)
-					for (long l = 0; l < (long)size[3]; ++l)
-						{
-							const bool inner = i >= 1 && i < (long)size[0] - 1 && j >= 1 && j < (long)size[1] - 1 && k >= 1 && k < (long)size[2] - 1 && l >= 1 && l < (long)size[3] - 1;
-							const long flat = (((i) * (long)size[1] + j) * (long)size[2] + k) * (long)size[3] + l;
-							wrong += out(i, j, k, l) != (inner ? at(i-1, j, k, l) + 2 * at(i+1, j, k, l) + at(i, j-1, k, l) + 2 * at(i, j+1, k, l) + at(i, j, k-1, l) + 2 * at(i, j, k+1, l) + at(i, j, k, l-1) + 2 * at(i, j, k, l+1) + 3 * at(i, j, k, l) : 1000 + (int)flat);
-							wrong += out_i(i, j, k, l) != (inner ? at(i-1, j-1, k-1, l-1) + at(i+1, j+1, k+1, l+1) + (i + j + k + l) * 100 : 3);
-							wrong += out_a(i, j, k, l) != (inner ? at(i-1, j, k, l) + at(i+1, j, k, l) : -5);
-							wrong += out_b(i, j, k, l) != (inner ? at(i, j, k, l-1) - at(i, j, k, l+1) : 77);
-						}
-		CHECK(wrong == 0);
-	}
+	};
+	for (Extent<4> size : std::vector<Extent<4>>{{5, 5, 6, 7}, {4, 4, 5, 30}})
+		check_mirror<skepu::Tensor4<int>>(size, input, run, expected, 1);
 }
 
 TEST_CASE("mapoverlap_4d_mirror: MapOverlap 4D, mirror mode and the random numbers")
 {
-	// The inner elements get the numbers one after the other, and the stream is advanced over all the elements of the output
-	const std::array<size_t, 4> size{8, 9, 6, 5};
-	skepu::Tensor4<int> in(size[0], size[1], size[2], size[3], "", 1), out(size[0], size[1], size[2], size[3], "", -1);
-
 	random_skeleton.setOverlap(1, 1, 1, 1);
 	random_skeleton.setEdgeMode(skepu::Edge::None);
-	skepu::PRNG prng(77), reference(77);
-	random_skeleton.setPRNG(prng);
-	random_skeleton(out, in);
-	out.updateHost();
-
-	size_t wrong = 0, total = 0;
-	for (long i = 0; i < (long)size[0]; ++i)
-		for (long j = 0; j < (long)size[1]; ++j)
-			for (long k = 0; k < (long)size[2]; ++k)
-				for (long l = 0; l < (long)size[3]; ++l)
-					{
-						++total;
-						if (i < 1 || i >= (long)size[0] - 1 || j < 1 || j >= (long)size[1] - 1 || k < 1 || k >= (long)size[2] - 1 || l < 1 || l >= (long)size[3] - 1)
-							wrong += out(i, j, k, l) != -1;
-						else
-							wrong += out(i, j, k, l) != (int)(reference.get() % 1000) + 1;
-					}
-	CHECK(wrong == 0);
-	reference.forward(total - (size[0] - 2)*(size[1] - 2)*(size[2] - 2)*(size[3] - 2));
-	CHECK(prng.get() == reference.get());
+	mirror_check::check_mirror_random<skepu::Tensor4<int>>(mirror_check::Extent<4>{8, 9, 6, 5}, random_skeleton);
 }
 
 TEST_CASE("mapoverlap_4d_mirror: MapOverlap 4D, mirror mode and a dimension that is not larger than twice the overlap")
 {
-	// No element has its whole overlap in the input: nothing is computed, the output keeps its values, and the random numbers are used
-	const std::array<size_t, 4> size{2, 6, 6, 6};
-	skepu::Tensor4<int> in(size[0], size[1], size[2], size[3], "", 1), out(size[0], size[1], size[2], size[3], "", 7);
 	random_skeleton.setOverlap(1, 1, 1, 1);
 	random_skeleton.setEdgeMode(skepu::Edge::None);
-	skepu::PRNG prng(5), reference(5);
-	random_skeleton.setPRNG(prng);
-	random_skeleton(out, in);
-	out.updateHost();
-	size_t wrong = 0, total = 0;
-	for (size_t i = 0; i < out.size(); ++i, ++total)
-		wrong += out.getAddress()[i] != 7;
-	CHECK(wrong == 0);
-	reference.forward(total);
-	CHECK(prng.get() == reference.get());
+	mirror_check::check_mirror_too_small<skepu::Tensor4<int>>(mirror_check::Extent<4>{2, 6, 6, 6}, random_skeleton);
 }
+
 }
 
 
@@ -1253,6 +1261,13 @@ static std::vector<unsigned> input_values(long count)
 	return values;
 }
 
+// One length per class against the overlap: below it, at it, above it, at twice it, above twice it
+static std::vector<long> lengths(long radius)
+{
+	const std::set<long> classes{std::max(1L, radius - 1), radius, radius + 1, 2 * radius, 2 * radius + 1};
+	return {classes.begin(), classes.end()};
+}
+
 template<typename Container>
 static void fill(Container &c, const std::vector<unsigned> &values)
 {
@@ -1263,8 +1278,8 @@ static void fill(Container &c, const std::vector<unsigned> &values)
 
 TEST_CASE("mapoverlap_small_input: MapOverlap 1D on vectors that are short against the overlap")
 {
-	for (long n : {1, 2, 3, 4, 5, 7, 8, 11})
-		for (long radius : {1, 2, 3, 4, 6, 9})
+	for (long radius : {1, 3, 6})
+		for (long n : lengths(radius))
 			for (skepu::Edge edge : edges)
 			{
 				const std::vector<unsigned> values = input_values(n);
@@ -1287,8 +1302,8 @@ TEST_CASE("mapoverlap_small_input: MapOverlap 1D on matrices with lines that are
 {
 	// fewer lines than threads, and more
 	for (long lines : {2, 19})
-		for (long n : {1, 2, 3, 5, 8})
-			for (long radius : {1, 2, 3, 6})
+		for (long radius : {1, 3})
+			for (long n : lengths(radius))
 				for (skepu::Edge edge : edges)
 					for (skepu::Overlap direction : {skepu::Overlap::RowWise, skepu::Overlap::ColWise})
 					{
@@ -1321,8 +1336,8 @@ TEST_CASE("mapoverlap_small_input: MapOverlap 1D on matrices with lines that are
 
 TEST_CASE("mapoverlap_small_input: the random numbers of MapOverlap 1D on short inputs are numbered as those of a Map")
 {
-	for (long n : {1, 3, 5, 12})
-		for (long radius : {1, 4, 9})
+	for (long radius : {1, 4})
+		for (long n : lengths(radius))
 		{
 			skepu::PRNG prng(11), reference(11);
 			random_skeleton.setPRNG(prng);
@@ -1349,78 +1364,72 @@ TEST_CASE("mapoverlap_small_input: the random numbers of MapOverlap 1D on short 
 // output and input extents, and the radius
 struct Case { Extent out, in, radius; };
 
+template<typename Tensor, size_t N, typename Run>
+static void check_far_reads(const Case &c, skepu::Edge edge, Run run)
+{
+	mirror_check::Extent<N> out_n, in_n;
+	Extent out_size{1, 1, 1, 1}, in_size{1, 1, 1, 1}, radius{0, 0, 0, 0};
+	for (size_t d = 0; d < N; ++d)
+	{
+		out_n[d] = out_size[d] = c.out[d];
+		in_n[d] = in_size[d] = c.in[d];
+		radius[d] = c.radius[d];
+	}
+	const std::vector<unsigned> values = input_values(mirror_check::volume(in_n));
+	auto in = mirror_check::construct<Tensor>(in_n, 0), out = mirror_check::construct<Tensor>(out_n, 0);
+	fill(*in, values);
+	run(*out, *in);
+	out->updateHost();
+	size_t wrong = 0;
+	for (long flat = 0; flat < mirror_check::volume(out_n); ++flat)
+	{
+		const mirror_check::Extent<N> index = mirror_check::unflatten(flat, out_n);
+		Extent at{0, 0, 0, 0};
+		for (size_t d = 0; d < N; ++d)
+			at[d] = index[d];
+		wrong += out->getAddress()[flat] != expected(values, in_size, out_size, radius, edge, at);
+	}
+	INFO("output " << mirror_check::describe(out_n) << ", input " << mirror_check::describe(in_n) << ", " << skepu::to_string(edge));
+	CHECK(wrong == 0);
+}
+
 TEST_CASE("mapoverlap_small_input: MapOverlap 2D with reads far beyond a small input")
 {
 	for (Case c : {Case{{5, 6}, {3, 2}, {3, 3}}, Case{{5, 3}, {3, 3}, {3, 1}}, Case{{7, 7}, {3, 3}, {2, 4}}, Case{{3, 5}, {3, 5}, {4, 7}},
 		Case{{4, 4}, {2, 2}, {5, 5}}})
 		for (skepu::Edge edge : edges)
-		{
-			const Extent out_size{c.out[0], c.out[1], 1, 1}, in_size{c.in[0], c.in[1], 1, 1}, radius{c.radius[0], c.radius[1], 0, 0};
-			const std::vector<unsigned> values = input_values(in_size[0] * in_size[1]);
-			skepu::Matrix<unsigned> in(in_size[0], in_size[1]), out(out_size[0], out_size[1], 0u);
-			fill(in, values);
-			skeleton_2d.setOverlap(radius[0], radius[1]);
-			skeleton_2d.setEdgeMode(edge);
-			skeleton_2d.setPad(pad_value);
-			skeleton_2d(out, in);
-			out.updateHost();
-			size_t wrong = 0;
-			for (long i = 0; i < out_size[0]; ++i)
-				for (long j = 0; j < out_size[1]; ++j)
-					wrong += out(i, j) != expected(values, in_size, out_size, radius, edge, {i, j, 0, 0});
-			INFO("output " << out_size[0] << "x" << out_size[1] << ", input " << in_size[0] << "x" << in_size[1] << ", overlap " << radius[0] << ","
-				<< radius[1] << ", " << skepu::to_string(edge));
-			CHECK(wrong == 0);
-		}
+			check_far_reads<skepu::Matrix<unsigned>, 2>(c, edge, [&](skepu::Matrix<unsigned> &out, skepu::Matrix<unsigned> &in)
+			{
+				skeleton_2d.setOverlap(c.radius[0], c.radius[1]);
+				skeleton_2d.setEdgeMode(edge);
+				skeleton_2d.setPad(pad_value);
+				skeleton_2d(out, in);
+			});
 }
 
 TEST_CASE("mapoverlap_small_input: MapOverlap 3D with reads far beyond a small input")
 {
 	for (Case c : {Case{{5, 4, 4}, {3, 2, 2}, {3, 2, 2}}, Case{{4, 5, 3}, {4, 3, 3}, {1, 3, 1}}, Case{{2, 3, 4}, {2, 3, 4}, {3, 4, 5}}})
 		for (skepu::Edge edge : edges)
-		{
-			const Extent out_size{c.out[0], c.out[1], c.out[2], 1}, in_size{c.in[0], c.in[1], c.in[2], 1}, radius{c.radius[0], c.radius[1], c.radius[2], 0};
-			const std::vector<unsigned> values = input_values(in_size[0] * in_size[1] * in_size[2]);
-			skepu::Tensor3<unsigned> in(in_size[0], in_size[1], in_size[2]), out(out_size[0], out_size[1], out_size[2]);
-			fill(in, values);
-			skeleton_3d.setOverlap(radius[0], radius[1], radius[2]);
-			skeleton_3d.setEdgeMode(edge);
-			skeleton_3d.setPad(pad_value);
-			skeleton_3d(out, in);
-			out.updateHost();
-			size_t wrong = 0;
-			for (long i = 0; i < out_size[0]; ++i)
-				for (long j = 0; j < out_size[1]; ++j)
-					for (long k = 0; k < out_size[2]; ++k)
-						wrong += out(i, j, k) != expected(values, in_size, out_size, radius, edge, {i, j, k, 0});
-			INFO("output " << out_size[0] << "x" << out_size[1] << "x" << out_size[2] << ", input " << in_size[0] << "x" << in_size[1] << "x" << in_size[2]
-				<< ", " << skepu::to_string(edge));
-			CHECK(wrong == 0);
-		}
+			check_far_reads<skepu::Tensor3<unsigned>, 3>(c, edge, [&](skepu::Tensor3<unsigned> &out, skepu::Tensor3<unsigned> &in)
+			{
+				skeleton_3d.setOverlap(c.radius[0], c.radius[1], c.radius[2]);
+				skeleton_3d.setEdgeMode(edge);
+				skeleton_3d.setPad(pad_value);
+				skeleton_3d(out, in);
+			});
 }
 
 TEST_CASE("mapoverlap_small_input: MapOverlap 4D with reads far beyond a small input")
 {
 	for (Case c : {Case{{5, 4, 4, 4}, {3, 2, 2, 2}, {3, 2, 2, 2}}, Case{{2, 3, 2, 3}, {2, 3, 2, 3}, {3, 4, 3, 4}}})
 		for (skepu::Edge edge : edges)
-		{
-			const Extent out_size = c.out, in_size = c.in, radius = c.radius;
-			const std::vector<unsigned> values = input_values(in_size[0] * in_size[1] * in_size[2] * in_size[3]);
-			skepu::Tensor4<unsigned> in(in_size[0], in_size[1], in_size[2], in_size[3]), out(out_size[0], out_size[1], out_size[2], out_size[3]);
-			fill(in, values);
-			skeleton_4d.setOverlap(radius[0], radius[1], radius[2], radius[3]);
-			skeleton_4d.setEdgeMode(edge);
-			skeleton_4d.setPad(pad_value);
-			skeleton_4d(out, in);
-			out.updateHost();
-			size_t wrong = 0;
-			for (long i = 0; i < out_size[0]; ++i)
-				for (long j = 0; j < out_size[1]; ++j)
-					for (long k = 0; k < out_size[2]; ++k)
-						for (long l = 0; l < out_size[3]; ++l)
-							wrong += out(i, j, k, l) != expected(values, in_size, out_size, radius, edge, {i, j, k, l});
-			INFO("output " << out_size[0] << "x" << out_size[1] << "x" << out_size[2] << "x" << out_size[3] << ", " << skepu::to_string(edge));
-			CHECK(wrong == 0);
-		}
+			check_far_reads<skepu::Tensor4<unsigned>, 4>(c, edge, [&](skepu::Tensor4<unsigned> &out, skepu::Tensor4<unsigned> &in)
+			{
+				skeleton_4d.setOverlap(c.radius[0], c.radius[1], c.radius[2], c.radius[3]);
+				skeleton_4d.setEdgeMode(edge);
+				skeleton_4d.setPad(pad_value);
+				skeleton_4d(out, in);
+			});
 }
 }

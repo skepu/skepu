@@ -3,7 +3,6 @@
 // as the input of row-wise reductions, with inputs of different patterns (union, intersection), and in csrmv and csrmm.
 
 // an error is an exception, which the tests of the checks catch
-#define SKEPU_ENABLE_EXCEPTIONS
 #include "../../external/catch2/catch.hpp"
 #include <skepu>
 #include <skepu-lib/blas.hpp>

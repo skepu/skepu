@@ -1,4 +1,3 @@
-#define SKEPU_ENABLE_EXCEPTIONS
 
 #include "../../external/catch2/catch.hpp"
 

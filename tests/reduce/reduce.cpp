@@ -1,18 +1,18 @@
-// Each part is in its own namespace; its test cases are prefixed with its name.
-
 #include "../../external/catch2/catch.hpp"
-#define SKEPU_ENABLE_EXCEPTIONS   // a Reduce with containers of the wrong sizes is an error that the test catches
 #include <skepu>
-#include <skepu-lib/randomize.hpp>
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <math.h>
-#include <test_helper_automatic_setup.hpp>
-#include <skepu-lib/util.hpp>
 #include <skepu-lib/io.hpp>
+#include <skepu-lib/randomize.hpp>
+#include <skepu-lib/util.hpp>
 #include <iostream>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <test_helper_automatic_setup.hpp>
 
+// ======== reduce ========
+namespace reduce
+{
 
 // ======== orreduce ========
 
@@ -25,17 +25,19 @@ bool or_reduce (bool a, bool b)
 
 auto reduce = skepu::Reduce(or_reduce);
 
-TEST_CASE("orreduce: Reduce with 'or' user function")
+TEST_CASE("reduce: orreduce: Reduce with 'or' user function")
 {
   const size_t size{100};
 
   skepu::Vector<bool> bool_cond(size, false);
   bool_cond[0] = true;
   reduce.setStartValue(false);
-  auto res = reduce(bool_cond);
-}
-}
+  CHECK((bool)reduce(bool_cond));
 
+  bool_cond[0] = false;
+  CHECK_FALSE((bool)reduce(bool_cond));
+}
+}
 
 // ======== reduce ========
 
@@ -44,44 +46,60 @@ namespace reduce_part
 auto sum = skepu::Reduce(skepu::util::add<float>);
 auto max_sum = skepu::Reduce(skepu::util::add<float>, skepu::util::max<float>);
 
-TEST_CASE("reduce: Reduce fundamentals")
+TEST_CASE("reduce: reduce: Reduce fundamentals")
 {
-  const size_t size{100};
-	
-	skepu::Matrix<float> m(size / 2, size / 2);
-	skepu::Vector<float> v(size), rv(size / 2);
-	skepu::randomize::uniform(m, 0.f, 10.f);
-	skepu::randomize::uniform(v, 0.f, 10.f);
+	const size_t size{100}, n{size / 2};
 
-	// With containers
-	float r = sum(v);
-	skepu::io::cout << "Sum of v: " << r << "\n";
+	// small integers: the sums are exact in float
+	skepu::Matrix<float> m(n, n);
+	skepu::Vector<float> v(size), rv(n);
+	for (size_t i = 0; i < size; ++i)
+		v(i) = float(i % 5);
+	for (size_t i = 0; i < n; ++i)
+		for (size_t j = 0; j < n; ++j)
+			m(i, j) = float((i * 3 + j) % 7);
 
-	r = sum(m);
-	skepu::io::cout << "Sum of m: " << r << "\n";
+	float vsum = 0, msum = 0, maxrow = 0, maxcol = 0;
+	std::vector<float> rows(n, 0.f), cols(n, 0.f);
+	for (size_t i = 0; i < size; ++i)
+		vsum += v(i);
+	for (size_t i = 0; i < n; ++i)
+		for (size_t j = 0; j < n; ++j)
+		{
+			msum += m(i, j);
+			rows[i] += m(i, j);
+			cols[j] += m(i, j);
+		}
+	for (size_t i = 0; i < n; ++i)
+	{
+		maxrow = std::max(maxrow, rows[i]);
+		maxcol = std::max(maxcol, cols[i]);
+	}
+
+	CHECK((float)sum(v) == vsum);
+	CHECK((float)sum(m) == msum);
 
 	sum.setReduceMode(skepu::ReduceMode::RowWise);
 	sum(rv, m);
-	skepu::io::cout << "1D Row-wise reducetion of m: " << rv << "\n";
+	rv.flush();
+	for (size_t i = 0; i < n; ++i)
+		CHECK(rv(i) == rows[i]);
 
 	sum.setReduceMode(skepu::ReduceMode::ColWise);
-	sum(rv,m);
-	skepu::io::cout << "1D Column-wise reducetion of m: " << rv << "\n";
+	sum(rv, m);
+	rv.flush();
+	for (size_t i = 0; i < n; ++i)
+		CHECK(rv(i) == cols[i]);
 
-	// 2D reduce
 	max_sum.setReduceMode(skepu::ReduceMode::RowWise);
-	r = max_sum(m);
-	skepu::io::cout << "Reduce 2D max row-sum: r = " << r << "\n";
+	CHECK((float)max_sum(m) == maxrow);
 
 	max_sum.setReduceMode(skepu::ReduceMode::ColWise);
-	r = max_sum(m);
-	skepu::io::cout << "Reduce 2D max col-sum: r = " << r << "\n";
+	CHECK((float)max_sum(m) == maxcol);
 
-	r = max_sum(v);
-	skepu::io::cout << "Sum of v (Reduce2D): " << r << "\n";
+	CHECK((float)max_sum(v) == vsum);
 }
 }
-
 
 // ======== startval ========
 
@@ -91,11 +109,8 @@ auto test_sum = skepu::Reduce([](int lhs, int rhs) -> int { return lhs + rhs; })
 auto test_max = skepu::Reduce([](int lhs, int rhs) -> int { return lhs < rhs ? rhs : lhs; });
 auto test_min = skepu::Reduce([](int lhs, int rhs) -> int { return lhs < rhs ? lhs : rhs; });
 
-// The CHECK function from catch2 doesn't perform implicit conversion
-// since it assumes that whatever value we pass to it (including non-primitive ones)
-// are what we want to check. Therefore it doesn't convert Scalar<bool> to bool and
-// so we have to do it manually.
-TEST_CASE("startval: Initial value in reductions")
+// CHECK does not convert Scalar<bool> to bool.
+TEST_CASE("reduce: startval: Initial value in reductions")
 {
 	size_t constexpr N{1000};
 
@@ -130,7 +145,7 @@ TEST_CASE("startval: Initial value in reductions")
 auto test_sum_mul = skepu::Reduce([](int lhs, int rhs) -> int { return lhs + rhs; }, [](int lhs, int rhs) -> int { return lhs * rhs; });
 
 // A matrix of ones with 3 rows and 4 columns: the sum of a row is 4 and the sum of a column is 3
-TEST_CASE("startval: Initial values in a reduction with two user functions")
+TEST_CASE("reduce: startval: Initial values in a reduction with two user functions")
 {
 	skepu::Matrix<int> m(3, 4, 1);
 
@@ -153,7 +168,7 @@ TEST_CASE("startval: Initial values in a reduction with two user functions")
 auto test_sum_sum = skepu::Reduce([](int lhs, int rhs) -> int { return lhs + rhs; }, [](int lhs, int rhs) -> int { return lhs + rhs; });
 
 // More rows than SKEPU_REDUCE_GPU_THRESHOLD: the results of the rows are reduced on a GPU
-TEST_CASE("startval: Initial values in a reduction of many rows")
+TEST_CASE("reduce: startval: Initial values in a reduction of many rows")
 {
 	skepu::Matrix<int> m(100, 3, 1);
 
@@ -173,7 +188,6 @@ TEST_CASE("startval: Initial values in a reduction of many rows")
 }
 }
 
-
 // ======== reduce_matrix ========
 
 // The reductions of a matrix to a vector, row-wise and column-wise, with the results checked; and the containers of the wrong sizes
@@ -191,7 +205,7 @@ skepu::Matrix<int> make_matrix()
   return m;
 }
 
-TEST_CASE("reduce_matrix: rows, columns and the whole matrix")
+TEST_CASE("reduce: reduce_matrix: rows, columns and the whole matrix")
 {
   skepu::Matrix<int> m = make_matrix();
   skepu::Vector<int> rows(3), columns(4);
@@ -213,7 +227,7 @@ TEST_CASE("reduce_matrix: rows, columns and the whole matrix")
   CHECK(whole == 138);   // 6 + 46 + 86
 }
 
-TEST_CASE("reduce_matrix: a result vector of the wrong size is an error, and is not written")
+TEST_CASE("reduce: reduce_matrix: a result vector of the wrong size is an error, and is not written")
 {
   skepu::Matrix<int> m = make_matrix();
 
@@ -230,5 +244,171 @@ TEST_CASE("reduce_matrix: a result vector of the wrong size is an error, and is 
   CHECK_THROWS(sum_int(three, m));
   CHECK(three(0) == -1);
   CHECK(three(2) == -1);
+}
+}
+}
+
+// ======== start_value ========
+namespace start_value
+{
+// The start value is the first operand of the reduction of every row or column of a Reduce of a matrix to a vector, on every backend (it defaults to 0).
+
+float biggest(float a, float b) { return a > b ? a : b; }
+float smallest(float a, float b) { return a < b ? a : b; }
+
+auto maximum = skepu::Reduce(biggest);
+auto minimum = skepu::Reduce(smallest);
+
+TEST_CASE("start_value: Reduce of a matrix to a vector starts each row and each column from the start value")
+{
+	skepu::Matrix<float> m(4, 6, -0.3125f);
+	skepu::Vector<float> rows(4), cols(6);
+
+	for (auto mode : { skepu::ReduceMode::RowWise, skepu::ReduceMode::ColWise })
+	{
+		skepu::Vector<float> &out = mode == skepu::ReduceMode::RowWise ? rows : cols;
+		maximum.setReduceMode(mode);
+		minimum.setReduceMode(mode);
+
+		maximum.setStartValue(7.f);          // the start value wins: max(7, -0.3125)
+		maximum(out, m);
+		out.flush();
+		for (size_t i = 0; i < out.size(); ++i) CHECK(out(i) == 7.f);
+
+		maximum.setStartValue(0.f);          // the default: max(0, -0.3125)
+		maximum(out, m);
+		out.flush();
+		for (size_t i = 0; i < out.size(); ++i) CHECK(out(i) == 0.f);
+
+		minimum.setStartValue(10.f);         // the elements win: min(10, -0.3125)
+		minimum(out, m);
+		out.flush();
+		for (size_t i = 0; i < out.size(); ++i) CHECK(out(i) == -0.3125f);
+	}
+}
+}
+
+// ======== scan ========
+namespace scan
+{
+float plus_f(float a, float b)
+{
+	return a + b;
+}
+
+int plus_i(int a, int b)
+{
+	return a + b;
+}
+
+auto prefix_sum = skepu::Scan(plus_f);
+auto prefix_sum_i = skepu::Scan(plus_i);
+
+TEST_CASE("scan: Scan fundamentals")
+{
+	const size_t size{100};
+	const float start = 10.f;
+
+	skepu::Vector<float> v(size), r(size);
+	for (size_t i = 0; i < size; ++i)
+		v(i) = float(i % 7 + 1);
+
+	// small integers: the sums are exact in float; the start value is the first element of an exclusive scan only
+	auto check = [&](bool inclusive)
+	{
+		r.flush();
+		float sum = inclusive ? 0.f : start;
+		for (size_t i = 0; i < size; ++i)
+		{
+			if (inclusive)
+				sum += v(i);
+			CHECK(r(i) == sum);
+			if (!inclusive)
+				sum += v(i);
+		}
+		for (size_t i = 0; i < size; ++i)
+			r(i) = -1.f;
+	};
+	for (size_t i = 0; i < size; ++i)
+		r(i) = -1.f;
+
+	prefix_sum.setStartValue(start);
+	prefix_sum.setScanMode(skepu::ScanMode::Inclusive);
+
+	prefix_sum(r, v);
+	check(true);
+	prefix_sum(r.begin(), r.end(), v.begin());
+	check(true);
+	prefix_sum(r.begin(), r.end(), v);
+	check(true);
+
+	prefix_sum.setScanMode(skepu::ScanMode::Exclusive);
+
+	prefix_sum(r, v);
+	check(false);
+	prefix_sum(r.begin(), r.end(), v.begin());
+	check(false);
+	prefix_sum(r, v.begin());
+	check(false);
+}
+
+// the sizes of one element, of a few, around the block sizes of the kernels, and of several blocks
+TEST_CASE("scan: Scan of integers at the sizes of the kernels' blocks, and of a matrix")
+{
+	for (size_t n : {1, 2, 3, 255, 256, 257, 1000, 65536, 65537})
+	{
+		skepu::Vector<int> x(n), y(n);
+		for (size_t i = 0; i < n; ++i)
+			x(i) = (int)(i % 11) - 4;
+
+		prefix_sum_i.setScanMode(skepu::ScanMode::Inclusive);
+		prefix_sum_i(y, x);
+		y.updateHost();
+		int sum = 0;
+		bool inclusive = true;
+		for (size_t i = 0; i < n; ++i)
+		{
+			sum += x(i);
+			inclusive &= y(i) == sum;
+		}
+		CHECK(inclusive);
+
+		prefix_sum_i.setScanMode(skepu::ScanMode::Exclusive);
+		prefix_sum_i.setStartValue(100);
+		prefix_sum_i(y, x);
+		y.updateHost();
+		sum = 100;
+		bool exclusive = true;
+		for (size_t i = 0; i < n; ++i)
+		{
+			exclusive &= y(i) == sum;
+			sum += x(i);
+		}
+		CHECK(exclusive);
+		prefix_sum_i.setStartValue(0);
+	}
+
+	// a matrix is scanned in element order, and the result may be the argument
+	prefix_sum_i.setScanMode(skepu::ScanMode::Inclusive);
+	skepu::Matrix<int> m(37, 41), r(37, 41);
+	for (size_t i = 0; i < 37; ++i)
+		for (size_t j = 0; j < 41; ++j)
+			m(i, j) = (int)((i * 3 + j) % 5);
+	prefix_sum_i(r, m);
+	r.updateHost();
+	int sum = 0;
+	bool ok = true;
+	for (size_t i = 0; i < 37; ++i)
+		for (size_t j = 0; j < 41; ++j)
+		{
+			sum += m(i, j);
+			ok &= r(i, j) == sum;
+		}
+	CHECK(ok);
+
+	skepu::Vector<int> v(1000, 1);
+	prefix_sum_i(v, v);
+	v.updateHost();
+	CHECK((v(0) == 1 && v(999) == 1000));
 }
 }
