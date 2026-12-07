@@ -12,8 +12,8 @@ namespace ut
 inline int val(size_t i, int k) { return (int)((i * 3 + k) % 7) + 1; }
 int plus_i(int a, int b) { return a + b; }
 
-template<typename T> T gen(skepu::Index1D i) { T r; return fill_val(r, i.i); }
-template<typename T> T gen2(skepu::Index2D i) { T r; return fill_val(r, i.row * 13 + i.col); }
+template<typename T> T gen(skepu::Index1D i) { T r{}; return fill_val(r, i.i); }
+template<typename T> T gen2(skepu::Index2D i) { T r{}; return fill_val(r, i.row * 13 + i.col); }
 template<typename T> int fold_of(T x) { return fold_val(x); }
 template<typename T> T plusu(T e, T u) { return comb_val(e, u); }
 template<typename T> T rot(skepu::Index1D i, const skepu::Vec<T> v) { return v[(i.i + 1) % v.size]; }
@@ -22,7 +22,7 @@ template<typename T> T pr(T v, T h) { return comb_val(v, h); }
 template<typename T> int size_of(T) { return (int)sizeof(T); }
 template<typename T> T comb_of(T a, T b) { return comb_val(a, b); }
 
-template<typename T> T mk(size_t i) { T r; return fill_val(r, i); }
+template<typename T> T mk(size_t i) { T r{}; return fill_val(r, i); }
 template<typename T> int fo(T x) { return fold_val(x); }
 template<typename T> T co(T a, T b) { return comb_val(a, b); }
 

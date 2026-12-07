@@ -2,6 +2,7 @@
 #include <skepu>
 #include <skepu-lib/io.hpp>
 #include <array>
+#include <initializer_list>
 #include <vector>
 #include <test_helper_automatic_setup.hpp>
 
@@ -471,7 +472,7 @@ TEST_CASE("strides: MapOverlap 2D with strides", "[skip-hybrid]")
 
 	for (size_t threads : {0, 16})
 	for (skepu::Edge edge : edges)
-		for (std::pair<int, int> stride : {std::pair<int, int>{1, 1}, {2, 1}, {1, 3}, {2, 3}})
+		for (std::pair<int, int> stride : std::initializer_list<std::pair<int, int>>{{1, 1}, {2, 1}, {1, 3}, {2, 3}})
 		{
 			limit_threads(overlap_2d, threads);
 			overlap_2d.setOverlap(1, 2);
@@ -505,7 +506,7 @@ TEST_CASE("strides: MapOverlap 3D with strides", "[skip-hybrid]")
 
 	for (size_t threads : {0, 8})
 	for (skepu::Edge edge : edges)
-		for (std::array<int, 3> stride : {std::array<int, 3>{1, 1, 1}, {2, 2, 2}, {1, 2, 3}})
+		for (std::array<int, 3> stride : std::initializer_list<std::array<int, 3>>{{1, 1, 1}, {2, 2, 2}, {1, 2, 3}})
 		{
 			limit_threads(overlap_3d, threads);
 			overlap_3d.setOverlap(1, 2, 1);
@@ -541,7 +542,7 @@ TEST_CASE("strides: MapOverlap 4D with strides", "[skip-hybrid]")
 
 	for (size_t threads : {0, 16})
 	for (skepu::Edge edge : edges)
-		for (std::array<int, 4> stride : {std::array<int, 4>{1, 1, 1, 1}, {2, 1, 2, 1}, {1, 2, 1, 3}})
+		for (std::array<int, 4> stride : std::initializer_list<std::array<int, 4>>{{1, 1, 1, 1}, {2, 1, 2, 1}, {1, 2, 1, 3}})
 		{
 			limit_threads(overlap_4d, threads);
 			overlap_4d.setOverlap(1, 1, 1, 2);

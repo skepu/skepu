@@ -13,7 +13,7 @@ Pt fill_val(Pt o, size_t i) { o.tag = ut::val(i, 0); o.x = ut::val(i, 1); o.y = 
 int fold_val(Pt p) { return p.tag + 2 * p.x + 3 * (int)p.y; }
 Pt comb_val(Pt a, Pt b) { Pt r; r.tag = a.tag > b.tag ? a.tag : b.tag; r.x = a.x + b.x; r.y = a.y + b.y; return r; }
 
-skepu::multiple<Pt, int> both(skepu::Index1D i) { Pt p; p = fill_val(p, i.i); return skepu::ret(p, fold_val(p)); }
+skepu::multiple<Pt, int> both(skepu::Index1D i) { Pt p = {0}; p = fill_val(p, i.i); return skepu::ret(p, fold_val(p)); }
 Pt at_matrix(skepu::Index2D i, const skepu::Mat<Pt> m) { return m.data[i.col * m.cols + i.row]; }
 Pt overlap2d(skepu::Region2D<Pt> r) { return comb_val(comb_val(r(-1, 0), r(0, 0)), r(1, 0)); }
 Pt overlap_uniform(skepu::Region1D<Pt> r, Pt extra) { return comb_val(comb_val(r(-1), r(0)), extra); }

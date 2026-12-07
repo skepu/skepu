@@ -3,7 +3,8 @@
 skepu_add_test(metal_backend BACKENDS metal MIXED)  # the tests set CPU and Metal per skeleton
 
 # copy mode: the containers are copied to the device, as when Metal refuses their memory (the cases of the part "backend")
-if(TARGET metal_backend_all_test)
+skepu_gate(_gate_ok metal_backend_metal_copy metal metal_device unified_memory)
+if(_gate_ok AND TARGET metal_backend_all_test)
 	add_test(NAME metal_backend_metal_copy COMMAND metal_backend_all_test "backend: *")
 	set_tests_properties(metal_backend_metal_copy PROPERTIES ENVIRONMENT "SKEPU_TEST_BACKEND=metal;SKEPU_TEST_MIXED=1;SKEPU_METAL_COPY=1")
 endif()
