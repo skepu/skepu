@@ -1285,8 +1285,8 @@ namespace skepu {
 			const std::string type = metalTypeName(param.typeNameOpenCL(), userTypes);
 			const std::string data = "skepu_data_" + std::to_string(any), dims = "skepu_dims_" + std::to_string(any);
 			const int rank = sliceRank(param.containerType);
-			params << ",\n\t" << (rank ? "const " : "") << "device " << type << " *" << data << " [[buffer(" << slot++ << ")]]"
-				<< ",\n\tconstant " << (rank ? "skepu_slice_shape" : "skepu_dims") << " &" << dims << " [[buffer(" << slot++ << ")]]";
+			params << ",\n\t" << (rank ? "const " : "") << "device " << type << " *" << data << " [[buffer(" << slot++ << ")]]";
+			params << ",\n\tconstant " << (rank ? "skepu_slice_shape" : "skepu_dims") << " &" << dims << " [[buffer(" << slot++ << ")]]";
 			switch (param.containerType)
 			{
 			case ContainerType::Vector:

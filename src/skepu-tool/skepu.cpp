@@ -170,6 +170,7 @@ size_t GlobalSkeletonIndex = 0;
 
 std::vector<LibraryRegion> LibraryRegions;
 
+#ifndef SKEPU_LSP
 // The precompiled program keeps its includes and skips the bodies of the library headers. Each transformed library is inserted in the main file
 // before the include that brought it in.
 static void injectLibraries()
@@ -217,6 +218,7 @@ static void injectLibraries()
 	}
 	LibraryRegions.clear();
 }
+#endif
 
 llvm::raw_ostream& SkePULog()
 {

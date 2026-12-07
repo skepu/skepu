@@ -104,7 +104,7 @@ std::string createMapPairsReduceKernelProgram_CU(SkeletonInstance &instance, Use
 	std::string indexInit = "";
 	if (mapPairsFunc.indexed2D)
 	{
-		indexInit = "skepu::Index2D skepu_index { skepu_lookup_V, skepu_lookup_H };";
+		indexInit = "skepu::Index2D skepu_index { skepu_lookup_V + ((skepu_transposed == 0) ? skepu_base : 0), skepu_lookup_H + ((skepu_transposed == 0) ? 0 : skepu_base) };";
 		SSMapPairsFuncArgs << "skepu_index";
 	}
 	IndexCodeGen indexInfo = indexInitHelper_CU(mapPairsFunc);

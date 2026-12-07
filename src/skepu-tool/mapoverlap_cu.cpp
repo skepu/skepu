@@ -793,7 +793,7 @@ std::string createMapOverlapKernelProgramHelper_CU(SkeletonInstance &instance, U
                                                  <<  "skepu_x * skepu_stride_x]}";
         }
         else
-        SSMapOverlapFuncArgs << "{(int)skepu_overlap_y, (int)skepu_overlap_x, skepu_sharedCols, &" << sdataName << "[(threadIdx.y + skepu_overlap_y) * skepu_sharedCols + (threadIdx.x + skepu_overlap_x)]}";
+        SSMapOverlapFuncArgs << "{(int)skepu_overlap_y, (int)skepu_overlap_x, skepu_sharedCols, &" << sdataName << "[(threadIdx.y * skepu_stride_y + skepu_overlap_y) * skepu_sharedCols + (threadIdx.x * skepu_stride_x + skepu_overlap_x)]}";
     }
 	else if (dim == 3)
     {
@@ -813,7 +813,7 @@ std::string createMapOverlapKernelProgramHelper_CU(SkeletonInstance &instance, U
         else
             SSMapOverlapFuncArgs
                 << "{(int)skepu_overlap_i, (int)skepu_overlap_j, (int)skepu_overlap_k, skepu_shared_size_j * skepu_shared_size_k, skepu_shared_size_k, &"
-                << sdataName << "[(threadIdx.z + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k + (threadIdx.y + skepu_overlap_j) * skepu_shared_size_k + (threadIdx.x + skepu_overlap_k)]}";
+                << sdataName << "[(threadIdx.z * skepu_stride_i + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k + (threadIdx.y * skepu_stride_j + skepu_overlap_j) * skepu_shared_size_k + (threadIdx.x * skepu_stride_k + skepu_overlap_k)]}";
     }
    else if (dim == 4)
    {
@@ -835,7 +835,7 @@ std::string createMapOverlapKernelProgramHelper_CU(SkeletonInstance &instance, U
         {
             SSMapOverlapFuncArgs
                 << "{(int)skepu_overlap_i, (int)skepu_overlap_j, (int)skepu_overlap_k, (int)skepu_overlap_l, skepu_shared_size_j * skepu_shared_size_k * skepu_shared_size_l, skepu_shared_size_k * skepu_shared_size_l, skepu_shared_size_l, &"
-                << sdataName << "[(threadIdx.z + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k * skepu_shared_size_l + (threadIdx.y + skepu_overlap_j) * skepu_shared_size_k * skepu_shared_size_l + (threadIdx.x / skepu_numThreads_0a + skepu_overlap_k) * skepu_shared_size_l + (threadIdx.x % skepu_numThreads_0a + skepu_overlap_l)]}";
+                << sdataName << "[(threadIdx.z * skepu_stride_i + skepu_overlap_i) * skepu_shared_size_j * skepu_shared_size_k * skepu_shared_size_l + (threadIdx.y * skepu_stride_j + skepu_overlap_j) * skepu_shared_size_k * skepu_shared_size_l + ((threadIdx.x / skepu_numThreads_0a) * skepu_stride_k + skepu_overlap_k) * skepu_shared_size_l + ((threadIdx.x % skepu_numThreads_0a) * skepu_stride_l + skepu_overlap_l)]}";
         }
 
    }

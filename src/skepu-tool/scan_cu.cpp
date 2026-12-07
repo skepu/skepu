@@ -100,7 +100,7 @@ __global__ void {{KERNEL_NAME}}_ScanUpdate({{SCAN_TYPE}} *data, {{SCAN_TYPE}} *s
 		else
 		{
 			if (skepu_mem == skepu_n - 1)
-				*skepu_ret = {{FUNCTION_NAME_SCAN}}(inc_offset, data[skepu_mem]);
+				*skepu_ret = (blockNr > 0) ? {{FUNCTION_NAME_SCAN}}(inc_offset, data[skepu_mem]) : data[skepu_mem];
 
 			if (skepu_tid == 0)
 				{{SHARED_BUFFER}}[skepu_tid] = skepu_offset;

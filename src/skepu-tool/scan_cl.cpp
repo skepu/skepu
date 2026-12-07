@@ -96,7 +96,7 @@ __kernel void {{KERNEL_NAME}}_ScanUpdate(__global {{SCAN_TYPE_OPENCL}}* data, __
 		else
 		{
 			if (mem == skepu_n-1 && ret != NULL)
-				*ret = {{FUNCTION_NAME_SCAN}}(inc_offset, data[mem]);
+				*ret = (blockNr > 0) ? {{FUNCTION_NAME_SCAN}}(inc_offset, data[mem]) : data[mem];
 
 			skepu_sdata[threadIdx] = (threadIdx == 0)
 				? skepu_offset : (mem-1 < skepu_n)

@@ -434,6 +434,7 @@ bool SkePUASTVisitor::VisitVarDecl(clang::VarDecl *d)
 	return RecursiveASTVisitor<SkePUASTVisitor>::VisitVarDecl(d);
 }
 
+#ifndef SKEPU_LSP
 static std::string ClassTemplateName(clang::QualType type)
 {
 	type = type.getCanonicalType();
@@ -458,6 +459,8 @@ static bool IsWrappedContainerType(clang::QualType type)
 	const std::string name = ClassTemplateName(type);
 	return name == "__skepu__::Vector" || name == "__skepu__::Matrix" || name == "__skepu__::Tensor3" || name == "__skepu__::Tensor4";
 }
+
+#endif
 
 #ifndef SKEPU_LSP
 static std::string CStringLiteral(const std::string &text);
@@ -695,6 +698,7 @@ void PlantAutoRegions()
 }
 #endif
 
+#ifndef SKEPU_LSP
 // The factory call of an anonymous skeleton instance, if the object of a call is one: the factory call itself or
 // a chain of settings (member calls that return the skeleton) on it. Otherwise nullptr.
 static clang::CallExpr *findInlineFactory(clang::Expr *e)
@@ -713,6 +717,7 @@ static clang::CallExpr *findInlineFactory(clang::Expr *e)
 		return (call && FactoryCallSkeleton(call)) ? call : nullptr;
 	}
 }
+#endif
 
 bool SkePUASTVisitor::TraverseDecl(clang::Decl *d)
 {
