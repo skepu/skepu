@@ -57,7 +57,7 @@ namespace skepu
 				get<0>(std::forward<CallArgs>(args)...).getParent().size_j(),
 				get<0>(std::forward<CallArgs>(args)...).getParent().size_k(),
 				get<0>(std::forward<CallArgs>(args)...).getParent().size_l(),
-				size, startIdx, this->m_strides
+				size, startIdx + iterator_index_base(get<0>(std::forward<CallArgs>(args)...)), this->m_strides
 			);
 			
 			// Make sure the data is marked as changed by the device
@@ -144,7 +144,7 @@ namespace skepu
 					get<0>(std::forward<CallArgs>(args)...).getParent().size_j(),
 					get<0>(std::forward<CallArgs>(args)...).getParent().size_k(),
 					get<0>(std::forward<CallArgs>(args)...).getParent().size_l(),
-					numElem, baseIndex, this->m_strides
+					numElem, baseIndex + iterator_index_base(get<0>(std::forward<CallArgs>(args)...)), this->m_strides
 				);
 				
 				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());
@@ -250,7 +250,7 @@ namespace skepu
 						get<0>(std::forward<CallArgs>(args)...).getParent().size_j(),
 						get<0>(std::forward<CallArgs>(args)...).getParent().size_k(),
 						get<0>(std::forward<CallArgs>(args)...).getParent().size_l(),
-						numElem, baseIndex, this->m_strides
+						numElem, baseIndex + iterator_index_base(get<0>(std::forward<CallArgs>(args)...)), this->m_strides
 					);
 					
 					SKEPU_EXPAND(std::get<OI>(outMemP[i][j])->changeDeviceData());
@@ -329,7 +329,7 @@ namespace skepu
 					get<0>(std::forward<CallArgs>(args)...).getParent().size_j(),
 					get<0>(std::forward<CallArgs>(args)...).getParent().size_k(),
 					get<0>(std::forward<CallArgs>(args)...).getParent().size_l(),
-					numElem, baseIndex, this->m_strides
+					numElem, baseIndex + iterator_index_base(get<0>(std::forward<CallArgs>(args)...)), this->m_strides
 				);
 				
 				SKEPU_EXPAND(std::get<OI>(outMemP[i])->changeDeviceData());

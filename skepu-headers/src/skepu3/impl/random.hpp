@@ -15,12 +15,17 @@ namespace skepu
 	// A draw is an affine map of the state modulo 2^48: any number of draws is its power, by repeated squaring
 	namespace prng_detail
 	{
+#ifdef SKEPU_CUDA
+#define SKEPU_PRNG_CONSTEXPR __host__ __device__ constexpr
+#else
+#define SKEPU_PRNG_CONSTEXPR constexpr
+#endif
 		struct AffineMap
 		{
 			uint64_t a, c;
 		};
 
-		constexpr AffineMap draw_map()
+		SKEPU_PRNG_CONSTEXPR AffineMap draw_map()
 		{
 			AffineMap map{1, 0};
 			for (size_t i = 0; i < SKEPU_RND_EXP; ++i)
@@ -28,7 +33,7 @@ namespace skepu
 			return map;
 		}
 
-		constexpr AffineMap draws_map(size_t steps)
+		SKEPU_PRNG_CONSTEXPR AffineMap draws_map(size_t steps)
 		{
 			AffineMap base = draw_map(), total{1, 0};
 			for (size_t remaining = steps; remaining > 0; remaining >>= 1)
@@ -40,7 +45,7 @@ namespace skepu
 			return total;
 		}
 
-		constexpr uint64_t advance(uint64_t state, AffineMap map)
+		SKEPU_PRNG_CONSTEXPR uint64_t advance(uint64_t state, AffineMap map)
 		{
 			return (map.a * state + map.c) & SKEPU_RND_MOD;
 		}

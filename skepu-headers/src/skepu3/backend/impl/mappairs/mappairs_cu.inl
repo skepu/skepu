@@ -35,8 +35,8 @@ namespace skepu
 			
 			// Copies the elements to the device
 			auto outMemP    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + startIdx).getAddress(), size, deviceID, (this->m_in_place ? AccessMode::ReadWrite : AccessMode::Write))...);
-			auto velwiseMemP = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress() + startIdx, Vsize, deviceID, AccessMode::Read)...);
-			auto helwiseMemP = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress() + startIdx, Hsize, deviceID, AccessMode::Read)...);
+			auto velwiseMemP = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress(), Vsize, deviceID, AccessMode::Read)...);
+			auto helwiseMemP = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress(), Hsize, deviceID, AccessMode::Read)...);
 			auto anyMemP    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).getParent().cudaProxy(deviceID, MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity], std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 		
 			// PRNG support
@@ -104,8 +104,8 @@ namespace skepu
 				const size_t baseIndex = i * numElemPerSlice;
 				
 				outMemP[i]    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + baseIndex).getAddress(), numElem, deviceID, AccessMode::None, false, i)...);
-				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU((std::get<VEI-outArity>(veArgs) + startIdx).getAddress(), Vsize, deviceID, AccessMode::None, false, i)...);
-				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU((std::get<HEI-Varity-outArity>(heArgs) + startIdx).getAddress(), Hsize, deviceID, AccessMode::None, false, i)...);
+				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress(), Vsize, deviceID, AccessMode::None, false, i)...);
+				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress(), Hsize, deviceID, AccessMode::None, false, i)...);
 				anyMemP[i]    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).cudaProxy(deviceID, AccessMode::None, false, i, std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 			}
 			
@@ -116,8 +116,8 @@ namespace skepu
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 				
 				outMemP[i]    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + baseIndex).getAddress(), numElem, deviceID, (this->m_in_place ? AccessMode::ReadWrite : AccessMode::Write), false, i)...);
-				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU((std::get<VEI-outArity>(veArgs) + startIdx).getAddress(), Vsize, deviceID, AccessMode::Read,  false, i)...);
-				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU((std::get<HEI-Varity-outArity>(heArgs) + startIdx).getAddress(), Hsize, deviceID, AccessMode::Read,  false, i)...);
+				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress(), Vsize, deviceID, AccessMode::Read,  false, i)...);
+				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress(), Hsize, deviceID, AccessMode::Read,  false, i)...);
 				anyMemP[i]    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).getParent().cudaProxy(deviceID, MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity], false, i, std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 			}
 			
@@ -211,8 +211,8 @@ namespace skepu
 					const size_t baseIndex = startIdx + i * numElemPerDevice + j * numElemPerStream[i];
 					
 					outMemP[i][j]    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + baseIndex).getAddress(), numElem, i, AccessMode::None, false, j)...);
-					velwiseMemP[i][j] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU((std::get<VEI-outArity>(veArgs) + startIdx).getAddress(), Vsize, i, AccessMode::None, false, j)...);
-					helwiseMemP[i][j] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU((std::get<HEI-Varity-outArity>(heArgs) + startIdx).getAddress(), Hsize, i, AccessMode::None, false, j)...);
+					velwiseMemP[i][j] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress(), Vsize, i, AccessMode::None, false, j)...);
+					helwiseMemP[i][j] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress(), Hsize, i, AccessMode::None, false, j)...);
 					anyMemP[i][j]    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).cudaProxy(i, AccessMode::None, false, j, std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 				}
 			}
@@ -226,8 +226,8 @@ namespace skepu
 					const size_t baseIndex = startIdx + i * numElemPerDevice + j * numElemPerStream[i];
 					
 					outMemP[i][j]    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + baseIndex).getAddress(), numElem, i, (this->m_in_place ? AccessMode::ReadWrite : AccessMode::Write), false, j)...);
-					velwiseMemP[i][j] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU((std::get<VEI-outArity>(veArgs) + startIdx).getAddress(), Vsize, i, AccessMode::Read,  false, j)...);
-					helwiseMemP[i][j] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU((std::get<HEI-Varity-outArity>(heArgs) + startIdx).getAddress(), Hsize, i, AccessMode::Read,  false, j)...);
+					velwiseMemP[i][j] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress(), Vsize, i, AccessMode::Read,  false, j)...);
+					helwiseMemP[i][j] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress(), Hsize, i, AccessMode::Read,  false, j)...);
 					anyMemP[i][j]    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).cudaProxy(i, MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity], false, j, std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 				}
 			}
@@ -299,8 +299,8 @@ namespace skepu
 				const size_t baseIndex = startIdx + i * numElemPerSlice;
 				
 				outMemP[i]    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + baseIndex).getAddress(), numElem, i, AccessMode::None)...);
-				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU((std::get<VEI-outArity>(veArgs) + startIdx).getAddress(), Vsize, i, AccessMode::None)...);
-				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU((std::get<HEI-Varity-outArity>(heArgs) + startIdx).getAddress(), Hsize, i, AccessMode::None)...);
+				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress(), Vsize, i, AccessMode::None)...);
+				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress(), Hsize, i, AccessMode::None)...);
 				anyMemP[i]    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).cudaProxy(i, AccessMode::None, std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 			}
 			
@@ -316,8 +316,8 @@ namespace skepu
 				SKEPU_DEBUG_TEXT_LEVEL1("CUDA MapPairs (STMD): device " << i << ", numElem = " << numElem << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads);
 				
 				outMemP[i]    = std::make_tuple(std::get<OI>(oArgs).getParent().updateDevice_CU((std::get<OI>(oArgs).begin() + baseIndex).getAddress(), numElem, i, (this->m_in_place ? AccessMode::ReadWrite : AccessMode::Write), true)...);
-				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU((std::get<VEI-outArity>(veArgs) + startIdx).getAddress(), Vsize, i, AccessMode::Read)...);
-				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU((std::get<HEI-Varity-outArity>(heArgs) + startIdx).getAddress(), Hsize, i, AccessMode::Read)...);
+				velwiseMemP[i] = std::make_tuple(std::get<VEI-outArity>(veArgs).getParent().updateDevice_CU(std::get<VEI-outArity>(veArgs).getAddress(), Vsize, i, AccessMode::Read)...);
+				helwiseMemP[i] = std::make_tuple(std::get<HEI-Varity-outArity>(heArgs).getParent().updateDevice_CU(std::get<HEI-Varity-outArity>(heArgs).getAddress(), Hsize, i, AccessMode::Read)...);
 				anyMemP[i]    = std::make_tuple(std::get<AI-Varity-Harity-outArity>(aArgs).cudaProxy(i, MapPairsFunc::anyAccessMode[AI-Varity-Harity-outArity], std::get<AI-Varity-Harity-outArity>(proxy_tags), Index1D{0})...);
 		
 				// PRNG support

@@ -151,7 +151,7 @@ NVCC ?= $(if $(wildcard $(CUDA_HOME)/bin/nvcc),$(CUDA_HOME)/bin/nvcc,nvcc)
 CXX := $(NVCC)
 FILETYPE = cu
 NVCCPASS = -Xcompiler
-BACKEND_FLAGS += -Xcudafe "--diag_suppress=declared_but_not_referenced --diag_suppress=set_but_not_used --diag_suppress=2803"
+BACKEND_FLAGS += --expt-relaxed-constexpr -Xcudafe "--diag_suppress=declared_but_not_referenced --diag_suppress=set_but_not_used --diag_suppress=2803"
 # Code for the installed GPU; without it the driver compiles the kernels at every start.
 # native: nvcc -arch=native (CUDA 11.5+), else the compute capability from nvidia-smi; no flag if no GPU is found.
 CUDA_ARCH ?= native

@@ -2,6 +2,7 @@
  *  \brief Contains member function definitions for the Environment class.
  */
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <cassert>
@@ -125,6 +126,15 @@ namespace skepu
 		}
 		
 		
+#ifdef SKEPU_CUDA
+		// one for all the types of Environment
+		inline std::atomic<bool> &cudaTornDown()
+		{
+			static std::atomic<bool> torn_down{false};
+			return torn_down;
+		}
+#endif
+		
 		/*!
 		 *  The constructor initializes the devices.
 		 */
@@ -142,6 +152,11 @@ namespace skepu
 #endif // SKEPU_OPENCL
 		
 #ifdef SKEPU_CUDA
+			// The devices are reset once, by the first environment to go: the environments of the other types would set the device again,
+			// which creates its context anew while the program exits (a wait for the compiler of the driver, which is gone by then, can follow).
+			if (cudaTornDown().exchange(true))
+				return;
+			
 			// disable peer-peer memcopy if enabled for different gpu combinations...
 			for (int i = 0; i < m_peer_copy_gpu_ids.size(); ++i)
 			{

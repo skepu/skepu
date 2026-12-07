@@ -476,6 +476,11 @@ namespace skepu
 				cl_int err;
 				std::stringstream allOptionsStream;
 				allOptionsStream << options << " -DSKEPU_INTERNAL_DEVICE_ID=" << deviceID;
+				// division and square root as on the host (some devices, NVIDIA's for one, round them less exactly by default)
+				cl_device_fp_config singleConfig = 0;
+				if (clGetDeviceInfo(device->getDeviceID(), CL_DEVICE_SINGLE_FP_CONFIG, sizeof(singleConfig), &singleConfig, NULL) == CL_SUCCESS
+					&& (singleConfig & CL_FP_CORRECTLY_ROUNDED_DIVIDE_SQRT))
+					allOptionsStream << " -cl-fp32-correctly-rounded-divide-sqrt";
 				const std::string allOptions = allOptionsStream.str();
 				
 				const char *src = source.c_str();

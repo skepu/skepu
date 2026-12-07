@@ -42,7 +42,7 @@ namespace skepu
 			{
 				const size_t numElem = numRowsPerSlice + ((i == numDevices-1) ? rest : 0);
 				const size_t numThreads = std::min(this->m_selected_spec->GPUThreads(), closestPow2(minorSize));
-				const size_t numBlocks = std::min(majorSize, this->m_selected_spec->GPUBlocks());
+				const size_t numBlocks = std::min(numElem, this->m_selected_spec->GPUBlocks()); // the kernel has a group for each row of the slice
 				const size_t threads = std::min<size_t>(numElem * minorSize, numBlocks * minorSize); // FIX
 				return std::make_tuple(numElem, numThreads, numBlocks, threads);
 			};

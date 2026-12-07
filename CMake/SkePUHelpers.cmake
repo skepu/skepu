@@ -122,7 +122,7 @@ macro(skepu_configure)
 		# With CUDA enabled the OpenMP flag is passed to the host compiler
 		# (-Xcompiler).
 		if(_skepu_cuda)
-			list(APPEND _target_cxxflags "SHELL:-Xcompiler -fopenmp")
+			list(APPEND _target_cxxflags "$<$<COMPILE_LANGUAGE:CUDA>:SHELL:-Xcompiler -fopenmp>")
 		endif()
 		list(APPEND _target_libs OpenMP::OpenMP_CXX)
 	endif()

@@ -28,7 +28,7 @@ namespace skepu
 			const size_t sharedMemSize = sizeof(T) * numThreads * 2;
 			const size_t updateSharedMemSize = sizeof(T) * numThreads;
 			const int isInclusive = (mode == ScanMode::Inclusive || level > 0) ? 1 : 0;
-			T ret = 0;
+			T ret{};
 			
 			DeviceMemPointer_CU<T> ret_mem_p(&ret, 1, Environment<int>::getInstance()->m_devices_CU.at(deviceID), "Internal (scan-temp)");
 			
@@ -71,7 +71,7 @@ namespace skepu
 			const size_t sharedMemSize = sizeof(T) * numThreads * 2;
 			const size_t updateSharedMemSize = sizeof(T) * numThreads;
 			const int isInclusive = (mode == ScanMode::Inclusive || level > 0) ? 1 : 0;
-			T ret = 0;
+			T ret{};
 			
 			SKEPU_DEBUG_TEXT_LEVEL1("CUDA Scan: level = " << level << ", size = " << size << ", numBlocks = " << numBlocks << ", numThreads = " << numThreads << "\n");
 			
@@ -126,7 +126,7 @@ namespace skepu
 			const size_t rest = size % numDevices;
 			
 			Vector<T> deviceSums(numDevices);
-			T ret = 0;
+			T ret{};
 			
 			// Fill out argument struct with right information and start threads.
 			for (size_t i = 0; i < numDevices; ++i)
